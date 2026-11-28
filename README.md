@@ -1,13 +1,15 @@
 # XLSight
 
-[![NuGet](https://img.shields.io/badge/nuget-v0.8.6-blue)](https://www.nuget.org/packages/XLSight/)
+[![NuGet](https://img.shields.io/nuget/v/XLSight)](https://www.nuget.org/packages/XLSight/)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/MagnusS0/XLSight/blob/master/LICENSE)
 
-XLSight is a fast, dependency-free Excel reader and analyzer for .NET 10. It supports `.xlsx`,
-`.xlsm`, and `.xlsb` files.
+XLSight is a fast, dependency-free Excel reader for .NET 10. It streams `.xlsx`, `.xlsm`, and
+`.xlsb` files row by row and analyzes their structure without loading the workbook into memory.
+Its Layout and Query packages let a program or an AI agent explore a workbook it has never seen
+and get back only the answer it needs.
 
-- Reads the NYC 311 workbook with one million rows in **2.92 s** with **164 MiB** peak RSS: **2.71×** faster than [`calamine`](https://github.com/tafia/calamine), **5.92×** faster than [`ExcelDataReader`](https://github.com/ExcelDataReader/ExcelDataReader), and **7.09×** faster than [`MiniExcel`](https://github.com/mini-software/MiniExcel). See [Performance](https://github.com/MagnusS0/XLSight/blob/master/docs/performance.md).
+- Reads the NYC 311 workbook with one million rows in **2.92 s** with **164 MiB** peak memory (RSS): **2.71×** faster than [`calamine`](https://github.com/tafia/calamine), **5.92×** faster than [`ExcelDataReader`](https://github.com/ExcelDataReader/ExcelDataReader), and **7.09×** faster than [`MiniExcel`](https://github.com/mini-software/MiniExcel). See [Performance](https://github.com/MagnusS0/XLSight/blob/master/docs/performance.md).
 - Stops as soon as the caller has read the rows it needs, so sample reads are fast and allocate little.
 - Analyzes workbook structure (tables, used ranges, column profiles, formula dependencies, VBA metadata) without loading cell data.
 - Uses only the .NET 10 base class library, and supports Native AOT and trimming.
@@ -20,6 +22,9 @@ XLSight is a fast, dependency-free Excel reader and analyzer for .NET 10. It sup
 ```bash
 dotnet add package XLSight
 ```
+
+The packages target .NET 10, so they work in .NET 10 and later projects. They cannot be used from
+.NET 8 or 9 projects.
 
 ## Quick start
 
@@ -55,13 +60,29 @@ foreach (var sheet in info.Sheets)
 The open, read, stream, and analysis methods have async variants, such as `OpenAsync`,
 `ReadRangeAsync`, `StreamSheetAsync`, and `AnalyzeAsync`.
 
+### Ask a question with XLSight.Query
+
+`XLSight.Query` filters, groups, and aggregates a range in one pass and returns only the result.
+With the `workbook` from the example above:
+
+```csharp
+using XLSight.Query;
+
+QueryResult result = workbook.ExecuteQuery("""
+    FROM "Sheet1"!A6:F2410 HEADER ROW 6
+    SELECT SUM(NetSales), COUNT()
+    WHERE Region = "EMEA"
+    GROUP BY Month
+    """);
+```
+
 ## Packages
 
-| Package | Purpose |
-|---|---|
-| [XLSight](https://www.nuget.org/packages/XLSight/) | Read cells, ranges, and rows; analyze workbook structure. |
-| [XLSight.Layout](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Layout) | Infer label axes, data blocks, and table groups in unknown worksheets. |
-| [XLSight.Query](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Query) | Filter, group, aggregate, and order worksheet data in one streaming pass, from .NET code or a text query language. |
+| Package | Purpose | Docs |
+|---|---|---|
+| [XLSight](https://www.nuget.org/packages/XLSight/) | Read cells, ranges, and rows; analyze workbook structure. | [Reading](https://github.com/MagnusS0/XLSight/blob/master/docs/reading.md), [Analysis](https://github.com/MagnusS0/XLSight/blob/master/docs/analysis.md) |
+| [XLSight.Layout](https://www.nuget.org/packages/XLSight.Layout/) | Infer label axes, data blocks, and table groups in unknown worksheets. | [README](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Layout) |
+| [XLSight.Query](https://www.nuget.org/packages/XLSight.Query/) | Filter, group, aggregate, and order worksheet data in one streaming pass, from .NET code or a text query language. | [README](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Query) |
 
 ### How the packages fit together
 
