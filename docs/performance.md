@@ -74,8 +74,8 @@ Without arguments, the benchmark program runs every benchmark except the `XlLarg
 
 ## Why the gap
 
-**XLSight** reads worksheet XML as UTF-8 bytes, reuses a typed row buffer, and creates managed
-strings only when the caller asks for them. It stops after the requested rows.
+**XLSight** reads worksheet XML as UTF-8 bytes, reuses a typed row buffer, and caches the
+managed strings for repeated shared-string values. It stops after the requested rows.
 
 **ExcelDataReader** scans worksheet data first to find the row and column counts. It also loads
 shared strings and styles up front, so even a short read has a large setup cost.
@@ -95,9 +95,10 @@ XLSight uses purpose-built scanners for worksheet data and shared strings. The s
 decompressed UTF-8 bytes and handle only the OOXML elements and attributes that XLSight needs.
 `XmlReader` parses only the one-time workbook metadata: the workbook part, relationships, and styles.
 
-`ReadOnlySpan<byte>.IndexOf` and `SearchValues<byte>` find the boundaries of `<row>`, `<c>`, `<v>`,
-`<f>`, and `<t>` elements. `CellAttributeParser` reads the `r`, `t`, and `s` attributes from byte
-spans. `Utf8Parser.TryParse` parses integer and floating-point values without temporary strings.
+`ReadOnlySpan<byte>.IndexOf` finds the next tag, and `SearchValues<byte>` checks where tag names
+such as `<row>`, `<c>`, `<v>`, `<f>`, and `<t>` end. `CellAttributeParser` reads the `r`, `t`, and
+`s` attributes from byte spans. A fast path parses plain decimals of up to 15 digits, and other
+numbers fall back to `Utf8Parser.TryParse`. Neither creates temporary strings.
 
 `ScanBuffer` rents a buffer from `ArrayPool<byte>` for each open sheet. It grows the buffer only
 when a single token or row does not fit.
