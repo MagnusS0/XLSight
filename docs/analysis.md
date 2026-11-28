@@ -42,8 +42,10 @@ WorkbookInfo infoAsync  = await workbook.AnalyzeAsync();
 SheetInfo    sheetAsync = await workbook.AnalyzeSheetAsync("Sheet1");
 ```
 
-`Exact` is always available. `Observed` and `Inferred` are `null` when the selected level does not
-produce them, and so are the convenience properties that read from them. Use `TryGetObserved` or
+`SheetInfo` stores each level's results in its own property: `Exact`, `Observed`, and `Inferred`.
+`Exact` is always set. At the `Exact` level, `Observed` and `Inferred` are `null`. At the
+`Observed` level, `Inferred` is `null`. The convenience properties that read from a missing
+result, such as `UsedRange` or `InferredHeaderRowIndex`, are also `null`. Use `TryGetObserved` or
 `TryGetInferred` to get the complete objects.
 
 ## Parallelism

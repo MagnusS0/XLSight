@@ -7,8 +7,11 @@ revisions: `662fe2f` for NYC; `d9846f9` for BenchmarkDotNet.
 
 ## Real-world benchmark: NYC 311 service requests, 1 M rows × 41 columns
 
-Wall time and peak RSS were measured with a small Python script using `psutil`: 2 warmups,
-5 measured runs, 10 ms sampling. **41,000,041 cells**.
+Each library runs as a separate command-line program that opens the workbook, reads every row of
+the sheet, and counts the rows and cells. A Python script using `psutil` starts each program and
+records its wall time and peak RSS: 2 warmups, 5 measured runs, 10 ms sampling. Peak RSS (resident
+set size) is the most physical memory the process held at one time. Every run reads
+**41,000,041 cells**. The workbook and the measurement scripts are not in the repository.
 
 > Calamine 0.37.0 (`zip` 9.2.0): Rust 1.98.0, `opt-level=3`, LTO, `codegen-units=1`, `target-cpu=native`. ExcelDataReader 3.9.0; MiniExcel 1.46.0.
 
@@ -25,6 +28,9 @@ Measured with [BenchmarkDotNet](https://benchmarkdotnet.org) 0.15.8: 3 warmups, 
 iterations. The 100 K dataset is `tests/XLSight.Tests/TestData/large.xlsx`. The 1 M dataset is
 the optional `xl_large.xlsx` fixture (about 985 K rows), which is not in the repository.
 
+**XLSight reader** uses `GetSheetReader`, which reuses one row buffer for every row. **XLSight safe
+stream** uses `StreamSheet`, which copies each row so the caller can keep it.
+
 | Library | 100 K rows | 1 M rows | Allocated (100 K) | Allocated (1 M) |
 |---|---:|---:|---:|---:|
 | **XLSight reader** | **43.3 ms** | **1.30 s** | **87.6 KiB** | **1.46 GiB** |
@@ -33,6 +39,12 @@ the optional `xl_large.xlsx` fixture (about 985 K rows), which is not in the rep
 | MiniExcel[^1] | 402.4 ms (9.3×) | 5.17 s (4.0×) | 1.00 GiB (11,925.5×) | 9.53 GiB (6.5×) |
 
 > **Allocated** is total managed heap throughput (BenchmarkDotNet), not peak live RSS.
+
+The 1 M-row allocation is mostly shared strings. `xl_large.xlsx` has about 1.25 million unique
+shared strings, and XLSight caches the managed strings for only the first 131,072 (see
+[Shared strings](#shared-strings)). Every other lookup creates a new short-lived string, and
+generation 0 collections reclaim it. A separate run of the XLSight reader on this sheet peaked at
+about 253 MiB RSS.
 
 [^1]: MiniExcel uses `EnableSharedStringCache = false` to keep shared strings in memory.
 
