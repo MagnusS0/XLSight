@@ -63,6 +63,22 @@ The open, read, stream, and analysis methods have async variants, such as `OpenA
 | [XLSight.Layout](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Layout) | Infer label axes, data blocks, and table groups in unknown worksheets. |
 | [XLSight.Query](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Query) | Filter, group, aggregate, and order worksheet data in one streaming pass, from .NET code or a text query language. |
 
+### How the packages fit together
+
+The packages let a program, or an AI agent, work through a workbook it has never seen without
+loading it all at once. Each step returns a small result:
+
+1. **Analyze** (`XLSight`): list sheets, used ranges, tables, and column profiles without
+   reading cell data. A host can turn this into a short summary for an LLM.
+2. **Lay out** (`XLSight.Layout`): for the sheets that matter, find label axes, data blocks, and
+   table groups.
+3. **Query** (`XLSight.Query`): filter, group, and aggregate the chosen ranges in one streaming
+   pass, so only the answer comes back. When layout inference does not fit a sheet, read the
+   header rows first and then query or read a narrow range directly.
+
+See [Use with AI agents](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Query#use-with-ai-agents)
+for a tool example.
+
 ## Documentation
 
 | Topic | Page |
