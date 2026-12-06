@@ -1,5 +1,7 @@
 # Performance
 
+![XLSight scans worksheet XML as bytes and stops after the requested rows: 2.92 s for 1 M rows, 218.9 μs for the first 10 rows of a ~1 M-row sheet](images/performance.png)
+
 Measured on 2026-10-31 on an Intel Core i9-14900K running Linux, using Release builds with
 .NET 10.0.14 (SDK 10.0.114). XLSight uses `GetSheetReader` for streaming and `ReadRange` for
 bounded reads. Ratios use the XLSight reader as 1× (`ReadRange` for bounded reads). XLSight
