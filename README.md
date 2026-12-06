@@ -30,6 +30,7 @@ The packages target .NET 10, so they work in .NET 10 and later projects. They ca
 
 ```csharp
 using XLSight;
+using XLSight.Analysis;
 
 using var workbook = ExcelWorkbook.Open("report.xlsx");
 Console.WriteLine(string.Join(", ", workbook.SheetNames));
@@ -71,7 +72,7 @@ using XLSight.Query;
 QueryResult result = workbook.ExecuteQuery("""
     FROM "Sheet1"!A6:F2410 HEADER ROW 6
     SELECT SUM(NetSales), COUNT()
-    WHERE Region = "EMEA"
+    WHERE Region = 'EMEA'
     GROUP BY Month
     """);
 ```

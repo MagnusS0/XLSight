@@ -43,7 +43,7 @@ Use the Query DSL when a host or agent needs a text format:
 QueryResult result = workbook.ExecuteQuery("""
     FROM "Sheet1"!A6:F2410 HEADER ROW 6
     SELECT SUM(NetSales), COUNT()
-    WHERE Region = "EMEA"
+    WHERE Region = 'EMEA'
     GROUP BY Month
     """);
 ```
