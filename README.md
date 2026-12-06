@@ -92,15 +92,13 @@ QueryResult result = workbook.ExecuteQuery("""
 The packages let a program, or an AI agent, work through a workbook it has never seen without
 loading it all at once. Each step returns a small result:
 
-1. **Orient** (`XLSight`): `Analyze` lists sheets, used ranges, tables, and column profiles. A
-   host can turn this into a short summary for an LLM.
-2. **Locate** (`XLSight.Layout`): `AnalyzeLayout` finds the label axes, data blocks, and table
-   groups in the sheets that matter.
-3. **Peek** (`XLSight`): `ReadRange` reads the header and a few rows, and stops after the last
-   requested row. Use this step to check a range, or to find the headers yourself when layout
-   inference does not fit a sheet.
-4. **Ask** (`XLSight.Query`): `ExecuteQuery` filters, groups, and aggregates the chosen range in
-   one streaming pass, so only the answer comes back.
+1. **Analyze** (`XLSight`): list sheets, used ranges, tables, and column profiles without
+   reading cell data. A host can turn this into a short summary for an LLM.
+2. **Lay out** (`XLSight.Layout`): for the sheets that matter, find label axes, data blocks, and
+   table groups.
+3. **Query** (`XLSight.Query`): filter, group, and aggregate the chosen ranges in one streaming
+   pass, so only the answer comes back. When layout inference does not fit a sheet, read the
+   header rows first and then query or read a narrow range directly.
 
 See [Use with AI agents](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Query#use-with-ai-agents)
 for a tool example.
