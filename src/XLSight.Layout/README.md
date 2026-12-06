@@ -1,8 +1,19 @@
 # XLSight.Layout
 
+[![NuGet](https://img.shields.io/nuget/v/XLSight.Layout)](https://www.nuget.org/packages/XLSight.Layout/)
+
 XLSight.Layout is an optional package for best-effort worksheet structure analysis.
-It uses the format-neutral scan path in [XLSight](https://github.com/MagnusS0/XLSight).
-It can find tables, labels, and data blocks in an unknown worksheet.
+It can find tables, labels, and data blocks in an unknown worksheet. It reads cells through
+[XLSight](https://github.com/MagnusS0/XLSight), so it works with `.xlsx`, `.xlsm`, and `.xlsb`
+files.
+
+![XLSight.Layout finds the label axes, measure fields, and groups in a worksheet](https://raw.githubusercontent.com/MagnusS0/XLSight/master/docs/images/layout.png)
+
+## Installation
+
+```bash
+dotnet add package XLSight.Layout
+```
 
 ## Result
 
