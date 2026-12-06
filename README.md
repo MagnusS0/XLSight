@@ -4,6 +4,8 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/MagnusS0/XLSight/blob/master/LICENSE)
 
+![How an agent reads an unknown workbook with XLSight: Analyze to orient, AnalyzeLayout to locate the table, ReadRange to peek at a few rows, and ExecuteQuery to ask a grouped question](https://raw.githubusercontent.com/MagnusS0/XLSight/master/docs/images/agent-workflow.png)
+
 XLSight is a fast, dependency-free Excel reader for .NET 10. It streams `.xlsx`, `.xlsm`, and
 `.xlsb` files row by row and analyzes their structure without loading the workbook into memory.
 Its Layout and Query packages let a program or an AI agent explore a workbook it has never seen

@@ -7,6 +7,8 @@ It can find tables, labels, and data blocks in an unknown worksheet. It reads ce
 [XLSight](https://github.com/MagnusS0/XLSight), so it works with `.xlsx`, `.xlsm`, and `.xlsb`
 files.
 
+![XLSight.Layout finds the label axes, measure fields, and groups in a worksheet](https://raw.githubusercontent.com/MagnusS0/XLSight/master/docs/images/layout.png)
+
 ## Installation
 
 ```bash
