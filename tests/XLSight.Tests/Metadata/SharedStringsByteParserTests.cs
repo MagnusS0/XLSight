@@ -473,7 +473,7 @@ public sealed class SharedStringsByteParserTests
     }
 
     // Excel caps a cell at 32 767 characters, but other writers do not. An entry larger
-    // than the initial 256 KB staging buffer used to throw ArgumentException.
+    // than the initial 256 KB staging buffer must still parse.
     [Fact]
     public void Parse_StringLargerThanInitialStagingBuffer_CapturedCorrectly()
     {
@@ -492,5 +492,25 @@ public sealed class SharedStringsByteParserTests
         using var stream = Utf8($"<sst><si><t>{longText}</t></si></sst>");
         SharedStringTable result = SharedStringsByteParser.Parse(stream);
         Assert.Throws<MalformedWorkbookException>(() => result.GetString(0));
+    }
+
+    // A part can end inside a tag. The parser must keep the complete entries and stop,
+    // because more data cannot arrive to complete the tag.
+    [Theory]
+    [InlineData("<si")]
+    [InlineData("<si><t>x</t><")]
+    [InlineData("<si><t")]
+    [InlineData("<x:si")]
+    public async Task Parse_PartTruncatedInsideTag_KeepsCompleteEntries(string tail)
+    {
+        int count = await Task.Run(() =>
+        {
+            using var stream = Utf8($"<sst><si><t>first</t></si>{tail}");
+            SharedStringTable result = SharedStringsByteParser.Parse(stream);
+            Assert.Equal("first", result.GetString(0));
+            return result.Count;
+        }).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.InRange(count, 1, 2);
     }
 }

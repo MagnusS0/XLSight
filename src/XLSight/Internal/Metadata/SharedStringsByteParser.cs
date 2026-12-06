@@ -62,8 +62,8 @@ internal static class SharedStringsByteParser
         public int InfoChunkOffset;
         public int TotalStrings;
 
-        // Rented from ArrayPool; replaced by EnsureStagingCapacity. The owner returns the
-        // current array when parsing ends.
+        // This array is rented from ArrayPool. EnsureStagingCapacity can replace it, so the
+        // owner must return this field's current array when parsing ends.
         public byte[] StagingBuf;
         public int StagingLen;
 
@@ -245,7 +245,7 @@ internal static class SharedStringsByteParser
                 byte before = span[siIdx - 1];
                 int ltOff = (before == (byte)':') ? FindLtOffset(span, siIdx) : siIdx - 1;
                 buf.Advance(ltOff);
-                buf.Refill();
+                RefillKeepingPartialTag(buf);
                 continue;
             }
 
@@ -346,7 +346,7 @@ internal static class SharedStringsByteParser
                 continue;
             }
 
-            if (ltIdx + 1 >= span.Length) { buf.Advance(ltIdx); buf.Refill(); continue; }
+            if (ltIdx + 1 >= span.Length) { buf.Advance(ltIdx); RefillKeepingPartialTag(buf); continue; }
 
             byte next = span[ltIdx + 1];
             if (next == (byte)'t')
@@ -367,7 +367,7 @@ internal static class SharedStringsByteParser
     private static void TryHandleTTag(
         ScanBuffer buf, ReadOnlySpan<byte> span, int ltIdx, ParseState state)
     {
-        if (ltIdx + 2 >= span.Length) { buf.Advance(ltIdx); buf.Refill(); return; }
+        if (ltIdx + 2 >= span.Length) { buf.Advance(ltIdx); RefillKeepingPartialTag(buf); return; }
         if (!IsTagNameBoundary(span[ltIdx + 2])) { buf.Advance(ltIdx + 2); return; }
 
         buf.Advance(ltIdx + 2);
@@ -611,6 +611,18 @@ internal static class SharedStringsByteParser
     }
 
     // ── Shared helpers ────────────────────────────────────────────────────────
+
+    // Refills after the caller left a partial tag at the front of the window.
+    // If Refill adds no bytes, the part ended inside the tag and the tag cannot complete.
+    // The method then drops the tag. Every scan loop stops on IsExhausted, so the scan ends.
+    // Without this step, a caller would retry the same partial tag forever.
+    private static void RefillKeepingPartialTag(ScanBuffer buf)
+    {
+        if (!buf.Refill())
+        {
+            buf.Advance(buf.Span.Length);
+        }
+    }
 
     private static void SkipToGt(ScanBuffer buf)
     {
