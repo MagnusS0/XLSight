@@ -471,4 +471,26 @@ public sealed class SharedStringsByteParserTests
         Assert.Equal(1, result.Count);
         Assert.Equal("", result.GetString(0)); // No <t> content found
     }
+
+    // Excel caps a cell at 32 767 characters, but other writers do not. An entry larger
+    // than the initial 256 KB staging buffer used to throw ArgumentException.
+    [Fact]
+    public void Parse_StringLargerThanInitialStagingBuffer_CapturedCorrectly()
+    {
+        string longText = new string('x', 1024 * 1024) + "&end";
+        using var stream = Utf8($"<sst><si><t>{longText.Replace("&", "&amp;")}</t></si><si><t>next</t></si></sst>");
+        SharedStringTable result = SharedStringsByteParser.Parse(stream);
+        Assert.Equal(2, result.Count);
+        Assert.Equal(longText, result.GetString(0));
+        Assert.Equal("next", result.GetString(1));
+    }
+
+    [Fact]
+    public void Parse_StringLargerThanMaximumStagingSize_ThrowsMalformedWorkbook()
+    {
+        string longText = new string('x', 17 * 1024 * 1024);
+        using var stream = Utf8($"<sst><si><t>{longText}</t></si></sst>");
+        SharedStringTable result = SharedStringsByteParser.Parse(stream);
+        Assert.Throws<MalformedWorkbookException>(() => result.GetString(0));
+    }
 }

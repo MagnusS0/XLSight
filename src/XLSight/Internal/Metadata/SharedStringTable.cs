@@ -55,7 +55,6 @@ internal sealed class SharedStringTable : ISharedStringSource, IDisposable
     private SharedStringsByteParser.ParseState? _parseState;
     private Stream? _sstStream;
     private ScanBuffer? _sstBuffer;
-    private byte[]? _stagingBuf;
     private ExceptionDispatchInfo? _startFailure;
     private readonly Lock _pumpLock = new();
 
@@ -265,12 +264,11 @@ internal sealed class SharedStringTable : ISharedStringSource, IDisposable
         _startFailure?.Throw();
         SharedStringsByteParser.ParseState state;
         ScanBuffer buffer;
-        byte[] stagingBuf;
         int declaredUniqueCount;
         try
         {
             state = SharedStringsByteParser.StartParser(
-                _sstStream!, out buffer, out stagingBuf, out declaredUniqueCount);
+                _sstStream!, out buffer, out declaredUniqueCount);
         }
         catch (Exception ex)
         {
@@ -279,7 +277,6 @@ internal sealed class SharedStringTable : ISharedStringSource, IDisposable
         }
 
         _sstBuffer  = buffer;
-        _stagingBuf = stagingBuf;
         _arena      = state.ArenaChunks;
         _info       = state.InfoChunks;
         _declaredUniqueCount = declaredUniqueCount;
@@ -295,10 +292,10 @@ internal sealed class SharedStringTable : ISharedStringSource, IDisposable
         // ScanBuffer does not own its source; release the zip entry (inflater) stream here.
         _sstStream?.Dispose();
         _sstStream = null;
-        if (_stagingBuf is not null)
+        if (_parseState is not null)
         {
-            ArrayPool<byte>.Shared.Return(_stagingBuf, clearArray: false);
-            _stagingBuf = null;
+            // The parser may have replaced the staging array while growing it.
+            ArrayPool<byte>.Shared.Return(_parseState.StagingBuf, clearArray: false);
         }
         _parseState = null;
     }

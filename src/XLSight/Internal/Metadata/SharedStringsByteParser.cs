@@ -13,7 +13,9 @@ namespace XLSight.Internal.Metadata;
 internal static class SharedStringsByteParser
 {
     // 256 KB covers Excel's maximum cell size (32 767 chars ≈ 131 KB UTF-8) with margin.
+    // Other writers ignore that limit, so the buffer grows on demand up to the maximum.
     private const int StagingCapacity = 256 * 1024;
+    private const int MaxStagingCapacity = 16 * 1024 * 1024;
 
     private const int ContextKeep = 20;
 
@@ -28,7 +30,6 @@ internal static class SharedStringsByteParser
     internal static ParseState StartParser(
         Stream stream,
         out ScanBuffer buffer,
-        out byte[] stagingBuf,
         out int declaredUniqueCount)
     {
         byte[] staging = ArrayPool<byte>.Shared.Rent(StagingCapacity);
@@ -42,7 +43,6 @@ internal static class SharedStringsByteParser
             throw;
         }
 
-        stagingBuf = staging;
         declaredUniqueCount = ReadDeclaredUniqueCount(buffer.Span);
         return new ParseState(staging, declaredUniqueCount);
     }
@@ -62,13 +62,42 @@ internal static class SharedStringsByteParser
         public int InfoChunkOffset;
         public int TotalStrings;
 
-        public readonly byte[] StagingBuf;
+        // Rented from ArrayPool; replaced by EnsureStagingCapacity. The owner returns the
+        // current array when parsing ends.
+        public byte[] StagingBuf;
         public int StagingLen;
 
         public ParseState(byte[] stagingBuf, int declaredUniqueCount)
         {
             StagingBuf = stagingBuf;
             InfoChunks = [new long[GetInitialInfoChunkLength(declaredUniqueCount)]];
+        }
+
+        /// <summary>
+        /// Grows <see cref="StagingBuf"/> so <paramref name="additional"/> more bytes fit
+        /// after <see cref="StagingLen"/>.
+        /// </summary>
+        /// <exception cref="MalformedWorkbookException">
+        /// The entry would exceed the maximum staging size.
+        /// </exception>
+        public void EnsureStagingCapacity(int additional)
+        {
+            long required = (long)StagingLen + additional;
+            if (required <= StagingBuf.Length)
+            {
+                return;
+            }
+
+            if (required > MaxStagingCapacity)
+            {
+                throw new MalformedWorkbookException("Shared string exceeds the supported maximum size.");
+            }
+
+            int size = (int)Math.Min(MaxStagingCapacity, Math.Max(required, (long)StagingBuf.Length * 2));
+            byte[] grown = ArrayPool<byte>.Shared.Rent(size);
+            StagingBuf.AsSpan(0, StagingLen).CopyTo(grown);
+            ArrayPool<byte>.Shared.Return(StagingBuf);
+            StagingBuf = grown;
         }
 
         /// <summary>
@@ -399,10 +428,7 @@ internal static class SharedStringsByteParser
             i += 6;
         }
 
-        if (state.StagingLen > state.StagingBuf.Length - 6)
-        {
-            throw new MalformedWorkbookException("Shared string exceeds the staging buffer capacity.");
-        }
+        state.EnsureStagingCapacity(6);
         int offset = textStart + candidate;
         state.StagingBuf.AsSpan(offset + 1, state.StagingLen - offset - 1)
             .CopyTo(state.StagingBuf.AsSpan(offset + 7));
@@ -469,8 +495,6 @@ internal static class SharedStringsByteParser
     // Leaves the buffer positioned AT the '<'.
     private static void CopyTextContent(ScanBuffer buf, ParseState state)
     {
-        byte[] staging = state.StagingBuf;
-
         while (true)
         {
             ReadOnlySpan<byte> span = buf.Span;
@@ -483,7 +507,8 @@ internal static class SharedStringsByteParser
             int stopIdx = span.IndexOfAny((byte)'<', (byte)'&');
             if (stopIdx < 0)
             {
-                span.CopyTo(staging.AsSpan(state.StagingLen));
+                state.EnsureStagingCapacity(span.Length);
+                span.CopyTo(state.StagingBuf.AsSpan(state.StagingLen));
                 state.StagingLen += span.Length;
                 buf.Advance(span.Length);
                 if (buf.CanReadMore) { buf.Refill(); }
@@ -492,7 +517,8 @@ internal static class SharedStringsByteParser
 
             if (stopIdx > 0)
             {
-                span.Slice(0, stopIdx).CopyTo(staging.AsSpan(state.StagingLen));
+                state.EnsureStagingCapacity(stopIdx);
+                span.Slice(0, stopIdx).CopyTo(state.StagingBuf.AsSpan(state.StagingLen));
                 state.StagingLen += stopIdx;
             }
 
@@ -520,6 +546,9 @@ internal static class SharedStringsByteParser
         var span   = buf.Span;
         var window = span.Length > 16 ? span.Slice(0, 16) : span;
         int semi   = window.IndexOf((byte)';');
+
+        // Worst case is an unknown entity copied verbatim: '&' + body (at most 15) + ';'.
+        state.EnsureStagingCapacity(window.Length + 2);
 
         if (semi <= 0)
         {
