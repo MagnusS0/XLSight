@@ -101,7 +101,10 @@ loading it all at once. Each step returns a small result:
 See [Use with AI agents](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Query#use-with-ai-agents)
 for a tool example.
 
-![How an agent reads an unknown workbook with XLSight: Analyze to orient, AnalyzeLayout to locate the table, ReadRange to peek at a few rows, and ExecuteQuery to ask a grouped question](https://raw.githubusercontent.com/MagnusS0/XLSight/master/docs/images/agent-workflow.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MagnusS0/XLSight/master/docs/images/agent-workflow-dark.png">
+  <img src="https://raw.githubusercontent.com/MagnusS0/XLSight/master/docs/images/agent-workflow.png" alt="How an agent reads an unknown workbook with XLSight: Analyze to orient, AnalyzeLayout to locate the table, ReadRange to peek at a few rows, and ExecuteQuery to ask a grouped question">
+</picture>
 
 ## Documentation
 

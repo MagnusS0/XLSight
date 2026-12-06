@@ -6,7 +6,10 @@ XLSight.Query adds single-pass queries to
 [XLSight](https://github.com/MagnusS0/XLSight). It can filter, group, aggregate,
 project, and order worksheet data without a database.
 
-![XLSight.Query filters, groups, and aggregates a worksheet range in one pass and keeps one running state per group](https://raw.githubusercontent.com/MagnusS0/XLSight/master/docs/images/query.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MagnusS0/XLSight/master/docs/images/query-dark.png">
+  <img src="https://raw.githubusercontent.com/MagnusS0/XLSight/master/docs/images/query.png" alt="XLSight.Query filters, groups, and aggregates a worksheet range in one pass and keeps one running state per group">
+</picture>
 
 ## Installation
 
