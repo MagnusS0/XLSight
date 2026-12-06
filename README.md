@@ -94,7 +94,7 @@ loading it all at once. Each step returns a small result:
 
 1. **Analyze** (`XLSight`): list sheets, used ranges, tables, and column profiles without
    reading cell data. A host can turn this into a short summary for an LLM.
-2. **Lay out** (`XLSight.Layout`): for the sheets that matter, find label axes, data blocks, and
+2. **Layout** (`XLSight.Layout`): for the sheets that matter, find label axes, data blocks, and
    table groups.
 3. **Query** (`XLSight.Query`): filter, group, and aggregate the chosen ranges in one streaming
    pass, so only the answer comes back. When layout inference does not fit a sheet, read the
