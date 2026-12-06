@@ -19,6 +19,18 @@ internal static class StylesParser
             return StyleTable.Default;
         }
 
+        try
+        {
+            return ParseCore(stylesStream);
+        }
+        catch (XmlException exception)
+        {
+            throw new MalformedWorkbookException("Workbook styles XML is corrupt.", exception);
+        }
+    }
+
+    private static StyleTable ParseCore(Stream stylesStream)
+    {
         using var reader = XmlReader.Create(stylesStream, _settings);
 
         bool inNumFmts = false, inCellXfs = false;
