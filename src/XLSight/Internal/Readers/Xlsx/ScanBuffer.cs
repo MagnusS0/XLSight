@@ -73,7 +73,9 @@ internal sealed class ScanBuffer : IDisposable
 
     /// <summary>
     /// Shifts unconsumed bytes to the front of the buffer and reads more from the stream.
-    /// Returns <see langword="false"/> when the stream is exhausted and no bytes remain.
+    /// Returns <see langword="false"/> when no bytes remain, or when the call neither
+    /// reclaimed consumed bytes nor read new ones: the window is unchanged, so a caller
+    /// that retries the same parse would loop forever (a part truncated mid-tag).
     /// <para>
     /// When inside a <see cref="TryWithoutIO"/> call this method is a no-op: it skips
     /// both compaction and the stream read, sets the skipped flag, and returns
@@ -91,6 +93,7 @@ internal sealed class ScanBuffer : IDisposable
         }
 
         // Shift unconsumed bytes to the front.
+        bool progressed = _start > 0;
         int remaining = _end - _start;
         if (_start > 0)
         {
@@ -125,17 +128,18 @@ internal sealed class ScanBuffer : IDisposable
                 else
                 {
                     _end += bytesRead;
+                    progressed = true;
                 }
             }
         }
 
-        return _end > 0;
+        return _end > 0 && progressed;
     }
 
     /// <summary>
     /// Compacts unconsumed bytes to the front of the buffer, then reads more data from the
-    /// stream asynchronously.  Returns <see langword="false"/> when the stream is exhausted
-    /// and no bytes remain in the buffer.
+    /// stream asynchronously.  Returns <see langword="false"/> when no bytes remain, or when
+    /// the call neither reclaimed consumed bytes nor read new ones (see <see cref="Refill"/>).
     /// </summary>
     /// <remarks>
     /// Because <see cref="TryWithoutIO"/> skips compaction, the buffer start pointer is
@@ -153,6 +157,7 @@ internal sealed class ScanBuffer : IDisposable
         _ioSkipped = false;
 
         // Compact unconsumed bytes to the front.
+        bool progressed = _start > 0;
         int remaining = _end - _start;
         if (_start > 0 && remaining > 0)
         {
@@ -180,10 +185,11 @@ internal sealed class ScanBuffer : IDisposable
                 }
                 _end += bytesRead;
                 space -= bytesRead;
+                progressed = true;
             }
         }
 
-        return _end > _start;
+        return _end > _start && progressed;
     }
 
     /// <summary>

@@ -401,4 +401,83 @@ public sealed class SheetCursorTests
         Assert.Equal(2, cursor.Current.RowIndex);
         Assert.False(cursor.MoveNext());
     }
+
+    // ── Truncated and malformed sheet XML ─────────────────────────────────────
+
+    // A sheet part can end inside a tag. The cursor must return the complete rows and
+    // then stop, on both the synchronous and the no-I/O async path.
+    public static TheoryData<string> TruncatedTails => new()
+    {
+        """<row r="2" """,
+        """<row r="2"><c r="A2" """,
+        """<row r="2"><c r="A2"><v>2</v></c></ro""",
+        "</sheetDa",
+    };
+
+    private static string TruncatedSheet(string tail) =>
+        $"""<worksheet xmlns="{Ns}"><sheetData><row r="1"><c r="A1"><v>1</v></c></row>{tail}""";
+
+    [Theory]
+    [MemberData(nameof(TruncatedTails))]
+    public async Task MoveNext_SheetTruncatedInsideTag_StopsAfterCompleteRows(string tail)
+    {
+        List<int> rows = await Task.Run(() =>
+        {
+            using var cursor = OpenCursor(TruncatedSheet(tail));
+            var seen = new List<int>();
+            while (cursor.MoveNext()) { seen.Add(cursor.Current.RowIndex); }
+            return seen;
+        }).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, rows[0]);
+    }
+
+    [Theory]
+    [MemberData(nameof(TruncatedTails))]
+    public async Task TryParseNext_SheetTruncatedInsideTag_Terminates(string tail)
+    {
+        using var cursor = OpenCursor(TruncatedSheet(tail));
+        var rows = new List<int>();
+        int attempts = 0;
+        while (attempts++ < 1000)
+        {
+            if (cursor.TryParseNext(out var row))
+            {
+                rows.Add(row.RowIndex);
+                continue;
+            }
+
+            if (cursor.IsSheetDone) { break; }
+            if (!await cursor.RefillAsync(TestContext.Current.CancellationToken)) { break; }
+        }
+
+        Assert.True(attempts < 1000, "TryParseNext/RefillAsync loop did not terminate.");
+        Assert.Equal(1, rows[0]);
+    }
+
+    [Fact]
+    public void MoveNext_CellColumnLeftOfFirstCell_KeepsEveryCell()
+    {
+        using var cursor = OpenCursor($"""
+            <worksheet xmlns="{Ns}">
+              <sheetData>
+                <row r="1"><c r="D1"><v>4</v></c><c r="B1"><v>2</v></c><c r="E1"><v>5</v></c><c r="A1"><v>1</v></c></row>
+                <row r="2"><c r="A2"><v>9</v></c></row>
+              </sheetData>
+            </worksheet>
+            """);
+
+        Assert.True(cursor.MoveNext());
+        ExcelRow row = cursor.Current;
+        Assert.Equal(1.0, row.GetCell(1).AsNumber());
+        Assert.Equal(2.0, row.GetCell(2).AsNumber());
+        Assert.True(row.GetCell(3).IsEmpty);
+        Assert.Equal(4.0, row.GetCell(4).AsNumber());
+        Assert.Equal(5.0, row.GetCell(5).AsNumber());
+
+        Assert.True(cursor.MoveNext());
+        Assert.Equal(9.0, cursor.Current.GetCell(1).AsNumber());
+        Assert.Equal(1, cursor.Current.Cells.Length);
+        Assert.False(cursor.MoveNext());
+    }
 }

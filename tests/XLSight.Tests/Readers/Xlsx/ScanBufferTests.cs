@@ -428,4 +428,24 @@ public sealed class ScanBufferTests
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
+
+    [Fact]
+    public void Refill_StreamExhaustedWithNothingConsumed_ReturnsFalse()
+    {
+        using var stream = MakeStream("<row r=\"2\"");
+        using var buf = new ScanBuffer(stream);
+        // The constructor already buffered every byte; a refill that consumes nothing and
+        // reads nothing cannot change what a retrying parser sees.
+        Assert.False(buf.Refill());
+        Assert.Equal(10, buf.Span.Length);
+    }
+
+    [Fact]
+    public async Task RefillAsync_StreamExhaustedWithNothingConsumed_ReturnsFalse()
+    {
+        using var stream = MakeStream("<row r=\"2\"");
+        using var buf = new ScanBuffer(stream);
+        Assert.False(await buf.RefillAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(10, buf.Span.Length);
+    }
 }
