@@ -134,6 +134,28 @@ public sealed class RegionOrientationClassificationTests
     }
 
     [Fact]
+    public void AnalyzeSheet_CellsOutOfColumnOrder_RegionCoversEveryColumn()
+    {
+        const string sheetXml = """
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>
+                <row r="1"><c r="D1"><v>4</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c><c r="A1"><v>1</v></c></row>
+                <row r="2"><c r="C2"><v>7</v></c><c r="A2"><v>5</v></c><c r="B2"><v>6</v></c><c r="D2"><v>8</v></c></row>
+                <row r="3"><c r="A3"><v>9</v></c><c r="B3"><v>10</v></c><c r="C3"><v>11</v></c><c r="D3"><v>12</v></c></row>
+              </sheetData>
+            </worksheet>
+            """;
+        using var ms = BuildWorkbook(sheetXml, """<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>""");
+        using var workbook = ExcelWorkbook.Open(ms);
+
+        SheetInfo info = workbook.AnalyzeSheet("Data");
+
+        var inferred = Assert.IsType<SheetAnalysisInferred>(info.Inferred);
+        RegionInfo region = Assert.Single(inferred.Regions);
+        Assert.Equal(ExcelRange.Parse("A1:D3"), region.Range);
+    }
+
+    [Fact]
     public void CrosstabAndNormalTable_ClassifiedByOrientation()
     {
         using var ms = BuildWorkbook(SheetXml, SstXml);
