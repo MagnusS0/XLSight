@@ -217,11 +217,11 @@ Inside emphasis markers, DocSight escapes `*`, `_`, `~`, and `` ` `` uncondition
 
 <a id="md-lnk-02"></a>**MD-LNK-02 Destination formatting.** In destinations, `<`, `>`, `|`, and control characters are percent-encoded (`%3C`, `%3E`, `%7C`, `%XX`). If the destination contains whitespace or parentheses, DocSight wraps it in `<...>`.
 
-<a id="md-lnk-03"></a>**MD-LNK-03 Empty or unusable links.** A link with no destination renders its content as plain inline text. A link with empty link text renders the destination as the link text (`[url](url)`), except for internal links, which render nothing.
+<a id="md-lnk-03"></a>**MD-LNK-03 Empty or unusable links.** A link with no destination renders its content as plain inline text. A link with empty link text renders the destination as the link text (`[url](url)`), except for internal links, which render nothing. A destination longer than 4096 bytes is not usable. A link inside link text starts no second link: its text stays in the outer link.
 
 <a id="md-lnk-04"></a>**MD-LNK-04 Internal links.** `w:hyperlink w:anchor` and `HYPERLINK \l "name"` render as `[link text](#name)`, where `name` is the bookmark name. DocSight keeps ASCII letters, digits, `-`, `.`, `_`, and `~` in the fragment and percent-encodes every other UTF-8 byte (`%XX`). DocSight does not check that the target exists, so a link to a missing bookmark stays a link.
 
-DocSight writes `<a id="name"></a>` at the position of each `w:bookmarkStart`, whether or not a link targets it. It skips `_GoBack` and every name that starts with `_Toc`. Links in the result of a table of contents are not links in the output ([MD-SPC-07](#md-spc-07)), so those bookmarks need no anchor. In the id, DocSight writes the name as it is, except that `&`, `<`, `>`, and `"` become entities and `|` in a table cell becomes `&#124;`. Duplicate names produce duplicate anchors.
+DocSight writes `<a id="name"></a>` at the position of each `w:bookmarkStart`, whether or not a link targets it. A paragraph holds at most 64 anchors, and a name longer than 1024 bytes gets no anchor. It skips `_GoBack` and every name that starts with `_Toc`. Links in the result of a table of contents are not links in the output ([MD-SPC-07](#md-spc-07)), so those bookmarks need no anchor. In the id, DocSight writes the name as it is, except that `&`, `<`, `>`, and `"` become entities and `|` in a table cell becomes `&#124;`. Duplicate names produce duplicate anchors.
 
 - The anchor sits in the inline flow at the bookmark position. In a heading it is part of the heading text ([MD-BLK-06](#md-blk-06)). Inside link text, DocSight writes it directly before the link.
 - A `bookmarkStart` outside a paragraph (child of the body, a row, or a cell), and an anchor in a paragraph with no other visible content, move to the start of the next paragraph in the same container. If there is none, DocSight drops the anchor.
@@ -425,7 +425,7 @@ A `w:sdt` that wraps `w:tr` elements is also transparent. DocSight renders the r
 
 **Deviation from anydoc:** anydoc reads only direct `w:tr` children of a table, so rows inside a row-level `w:sdt` are lost. DocSight renders them.
 
-<a id="md-spc-03"></a>**MD-SPC-03 Checkboxes.** A `w14:checkbox` content control and a legacy form-field checkbox (`w:ffData/w:checkBox`) render `[x] ` when checked and `[ ] ` when not checked, followed by the content of the control. The state of a `w14:checkbox` comes from `w14:checked`. The state of a legacy checkbox comes from `w:checked`, or from `w:default` if `w:checked` is absent. DocSight does not render the glyph text inside the control, so the state appears once.
+<a id="md-spc-03"></a>**MD-SPC-03 Checkboxes.** A `w14:checkbox` content control and a legacy form-field checkbox (`w:ffData/w:checkBox`) render `[x] ` when checked and `[ ] ` when not checked, followed by the content of the control. The state of a `w14:checkbox` comes from `w14:checked`. The state of a legacy checkbox comes from `w:checked`, or from `w:default` if `w:checked` is absent. DocSight does not render the content of a `w14:checkbox` control, which is its glyph, so the state appears once.
 
 ```markdown
 [x] Terms accepted

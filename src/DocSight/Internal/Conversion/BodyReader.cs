@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.Text;
 using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
+using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
 
@@ -15,22 +15,37 @@ namespace DocSight.Internal.Conversion;
 /// <remarks>
 /// <para>
 /// The mode of an element decides how its children are read. An element that the current slice does
-/// not render (tables, lists, fields, links, notes and drawings are later slices) gets the skip mode,
-/// and the OOXML reader hides its whole subtree. The text of table cells, content controls and
-/// fields still reaches the output as ordinary paragraph text.
+/// not render (tables, lists, notes and drawings are later slices) gets the skip mode,
+/// and the OOXML reader hides its whole subtree. The text of table cells reaches the output as ordinary
+/// paragraph text.
 /// </para>
 /// <para>
 /// The reader resolves the paragraph style and the run properties lazily, when the first run
 /// content arrives, because <c>w:pPr</c> and <c>w:rPr</c> come before the content. A <c>w:pStyle</c> that
 /// follows the first run of its paragraph does not apply to that paragraph.
 /// </para>
+/// <para>
+/// The reader shows the accepted view of tracked changes (MD-SPC-04), content controls (MD-SPC-02,
+/// MD-SPC-03), fields (MD-SPC-05, MD-SPC-07), links (MD-LNK-01 to MD-LNK-07) and bookmark anchors. Every piece of run content
+/// reaches the paragraph buffer through <see cref="Accepts"/>, which is the one place that decides whether text is
+/// shown. The code that belongs to one feature is in <c>BodyReader.Paragraphs.cs</c>
+/// (paragraph ends and merged paragraphs) and <c>BodyReader.Inline.cs</c> (fields, links, controls and anchors).
+/// </para>
 /// </remarks>
-internal sealed class BodyReader
+internal sealed partial class BodyReader : IDisposable
 {
     private const RunToggles EmphasisMask = RunToggles.Bold | RunToggles.Italic | RunToggles.Strike;
 
+    // Bits of the per-depth flags: what an element must undo when it ends.
+    private const byte FlagPlaceholder = 1;
+    private const byte FlagCheckbox = 2;
+    private const byte FlagToc = 4;
+    private const byte FlagLink = 8;
+    private const byte FlagContainer = 16;
+
     private readonly OoxmlReader _reader;
     private readonly StyleTable _styles;
+    private readonly RelationshipTable _relationships;
     private readonly MarkdownBlockWriter _writer;
     private readonly InlineBuffer _buffer;
     private readonly TextCleaner _cleaner;
@@ -39,6 +54,9 @@ internal sealed class BodyReader
 
     // For a content control: the mode that its content has, which is the mode of the control's parent.
     private readonly Mode[] _contentModes = new Mode[OoxmlReader.MaxElementDepth + 1];
+
+    private readonly byte[] _depthFlags = new byte[OoxmlReader.MaxElementDepth + 1];
+    private readonly int[] _fieldIndexes = new int[OoxmlReader.MaxElementDepth + 1];
 
     // Tables have no rendering of their own yet, so their paragraphs are written as plain paragraphs.
     private int _tableDepth;
@@ -62,6 +80,7 @@ internal sealed class BodyReader
     public BodyReader(
         OoxmlReader reader,
         StyleTable styles,
+        RelationshipTable relationships,
         MarkdownBlockWriter writer,
         InlineBuffer buffer,
         TextCleaner cleaner,
@@ -69,13 +88,19 @@ internal sealed class BodyReader
     {
         _reader = reader;
         _styles = styles;
+        _relationships = relationships;
         _writer = writer;
         _buffer = buffer;
         _cleaner = cleaner;
         _recorder = recorder;
+        _destination = System.Buffers.ArrayPool<byte>.Shared.Rent(InlineBuffer.MaxDestinationBytes);
         if (recorder is not null)
         {
             _insertions = new TextInsertions();
+            _chainFeatures = [];
+            _tocOurs = new StringBuilder();
+            _tocAnydoc = new StringBuilder();
+            _checkboxGlyph = new StringBuilder();
         }
     }
 
@@ -91,6 +116,11 @@ internal sealed class BodyReader
     {
         if (!_reader.Read())
         {
+            if (!Ended && !Stopped)
+            {
+                FlushHeldParagraphs();
+            }
+
             Ended = true;
             return;
         }
@@ -114,17 +144,43 @@ internal sealed class BodyReader
         }
     }
 
+    /// <summary>Returns the pooled arrays.</summary>
+    public void Dispose()
+    {
+        _fields.Dispose();
+        byte[] destination = _destination;
+        _destination = [];
+        if (destination.Length > 0)
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(destination);
+        }
+    }
+
     private void OnStart()
     {
         int depth = _reader.Depth;
         Mode parent = depth == 0 ? Mode.Top : _modes[depth - 1];
         Mode mode = Mode.Skip;
-        if (_reader.Namespace == NsClass.W && parent != Mode.Skip)
+        _depthFlags[depth] = 0;
+        if (parent != Mode.Skip)
         {
-            mode = Classify(parent, _reader.LocalName, depth);
+            if (_reader.Namespace == NsClass.W)
+            {
+                mode = Classify(parent, _reader.LocalName, depth);
+            }
+            else if (_reader.Namespace == NsClass.W14)
+            {
+                mode = ClassifyW14(parent, _reader.LocalName);
+            }
         }
 
         _modes[depth] = mode;
+        EnterMode(mode, parent, depth);
+    }
+
+    // Starts what an element of the given mode needs: a paragraph, a run, a table, a field.
+    private void EnterMode(Mode mode, Mode parent, int depth)
+    {
         switch (mode)
         {
             case Mode.Skip:
@@ -139,6 +195,7 @@ internal sealed class BodyReader
                 _runResolved = false;
                 break;
             case Mode.Table:
+                FlushHeldParagraphs();
                 if (parent is Mode.Blocks)
                 {
                     _writer.EnterTable();
@@ -146,45 +203,95 @@ internal sealed class BodyReader
                 }
 
                 break;
-            case Mode.Text:
+            case Mode.Row:
+                _rowDepths[_rowTop++] = depth;
+                break;
+            case Mode.Text or Mode.InstrText:
                 _cleaner.Reset();
+                break;
+            case Mode.Hyperlink:
+                BeginHyperlink(depth);
+                break;
+            case Mode.SimpleField:
+                BeginSimpleField(depth);
+                break;
+            case Mode.FieldChar:
+                ApplyFieldChar();
+                break;
+            case Mode.Control:
+                _controls[_controlTop++] = default;
+                break;
+            case Mode.CheckBox:
+                _legacyChecked = -1;
+                _legacyDefault = false;
                 break;
         }
     }
 
     private void OnEnd()
     {
-        switch (_modes[_reader.Depth])
+        int depth = _reader.Depth;
+        byte flags = _depthFlags[depth];
+        if (flags != 0)
+        {
+            EndFlaggedElement(flags);
+        }
+
+        switch (_modes[depth])
         {
             case Mode.Paragraph:
                 FinishParagraph();
                 break;
-            case Mode.Table when _reader.Depth == 0 || _modes[_reader.Depth - 1] is Mode.Blocks:
+            case Mode.Table when depth == 0 || _modes[depth - 1] is Mode.Blocks:
                 _writer.ExitTable();
                 _tableDepth--;
                 break;
+            case Mode.Row:
+                EndRow(depth);
+                break;
+            case Mode.SimpleField:
+                EndSimpleField(depth);
+                break;
+            case Mode.Control:
+                _controlTop--;
+                break;
+            case Mode.CheckBox:
+                EmitLegacyCheckbox();
+                break;
+        }
+
+        if (_heldParagraphs && depth < _heldDepth)
+        {
+            // The container of the held paragraph ends, so no paragraph follows it in its container.
+            FlushHeldParagraphs();
+        }
+
+        if ((flags & FlagContainer) != 0)
+        {
+            _pendingAnchors.Clear();
         }
     }
 
     private void OnText()
     {
-        if (_reader.Depth == 0 || _modes[_reader.Depth - 1] != Mode.Text)
+        if (_reader.Depth == 0)
         {
             return;
         }
 
-        EnsureRun();
-        if (_run.IsHidden)
+        Mode parent = _modes[_reader.Depth - 1];
+        if (parent == Mode.InstrText)
         {
-            if (_recorder is not null)
+            _fields.AppendInstruction(_cleaner.Clean(_reader.Text, _reader.IsCData));
+        }
+        else if (parent == Mode.Text)
+        {
+            ReadOnlySpan<byte> cleaned = _cleaner.Clean(_reader.Text, _reader.IsCData);
+            if (Accepts(cleaned))
             {
-                _recorder.Dropped("MD-DOC-05", _cleaner.Clean(_reader.Text, _reader.IsCData));
+                AppendVisible(cleaned);
             }
-
-            return;
         }
-
-        AppendVisible(_cleaner.Clean(_reader.Text, _reader.IsCData));
     }
 
     // Decides the mode of a start element from its parent's mode, and applies the element's own effect when it has one.
@@ -192,35 +299,10 @@ internal sealed class BodyReader
     {
         switch (parent)
         {
-            case Mode.Top:
-                return Is(local, "document"u8) ? Mode.Root : Mode.Skip;
-            case Mode.Root:
-                return Is(local, "body"u8) ? Mode.Blocks : Mode.Skip;
-            case Mode.Blocks:
-                if (Is(local, "p"u8))
-                {
-                    return Mode.Paragraph;
-                }
-
-                if (Is(local, "tbl"u8))
-                {
-                    return Mode.Table;
-                }
-
-                return Wrapper(local, Mode.Blocks, depth, allowTracked: true);
-            case Mode.Table:
-                return Is(local, "tr"u8) ? Mode.Row : Wrapper(local, Mode.Table, depth, allowTracked: false);
-            case Mode.Row:
-                return Is(local, "tc"u8) ? Mode.Blocks : Wrapper(local, Mode.Row, depth, allowTracked: false);
-            case Mode.Paragraph:
-                if (Is(local, "pPr"u8))
-                {
-                    return Mode.ParagraphProperties;
-                }
-
-                return ClassifyInline(local, depth);
-            case Mode.Inline:
-                return ClassifyInline(local, depth);
+            case Mode.Top or Mode.Root or Mode.Blocks or Mode.Table or Mode.Row or Mode.RowProperties:
+                return ClassifyStructure(parent, local, depth);
+            case Mode.Paragraph or Mode.Inline or Mode.Hyperlink or Mode.SimpleField:
+                return parent == Mode.Paragraph && Is(local, "pPr"u8) ? Mode.ParagraphProperties : ClassifyInline(local, depth);
             case Mode.Run:
                 return ClassifyRunChild(local);
             case Mode.Ruby:
@@ -228,14 +310,143 @@ internal sealed class BodyReader
             case Mode.RunProperties:
                 ApplyRunProperty(local);
                 return Mode.Skip;
-            case Mode.ParagraphProperties:
-                ApplyParagraphProperty(local);
+            case Mode.ParagraphProperties or Mode.ParagraphMarkProperties:
+                return ClassifyParagraphProperty(parent, local);
+            case Mode.Control or Mode.ControlProperties or Mode.DocPart:
+                return ClassifyControl(parent, local, depth);
+            case Mode.FieldChar:
+                return Is(local, "ffData"u8) ? Mode.FormField : Mode.Skip;
+            case Mode.FormField:
+                return Is(local, "checkBox"u8) ? Mode.CheckBox : Mode.Skip;
+            case Mode.CheckBox:
+                ApplyLegacyCheckboxProperty(local);
                 return Mode.Skip;
-            case Mode.Control:
-                return Is(local, "sdtContent"u8) ? _contentModes[depth - 1] : Mode.Skip;
             default:
                 return Mode.Skip;
         }
+    }
+
+    // The block structure: the document, the body, tables, rows and cells.
+    private Mode ClassifyStructure(Mode parent, ReadOnlySpan<byte> local, int depth)
+    {
+        switch (parent)
+        {
+            case Mode.Top:
+                return Is(local, "document"u8) ? Mode.Root : Mode.Skip;
+            case Mode.Root:
+                if (!Is(local, "body"u8))
+                {
+                    return Mode.Skip;
+                }
+
+                _depthFlags[depth] |= FlagContainer;
+                return Mode.Blocks;
+            case Mode.Blocks:
+                if (Is(local, "p"u8))
+                {
+                    return Mode.Paragraph;
+                }
+
+                return Is(local, "tbl"u8) ? Mode.Table : Wrapper(local, Mode.Blocks, depth, allowTracked: true);
+            case Mode.Table:
+                return Is(local, "tr"u8) ? Mode.Row : Wrapper(local, Mode.Table, depth, allowTracked: false);
+            case Mode.Row:
+                if (Is(local, "trPr"u8))
+                {
+                    return Mode.RowProperties;
+                }
+
+                if (!Is(local, "tc"u8))
+                {
+                    return Wrapper(local, Mode.Row, depth, allowTracked: false);
+                }
+
+                _depthFlags[depth] |= FlagContainer;
+                return Mode.Blocks;
+            default:
+                // A tracked deletion of the row. The reader skips the other row properties.
+                if (Is(local, "del"u8))
+                {
+                    MarkRowDeleted();
+                }
+
+                return Mode.Skip;
+        }
+    }
+
+    private Mode ClassifyParagraphProperty(Mode parent, ReadOnlySpan<byte> local)
+    {
+        if (parent == Mode.ParagraphMarkProperties)
+        {
+            // Only a tracked deletion of the paragraph mark counts. A moved, inserted or changed mark does not (MD-SPC-04).
+            if (Is(local, "del"u8))
+            {
+                _markDeleted = true;
+            }
+
+            return Mode.Skip;
+        }
+
+        if (Is(local, "rPr"u8))
+        {
+            return Mode.ParagraphMarkProperties;
+        }
+
+        ApplyParagraphProperty(local);
+        return Mode.Skip;
+    }
+
+    private Mode ClassifyControl(Mode parent, ReadOnlySpan<byte> local, int depth)
+    {
+        switch (parent)
+        {
+            case Mode.Control:
+                if (Is(local, "sdtPr"u8))
+                {
+                    return Mode.ControlProperties;
+                }
+
+                return Is(local, "sdtContent"u8) ? StartControlContent(depth) : Mode.Skip;
+            case Mode.ControlProperties:
+                if (Is(local, "showingPlcHdr"u8))
+                {
+                    _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> value);
+                    _controls[_controlTop - 1].Placeholder = OoxmlValues.IsOn(value);
+                    return Mode.Skip;
+                }
+
+                return Is(local, "docPartObj"u8) ? Mode.DocPart : Mode.Skip;
+            default:
+                if (Is(local, "docPartGallery"u8))
+                {
+                    _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> gallery);
+                    _controls[_controlTop - 1].IsToc = Ascii.EqualsIgnoreCase(gallery, "Table of Contents"u8);
+                }
+
+                return Mode.Skip;
+        }
+    }
+
+    // The elements of the Word 2010 namespace that a content control uses for a check box.
+    private Mode ClassifyW14(Mode parent, ReadOnlySpan<byte> local)
+    {
+        if (parent == Mode.ControlProperties && Is(local, "checkbox"u8))
+        {
+            _controls[_controlTop - 1].HasCheckbox = true;
+            return Mode.Checkbox14;
+        }
+
+        if (parent == Mode.Checkbox14 && Is(local, "checked"u8))
+        {
+            if (!_reader.TryGetAttribute(NsClass.W14, "val"u8, out ReadOnlySpan<byte> value))
+            {
+                _reader.TryGetWordAttribute("val"u8, out value);
+            }
+
+            _controls[_controlTop - 1].Checked = OoxmlValues.IsOn(value);
+        }
+
+        return Mode.Skip;
     }
 
     private Mode ClassifyInline(ReadOnlySpan<byte> local, int depth)
@@ -245,16 +456,32 @@ internal sealed class BodyReader
             return Mode.Run;
         }
 
-        if (Is(local, "hyperlink"u8) || Is(local, "fldSimple"u8) || Is(local, "smartTag"u8) || Is(local, "bdo"u8) || Is(local, "dir"u8))
+        if (Is(local, "hyperlink"u8))
+        {
+            return Mode.Hyperlink;
+        }
+
+        if (Is(local, "fldSimple"u8))
+        {
+            return Mode.SimpleField;
+        }
+
+        if (Is(local, "smartTag"u8) || Is(local, "bdo"u8) || Is(local, "dir"u8))
         {
             return Mode.Inline;
+        }
+
+        if (Is(local, "bookmarkStart"u8))
+        {
+            AddAnchor(inParagraph: true);
+            return Mode.Skip;
         }
 
         return Wrapper(local, Mode.Inline, depth, allowTracked: true);
     }
 
     // The elements that pass their content through to the mode of their parent. A tracked insertion is
-    // kept, a tracked deletion is skipped (MD-SPC-04 is completed in a later slice).
+    // kept, and a tracked deletion is skipped (MD-SPC-04). Other markup does nothing.
     private Mode Wrapper(ReadOnlySpan<byte> local, Mode transparentMode, int depth, bool allowTracked)
     {
         if (Is(local, "sdt"u8))
@@ -266,6 +493,11 @@ internal sealed class BodyReader
         if (Is(local, "customXml"u8) || (allowTracked && (Is(local, "ins"u8) || Is(local, "moveTo"u8))))
         {
             return transparentMode;
+        }
+
+        if (Is(local, "bookmarkStart"u8))
+        {
+            AddAnchor(inParagraph: false);
         }
 
         return Mode.Skip;
@@ -294,6 +526,10 @@ internal sealed class BodyReader
                 return Mode.Ruby;
             case 3 when Is(local, "rPr"u8):
                 return Mode.RunProperties;
+            case 7 when Is(local, "fldChar"u8):
+                return Mode.FieldChar;
+            case 9 when Is(local, "instrText"u8):
+                return Mode.InstrText;
             case 13 when Is(local, "noBreakHyphen"u8):
                 ApplyNoBreakHyphen();
                 return Mode.Skip;
@@ -351,8 +587,7 @@ internal sealed class BodyReader
         else if (type.SequenceEqual("page"u8) || type.SequenceEqual("column"u8))
         {
             // A page or column break is layout. It only keeps the words on both sides apart (MD-BLK-09).
-            EnsureRun();
-            if (!_run.IsHidden && _buffer.TextLength > 0 && !IsAsciiWhiteSpace(_buffer.Text[^1]))
+            if (Accepts(default) && _buffer.TextLength > 0 && !IsAsciiWhiteSpace(_buffer.Text[^1]))
             {
                 AppendVisible(" "u8);
             }
@@ -370,8 +605,12 @@ internal sealed class BodyReader
 
         Span<byte> utf8 = stackalloc byte[4];
         ReadOnlySpan<byte> text = utf8[..rune.EncodeToUtf8(utf8)];
-        EnsureRun();
-        if (!_run.IsHidden && _recorder is not null)
+        if (!Accepts(text))
+        {
+            return;
+        }
+
+        if (_recorder is not null)
         {
             // A letter or digit fuses with the words around it, so it is reported with them. Other symbols are reported alone.
             if (Rune.IsLetterOrDigit(rune))
@@ -384,29 +623,18 @@ internal sealed class BodyReader
             }
         }
 
-        EmitRunText(text);
+        AppendVisible(text, addedByDocSight: true);
     }
 
     private void ApplyNoBreakHyphen()
     {
-        EnsureRun();
-        if (_run.IsHidden)
+        if (!Accepts(default))
         {
             return;
         }
 
         _insertions?.Add(_buffer.TextLength, 1, "MD-INL-06");
-        EmitRunText("-"u8);
-    }
-
-    private void BeginParagraph()
-    {
-        _paragraphStyle = -1;
-        _directOutlineLevel = -1;
-        _paragraphResolved = false;
-        _paragraphVisible = false;
-        _buffer.Clear();
-        _insertions?.Clear();
+        AppendVisible("-"u8, addedByDocSight: true);
     }
 
     private void EnsureParagraph()
@@ -433,20 +661,65 @@ internal sealed class BodyReader
         _run = _styles.ResolveRun(_paragraphBase, _characterStyle, in _direct);
     }
 
-    private void EmitRunText(ReadOnlySpan<byte> cleaned)
+    // Tests whether content of the current run is shown, and reports the reason when it is not. The report text is the
+    // words that are dropped, or empty for content that has no words. This is the only gate between run content and the paragraph buffer.
+    private bool Accepts(ReadOnlySpan<byte> text)
     {
         EnsureRun();
         if (_run.IsHidden)
         {
-            _recorder?.Dropped("MD-DOC-05", cleaned);
-            return;
+            _recorder?.Dropped("MD-DOC-05", text);
+            return false;
         }
 
-        AppendVisible(cleaned);
+        if (_placeholderDepth > 0)
+        {
+            _recorder?.Dropped("MD-SPC-02", text);
+            return false;
+        }
+
+        if (_deletedRows > 0)
+        {
+            _recorder?.Dropped("MD-SPC-04", text);
+            return false;
+        }
+
+        if (_checkboxDepth > 0)
+        {
+            // The check box writes its own state, so the glyph of the control is not shown (MD-SPC-03).
+            _checkboxGlyph?.Append(Encoding.UTF8.GetString(text));
+            return false;
+        }
+
+        if (_fields.InInstruction)
+        {
+            return false;
+        }
+
+        if (_pageRefDepth > 0)
+        {
+            if (_tocAnydoc is not null && !text.IsEmpty)
+            {
+                _tocAnydoc.Append(Encoding.UTF8.GetString(text));
+                _tocDropped = true;
+            }
+
+            return false;
+        }
+
+        return true;
     }
 
-    // The only path that adds text to the paragraph buffer. The caller has checked that the run is visible.
-    private void AppendVisible(ReadOnlySpan<byte> cleaned)
+    private void EmitRunText(ReadOnlySpan<byte> cleaned)
+    {
+        if (Accepts(cleaned))
+        {
+            AppendVisible(cleaned);
+        }
+    }
+
+    // The only path that adds text to the paragraph buffer. The caller has checked that the run is shown.
+    private void AppendVisible(ReadOnlySpan<byte> cleaned, bool addedByDocSight = false)
     {
         RunToggles style = (_headingLevel > 0 ? _run.BeyondParagraphStyle : _run.Effective) & EmphasisMask;
         if (_recorder is not null && HasNonWhiteSpace(cleaned))
@@ -455,11 +728,21 @@ internal sealed class BodyReader
             _recorder.VisibleText();
         }
 
+        if (_tocDepth > 0 && _tocOurs is not null)
+        {
+            string text = Encoding.UTF8.GetString(cleaned);
+            _tocOurs.Append(text);
+            if (!addedByDocSight)
+            {
+                _tocAnydoc!.Append(text);
+            }
+        }
+
         while (!cleaned.IsEmpty)
         {
             int stored = _buffer.AppendText(cleaned, style, out bool itemCapReached);
             cleaned = cleaned[stored..];
-            if (!cleaned.IsEmpty && !WriteOverflowPiece(itemCapReached))
+            if (!cleaned.IsEmpty && !Overflow(itemCapReached))
             {
                 return;
             }
@@ -468,77 +751,19 @@ internal sealed class BodyReader
 
     private void AppendBreak()
     {
-        EnsureRun();
-        if (_run.IsHidden)
+        if (!Accepts(default))
         {
             return;
         }
 
         while (!_buffer.AppendBreak())
         {
-            if (!WriteOverflowPiece(itemCapReached: true))
+            if (!Overflow(itemCapReached: true))
             {
                 return;
             }
         }
     }
-
-    private bool WriteOverflowPiece(bool itemCapReached)
-    {
-        _insertions?.Clear();
-        if (_writer.WriteOverflowPiece(_buffer, new ParagraphInfo(_headingLevel), itemCapReached))
-        {
-            return true;
-        }
-
-        Stopped = true;
-        return false;
-    }
-
-    private void FinishParagraph()
-    {
-        if (_recorder is not null)
-        {
-            RecordParagraphDeviations();
-        }
-
-        if (_buffer.ItemCount == 0)
-        {
-            return;
-        }
-
-        if (!_writer.WriteParagraphEnd(_buffer, new ParagraphInfo(_headingLevel)))
-        {
-            Stopped = true;
-        }
-    }
-
-    private void RecordParagraphDeviations()
-    {
-        DeviationRecorder recorder = _recorder!;
-        recorder.EndParagraph(_paragraphVisible, FeatureOf(_headingLevel));
-        if (!_paragraphVisible)
-        {
-            return;
-        }
-
-        _insertions!.Report(_buffer.Text, recorder);
-        int style = _styles.EffectiveParagraphStyle(_paragraphStyle);
-        if (style >= 0 && _styles[style].HeadingFromName && _directOutlineLevel >= 0 && _directOutlineLevel != _styles[style].HeadingLevel)
-        {
-            // anydoc lets a direct outlineLvl override a built-in heading style; DocSight does not (MD-BLK-01).
-            string ours = FeatureOf(_headingLevel);
-            string theirs = FeatureOf(_directOutlineLevel);
-            if (!string.Equals(ours, theirs, StringComparison.Ordinal))
-            {
-                recorder.Structure("MD-BLK-01", ours, 1);
-                recorder.Structure("MD-BLK-01", theirs, -1);
-            }
-        }
-    }
-
-    private static string FeatureOf(int headingLevel) =>
-        headingLevel == 0 ? "paragraphs" : string.Create(CultureInfo.InvariantCulture, $"h{Math.Min(headingLevel, 6)}");
 
     private static bool HasNonWhiteSpace(ReadOnlySpan<byte> text)
     {
@@ -570,13 +795,24 @@ internal sealed class BodyReader
         Blocks,
         Table,
         Row,
+        RowProperties,
         Paragraph,
         Inline,
+        Hyperlink,
+        SimpleField,
         Run,
         Ruby,
         RunProperties,
         ParagraphProperties,
+        ParagraphMarkProperties,
         Text,
+        InstrText,
+        FieldChar,
+        FormField,
+        CheckBox,
         Control,
+        ControlProperties,
+        Checkbox14,
+        DocPart,
     }
 }

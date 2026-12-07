@@ -23,12 +23,30 @@ internal static class Md
 
     public static string Xml(string text) => text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal);
 
-    public static byte[] Docx(string body, string? styles = null, string? documentXml = null)
+    public const string RelationshipNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    public const string Word2010Namespace = "http://schemas.microsoft.com/office/word/2010/wordml";
+
+    /// <summary>The XML of a document that declares the namespaces of the markup that the tests use.</summary>
+    public static string DocumentXml(string body) =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="{DocxBuilder.TransitionalWordNamespace}" xmlns:r="{RelationshipNamespace}" xmlns:w14="{Word2010Namespace}"><w:body>{body}</w:body></w:document>""";
+
+    /// <summary>The XML of the relationships of the main part. Each hyperlink is an external relationship.</summary>
+    public static string HyperlinkRelationships(params (string Id, string Target)[] links) =>
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+        + string.Concat(links.Select(static l => $"<Relationship Id=\"{l.Id}\" Type=\"{RelationshipNamespace}/hyperlink\" Target=\"{Xml(l.Target)}\" TargetMode=\"External\"/>"))
+        + "</Relationships>";
+
+    public static byte[] Docx(string body, string? styles = null, string? documentXml = null, string? relationships = null)
     {
-        DocxBuilder builder = DocxBuilder.Standard(documentXml ?? DocxBuilder.DocumentXml(body: body));
+        DocxBuilder builder = DocxBuilder.Standard(documentXml ?? DocumentXml(body));
         if (styles is not null)
         {
             builder.Add("word/styles.xml", styles);
+        }
+
+        if (relationships is not null)
+        {
+            builder.Add("word/_rels/document.xml.rels", relationships);
         }
 
         return builder.ToBytes();
@@ -36,6 +54,33 @@ internal static class Md
 
     public static string Convert(string body, string? styles = null, DocxMarkdownOptions? options = null) =>
         Convert(Docx(body, styles), options);
+
+    /// <summary>Converts a body whose hyperlinks use the relationships <c>rId1</c> to <c>rIdN</c> for the given targets.</summary>
+    public static string ConvertWithLinks(string body, params string[] targets) =>
+        Convert(Docx(body, relationships: HyperlinkRelationships([.. targets.Select(static (t, i) => ($"rId{i + 1}", t))])));
+
+    /// <summary>A hyperlink element with a relationship id.</summary>
+    public static string Link(string id, params string[] content) => LinkWith(id, "", content);
+
+    /// <summary>A hyperlink element with further attributes, such as <c> w:anchor="x"</c>.</summary>
+    public static string LinkWith(string id, string attributes, params string[] content) => $"<w:hyperlink r:id=\"{id}\"{attributes}>{string.Concat(content)}</w:hyperlink>";
+
+    /// <summary>A hyperlink element to a bookmark.</summary>
+    public static string BookmarkLink(string bookmark, string content) => $"<w:hyperlink w:anchor=\"{Xml(bookmark)}\">{content}</w:hyperlink>";
+
+    public static string FldBegin => "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>";
+
+    public static string FldSeparate => "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>";
+
+    public static string FldEnd => "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
+
+    public static string FldInstr(string instruction) => $"<w:r><w:instrText xml:space=\"preserve\">{Xml(instruction)}</w:instrText></w:r>";
+
+    /// <summary>A complete field: begin, instruction, separate, result runs, end.</summary>
+    public static string Field(string instruction, params string[] result) => FldBegin + FldInstr(instruction) + FldSeparate + string.Concat(result) + FldEnd;
+
+    /// <summary>A content control at any level.</summary>
+    public static string Sdt(string properties, string content) => $"<w:sdt><w:sdtPr>{properties}</w:sdtPr><w:sdtContent>{content}</w:sdtContent></w:sdt>";
 
     public static string Convert(byte[] docx, DocxMarkdownOptions? options = null)
     {

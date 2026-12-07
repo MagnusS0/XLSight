@@ -62,29 +62,45 @@ internal sealed class MarkdownBlockWriter : IDisposable
     /// <param name="buffer">The full paragraph buffer.</param>
     /// <param name="info">The paragraph.</param>
     /// <param name="itemCapReached">Whether the buffer is full because it holds the most items, not the most text.</param>
+    /// <param name="endsBlock">
+    /// Whether the piece ends its block. A chain of paragraphs with deleted marks that fills the buffer
+    /// does this, so that the rest of the chain starts a new block (MD-SPC-04).
+    /// </param>
     /// <returns><see langword="false"/> when the gate refused the piece.</returns>
-    public bool WriteOverflowPiece(InlineBuffer buffer, in ParagraphInfo info, bool itemCapReached)
+    public bool WriteOverflowPiece(InlineBuffer buffer, in ParagraphInfo info, bool itemCapReached, bool endsBlock = false)
     {
-        int pieceItems = buffer.ItemCount;
-        if (!itemCapReached)
+        int last = buffer.ItemCount - 1;
+        int pieceItems;
+        if (!itemCapReached && buffer.StartOf(last) == 0)
         {
-            // The last item is still growing, so it stays in the buffer unless it is the only one with text.
-            int last = buffer.ItemCount - 1;
-            pieceItems = last;
-            if (buffer.StartOf(last) == 0)
+            // The last item is still growing and no text comes before it, so the piece ends inside that item:
+            // after its last white space, or at the end of the buffer when it has none.
+            int boundary = buffer.LastWhiteSpaceBoundary(last);
+            if (boundary > 0)
             {
-                int boundary = buffer.LastWhiteSpaceBoundary(last);
-                if (boundary > 0)
-                {
-                    buffer.SplitItem(last, boundary);
-                }
-
-                pieceItems = last + 1;
+                buffer.SplitItem(last, boundary);
             }
+
+            pieceItems = last + 1;
+        }
+        else
+        {
+            // The last item is still growing, so it stays in the buffer. The piece ends at the last item boundary
+            // that no link text spans. When link text spans them all, the link is split: the piece closes it and the
+            // next piece opens it again.
+            int complete = itemCapReached ? buffer.ItemCount : last;
+            int outsideLink = buffer.LastBoundaryOutsideLink(complete);
+            pieceItems = outsideLink > 0 ? outsideLink : complete;
         }
 
-        bool written = WritePiece(buffer, pieceItems, info, isLast: false);
+        bool written = WritePiece(buffer, pieceItems, info, isLast: endsBlock);
         buffer.RemovePrefix(pieceItems);
+        if (endsBlock)
+        {
+            _state = default;
+            _blockStarted = false;
+        }
+
         return written;
     }
 
@@ -113,7 +129,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
         InlineContext context = info.HeadingLevel > 0 ? InlineContext.Heading : InlineContext.Block;
         _unit.Clear();
         _unit.Reserve(Headroom);
-        _renderer.Render(buffer, itemCount, context, ref _state, _unit);
+        _renderer.Render(buffer, itemCount, isLast && itemCount == buffer.ItemCount, context, ref _state, _unit);
         int trimmed = _unit.TrimEndWhiteSpace(Headroom);
         int bodyLength = _unit.Length - Headroom;
         if (bodyLength == 0 && !(isLast && _blockStarted))

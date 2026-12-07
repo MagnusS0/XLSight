@@ -1,0 +1,236 @@
+using System.Globalization;
+using System.Text;
+using DocSight.Internal.Diagnostics;
+using DocSight.Internal.Markdown;
+
+namespace DocSight.Internal.Conversion;
+
+// Paragraph start and end, and the accepted view of deleted paragraph marks (MD-SPC-04).
+internal sealed partial class BodyReader
+{
+    private readonly PendingAnchors _pendingAnchors = new();
+    private readonly List<string>? _chainFeatures;
+
+    // A serial number for each paragraph, so that a field knows in which paragraph it began.
+    private int _paragraphSerial;
+
+    // The paragraph mark of the current paragraph has a tracked deletion.
+    private bool _markDeleted;
+
+    // A paragraph with a deleted mark waits in the paragraph buffer for the next paragraph of its container.
+    private bool _heldParagraphs;
+    private int _heldDepth;
+    private int _heldHeadingLevel;
+
+    // The current paragraph continues the content of held paragraphs, which are in the buffer before its own text.
+    private bool _mergesEarlierParagraphs;
+
+    // A check box of a block-level content control that waits for the first paragraph of the control.
+    private int _pendingCheckbox = -1;
+
+    private void BeginParagraph()
+    {
+        _paragraphSerial++;
+        _paragraphStyle = -1;
+        _directOutlineLevel = -1;
+        _paragraphResolved = false;
+        _paragraphVisible = false;
+        _markDeleted = false;
+        _tocDropped = false;
+        _tocOurs?.Clear();
+        _tocAnydoc?.Clear();
+        _insertions?.Clear();
+
+        // The text of a held paragraph stays. The paragraph that follows it takes its place (MD-SPC-04).
+        _mergesEarlierParagraphs = _heldParagraphs;
+        _heldParagraphs = false;
+        if (!_mergesEarlierParagraphs)
+        {
+            _buffer.Clear();
+        }
+
+        if (!_pendingAnchors.IsEmpty)
+        {
+            _pendingAnchors.MoveTo(_buffer);
+        }
+
+        if (_pendingCheckbox >= 0)
+        {
+            EmitCheckbox(_pendingCheckbox == 1);
+            _pendingCheckbox = -1;
+        }
+    }
+
+    private void FinishParagraph()
+    {
+        EnsureParagraph();
+
+        // A link of a field result ends with the paragraph. The result goes on in the next paragraph as plain text.
+        if (_fieldLinkOpen)
+        {
+            CloseLink();
+            _fieldLinkOpen = false;
+            _fields.ClearLinkMarks();
+        }
+
+        _fields.Abandon(_paragraphSerial);
+
+        if (_recorder is not null)
+        {
+            RecordParagraphDeviations();
+        }
+
+        if (_markDeleted && !Stopped)
+        {
+            _heldParagraphs = true;
+            _heldDepth = _reader.Depth;
+            _heldHeadingLevel = _headingLevel;
+            RecordChainMember();
+            return;
+        }
+
+        RecordChainMember();
+        _mergesEarlierParagraphs = false;
+        WriteBufferedParagraph(_headingLevel);
+    }
+
+    // Writes the paragraph that held paragraphs wait for when no paragraph follows them.
+    private void FlushHeldParagraphs()
+    {
+        if (!_heldParagraphs)
+        {
+            return;
+        }
+
+        _heldParagraphs = false;
+        _mergesEarlierParagraphs = false;
+        if (!Stopped)
+        {
+            WriteBufferedParagraph(_heldHeadingLevel);
+        }
+    }
+
+    private void WriteBufferedParagraph(int headingLevel)
+    {
+        ReportMergedParagraphs(headingLevel);
+        if (_buffer.AnchorCount > 0 && !_buffer.HasVisibleContent())
+        {
+            // An anchor of a paragraph with no visible content waits for the next paragraph (MD-LNK-04).
+            _buffer.MoveAnchorsTo(_pendingAnchors);
+        }
+
+        if (_buffer.ItemCount == 0)
+        {
+            return;
+        }
+
+        if (!_writer.WriteParagraphEnd(_buffer, new ParagraphInfo(headingLevel)))
+        {
+            Stopped = true;
+        }
+    }
+
+    // Makes room in the buffer. Pieces of a long paragraph form one block, but a chain of merged paragraphs
+    // that fills the buffer is written as a block of its own, and the chain goes on in a new block (MD-SPC-04).
+    private bool Overflow(bool itemCapReached)
+    {
+        _insertions?.Clear();
+        bool endsBlock = _mergesEarlierParagraphs;
+        if (endsBlock)
+        {
+            _mergesEarlierParagraphs = false;
+            ReportMergedParagraphs(_headingLevel);
+        }
+
+        if (_writer.WriteOverflowPiece(_buffer, new ParagraphInfo(_headingLevel), itemCapReached, endsBlock))
+        {
+            return true;
+        }
+
+        Stopped = true;
+        return false;
+    }
+
+    private void RecordParagraphDeviations()
+    {
+        DeviationRecorder recorder = _recorder!;
+        if (!_paragraphVisible && _tocDropped)
+        {
+            // An entry that is only a page number vanishes, with the paragraph that anydoc writes for it (MD-SPC-07).
+            recorder.Dropped("MD-SPC-07", Encoding.UTF8.GetBytes(_tocAnydoc!.ToString()));
+        }
+
+        recorder.EndParagraph(_paragraphVisible, FeatureOf(_headingLevel));
+        if (!_paragraphVisible)
+        {
+            return;
+        }
+
+        if (_tocDropped)
+        {
+            // The entry below names the whole paragraph, characters that DocSight adds included.
+            _insertions!.Clear();
+        }
+        else
+        {
+            _insertions!.Report(_buffer.Text, recorder);
+        }
+
+        int style = _styles.EffectiveParagraphStyle(_paragraphStyle);
+        if (style >= 0 && _styles[style].HeadingFromName && _directOutlineLevel >= 0 && _directOutlineLevel != _styles[style].HeadingLevel)
+        {
+            // anydoc lets a direct outlineLvl override a built-in heading style; DocSight does not (MD-BLK-01).
+            string ours = FeatureOf(_headingLevel);
+            string theirs = FeatureOf(_directOutlineLevel);
+            if (!string.Equals(ours, theirs, StringComparison.Ordinal))
+            {
+                recorder.Structure("MD-BLK-01", ours, 1);
+                recorder.Structure("MD-BLK-01", theirs, -1);
+            }
+        }
+
+        if (_tocDropped)
+        {
+            // The page number of a table of contents entry is words that anydoc writes (MD-SPC-07).
+            recorder.Replaced("MD-SPC-07", _tocAnydoc!.ToString().Trim(), _tocOurs!.ToString().Trim());
+        }
+    }
+
+    // anydoc writes each paragraph of a merged chain as a block. The sidecar says which blocks DocSight does not write (MD-SPC-04).
+    private void RecordChainMember()
+    {
+        if (_chainFeatures is not null && _paragraphVisible)
+        {
+            _chainFeatures.Add(FeatureOf(_headingLevel));
+        }
+    }
+
+    private void ReportMergedParagraphs(int headingLevel)
+    {
+        if (_chainFeatures is null || _chainFeatures.Count == 0)
+        {
+            return;
+        }
+
+        var balance = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string feature in _chainFeatures)
+        {
+            balance[feature] = balance.GetValueOrDefault(feature) + 1;
+        }
+
+        string written = FeatureOf(headingLevel);
+        balance[written] = balance.GetValueOrDefault(written) - 1;
+        foreach ((string feature, int surplus) in balance)
+        {
+            if (surplus != 0)
+            {
+                _recorder!.Structure("MD-SPC-04", feature, -surplus);
+            }
+        }
+
+        _chainFeatures.Clear();
+    }
+
+    private static string FeatureOf(int headingLevel) =>
+        headingLevel == 0 ? "paragraphs" : string.Create(CultureInfo.InvariantCulture, $"h{Math.Min(headingLevel, 6)}");
+}

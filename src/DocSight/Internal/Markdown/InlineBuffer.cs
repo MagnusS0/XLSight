@@ -15,6 +15,12 @@ namespace DocSight.Internal.Markdown;
 /// The text capacity and the item count are capped. When an append does not fit, the append
 /// methods store what fits and the caller writes the buffer out in pieces (MD-LIM-02).
 /// </para>
+/// <para>
+/// Link destinations and anchor names live in a separate auxiliary area, so adjacent text items stay
+/// contiguous. The area is capped too. A piece that ends inside link text leaves the link open: the buffer
+/// remembers the destination (<see cref="HasContinuedLink"/>), and the renderer opens the link again
+/// at the start of the next piece (MD-LIM-02).
+/// </para>
 /// <para>A buffer is not thread safe. It rents its arrays from the shared array pool and returns them when disposed.</para>
 /// </remarks>
 internal sealed class InlineBuffer : IDisposable
@@ -22,13 +28,38 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>The most items that the buffer holds.</summary>
     public const int MaxItems = 4096;
 
+    /// <summary>The most bytes of a link destination. A longer destination gives no link.</summary>
+    public const int MaxDestinationBytes = 4096;
+
+    /// <summary>The most bytes of a bookmark name. A longer name gives no anchor.</summary>
+    public const int MaxAnchorNameBytes = 1024;
+
+    /// <summary>The most anchors that one paragraph buffer holds. Anchors beyond the cap are dropped.</summary>
+    public const int MaxAnchors = 64;
+
     private const int InitialTextBytes = 16 * 1024;
     private const int InitialItems = 256;
+    private const int InitialAuxBytes = 2 * 1024;
+    private const int AuxCapacity = 16 * 1024;
 
     private readonly int _textCapacity;
     private byte[] _text;
     private InlineItem[] _items;
     private int _itemCount;
+
+    private byte[] _aux;
+    private readonly AnchorMark[] _anchors = new AnchorMark[MaxAnchors];
+    private int _anchorCount;
+
+    private bool _linkOpen;
+    private int _openLinkItem = -1;
+    private byte[]? _continued;
+    private int _continuedLength;
+    private InlineFlags _continuedFlags;
+    private bool _hasContinuedLink;
+
+    // After an anchor, the next text starts a new item, so that the anchor sits between two items.
+    private bool _startNewItem;
 
     /// <summary>Creates a buffer that holds at most <paramref name="textCapacity"/> bytes of text.</summary>
     /// <param name="textCapacity">The capacity in bytes. At least 16, so that any code point fits.</param>
@@ -38,6 +69,7 @@ internal sealed class InlineBuffer : IDisposable
         _textCapacity = textCapacity;
         _text = ArrayPool<byte>.Shared.Rent(Math.Min(textCapacity, InitialTextBytes));
         _items = ArrayPool<InlineItem>.Shared.Rent(InitialItems);
+        _aux = ArrayPool<byte>.Shared.Rent(InitialAuxBytes);
     }
 
     /// <summary>Gets the number of bytes of text.</summary>
@@ -52,11 +84,40 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Gets the items.</summary>
     public ReadOnlySpan<InlineItem> Items => _items.AsSpan(0, _itemCount);
 
-    /// <summary>Removes all items and text.</summary>
+    /// <summary>Gets the link destinations and anchor names that items and anchors refer to.</summary>
+    public ReadOnlySpan<byte> Aux => _aux.AsSpan(0, AuxLength);
+
+    /// <summary>Gets the anchors, in order of their item index.</summary>
+    public ReadOnlySpan<AnchorMark> Anchors => _anchors.AsSpan(0, _anchorCount);
+
+    /// <summary>Gets the number of anchors.</summary>
+    public int AnchorCount => _anchorCount;
+
+    /// <summary>Gets a value indicating whether a link is open at the end of the items.</summary>
+    public bool LinkOpen => _linkOpen;
+
+    /// <summary>Gets a value indicating whether the first item is inside a link whose start was written in an earlier piece.</summary>
+    public bool HasContinuedLink => _hasContinuedLink;
+
+    /// <summary>Gets the destination of the link that continues from an earlier piece.</summary>
+    public ReadOnlySpan<byte> ContinuedDestination => _continued.AsSpan(0, _continuedLength);
+
+    /// <summary>Gets the flags of the link that continues from an earlier piece.</summary>
+    public InlineFlags ContinuedFlags => _continuedFlags;
+
+    private int AuxLength { get; set; }
+
+    /// <summary>Removes all items, text, anchors and link state.</summary>
     public void Clear()
     {
         TextLength = 0;
         _itemCount = 0;
+        AuxLength = 0;
+        _anchorCount = 0;
+        _linkOpen = false;
+        _openLinkItem = -1;
+        _hasContinuedLink = false;
+        _startNewItem = false;
     }
 
     /// <summary>Appends text with a style. The text must be valid UTF-8.</summary>
@@ -78,7 +139,7 @@ internal sealed class InlineBuffer : IDisposable
             return 0;
         }
 
-        bool extends = _itemCount > 0 && _items[_itemCount - 1].Kind == InlineKind.Text && _items[_itemCount - 1].Style == style;
+        bool extends = !_startNewItem && _itemCount > 0 && _items[_itemCount - 1].Kind == InlineKind.Text && _items[_itemCount - 1].Style == style;
         if (!extends && _itemCount == MaxItems)
         {
             itemCapReached = true;
@@ -117,14 +178,85 @@ internal sealed class InlineBuffer : IDisposable
 
     /// <summary>Appends a hard break.</summary>
     /// <returns><see langword="false"/> when the item cap is reached.</returns>
-    public bool AppendBreak()
+    public bool AppendBreak() => TryAddMarker(InlineKind.HardBreak, InlineFlags.None);
+
+    /// <summary>Appends a check box (MD-SPC-03).</summary>
+    /// <param name="isChecked">Whether the box is checked.</param>
+    /// <returns><see langword="false"/> when the item cap is reached.</returns>
+    public bool AppendCheckbox(bool isChecked) => TryAddMarker(InlineKind.Checkbox, isChecked ? InlineFlags.Checked : InlineFlags.None);
+
+    /// <summary>Opens link text. The caller opens no link while one is open.</summary>
+    /// <param name="destination">The destination. At most <see cref="MaxDestinationBytes"/> bytes.</param>
+    /// <param name="flags">The link properties.</param>
+    /// <returns><see langword="false"/> when the item cap or the auxiliary area is full. The caller writes a piece and tries again.</returns>
+    public bool AppendLinkStart(ReadOnlySpan<byte> destination, InlineFlags flags)
     {
-        if (_itemCount == MaxItems)
+        if (_itemCount == MaxItems || AuxLength + destination.Length > AuxCapacity)
         {
             return false;
         }
 
-        AddItem(new InlineItem { Start = TextLength, Length = 0, Kind = InlineKind.HardBreak });
+        int auxStart = AppendAux(destination);
+        AddItem(new InlineItem { Start = TextLength, Kind = InlineKind.LinkStart, AuxStart = auxStart, AuxLength = destination.Length, Flags = flags });
+        _linkOpen = true;
+        _openLinkItem = _itemCount - 1;
+        return true;
+    }
+
+    /// <summary>Ends link text. Does nothing when no link is open.</summary>
+    /// <returns><see langword="false"/> when the item cap is reached.</returns>
+    public bool AppendLinkEnd()
+    {
+        if (!_linkOpen)
+        {
+            return true;
+        }
+
+        if (!TryAddMarker(InlineKind.LinkEnd, InlineFlags.None))
+        {
+            return false;
+        }
+
+        _linkOpen = false;
+        _openLinkItem = -1;
+        _hasContinuedLink = false;
+        return true;
+    }
+
+    /// <summary>Adds a bookmark anchor at the current position (MD-LNK-04). Inside link text the anchor goes directly before the link.</summary>
+    /// <param name="name">The bookmark name.</param>
+    /// <returns><see langword="false"/> when the anchor was dropped because a cap is reached.</returns>
+    public bool AppendAnchor(ReadOnlySpan<byte> name)
+    {
+        if (name.IsEmpty || name.Length > MaxAnchorNameBytes || _anchorCount == MaxAnchors || AuxLength + name.Length > AuxCapacity)
+        {
+            return false;
+        }
+
+        int itemIndex;
+        int offset;
+        if (_linkOpen)
+        {
+            itemIndex = Math.Max(_openLinkItem, 0);
+            offset = _openLinkItem >= 0 ? _items[_openLinkItem].Start : 0;
+        }
+        else
+        {
+            itemIndex = _itemCount;
+            offset = TextLength;
+            _startNewItem = true;
+        }
+
+        int auxStart = AppendAux(name);
+        int position = _anchorCount;
+        while (position > 0 && _anchors[position - 1].ItemIndex > itemIndex)
+        {
+            _anchors[position] = _anchors[position - 1];
+            position--;
+        }
+
+        _anchors[position] = new AnchorMark(itemIndex, offset, auxStart, name.Length);
+        _anchorCount++;
         return true;
     }
 
@@ -141,12 +273,54 @@ internal sealed class InlineBuffer : IDisposable
         Array.Copy(_items, index + 1, _items, index + 2, _itemCount - index - 2);
         _items[index].Length = offset;
         _items[index + 1] = new InlineItem { Start = item.Start + offset, Length = item.Length - offset, Kind = InlineKind.Text, Style = item.Style };
+        for (int i = 0; i < _anchorCount; i++)
+        {
+            if (_anchors[i].ItemIndex > index)
+            {
+                _anchors[i] = _anchors[i] with { ItemIndex = _anchors[i].ItemIndex + 1 };
+            }
+        }
+
+        if (_openLinkItem > index)
+        {
+            _openLinkItem++;
+        }
     }
 
-    /// <summary>Removes the first <paramref name="itemCount"/> items and the text before the next item.</summary>
+    /// <summary>
+    /// Removes the first <paramref name="itemCount"/> items, the text before the next item, and the anchors
+    /// that sit before the next item. When a link is open at the cut, the buffer keeps its destination.
+    /// </summary>
     public void RemovePrefix(int itemCount)
     {
         int bytes = StartOf(itemCount);
+        bool open = _hasContinuedLink;
+        int openedAt = -1;
+        for (int i = 0; i < itemCount; i++)
+        {
+            if (_items[i].Kind == InlineKind.LinkStart)
+            {
+                open = true;
+                openedAt = i;
+            }
+            else if (_items[i].Kind == InlineKind.LinkEnd)
+            {
+                open = false;
+            }
+        }
+
+        if (open && openedAt >= 0)
+        {
+            InlineItem start = _items[openedAt];
+            _continued ??= ArrayPool<byte>.Shared.Rent(MaxDestinationBytes);
+            _aux.AsSpan(start.AuxStart, start.AuxLength).CopyTo(_continued);
+            _continuedLength = start.AuxLength;
+            _continuedFlags = start.Flags;
+        }
+
+        _hasContinuedLink = open;
+        _openLinkItem = _openLinkItem >= itemCount ? _openLinkItem - itemCount : -1;
+
         _text.AsSpan(bytes, TextLength - bytes).CopyTo(_text);
         TextLength -= bytes;
         _itemCount -= itemCount;
@@ -155,6 +329,18 @@ internal sealed class InlineBuffer : IDisposable
             _items[i] = _items[i + itemCount];
             _items[i].Start -= bytes;
         }
+
+        int keptAnchors = 0;
+        for (int i = 0; i < _anchorCount; i++)
+        {
+            if (_anchors[i].ItemIndex >= itemCount)
+            {
+                _anchors[keptAnchors++] = new AnchorMark(_anchors[i].ItemIndex - itemCount, _anchors[i].Offset - bytes, _anchors[i].AuxStart, _anchors[i].AuxLength);
+            }
+        }
+
+        _anchorCount = keptAnchors;
+        CompactAux();
     }
 
     /// <summary>
@@ -181,15 +367,81 @@ internal sealed class InlineBuffer : IDisposable
         return boundary;
     }
 
+    /// <summary>Finds the last item boundary at or before <paramref name="limit"/> that no link text spans.</summary>
+    /// <param name="limit">The number of leading items to consider.</param>
+    /// <returns>The boundary as a count of items, or 0 when there is none after the first item.</returns>
+    public int LastBoundaryOutsideLink(int limit)
+    {
+        bool open = _hasContinuedLink;
+        int best = 0;
+        for (int i = 0; i < limit; i++)
+        {
+            if (_items[i].Kind == InlineKind.LinkStart)
+            {
+                open = true;
+            }
+            else if (_items[i].Kind == InlineKind.LinkEnd)
+            {
+                open = false;
+            }
+
+            if (!open)
+            {
+                best = i + 1;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>Tests whether the paragraph has content that is not white space: text, or a check box.</summary>
+    public bool HasVisibleContent()
+    {
+        for (int i = 0; i < _itemCount; i++)
+        {
+            InlineItem item = _items[i];
+            if (item.Kind == InlineKind.Checkbox)
+            {
+                return true;
+            }
+
+            if (item.Kind == InlineKind.Text && !IsAllWhiteSpace(_text.AsSpan(item.Start, item.Length)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Copies the names of all anchors to <paramref name="names"/> and removes the anchors.</summary>
+    /// <param name="names">The store that takes the names.</param>
+    public void MoveAnchorsTo(PendingAnchors names)
+    {
+        for (int i = 0; i < _anchorCount; i++)
+        {
+            names.Add(_aux.AsSpan(_anchors[i].AuxStart, _anchors[i].AuxLength));
+        }
+
+        _anchorCount = 0;
+        CompactAux();
+    }
+
     /// <summary>Returns the arrays to the pool.</summary>
     public void Dispose()
     {
         byte[] text = _text;
         InlineItem[] items = _items;
+        byte[] aux = _aux;
+        byte[]? continued = _continued;
         _text = [];
         _items = [];
+        _aux = [];
+        _continued = null;
         TextLength = 0;
         _itemCount = 0;
+        AuxLength = 0;
+        _anchorCount = 0;
         if (text.Length > 0)
         {
             ArrayPool<byte>.Shared.Return(text);
@@ -199,6 +451,44 @@ internal sealed class InlineBuffer : IDisposable
         {
             ArrayPool<InlineItem>.Shared.Return(items);
         }
+
+        if (aux.Length > 0)
+        {
+            ArrayPool<byte>.Shared.Return(aux);
+        }
+
+        if (continued is not null)
+        {
+            ArrayPool<byte>.Shared.Return(continued);
+        }
+    }
+
+    private static bool IsAllWhiteSpace(ReadOnlySpan<byte> text)
+    {
+        int position = 0;
+        while (position < text.Length)
+        {
+            Rune.DecodeFromUtf8(text[position..], out Rune rune, out int consumed);
+            if (!Rune.IsWhiteSpace(rune))
+            {
+                return false;
+            }
+
+            position += consumed;
+        }
+
+        return true;
+    }
+
+    private bool TryAddMarker(InlineKind kind, InlineFlags flags)
+    {
+        if (_itemCount == MaxItems)
+        {
+            return false;
+        }
+
+        AddItem(new InlineItem { Start = TextLength, Kind = kind, Flags = flags });
+        return true;
     }
 
     private void AddItem(InlineItem item)
@@ -212,6 +502,68 @@ internal sealed class InlineBuffer : IDisposable
         }
 
         _items[_itemCount++] = item;
+        _startNewItem = false;
+    }
+
+    private int AppendAux(ReadOnlySpan<byte> bytes)
+    {
+        int needed = AuxLength + bytes.Length;
+        if (needed > _aux.Length)
+        {
+            byte[] larger = ArrayPool<byte>.Shared.Rent(Math.Min(AuxCapacity, Math.Max(_aux.Length * 2, needed)));
+            _aux.AsSpan(0, AuxLength).CopyTo(larger);
+            ArrayPool<byte>.Shared.Return(_aux);
+            _aux = larger;
+        }
+
+        int start = AuxLength;
+        bytes.CopyTo(_aux.AsSpan(start));
+        AuxLength = needed;
+        return start;
+    }
+
+    // Moves the destinations and names that items and anchors still use to the front of the auxiliary area.
+    private void CompactAux()
+    {
+        int lowest = int.MaxValue;
+        for (int i = 0; i < _itemCount; i++)
+        {
+            if (_items[i].Kind == InlineKind.LinkStart)
+            {
+                lowest = Math.Min(lowest, _items[i].AuxStart);
+            }
+        }
+
+        for (int i = 0; i < _anchorCount; i++)
+        {
+            lowest = Math.Min(lowest, _anchors[i].AuxStart);
+        }
+
+        if (lowest == int.MaxValue)
+        {
+            AuxLength = 0;
+            return;
+        }
+
+        if (lowest == 0)
+        {
+            return;
+        }
+
+        _aux.AsSpan(lowest, AuxLength - lowest).CopyTo(_aux);
+        AuxLength -= lowest;
+        for (int i = 0; i < _itemCount; i++)
+        {
+            if (_items[i].Kind == InlineKind.LinkStart)
+            {
+                _items[i].AuxStart -= lowest;
+            }
+        }
+
+        for (int i = 0; i < _anchorCount; i++)
+        {
+            _anchors[i] = _anchors[i] with { AuxStart = _anchors[i].AuxStart - lowest };
+        }
     }
 
     private void EnsureTextCapacity(int needed)

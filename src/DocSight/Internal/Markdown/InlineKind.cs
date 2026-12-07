@@ -8,4 +8,13 @@ internal enum InlineKind : byte
 
     /// <summary>A hard line break.</summary>
     HardBreak,
+
+    /// <summary>The start of link text. The item holds the destination.</summary>
+    LinkStart,
+
+    /// <summary>The end of link text.</summary>
+    LinkEnd,
+
+    /// <summary>A checked or unchecked check box (MD-SPC-03).</summary>
+    Checkbox,
 }

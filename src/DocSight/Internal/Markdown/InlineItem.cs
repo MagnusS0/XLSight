@@ -3,19 +3,28 @@ using DocSight.Internal.Styles;
 
 namespace DocSight.Internal.Markdown;
 
-/// <summary>One item of a paragraph: a run of text or a break.</summary>
+/// <summary>One item of a paragraph: a run of text, a break, a link boundary or a check box.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct InlineItem
 {
-    /// <summary>The offset of the text in the buffer. For a break, the offset where it occurred.</summary>
+    /// <summary>The offset of the text in the buffer. For an item without text, the offset where it occurred.</summary>
     public int Start;
 
-    /// <summary>The length of the text in bytes. Zero for a break.</summary>
+    /// <summary>The length of the text in bytes. Zero for an item that is not text.</summary>
     public int Length;
+
+    /// <summary>For a link start: the offset of its destination in the auxiliary area of the buffer.</summary>
+    public int AuxStart;
+
+    /// <summary>For a link start: the length of its destination in bytes.</summary>
+    public int AuxLength;
 
     /// <summary>The kind of the item.</summary>
     public InlineKind Kind;
 
     /// <summary>The emphasis of a text item: <see cref="RunToggles.Bold"/>, <see cref="RunToggles.Italic"/> and <see cref="RunToggles.Strike"/>.</summary>
     public RunToggles Style;
+
+    /// <summary>The properties of a link start or a check box.</summary>
+    public InlineFlags Flags;
 }

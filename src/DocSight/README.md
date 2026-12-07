@@ -3,8 +3,9 @@
 Streaming Word (.docx) to Markdown converter for .NET 10.
 
 DocSight is under development. It writes headings, paragraphs, hard breaks, emphasis and escaping,
-and it drops hidden text. It does not yet write tables, lists, links, footnotes, images, text boxes,
-charts or math. The planned output format is described in `docs/docsight-markdown.md` in the repository,
+links with bookmark anchors, fields, check boxes and the accepted view of tracked changes, and it
+drops hidden text and content-control placeholders. It does not yet write tables, lists, footnotes,
+images, text boxes, charts or math. The planned output format is described in `docs/docsight-markdown.md` in the repository,
 and the API in `docs/docsight-reading.md`.
 
 ## Usage
@@ -38,6 +39,6 @@ DocSight reports a document it cannot read with `DocSightException`. Its `Kind` 
 |---------------------|---------|
 | `InvalidPackage` | The input is not a readable Word package: not a zip archive, no main document part, a root element that is not a Word `document`, a damaged part, or a part with an encoding other than UTF-8 or UTF-16. |
 | `Encrypted` | The file is encrypted or password-protected. DocSight cannot decrypt it. |
-| `LimitExceeded` | A part is larger than the part-size limit (128 MiB for the main part, 32 MiB for others), it inflates by more than 512 times its compressed size, or its elements nest deeper than 256 levels. |
+| `LimitExceeded` | A part is larger than the part-size limit (128 MiB for the main part, 32 MiB for others), it inflates by more than 512 times its compressed size, its elements nest deeper than 256 levels, or more than 64 fields are open at once. |
 
 Argument errors and I/O errors on your own stream or file use the usual .NET exceptions.

@@ -33,7 +33,7 @@ internal sealed class DocxConversion : IDisposable
     private readonly BodyReader _body;
     private ConversionStatus _status = ConversionStatus.MoreOutput;
 
-    private DocxConversion(DocxPackage package, XmlPart part, StyleTable styles, DocxMarkdownOptions options)
+    private DocxConversion(DocxPackage package, XmlPart part, StyleTable styles, RelationshipTable relationships, DocxMarkdownOptions options)
     {
         _package = package;
         _part = part;
@@ -41,7 +41,7 @@ internal sealed class DocxConversion : IDisposable
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver);
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes);
         _writer = new MarkdownBlockWriter(_gate);
-        _body = new BodyReader(new OoxmlReader(part), styles, _writer, _buffer, _cleaner, options.Deviations);
+        _body = new BodyReader(new OoxmlReader(part), styles, relationships, _writer, _buffer, _cleaner, options.Deviations);
     }
 
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
@@ -55,11 +55,12 @@ internal sealed class DocxConversion : IDisposable
     {
         try
         {
-            StyleTable styles = package.ReadStyles(package.ReadMainRelationships());
+            RelationshipTable relationships = package.ReadMainRelationships();
+            StyleTable styles = package.ReadStyles(relationships);
             XmlPart part = package.OpenMainPart();
             try
             {
-                return new DocxConversion(package, part, styles, options);
+                return new DocxConversion(package, part, styles, relationships, options);
             }
             catch
             {
@@ -123,6 +124,7 @@ internal sealed class DocxConversion : IDisposable
     public void Dispose()
     {
         _part.Dispose();
+        _body.Dispose();
         _writer.Dispose();
         _gate.Dispose();
         _buffer.Dispose();

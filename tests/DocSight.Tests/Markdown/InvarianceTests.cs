@@ -15,8 +15,19 @@ public sealed class InvarianceTests
         StyleXml.Style("Heading1", name: "heading 1", runProperties: "<w:b/>")
         + StyleXml.Style("Hid", type: "character", name: "Hid", runProperties: "<w:vanish/>"));
 
+    private static readonly string s_relationships = HyperlinkRelationships(("rId1", "https://example.com/a b(c)"), ("rId2", "docs/read me.docx"));
+
+    private const string DeletedMark = "<w:rPr><w:del w:id=\"1\" w:author=\"a\"/></w:rPr>";
+
     public static TheoryData<string> Fixtures() => new()
     {
+        P(R("see "), Link("rId1", R("a link ", "<w:b/>"), R("with [brackets] and café ☃ \U0001F600")), R(" and "), BookmarkLink("tgt", R("internal")), R(" end")),
+        P("<w:bookmarkStart w:id=\"1\" w:name=\"a&amp;b\"/>", R("x"), "<w:bookmarkStart w:id=\"2\" w:name=\"c\"/>", R(" y", "<w:b/>")) + "<w:bookmarkStart w:id=\"3\" w:name=\"loose\"/>" + PT("next"),
+        P(R("page "), Field("HYPERLINK \"https://e.com/field\"", R("field link ", "<w:i/>")), R(" tail"), Field("PAGE", R("4"))),
+        "<w:p>" + FldBegin + FldInstr("TOC \\o \"1-3\"") + FldSeparate + "</w:p>" + P(Link("rId1", R("Entry"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc1 \\h", R("3")))) + "<w:p>" + FldEnd + "</w:p>" + PT("after toc"),
+        "<w:p>" + FldBegin + FldInstr("BROKEN") + "</w:p>" + PT("after abandoned"),
+        P(R("a "), Sdt("<w:showingPlcHdr/>", R("placeholder")), R("b")) + P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☒")), R(" agreed")),
+        PWith(DeletedMark, R("merged ")) + PWith(DeletedMark, R("chain ")) + PT("end") + P(R("kept "), "<w:ins w:id=\"1\" w:author=\"a\">" + R("inserted ") + "</w:ins>", "<w:del w:id=\"2\" w:author=\"a\"><w:r><w:delText>deleted</w:delText></w:r></w:del>"),
         PT("plain") + PT("second"),
         PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head"), R(" ing", "<w:i/>")) + PT("after"),
         P(R("a &amp; b &lt;c&gt; &#x1F600; café ☃ \U0001F600"), "<w:r><w:t>line\r\nend&#13;&#10;more</w:t></w:r>"),
@@ -35,7 +46,7 @@ public sealed class InvarianceTests
         using var sidecar = new MemoryStream();
         var output = new ArrayBufferWriter<byte>();
         using (var recorder = new DeviationRecorder(sidecar))
-        using (var input = new MemoryStream(Docx(body, s_styles)))
+        using (var input = new MemoryStream(Docx(body, s_styles, relationships: s_relationships)))
         {
             DocxMarkdown.Convert(input, output, Options(limits, maxBytes, log, recorder));
         }
@@ -129,7 +140,7 @@ public sealed class InvarianceTests
 
     private static (string Markdown, List<string> Chunks) Pump(string body, int flushBytes)
     {
-        using var stream = new MemoryStream(Docx(body, s_styles));
+        using var stream = new MemoryStream(Docx(body, s_styles, relationships: s_relationships));
         using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream, new DocxLimits { OutputFlushBytes = flushBytes }), new DocxMarkdownOptions());
         var writer = new ArrayBufferWriter<byte>();
         var chunks = new List<string>();

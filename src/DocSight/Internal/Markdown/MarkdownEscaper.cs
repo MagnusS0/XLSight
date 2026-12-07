@@ -25,13 +25,16 @@ internal static class MarkdownEscaper
     /// <param name="context">Where the text is rendered.</param>
     /// <param name="options">Where the text sits relative to its neighbours.</param>
     /// <param name="destination">The unit buffer to append to.</param>
-    public static void Escape(ReadOnlySpan<byte> text, InlineContext context, EscapeOptions options, UnitBuffer destination)
+    /// <param name="anchors">The anchors of the paragraph. The method writes those that sit inside the text, without changing any escaping decision.</param>
+    /// <param name="baseOffset">The offset of <paramref name="text"/> in the paragraph text, for the positions of the anchors.</param>
+    public static void Escape(ReadOnlySpan<byte> text, InlineContext context, EscapeOptions options, UnitBuffer destination, ref AnchorCursor anchors, int baseOffset)
     {
         bool lineHasContent = !(options.AtLineStart && context == InlineContext.Block);
         int index = 0;
         Rune previous = default;
         while (index < text.Length)
         {
+            anchors.WriteInsideUpTo(baseOffset + index, destination);
             Rune.DecodeFromUtf8(text[index..], out Rune current, out int width);
             int nextIndex = index + width;
             Rune next = default;
@@ -65,6 +68,8 @@ internal static class MarkdownEscaper
             previous = current;
             index = nextIndex;
         }
+
+        anchors.WriteInsideUpTo(baseOffset + text.Length, destination);
     }
 
     private static EscapeAction Decide(Rune current, ReadOnlySpan<byte> text, int index, in Neighbours around, in EscapeOptions options, out int digitsEnd)
@@ -79,6 +84,8 @@ internal static class MarkdownEscaper
         {
             case '\\' or '`' or '[':
                 return ToAction(escape: true);
+            case ']':
+                return ToAction(options.InLabel);
             case '$':
                 return ToAction(around.NextNonSpace);
             case '~':

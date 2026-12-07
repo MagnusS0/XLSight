@@ -16,6 +16,22 @@ public sealed class AllocationTests
         for (int i = 0; i < count; i++)
         {
             string n = i.ToString(CultureInfo.InvariantCulture);
+            if (i % 7 == 3)
+            {
+                // Links, anchors, fields, a check box, a placeholder, and a chain of paragraphs with deleted marks.
+                body.Append(P(
+                    "<w:bookmarkStart w:id=\"" + n + "\" w:name=\"bm" + n + "\"/>",
+                    R("Link: "),
+                    Link("rId1", R("label " + n + " [x]", "<w:b/>")),
+                    BookmarkLink("bm" + n, R(" internal")),
+                    Field("HYPERLINK \"https://example.com/" + n + "\"", R(" field")),
+                    Field("PAGE", R(" 7")),
+                    Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☒")),
+                    Sdt("<w:showingPlcHdr/>", R("placeholder"))));
+                body.Append(PWith("<w:rPr><w:del w:id=\"1\" w:author=\"a\"/></w:rPr>", R("merged ")) + PT("chain " + n));
+                continue;
+            }
+
             body.Append(i % 5 == 0
                 ? PWith("<w:pStyle w:val=\"Heading1\"/>", R("Heading " + n))
                 : P(
@@ -31,7 +47,7 @@ public sealed class AllocationTests
     }
 
     private static byte[] Document(int paragraphs) =>
-        Docx(Paragraphs(paragraphs), StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")));
+        Docx(Paragraphs(paragraphs), StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")), relationships: HyperlinkRelationships(("rId1", "https://example.com/a")));
 
     private static long Allocated(byte[] docx)
     {
