@@ -59,6 +59,10 @@ internal sealed class MarkdownBlockWriter : IDisposable
     private readonly AnydocListShape? _shape;
     private int _labelColumns;
     private bool _listOpen;
+    // The top-level list that a story boundary ended with no block after it, so that the next list item is adjacent to it (MD-LST-09).
+    private bool _adjacentListKnown;
+    private bool _adjacentListOrdered;
+    private bool _adjacentListAlternate;
     private int _listDepth;
     private ItemPlan _plan;
 
@@ -536,6 +540,12 @@ internal sealed class MarkdownBlockWriter : IDisposable
         {
             // The first item of a list continues the line of its parent item, or follows the blank line of the block before it.
             plan.BlankLine = !nested && plan.BlankLine;
+            if (!_listOpen && _adjacentListKnown && _adjacentListOrdered == ordered)
+            {
+                // The list ended at a story boundary, with no block after it.
+                plan.Alternate = !_adjacentListAlternate;
+            }
+
             plan.InterruptsParagraph = nested;
             plan.CannotInterruptWhenOrdered = ordered && marker.Number != 1;
         }
@@ -608,6 +618,25 @@ internal sealed class MarkdownBlockWriter : IDisposable
     /// </summary>
     public void BreakList()
     {
+        _listOpen = false;
+        _adjacentListKnown = false;
+        _shape?.EndRun(_recorder!);
+    }
+
+    /// <summary>
+    /// Ends the open list at the boundary of a story, such as a text box (MD-LST-08). The list that ends here is still adjacent to the list that
+    /// the next item starts, when no block comes between them, so that item takes the other marker (MD-LST-09). Otherwise a Markdown parser
+    /// would merge the list of the box with the list around it.
+    /// </summary>
+    public void BreakListAtStory()
+    {
+        if (_listOpen)
+        {
+            _adjacentListKnown = true;
+            _adjacentListOrdered = _listOrdered[0];
+            _adjacentListAlternate = _listAlternate[0];
+        }
+
         _listOpen = false;
         _shape?.EndRun(_recorder!);
     }
@@ -723,6 +752,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
 
         int depth = _plan.Depth;
         _listOpen = true;
+        _adjacentListKnown = false;
         _listDepth = depth;
         _listLevels[depth] = marker.Level;
         _listNumIds[depth] = marker.NumId;

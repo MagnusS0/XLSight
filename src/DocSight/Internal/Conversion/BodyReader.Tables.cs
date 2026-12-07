@@ -70,7 +70,12 @@ internal sealed partial class BodyReader
         {
             case RoleTable:
                 FlushHeldParagraphs();
-                EnsureAnchorsWritten();
+                if (_hiddenStories == 0)
+                {
+                    // A table in a story that is not shown writes nothing that could split the anchor paragraph (MD-SPC-01).
+                    EnsureAnchorsWritten();
+                }
+
                 Tables?.BeginTable();
                 break;
             case RoleRow:

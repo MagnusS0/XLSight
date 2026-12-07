@@ -274,7 +274,7 @@ internal sealed partial class BodyReader
 
         if (frame.SplitDone && !_probe)
         {
-            _writer.BreakList();
+            _writer.BreakListAtStory();
         }
 
         // anydoc keeps the anchor paragraph whole around a story that writes nothing, and DocSight has already written its first part.
@@ -337,7 +337,7 @@ internal sealed partial class BodyReader
                 frame.LinkEndedBySplit = true;
             }
 
-            if (fromBuffer)
+            if (fromBuffer && _hiddenStories == 0)
             {
                 // This block belongs to the story of an outer anchor, whose own text comes first.
                 EnsureAnchorsWritten();
@@ -359,7 +359,7 @@ internal sealed partial class BodyReader
         // The blocks of the story do not continue a list around them, also when the anchor wrote nothing.
         if (!_probe)
         {
-            _writer.BreakList();
+            _writer.BreakListAtStory();
         }
 
         _recorder?.EndSpan();

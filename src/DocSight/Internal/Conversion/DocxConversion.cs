@@ -169,6 +169,7 @@ internal sealed class DocxConversion : IDisposable
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
         {
             // A notes part that cannot be read counts as absent, so every reference to it is dropped (MD-LIM-06).
+            _body.AbandonProbe();
             _notes.RemoveKind(endnotes);
             _probeDamaged[endnotes ? 1 : 0] = true;
         }

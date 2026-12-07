@@ -198,8 +198,43 @@ public sealed class TextBoxTests
     {
         string markdown = Output(Item(2, "a") + Item(2, "b", Box(Item(2, "boxed") + Item(2, "boxed two"))) + Item(2, "c"), s_numbering);
 
-        // The boxed items are a list of their own. The counters are shared (MD-LST-02), so the numbers go on.
-        Assert.Equal("1. a\n2. b\n\n3. boxed\n4. boxed two\n\n5. c\n", markdown);
+        // The boxed items are a list of their own. The counters are shared (MD-LST-02), so the numbers go on. The delimiter alternates on both
+        // sides of the box (MD-LST-09), so that a Markdown parser does not merge the three lists.
+        Assert.Equal("1. a\n2. b\n\n3) boxed\n4) boxed two\n\n5. c\n", markdown);
+    }
+
+    [Fact]
+    public void MD_LST_09_BulletListInsideABoxAlternatesTheMarkerOnBothSides()
+    {
+        string markdown = Output(Item(1, "a") + Item(1, "b", Box(Item(1, "boxed"))) + Item(1, "c"), s_numbering);
+
+        Assert.Equal("- a\n- b\n\n* boxed\n\n- c\n", markdown);
+    }
+
+    [Fact]
+    public void MD_LST_09_ListOfAnotherNumIdInsideABoxAlternatesTheDelimiter()
+    {
+        string numbering = Part(Abstract(0, Levels("bullet")) + Abstract(1, Levels()) + Num(1, 0) + Num(2, 1) + Num(3, 1));
+
+        string markdown = Output(Item(2, "a") + Item(2, "b", Box(Item(3, "boxed"))) + Item(2, "c"), numbering);
+
+        Assert.Equal("1. a\n2. b\n\n3) boxed\n\n4. c\n", markdown);
+    }
+
+    [Fact]
+    public void MD_LST_09_BulletListInsideABoxNextToAnOrderedListKeepsItsMarker()
+    {
+        string markdown = Output(Item(2, "a") + Item(2, "b", Box(Item(1, "boxed"))) + Item(2, "c"), s_numbering);
+
+        Assert.Equal("1. a\n2. b\n\n- boxed\n\n3. c\n", markdown);
+    }
+
+    [Fact]
+    public void MD_LST_09_ParagraphInsideABoxEndsTheAdjacencyBeforeTheBoxListOnly()
+    {
+        string markdown = Output(Item(2, "a") + Item(2, "b", Box(PT("note") + Item(2, "boxed"))) + Item(2, "c"), s_numbering);
+
+        Assert.Equal("1. a\n2. b\n\nnote\n\n3. boxed\n\n4) c\n", markdown);
     }
 
     [Fact]
@@ -254,7 +289,7 @@ public sealed class TextBoxTests
     {
         string markdown = Output(Item(2, "one") + P(Box(Item(2, "two"))) + Item(2, "three"), s_numbering);
 
-        Assert.Contains("2. two", markdown, StringComparison.Ordinal);
+        Assert.Contains("2) two", markdown, StringComparison.Ordinal);
         Assert.Contains("3. three", markdown, StringComparison.Ordinal);
     }
 
@@ -298,6 +333,22 @@ public sealed class TextBoxTests
     public void MD_SPC_01_BoxWithOnlyHiddenTextDoesNotSplitTheParagraph()
     {
         string markdown = Output(P(R("before "), Box(P(R("secret", "<w:vanish/>"))), R("after")));
+
+        Assert.Equal("before after\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_01_HiddenBoxHoldingATableDoesNotSplitTheParagraph()
+    {
+        string markdown = Output(P(R("before "), HiddenBox(Table(Tr(Tc(PT("a")), Tc(PT("b"))))), R("after")));
+
+        Assert.Equal("before after\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_01_HiddenBoxHoldingAListDoesNotSplitTheParagraph()
+    {
+        string markdown = Output(P(R("before "), HiddenBox(Item(2, "boxed")), R("after")), s_numbering);
 
         Assert.Equal("before after\n", markdown);
     }

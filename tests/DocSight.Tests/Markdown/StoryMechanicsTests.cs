@@ -106,8 +106,8 @@ public sealed class StoryMechanicsTests
 
         Assert.Equal("1. a\n2. b\n3. c\n", joined);
 
-        // The counters go on, because the numbering is shared, but the Markdown lists are three lists.
-        Assert.Equal("1. a\n\n2. b\n\n3. c\n", split);
+        // The counters go on, because the numbering is shared, and the delimiter alternates, so the Markdown lists are three lists (MD-LST-09).
+        Assert.Equal("1. a\n\n2) b\n\n3. c\n", split);
     }
 
     // ---- Held paragraphs, tables ----

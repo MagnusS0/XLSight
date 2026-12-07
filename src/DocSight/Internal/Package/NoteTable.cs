@@ -28,6 +28,8 @@ internal sealed class NoteTable : IDisposable
     public NoteTable(int maxNotes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxNotes);
+        // The number of a note is a ushort (NoteRecord), so a table cannot hold more records than a number can name.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxNotes, ushort.MaxValue);
         _maxNotes = maxNotes;
         _records = [];
     }

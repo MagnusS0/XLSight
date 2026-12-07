@@ -516,6 +516,15 @@ public sealed class NoteTableTests
     // ---- The table itself ----
 
     [Fact]
+    public void Constructor_RejectsACapThatANoteNumberCannotName()
+    {
+        using var table = new NoteTable(ushort.MaxValue);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new NoteTable(ushort.MaxValue + 1));
+        Assert.True(table.IsEmpty);
+    }
+
+    [Fact]
     public void TryAdd_ReportsAddedDuplicateAndCapped()
     {
         using var table = new NoteTable(2);
