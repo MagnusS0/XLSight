@@ -14,14 +14,17 @@ Every fixture also converts to the same output with lexer read sizes of 1, 16, 6
 
 | Fixture | DocSight against anydoc | Rules |
 |---|---|---|
+| `handmade-altpath` | equal | |
 | `handmade-blockstyle` | equal | |
 | `handmade-manyrefs` | equal | |
+| `handmade-ole` | equal | |
 | `handmade-outline` | equal | |
 | `handmade-strict` | equal | |
 | `handmade-tables` | equal | |
 | `mismatched--recovers` | equal | |
 | `unclosed--recovers` | equal | |
 | `handmade-numbering` | deviates | MD-LST-02 (counters per definition: `5)` and `8.` where anydoc writes `1.` and `5.`), MD-LST-05 (nested bullet indent by marker width), MD-LST-07 (tight lists where anydoc writes blank lines), MD-LST-09 (alternating `)` and `*` markers) |
+| `text`, `corrupt-styles--skips`, `missing-styles--skips` | deviates | MD-LST-02 (`V.` where anydoc restarts at `I.`), MD-LST-05 (nested list indent by marker width), MD-LST-07 (tight lists), MD-LST-09 (the adjacent bullet list starts with `*`), MD-ESC-03 (`[bracket]` has no `]` partner and stays unescaped), MD-LNK-04 (a link to a bookmark that comes earlier is plain text, and the bookmark writes no anchor). The two malformed packages are `text` with a damaged or missing styles part, so no heading, bold or italic style applies; DocSight and anydoc agree on that part |
 
 ## Not included
 
@@ -30,6 +33,5 @@ a reason that no rule of the contract describes. They join the set when the feat
 
 | Fixture | Missing feature |
 |---|---|
-| `handmade-altpath`, `text`, `corrupt-styles--skips`, `missing-styles--skips` | footnotes and endnotes (`text` also: images, code blocks, text boxes) |
 | `handmade-math` | math |
-| `handmade-ole`, `handmade-rich` | embedded objects, images, charts |
+| `handmade-rich` | images, charts |

@@ -16,8 +16,10 @@ public sealed class GoldenTests
     // Fixtures where the output of DocSight equals the output of anydoc. The others deviate by documented rules.
     private static readonly HashSet<string> s_equalToAnydoc = new(StringComparer.Ordinal)
     {
+        "handmade-altpath",
         "handmade-blockstyle",
         "handmade-manyrefs",
+        "handmade-ole",
         "handmade-outline",
         "handmade-strict",
         "handmade-tables",
