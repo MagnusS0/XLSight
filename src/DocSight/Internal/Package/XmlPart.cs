@@ -28,6 +28,9 @@ internal sealed class XmlPart : IDisposable
         Lexer = new XmlLexer(_stream);
     }
 
+    /// <summary>Gets the part name, as given to the constructor.</summary>
+    public string PartPath => _path;
+
     /// <summary>Gets the lexer. Call <see cref="Read"/> instead of <see cref="XmlLexer.Read"/> for the first token.</summary>
     public XmlLexer Lexer { get; }
 
