@@ -12,8 +12,7 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > ([MD-SPC-01](docsight-markdown.md#md-spc-01)). It writes footnotes and endnotes: a `[^n]` reference in
 > the text and a definition after the body ([MD-NOTE-01](docsight-markdown.md#md-note-01) to
 > [MD-NOTE-03](docsight-markdown.md#md-note-03)). It drops hidden text. It marks the placeholder text of content
-> controls ([MD-SPC-02](docsight-markdown.md#md-spc-02)) and the start of each page
-> ([MD-DOC-10](docsight-markdown.md#md-doc-10)). It writes images ([MD-LNK-05](docsight-markdown.md#md-lnk-05)) and the line for an embedded
+> controls ([MD-SPC-02](docsight-markdown.md#md-spc-02)). It writes images ([MD-LNK-05](docsight-markdown.md#md-lnk-05)) and the line for an embedded
 > object ([MD-SPC-10](docsight-markdown.md#md-spc-10)); it does not yet write charts, SmartArt or math, and a
 > drawing that holds one gives nothing. A text box nested
 > deeper than eight levels is a `LimitExceeded` error. A document with more than 16,384 notes that show
@@ -95,16 +94,11 @@ DocxMarkdownResult result = await DocxMarkdown.ConvertAsync("report.docx", outpu
 
 ## Options
 
-`DocxMarkdownOptions` has two settings.
+`DocxMarkdownOptions` has one setting.
 
 | Property | Default | Meaning |
 |----------|---------|---------|
 | `MaxOutputBytes` | no limit | The most bytes of Markdown, including the truncation notice. |
-| `PageMarkers` | `true` | Write `<!-- page N -->` where Word started a page. Set it to `false` for text without the markers. |
-
-`PageMarkers` uses the page breaks that Word saved in the file (`w:lastRenderedPageBreak`). The first page has no marker, and
-a file that Word did not lay out has none. N is the physical page, so it can differ from the page number that Word shows
-when a section restarts the numbering ([MD-DOC-10](docsight-markdown.md#md-doc-10)).
 
 When the output reaches the limit, DocSight stops after the last complete unit that fits. A unit is
 a whole heading, a whole paragraph, one list item without its nested items, or a whole table that fits

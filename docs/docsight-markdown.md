@@ -37,7 +37,6 @@ Terms:
 - one piece of a single run that is larger than the paragraph buffer. DocSight ends the piece at the last whitespace in the run, or at a code point boundary if the run has none ([MD-LIM-02](#md-lim-02));
 - one other piece of a paragraph that overflowed the paragraph buffer. DocSight ends such a piece only at a run boundary outside link text, with all emphasis markers closed ([MD-LIM-02](#md-lim-02)).
 - one block of a footnote or endnote definition, with the `[^n]: ` prefix or the four-space indent that belongs to its first line, or to each of its later lines ([MD-NOTE-03](#md-note-03)). A cut can therefore fall between two definitions and between two blocks of one definition, and never between a prefix and its text.
-- one page marker line between blocks ([MD-DOC-10](#md-doc-10)). An inline page marker is part of the unit that holds it.
 
 Before DocSight writes a unit that another unit follows, it checks that the unit, the closing bytes below, a blank line, and the notice below all fit. The last unit of the document needs to fit only itself, so a document that fits `MaxOutputBytes` is never truncated. DocSight never cuts inside a flush unit. A cut can therefore fall between two items of a list, between two paragraphs of a quote, between two rows or cell blocks of an overflowed table, or between two pieces of an overflowed paragraph.
 
@@ -58,31 +57,6 @@ The total output, notice included, never exceeds `MaxOutputBytes`. DocSight writ
 **Deviation from anydoc:** anydoc reads the last entry.
 
 <a id="md-doc-09"></a>**MD-DOC-09 One document body.** The schema allows one `w:body` in a `w:document`. When the main part has more than one, DocSight reads the first `w:body` and ignores the others, with all their content. This matches anydoc.
-
-<a id="md-doc-10"></a>**MD-DOC-10 Page markers.** Word records where each page started in its last layout: a `w:lastRenderedPageBreak` element in a run. DocSight writes `<!-- page N -->` at each one, so that a reader can find "page 2" in the text. The option `DocxMarkdownOptions.PageMarkers` (default `true`) turns the markers off ([DocSight reading](docsight-reading.md)).
-
-- **Number.** `N` is the physical page: 1 for the first page, and one more for each `w:lastRenderedPageBreak`. The first page has no marker. DocSight does not count a `w:br` of type `page` or a `w:pageBreakBefore` or a section break: Word writes a `w:lastRenderedPageBreak` for the page that follows them once it has laid the document out. A file that Word did not lay out, such as one that LibreOffice or another program saved, has no `w:lastRenderedPageBreak` and gets no marker.
-- **Where it counts.** Only the main body counts. DocSight ignores a break in a text box, a footnote or endnote, a header or footer, and a comment. DocSight does not read headers, footers and comments at all ([MD-DOC-05](#md-doc-05)). A break in a deleted table row is not counted. A break in deleted text (`w:del`, `w:moveFrom`) is not counted, because DocSight does not read deleted runs ([MD-SPC-04](#md-spc-04)). The corpus has 2 such breaks in 20,307. A break in hidden text is counted and written, because it says where Word started a page.
-- **Placement.** A break that comes before any visible text of a block goes on a line of its own before the block, with the blank lines of [MD-DOC-01](#md-doc-01):
-
-  ```markdown
-  Last paragraph of page 1.
-
-  <!-- page 2 -->
-
-  # Privacy notice
-  ```
-
-  The block is a heading, a list item, a paragraph, a table, a quote or a code block. The marker never goes inside a heading line, a list marker or a table row. White space before the break does not count as text. Two breaks before one block write one marker with the later number, and an empty paragraph does not stop a marker from waiting for the next block. A marker at the end of the document, with no block after it, is not written.
-- **Inline.** A break after visible text of the same paragraph is written inline at that position: `one <!-- page 2 -->two`. A break in a table cell is always inline in the cell, also at the start of the cell text, so a row keeps its syntax. A marker in a cell paragraph with no visible text is dropped, and the later numbers stay correct. A marker is like an anchor: it is not part of the text for the emphasis and escaping rules ([MD-LNK-04](#md-lnk-04)), so it never breaks the pairing of emphasis markers, and it does not change the white space around the words ([MD-LNK-05](#md-lnk-05)). A marker in link text goes before the link. A code block writes no inline marker, because its text is literal. A break at the start of a paragraph that the table writer also writes as an ordinary block (the content of a layout table, [MD-TBL-08](#md-tbl-08)) is written on a line of its own before that block, because a comment at the start of a line makes the rest of the line raw HTML (see [MD-SPC-02](#md-spc-02)). A break after a hard line break starts a line inside the paragraph and is written there as it is.
-- **Block line.** The line is not a block. It has no ordinal ([MD-ORD-02](#md-ord-02)) and it is a flush unit of its own ([MD-DOC-06](#md-doc-06)), so a cut can fall between the marker and the block after it. As a line of Markdown, it ends the list, the quote and the code block that are open. The next list item starts a list again, with its own number, and a code block that spans a page is two blocks.
-- **Limits.** The reader keeps one counter and at most one waiting marker. A paragraph holds at most 32 page and placeholder markers together ([MD-SPC-02](#md-spc-02)). An inline page marker beyond the cap is dropped, and the counter does not change.
-
-**Limitation: displayed page numbers.** The number is the physical page, counted from the first page of the file. A page number that Word shows, and that a table of contents (`PAGEREF`, [MD-SPC-07](#md-spc-07)) lists, is the displayed number, and a section can restart it with `w:sectPr/w:pgNumType/@w:start`: roman front matter and then page 1, for example. A `w:sectPr` comes at the end of its section, so a reader that does not buffer the section cannot know the start value when the section begins. DocSight does not buffer, so it does not write displayed numbers, and a marker can differ from the number in the table of contents of a file that restarts the numbering. In the test corpus (4,282 files), 493 files (11%) have a `w:pgNumType` with `w:start`, and 643 have more than one `w:sectPr`. A caller who needs the displayed number must read the document twice.
-
-**Limitation: breaks that Word did not record.** The count is only as good as the layout that Word saved. In the same corpus 1,752 files (41%) have at least one `w:lastRenderedPageBreak`. In 188 of them a table of contents lists a page for a heading. The physical page at the target of the entry equals the listed number for 734 of 6,284 entries (12%), and for all entries of 26 of the 188 files. Where the numbers differ, the cause is a restart of the numbering (the 340 entries of one court rules file are all one page lower than the table of contents, after one page of roman front matter), a file whose table of contents was not updated after the last edit, or a break that Word did not record for an explicit page break or a section break. Counting those breaks as well gives more matches in some files and fewer in others, so DocSight does not count them. A marker is a hint about the layout, not a promise that matches the table of contents.
-
-**Deviation from anydoc:** anydoc writes no page information. This rule is a DocSight addition.
 
 ## 2. Blocks
 
@@ -811,7 +785,7 @@ An `m:oMathPara` with several `m:oMath` children produces one `$$` block per equ
 - a block from a text box ([MD-SPC-01](#md-spc-01)) or from a chart ([MD-SPC-08](#md-spc-08)), when DocSight writes it at the top level. A text box is not a block itself. The pieces of an anchor paragraph that a text box splits count as blocks when they write one. The blocks in a cell, in an unwrapped layout table, and in a note definition do not count;
 - a footnote definition ([MD-NOTE-03](#md-note-03)), in output order after all body blocks.
 
-These do not count: blocks that produce no output ([MD-DOC-04](#md-doc-04)), content in headers, footers, and comments ([MD-DOC-05](#md-doc-05)), the truncation notice, anchors ([MD-LNK-04](#md-lnk-04)), and page markers ([MD-DOC-10](#md-doc-10)).
+These do not count: blocks that produce no output ([MD-DOC-04](#md-doc-04)), content in headers, footers, and comments ([MD-DOC-05](#md-doc-05)), the truncation notice, and anchors ([MD-LNK-04](#md-lnk-04)).
 
 <a id="md-ord-03"></a>**MD-ORD-03 Stability.** The ordinal of a block depends only on the document and the reader options that change content. It does not depend on the chunk size of the input stream, on the size of the output buffers, or on `MaxOutputBytes`. A block that DocSight writes before a truncation keeps its ordinal. The only exception is a chain of paragraphs with deleted marks that fills the paragraph buffer ([MD-SPC-04](#md-spc-04)). DocSight then splits the chain, and each part counts as a block. Overflowed tables, overflowed paragraphs, and streamed code blocks (also when a switch of the fence writes them in several parts) stay one block each, as do layout tables. Whether a text box splits its anchor paragraph depends on the document alone: on whether the box writes a block, and on the size of the text before it (the limits in [MD-SPC-01](#md-spc-01)). It does not depend on a buffer size, a read size, or `MaxOutputBytes`.
 

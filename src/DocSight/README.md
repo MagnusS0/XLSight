@@ -30,8 +30,7 @@ if (result.IsTruncated)
 
 `DocxMarkdown` also writes to an `IBufferWriter<byte>` and has asynchronous overloads that write to a
 stream (`ConvertAsync`). The synchronous overloads need a seekable input stream. `ConvertAsync` copies a stream that
-cannot seek into memory, up to 64 MiB. DocSight writes `<!-- page N -->` where Word started a page (the physical page, MD-DOC-10). Set `PageMarkers = false` in
-`DocxMarkdownOptions` to leave the markers out. `MaxOutputBytes` cuts the output at a unit boundary (a heading, a paragraph, a list item
+cannot seek into memory, up to 64 MiB. `MaxOutputBytes` cuts the output at a unit boundary (a heading, a paragraph, a list item
 or a table, or a piece of a very long one) and ends it with a truncation notice. When a conversion fails after it wrote
 output, every overload keeps the output that it completed before the error.
 

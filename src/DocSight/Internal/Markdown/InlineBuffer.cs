@@ -416,35 +416,6 @@ internal sealed class InlineBuffer : IDisposable
         return true;
     }
 
-    /// <summary>
-    /// Removes the page markers that sit before the first item, and returns the number of the last one. The block writer writes them as a line
-    /// of their own before the block, because a comment at the start of a line starts an HTML block, and the parser then reads the rest of the line
-    /// as raw HTML (MD-DOC-10).
-    /// </summary>
-    /// <param name="page">The page number, or 0.</param>
-    /// <returns><see langword="true"/> when the buffer had such a marker.</returns>
-    public bool TryTakeLeadingPageMarker(out int page)
-    {
-        page = 0;
-        int kept = 0;
-        for (int i = 0; i < _anchorCount; i++)
-        {
-            AnchorMark mark = _anchors[i];
-            if (mark.Kind == AnchorKind.Page && mark.ItemIndex == 0 && mark.Offset == 0)
-            {
-                page = mark.Value;
-            }
-            else
-            {
-                _anchors[kept++] = mark;
-            }
-        }
-
-        bool found = kept < _anchorCount;
-        _anchorCount = kept;
-        return found;
-    }
-
     private int MarkerCount()
     {
         int count = 0;

@@ -116,7 +116,6 @@ public sealed class BodyReaderBindTests
         // Document-wide: set at construction, or shared by every story.
         ["_styles"] = "document",
         ["_trackTabs"] = "document",
-        ["_pageMarkers"] = "document (the option)",
         ["_tabPending"] = "element (one w:tab)",
         ["_numbering"] = "document",
         ["_writer"] = "document",
@@ -161,8 +160,6 @@ public sealed class BodyReaderBindTests
         ["_reportCountsReferences"] = "part (the note that is read for the report has no record)",
         ["_droppedReferences"] = "document (recorder only: references to notes without a record)",
         ["_noteOrdinal"] = "part (the note elements read so far)",
-        ["_page"] = "part (the physical page that the main body has reached)",
-        ["_pendingPage"] = "part (a page marker that waits for the next block)",
         ["<Stopped>k__BackingField"] = "document",
         ["<Ended>k__BackingField"] = "part",
 

@@ -107,10 +107,8 @@ internal sealed partial class BodyReader : IDisposable
         TextCleaner cleaner,
         DocxLimits limits,
         DeviationRecorder? recorder,
-        NoteTable? notes = null,
-        bool pageMarkers = true)
+        NoteTable? notes = null)
     {
-        _pageMarkers = pageMarkers;
         _styles = styles;
         _trackTabs = styles.HasCodeStyle;
         _numbering = numbering;
@@ -193,7 +191,6 @@ internal sealed partial class BodyReader : IDisposable
         _fields.Reset();
         _para.Reset();
         _run.Reset();
-        ResetPages();
         ResetStories();
     }
 
@@ -674,9 +671,6 @@ internal sealed partial class BodyReader : IDisposable
                 return Mode.Skip;
             case 3 when Is(local, "sym"u8):
                 ApplySymbol();
-                return Mode.Skip;
-            case 21 when Is(local, "lastRenderedPageBreak"u8):
-                ApplyRenderedPageBreak();
                 return Mode.Skip;
             case 4 when Is(local, "ruby"u8):
                 return Mode.Ruby;
