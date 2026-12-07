@@ -73,6 +73,17 @@ public sealed class TextBoxAbuseTests
         Assert.True(markdown.Length == 0 || markdown.EndsWith('\n'), "The output ends with a complete line.");
     }
 
+    [Fact]
+    public void MD_LIM_05_LimitErrorInABoxWritesTheCompleteBlocksButNotTheOpenAnchorParagraphs()
+    {
+        // The anchor text of the eight open boxes waits in the stash, and the ninth box's anchor is in the paragraph buffer. All of them
+        // are paragraphs that are still open when the error comes, and an open paragraph is never written.
+        (string markdown, _, DocSightException? error) = Run(Docx(PT("closed") + Nested(9)));
+
+        Assert.Equal(DocSightErrorKind.LimitExceeded, error?.Kind);
+        Assert.Equal("closed\n", markdown);
+    }
+
     // ---- Counts ----
 
     [Fact]

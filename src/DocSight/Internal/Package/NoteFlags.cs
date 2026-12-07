@@ -18,4 +18,7 @@ internal enum NoteFlags : byte
 
     /// <summary>A reference to the note was dropped because its content is not shown.</summary>
     RefSuppressed = 0x8,
+
+    /// <summary>The note was passed over in its phase because every reference to it was in content that is not shown, so it will not be written.</summary>
+    Dropped = 0x10,
 }

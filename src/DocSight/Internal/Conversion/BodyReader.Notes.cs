@@ -114,7 +114,9 @@ internal sealed partial class BodyReader
 
             if ((record.Flags & (NoteFlags.RefShown | NoteFlags.RefSuppressed)) == NoteFlags.RefSuppressed)
             {
-                // Every reference is in content that is not shown, so the note is part of that content (D4).
+                // Every reference is in content that is not shown, so the note is part of that content (D4). A reference that a later note
+                // shows finds the flag and is dropped, because the definition cannot be written after its turn has passed.
+                record.Flags |= NoteFlags.Dropped;
                 return BeginReportNote(depth, "MD-DOC-05");
             }
 
@@ -236,6 +238,16 @@ internal sealed partial class BodyReader
 
     // ---- References in the text ----
 
+    // With a recorder, counts a reference to a note that has no record, for the sidecar. It never changes the output.
+    private void CountDroppedReference(bool endnote, int id)
+    {
+        if (_recorder is not null)
+        {
+            _droppedReferences ??= [];
+            _droppedReferences[ReferenceKey(endnote, id)] = _droppedReferences.GetValueOrDefault(ReferenceKey(endnote, id)) + 1;
+        }
+    }
+
     // A footnote or endnote reference (MD-NOTE-01). A reference to a note without a record writes nothing: the note is blank, missing or over the
     // cap (MD-NOTE-02). A reference whose anchor is not shown follows the content that holds it and is dropped (MD-DOC-05).
     private void ApplyNoteReference(bool endnote)
@@ -259,16 +271,18 @@ internal sealed partial class BodyReader
 
         if (!_notes.TryFind(endnote, id, out int index))
         {
-            if (_recorder is not null)
-            {
-                _droppedReferences ??= [];
-                _droppedReferences[ReferenceKey(endnote, id)] = _droppedReferences.GetValueOrDefault(ReferenceKey(endnote, id)) + 1;
-            }
-
+            CountDroppedReference(endnote, id);
             return;
         }
 
         ref NoteRecord record = ref _notes[index];
+        if ((record.Flags & NoteFlags.Dropped) != NoteFlags.None)
+        {
+            // The note was dropped earlier in its part (D4): no definition will follow, so no reference is written.
+            _recorder?.Structure("MD-DOC-05", "footnote_refs", -1);
+            return;
+        }
+
         if (!AnchorShown(out string? rule))
         {
             record.Flags |= NoteFlags.RefSuppressed;
