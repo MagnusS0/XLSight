@@ -180,7 +180,7 @@ Word **bold** next      (not: Word **bold **next)
 
 <a id="md-inl-05"></a>**MD-INL-05 Heading and link context.** Emphasis rules apply inside link text and table cells. Delimiters never span a link boundary: `[**a**](u)` is valid, and `**[a](u)**` is not produced.
 
-<a id="md-inl-10"></a>**MD-INL-10 Flanking.** A marker only makes emphasis when it flanks (CommonMark, *Emphasis and strong emphasis*). An opening marker needs a character after it that is not white space, and when that character is punctuation, white space or punctuation before the marker. A closing marker needs the same mirrored. "Punctuation" is ASCII punctuation and every Unicode punctuation or symbol character. DocSight keeps every marker within these rules:
+<a id="md-inl-10"></a>**MD-INL-10 Flanking.** A marker only makes emphasis when it flanks (CommonMark, *Emphasis and strong emphasis*). An opening marker needs a character after it that is not white space, and when that character is punctuation, white space or punctuation before the marker. A closing marker needs the same mirrored. "Punctuation" is ASCII punctuation and every Unicode punctuation or symbol character (CommonMark 0.31, markdown-it: definition PS). cmark-gfm counts only the Unicode punctuation categories (definition P), so a marker next to `€`, `©`, `→` or `~` can flank in one renderer and not in the other; [MD-ESC-03](#md-esc-03) is safe under both, and the repairs below are tested under PS only. DocSight keeps every marker within these rules:
 - When the first character of a run is punctuation and a letter or digit comes before the opening marker, that character moves outside the marker. `x` then bold `(bar)` then `baz` is `x(**bar**)baz`.
 - When the last character of a run is punctuation and a letter or digit comes after the closing marker, that character moves outside the marker. Bold `Note:` then `Text` is `**Note**:Text`.
 - A run that has only punctuation and cannot flank loses its emphasis: the text `3`, bold `:`, ` 22` is `3: 22`.
@@ -224,17 +224,28 @@ The `w:softHyphen` element produces nothing. U+2011 stays U+2011.
 
 <a id="md-esc-02"></a>**MD-ESC-02 Always escaped.** `\` is always escaped.
 
-<a id="md-esc-03"></a>**MD-ESC-03 Pairable delimiters.** The characters `*`, `_`, `~`, `` ` ``, `$`, and `[` are escaped only if a possible partner exists later in the same rendered line. The partner search includes later run boundaries and later styled runs and links.
+<a id="md-esc-03"></a>**MD-ESC-03 Pairable delimiters.** The characters `*`, `_`, `~`, `` ` ``, `$` and `[` are escaped only when a partner could pair with them. The partner search covers the whole paragraph, across hard breaks (not only the rendered line): the rest of the text of the run, the later runs, styled runs and links, and, in a table cell, the earlier blocks of the cell.
 
 | Character | Escaped when | Not escaped when |
 |---|---|---|
-| `*`, `~` | a later closing delimiter exists | the later delimiter cannot close: it follows whitespace, or it follows punctuation and a word character follows it |
-| `_` | as for `*` | between two alphanumeric characters (`snake_case`) |
-| `$` | a later `$` can close it: the opening `$` precedes a non-space character, and the closing `$` follows a non-space and does not precede a digit | `costs $5 or $6` |
-| `` ` `` | a later backtick exists | no later backtick exists |
-| `[` | a later `]` exists | no later `]` exists |
+| `*`, `~` | the run is styled; or `*` starts a line; or a non-space follows and a later delimiter run can close | no later run can close: it follows white space, or it follows punctuation and a letter or digit follows it |
+| `_` | as for `*` (not at the start of a line) | between two letters or digits (`snake_case`) |
+| `$` | a non-space follows and a later `$` can close: it does not follow white space and does not precede a digit (each `$` of a run is tested alone) | `costs $5 or $6` |
+| `` ` `` | the run is styled, or a later backtick exists | no later backtick exists |
+| `[` | in link text; or a later `]` can pair with it (see below); or it follows `!` or `^`, or precedes `^` (an image, an inline note, a note reference: [MD-ESC-07](#md-esc-07)) | no later `]` can pair with it |
 
-Inside emphasis markers, DocSight escapes `*`, `_`, `~`, and `` ` `` unconditionally.
+- **A partner is a delimiter run that can close.** A backtick always can. A `]` can when the text goes on with `(`, `[` or `:`, or ends there, so that the next item decides: DocSight writes no link reference definition, so `[a] b` forms nothing. `*`, `_` and `~` can when they do not follow white space, are not after punctuation with a letter or digit after them, and, for `_`, are not between two letters or digits. A neighbour that the text does not show counts as the worst case: the edge of a run, a piece boundary, and the other side of an anchor (below).
+- **Punctuation in these tests is the Unicode punctuation categories only** (letters, digits and white space as in the Unicode categories). CommonMark 0.31 and markdown-it also count the symbols (`$ + < = > ^` `` ` `` `|` `~` and every other S category), cmark-gfm does not. A symbol is therefore an ordinary character here, so that a delimiter next to it is a partner under both definitions ([MD-INL-10](#md-inl-10)).
+- **A delimiter run cannot pair with itself.** Only a run after the one that holds the character counts. Once a character of a run is escaped, the rest of the run is escaped too, because the characters behind an escaped one are a delimiter run of their own with other neighbours.
+- **Later runs.** A plain run supplies the partners that its text holds. A styled run supplies `*` (bold or italic), `~` (strike), a backtick, a `]` as above, and a `$` after a non-space. A link supplies a backtick or `$` of its text or destination, because a code span and inline math cross a link boundary, and nothing else, because emphasis does not. An image with a source supplies a backtick of its alt text. A break, a check box, a note reference and an anchor supply nothing. A run that a link, an image, a note reference or a styled run follows assumes every partner.
+- **Link text** is searched on its own, with the backtick and `$` of the text after the link. Every `[` and `]` in link text and in alt text is escaped ([MD-ESC-05](#md-esc-05)).
+- **Written markup is a neighbour.** An anchor ([MD-LNK-04](#md-lnk-04)), a check box, a note reference and, in a table cell, `<br>` are non-space characters where they are written, so `a *<a id="x"></a> b c*` escapes the first `*`. A literal `*` or `~` directly after a written emphasis marker of the same character is always escaped, because the two would be one delimiter run.
+- **Table cell.** The blocks of a cell are one inline container joined with `<br>`, so a delimiter in one block pairs with one in a later block. A block that leaves an opener unescaped (`*`, `_`, `~`, `$` before a non-space, or at the end of the block, where a `<br>` may follow; or `[`) carries it, and every later block of the cell, also in a nested table, escapes each delimiter that could close it (and each `]` that could continue a link) as the table above does. The carry starts again in the next cell. Every backtick of a cell is escaped, so the only code spans of a cell are those that DocSight writes ([MD-TBL-05](#md-tbl-05)). When [MD-MTH-01](#md-mth-01) writes math in a cell, every literal `$` of that cell will have to be escaped as well, because a `$` that DocSight writes can close a carried opener.
+- **Pieces of a long paragraph** ([MD-LIM-02](#md-lim-02)). A piece that is not the last assumes every partner for every delimiter in it. The last piece searches its own text. The output of a document therefore depends on the size of the paragraph buffer only by backslashes, and never on the read size.
+
+Inside emphasis markers, DocSight escapes `*`, `_`, `~` and `` ` `` unconditionally, and `[` and `$` by the rule above. The partner search sees the later runs of the paragraph for those too.
+
+**Deviation from anydoc:** anydoc ports the same search over the paragraph. DocSight differs in the cases that a renderer reads differently from the text: a run of delimiters does not pair with itself; a `]` counts as a partner only where it can continue a link; punctuation is the narrow definition above; an anchor, a check box and `<br>` are neighbours; a styled run sees the later text; the cell carry; a delimiter run is escaped as a whole; and `$` and backticks follow the cell rules. DocSight writes more backslashes than anydoc in a few places (styled text before a bracket, 710 in one document) and fewer in many (the runs of underscores of a form: 56,365 fewer).
 
 <a id="md-esc-04"></a>**MD-ESC-04 Line-start syntax.** At the start of an output line (including the first line inside a list item), DocSight escapes:
 - `#` runs followed by whitespace or end of line,
@@ -242,7 +253,12 @@ Inside emphasis markers, DocSight escapes `*`, `_`, `~`, and `` ` `` uncondition
 - `*` always,
 - `>` always,
 - `=` lines that contain only `=`,
-- digits followed by `.` or `)` and whitespace or end of line: `1\. text`.
+- digits followed by `.` or `)` and whitespace or end of line: `1\. text`,
+- `|` at the start of a line outside a table (`\| a`): the line could be a table row, with the line before it as the header row,
+- `_` when the line holds only three or more `_` and spaces or tabs (a thematic break): the first `_` (`\_____`),
+- the first character of a line after a hard break that holds only `-`, `:`, `|`, spaces and tabs, with a `-` and a `|` or `:` (`a | b`, a hard break, `---|---` would be a table; `-:` is a table of one column), as in `\---|---`.
+
+An anchor that starts a line is a non-space character ([MD-LNK-04](#md-lnk-04)), so the text after it does not start the line and none of the rules above apply to it. In a heading, DocSight also escapes the first `#` of a run of `#` that ends the heading and starts the text or follows a space, because CommonMark drops it as a closing sequence (`# Invoice \#`). Table cells have no line start ([MD-TBL-05](#md-tbl-05)).
 
 ```markdown
 \# not a heading     1\. not a list     \> not a quote
@@ -251,11 +267,11 @@ Inside emphasis markers, DocSight escapes `*`, `_`, `~`, and `` ` `` uncondition
 <a id="md-esc-05"></a>**MD-ESC-05 Other characters.**
 - `<` is escaped only before a letter, `/`, `!`, or `?`.
 - `&` is written as `&amp;` only when it starts an entity (`&name;`, `&#...`).
-- `!` is escaped only at the end of a run directly before a link or image.
+- `!` is escaped only at the end of a run directly before a link or image. A `[` after a `!` is escaped as well.
 - In link text and image alt text, `[` and `]` are always escaped.
 - In a table cell, `|` is always escaped as `\|`.
 
-<a id="md-esc-06"></a>**MD-ESC-06 Line-start fence markers.** A run of three or more backticks or tildes at the start of a line is escaped (`` \``` ``).
+<a id="md-esc-06"></a>**MD-ESC-06 Line-start fence markers.** A run of three or more backticks or tildes at the start of a line is escaped, every character of it (`` \`\`\` ``).
 
 **Deviation from anydoc:** anydoc escapes a backtick only when a partner exists, so a line that is exactly ` ``` ` starts a code fence in its output. DocSight escapes line-start fence runs unconditionally.
 
@@ -265,7 +281,7 @@ Inside emphasis markers, DocSight escapes `*`, `_`, `~`, and `` ` `` uncondition
 |---|---|---|
 | `[^n]` directly followed by `(` or `[` | `Year[^1](2009)` and `Year[^1][x]` become a link with the text `^1`, and the reference is lost | DocSight writes the first character of the text after a reference as `\(` or `\[`: `Year[^1]\(2009)` |
 | `[^n]` first on its output line, directly followed by `:` | `[^1]: text` is a definition | DocSight writes `\:`: `[^1]\: text` |
-| `[` before `^` in text, in any context | `[^1]` in text is a reference, and a paragraph that starts with `[^1]:` is read as a definition | `[` before `^` is always escaped, also in a definition and after a hard break in a definition (`\[^1]`). The escaper escapes every `[` today ([MD-ESC-03](#md-esc-03)), and an escaper that applies the partner search must keep this case |
+| `[` before `^` in text, in any context | `[^1]` in text is a reference, and a paragraph that starts with `[^1]:` is read as a definition | `[` before `^` is always escaped, also in a definition and after a hard break in a definition (`\[^1]`), whatever the partner search says ([MD-ESC-03](#md-esc-03)). A `[` after a `^` is escaped too, because `^[` starts an inline note in some renderers |
 | A reference in link text | `[see[^1]](url)` keeps the link in one renderer and loses it in another | DocSight writes the reference after the link: `[see](url)[^1]`. A link that is written in pieces ([MD-LIM-02](#md-lim-02)) has the references of each piece after that piece. A link with no text other than references writes its destination as the text ([MD-LNK-03](#md-lnk-03)) and the references after it |
 | `!` before a reference | none: `Wow![^1]` is a reference in both renderers | DocSight escapes the `!` as anydoc does (`Wow\![^1]`), because the reference is markup that follows the text ([MD-ESC-05](#md-esc-05)) |
 
@@ -292,7 +308,7 @@ DocSight writes `<a id="name"></a>` at the position of each `w:bookmarkStart`, w
 - The anchor sits in the inline flow at the bookmark position. In a heading it is part of the heading text ([MD-BLK-06](#md-blk-06)). Inside link text, DocSight writes it directly before the link.
 - A `bookmarkStart` outside a paragraph (child of the body, a row, or a cell), and an anchor in a paragraph with no other visible content, move to the start of the next paragraph in the same container. If there is none, DocSight drops the anchor.
 - DocSight drops an anchor inside a code block or inside text that is not rendered (hidden, deleted, or placeholder text).
-- An anchor is not text. It never splits a styled span or run merge ([MD-INL-03](#md-inl-03)), and escaping decides as if the anchor were absent ([MD-ESC-04](#md-esc-04)).
+- An anchor is not text. It never splits a styled span or run merge ([MD-INL-03](#md-inl-03)). For escaping it counts as a non-space character at its position ([MD-ESC-03](#md-esc-03)): a delimiter next to it is judged as if `<` or `>` stood there, and text after an anchor at the start of a line is not at the start of the line ([MD-ESC-04](#md-esc-04)).
 
 **Deviation from anydoc:** anydoc links to GitHub slugs of headings and drops links whose target is missing. DocSight uses the bookmark name for every target because it writes a link before it reads the target.
 
@@ -540,7 +556,7 @@ The first table is the output for a first row that has `tblHeader`. Without the 
 
 The delimiter of a code span is the shortest run of backticks that is longer than every backtick run in the content. If the content starts or ends with a backtick, one space pads each side. Newlines in code become spaces, and a TAB is a space. The code of the adjacent code paragraphs of a cell is one span, written at the next block of another kind or at the end of the cell. The content is trimmed at both edges. A run of code that is larger than the paragraph buffer is written as one span for each part (a part ends at the last line end in the buffer, or at the end of the buffer), and the parts are further blocks of the cell, so their boundaries depend on the buffer, as in [MD-LIM-03](#md-lim-03).
 
-DocSight joins the flattened lines of a cell with `<br>`. It trims whitespace at the edges of each line and removes empty lines. A heading in a cell is bold text, whatever its level.
+DocSight joins the flattened lines of a cell with `<br>`. It trims whitespace at the edges of each line and removes empty lines. A heading in a cell is bold text, whatever its level. The blocks of a cell are one inline container, so the escaping of a delimiter looks at the earlier blocks too, escapes every backtick, and escapes the characters that could close an opener of an earlier block ([MD-ESC-03](#md-esc-03)).
 
 A paragraph is a list item when the numbering rules make it one ([MD-LST-01](#md-lst-01), [MD-LST-13](#md-lst-13)). The marker is the same as in a block, and the counters are the same ([MD-LST-02](#md-lst-02)): a bullet level gives `• `, a decimal level whose marker is the default gives its number and a dot (`3. `), and every other marker gives its literal marker, escaped as text in a table cell ([MD-LST-03](#md-lst-03), [MD-LST-04](#md-lst-04)). A cell has no nesting, no indent and no alternating markers. An item with no text in a cell writes nothing, not even its marker, but it still advances the counters.
 
@@ -746,7 +762,7 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 
 | Limit | What it bounds | Effect on output | Rules |
 |---|---|---|---|
-| Paragraph buffer | Bytes of one paragraph, code block, or paragraph-merge chain | Conservative escaping, pieces, streamed code (the fence is chosen on the first held bytes), split merge chain | [MD-LIM-02](#md-lim-02), [MD-ESC-03](#md-esc-03), [MD-BLK-12](#md-blk-12), [MD-SPC-04](#md-spc-04) |
+| Paragraph buffer | Bytes of one paragraph, code block, or paragraph-merge chain | Partner search of the last piece, conservative escaping in the other pieces, pieces, streamed code (the fence is chosen on the first held bytes), split merge chain | [MD-LIM-02](#md-lim-02), [MD-ESC-03](#md-esc-03), [MD-BLK-12](#md-blk-12), [MD-SPC-04](#md-spc-04) |
 | Table buffer | 256 rows and 256 KiB of one table | Row streaming with fixed decisions, cell-by-cell streaming of a row that is too large | [MD-LIM-03](#md-lim-03), [MD-TBL-02](#md-tbl-02), [MD-TBL-04](#md-tbl-04), [MD-TBL-08](#md-tbl-08) |
 | `MaxOutputBytes` | Total output bytes | Truncation at a flush unit, then a notice | [MD-DOC-06](#md-doc-06) |
 | Notes table | Notes recorded by the notes pre-pass | A note beyond the limit is dropped with its references | [MD-LIM-04](#md-lim-04), [MD-NOTE-02](#md-note-02) |
@@ -765,7 +781,7 @@ A table that reaches its cap keeps the entries before the cap and drops every en
 - It writes the paragraph in pieces. A piece ends at a run boundary outside link text, with all emphasis markers closed. The pieces form one paragraph with no blank line between them. At a piece boundary, white space becomes one space, and emphasis does not merge across the cut, so the pieces never join two words and never share a marker. The text at the end of a piece cannot see the start of the next piece. DocSight therefore escapes a final `<` and a final `&`, and a name that reaches the end of the piece (as in `&amp`), so that two pieces never form a tag or a character reference together, and it treats a final delimiter as if a partner follows.
 - If a single link is larger than the buffer, DocSight writes its link text in pieces. Each piece is a complete link, closed with `](destination)`. The next piece opens the same destination again, so one source link becomes several adjacent links.
 - If a single run is larger than the buffer, DocSight ends a piece at the last whitespace in the run, or at a code point boundary if the run has none. DocSight closes the emphasis markers of the run at the end of each piece and opens them again in the next.
-- If the partner search of [MD-ESC-03](#md-esc-03) reaches the end of the buffer without a partner, DocSight escapes the delimiter. All other escaping rules are local and stay the same.
+- A piece that is not the last cannot see the text after it. The partner search of [MD-ESC-03](#md-esc-03) therefore assumes every partner for every delimiter of that piece, and DocSight escapes each delimiter that could open. The last piece searches its own text. A `[` that ends a piece, and a `[` that starts a run in the middle of a line, are escaped, because the text before or after may supply a `^`. All other escaping rules are local and stay the same.
 - A code block that overflows is streamed with a fence that no line can close, and may be written in parts ([MD-BLK-12](#md-blk-12)).
 - A chain of paragraphs with deleted marks splits at a block boundary ([MD-SPC-04](#md-spc-04)).
 

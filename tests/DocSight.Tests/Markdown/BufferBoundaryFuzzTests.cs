@@ -255,7 +255,13 @@ public sealed class BufferBoundaryFuzzTests
             char c = markdown[i];
             if (c == '\\' && i + 1 < markdown.Length)
             {
-                text.Append(markdown[i + 1] == '\n' ? ' ' : markdown[i + 1]);
+                // A delimiter is escaped only when a partner could pair with it, and a piece of a long paragraph cannot see the partners of the
+                // pieces after it. The same delimiter is then escaped in one output and not in the other, so the comparison leaves all of them out.
+                if (markdown[i + 1] is not ('*' or '~' or '['))
+                {
+                    text.Append(markdown[i + 1] == '\n' ? ' ' : markdown[i + 1]);
+                }
+
                 i++;
             }
             else if (At(markdown, i, "&amp;"))

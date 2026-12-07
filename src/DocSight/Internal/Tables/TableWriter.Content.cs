@@ -94,11 +94,15 @@ internal sealed partial class TableWriter
         if (info.Block == BlockStyle.Code)
         {
             AppendCellCode(index, buffer, itemCount, isLast);
+            _cellHasText = true;
             return !Stopped;
         }
 
         FlushCellCode(index);
         bool ok = true;
+        // The text of the block follows a space (the start of the cell, a list marker) or the <br> that joins it to the block before it. A cell that is
+        // flattened into another cell follows a line or a slot separator that this writer does not track, so it is not known there.
+        _cellState.CellBefore = frame.IsFlat ? (byte)0 : _cellHasText && !info.IsListItem ? (byte)'>' : (byte)' ';
         ReadOnlySpan<byte> text = _writer.RenderCellPiece(buffer, itemCount, isLast, ref _cellState, bold: info.HeadingLevel > 0);
         if (!text.IsEmpty)
         {
@@ -107,12 +111,13 @@ internal sealed partial class TableWriter
                 ? AppendCellText(index, _writer.RenderCellMarker(info.ListItem!), startsBlock: true) && AppendCellText(index, text, startsBlock: false)
                 : AppendCellText(index, text, startsBlock);
             _cellBlockStarted = true;
+            _cellHasText = true;
         }
 
         SettleCellTally(index);
         if (isLast)
         {
-            _cellState = default;
+            _cellState = new InlineRenderer.State { CellCarry = _cellState.CellCarry };
             _cellBlockStarted = false;
             _plainInBlock = false;
         }

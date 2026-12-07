@@ -70,6 +70,14 @@ internal sealed class InlineRenderer : IDisposable
     // Whether the reference at _refEnd was the first thing on its output line.
     private bool _refLeading;
 
+    // The length of the unit right after the emphasis marker that was written last, or -1, and the character of that marker. Text that starts there
+    // follows the marker directly, so a literal of the same character would join it into one delimiter run (MD-ESC-03).
+    private int _markerEnd = -1;
+    private byte _markerChar;
+
+    // An anchor was written at the start of the output line, and no text has followed it yet.
+    private bool _anchorStartsLine;
+
     /// <summary>What the renderer remembers between the pieces of one paragraph.</summary>
     [StructLayout(LayoutKind.Auto)]
     internal struct State
@@ -100,6 +108,20 @@ internal sealed class InlineRenderer : IDisposable
 
         /// <summary>The reference was also the first thing on its output line.</summary>
         public bool AfterLeadingReference;
+
+        /// <summary>The piece ended directly after an emphasis marker of this character (<c>*</c> or <c>~</c>), or 0.</summary>
+        public byte AfterMarker;
+
+        /// <summary>
+        /// In a table cell: the openers that the earlier text of the cell left unescaped. The table writer keeps the value from one block of the
+        /// cell to the next, because the blocks of a cell are one inline container (MD-ESC-03).
+        /// </summary>
+        public Delims CellCarry;
+
+        /// <summary>
+        /// In a table cell: the byte that precedes the paragraph in the cell text, a space (the start of the cell or a list marker) or the <c>&gt;</c> of the <c>&lt;br&gt;</c> before it, or 0 when it is not known.
+        /// </summary>
+        public byte CellBefore;
     }
 
     private enum RunKind : byte
@@ -128,12 +150,20 @@ internal sealed class InlineRenderer : IDisposable
         _stackCount = 0;
         _refEnd = state.AfterReference ? unit.Length : -1;
         _refLeading = state.AfterLeadingReference;
+        _markerEnd = state.AfterMarker != 0 ? unit.Length : -1;
+        _markerChar = state.AfterMarker;
+        _anchorStartsLine = false;
         int count = Normalize(buffer, itemCount);
         var anchors = new AnchorCursor(buffer.Anchors, buffer.Aux);
         _openRun = -1;
         for (int i = 0; i < count; i++)
         {
-            anchors.WriteBeforeItem(_runs[i].FirstItem, unit);
+            // An anchor that starts the line is a non-space character, so the text after it does not start the line (MD-ESC-04).
+            if (anchors.WriteBeforeItem(_runs[i].FirstItem, unit) && !state.LineHasContent && !state.PendingBreak)
+            {
+                _anchorStartsLine = true;
+            }
+
             i = RenderRun(i, count, buffer, context, ref state, unit, ref anchors);
         }
 
@@ -154,6 +184,7 @@ internal sealed class InlineRenderer : IDisposable
 
         state.AfterReference = _refEnd >= 0 && unit.Length == _refEnd;
         state.AfterLeadingReference = state.AfterReference && _refLeading;
+        state.AfterMarker = _markerEnd >= 0 && unit.Length == _markerEnd ? _markerChar : (byte)0;
     }
 
     // Renders the run at index. Returns the index of the last run that it consumed, which is later than index when a link without text is skipped.
@@ -229,7 +260,14 @@ internal sealed class InlineRenderer : IDisposable
         // The next piece starts right after this run. Its first item may be a link or text, so the end of this run
         // must not rely on what follows it: a delimiter at the end can still pair, and '<' or '&' can still start syntax.
         bool continuesInNextPiece = !hasNext && !_isLastPiece;
-        var trailing = new Trailing(nextIsStyled || continuesInNextPiece, nextIsBreak || nextIsMarkup || continuesInNextPiece, continuesInNextPiece);
+
+        // An anchor that the renderer writes next is a non-space character (MD-LNK-04).
+        bool nextIsAnchor = anchors.FollowsRun(run.EndItem, hasNext ? _runs[index + 1].FirstItem : int.MaxValue);
+        var trailing = new Trailing(nextIsStyled || continuesInNextPiece, nextIsBreak || nextIsMarkup || nextIsAnchor || continuesInNextPiece, continuesInNextPiece)
+        {
+            EndsLine = (hasNext ? nextIsBreak : _isLastPiece) && !nextIsAnchor,
+            Ahead = run.Ahead,
+        };
 
         // What follows the end of the run decides whether a closing marker can close (MD-INL-10).
         bool nextIsStyledText = hasNext && next == RunKind.Text && _runs[index + 1].Style != RunToggles.None;
@@ -296,34 +334,47 @@ internal sealed class InlineRenderer : IDisposable
             return;
         }
 
+        // The openers of a table cell carry from one block to the next. Link text is closed before the next block, so it neither reads nor adds to them.
+        Delims scratch = Delims.None;
+        ref Delims carry = ref (inLabel || context != InlineContext.Cell ? ref scratch : ref state.CellCarry);
         bool atLineStart = !state.LineHasContent;
+        bool anchorStartsLine = _anchorStartsLine;
+        _anchorStartsLine = false;
+        bool afterBreak = state.PendingBreak && context == InlineContext.Block;
+        byte before = context != InlineContext.Cell ? (byte)0 : state.PendingBreak ? (byte)'>' : !state.LineHasContent ? state.CellBefore : (byte)0;
         WriteDeferred(ref state, unit);
         if (run.Style == RunToggles.None)
         {
             bool hasContent = !IsAllWhiteSpace(text);
             bool afterReference = unit.Length == _refEnd;
             var options = new EscapeOptions(
-                AtLineStart: !state.LineHasContent,
+                AtLineStart: !state.LineHasContent && !(anchorStartsLine && !afterBreak),
                 Styled: false,
                 TrailingActive: trailing.Active,
                 TrailingNonSpace: trailing.NonSpace,
                 InLabel: inLabel,
                 TextContinues: trailing.TextContinues,
                 AfterReference: afterReference,
-                AfterLeadingReference: afterReference && _refLeading);
-            MarkdownEscaper.Escape(text, context, options, unit, ref anchors, offset);
+                AfterLeadingReference: afterReference && _refLeading,
+                Ahead: run.Ahead,
+                AfterMarker: unit.Length == _markerEnd ? _markerChar : (byte)0,
+                EndsLine: trailing.EndsLine,
+                AfterBreak: afterBreak,
+                Before: before);
+            MarkdownEscaper.Escape(text, context, options, unit, ref anchors, offset, ref carry);
             state.LineHasContent |= hasContent;
             return;
         }
 
-        RenderStyledRun(text, offset, run.Style, context, trailing, inLabel, atLineStart, unit, ref anchors);
+        RenderStyledRun(text, offset, run.Style, context, trailing, inLabel, atLineStart, unit, ref anchors, ref carry);
         state.LineHasContent = true;
     }
 
     // Writes a run with emphasis. Edge white space moves outside the markers (MD-INL-04). A marker only works when it can
     // flank: an opening marker needs a non-space after it, and a punctuation character there needs white space or punctuation before the marker.
     // A closing marker needs the same mirrored. When a run cannot flank, its first or last punctuation character moves outside the
-    // markers, and a run that only has punctuation loses its emphasis (MD-INL-10).
+    // markers, and a run that only has punctuation loses its emphasis (MD-INL-10). A closing marker follows the text of the run, so the next
+    // character is a non-space one for a '$' at the end of the text (MD-ESC-03).
     private void RenderStyledRun(
         ReadOnlySpan<byte> text,
         int offset,
@@ -333,7 +384,8 @@ internal sealed class InlineRenderer : IDisposable
         bool inLabel,
         bool atLineStart,
         UnitBuffer unit,
-        ref AnchorCursor anchors)
+        ref AnchorCursor anchors,
+        ref Delims carry)
     {
         int coreStart = IndexOfNonWhiteSpace(text);
         int coreEnd = LastIndexOfNonWhiteSpaceEnd(text);
@@ -342,7 +394,7 @@ internal sealed class InlineRenderer : IDisposable
         ReadOnlySpan<byte> core = text[coreStart..coreEnd];
         int coreOffset = offset + coreStart;
         ReadOnlySpan<byte> tail = text[coreEnd..];
-        var options = new EscapeOptions(AtLineStart: false, Styled: true, TrailingActive: false, TrailingNonSpace: false, InLabel: inLabel);
+        var options = new EscapeOptions(AtLineStart: false, Styled: true, TrailingActive: false, TrailingNonSpace: true, InLabel: inLabel, Ahead: trailing.Ahead);
 
         // A character that leaves the markers is escaped alone, so it cannot see its neighbour: '<' and '&' could start syntax with it, and '!' an image.
         var peeledOptions = options with { TrailingActive = true, TrailingNonSpace = true, TextContinues = true };
@@ -373,7 +425,7 @@ internal sealed class InlineRenderer : IDisposable
 
         if (!peeledStart.IsEmpty)
         {
-            MarkdownEscaper.Escape(peeledStart, context, peeledOptions, unit, ref anchors, coreOffset - peeledStart.Length);
+            MarkdownEscaper.Escape(peeledStart, context, peeledOptions, unit, ref anchors, coreOffset - peeledStart.Length, ref carry);
         }
 
         if (core.IsEmpty)
@@ -384,13 +436,13 @@ internal sealed class InlineRenderer : IDisposable
         else
         {
             OpenMarkers(toOpen[..opened], unit);
-            MarkdownEscaper.Escape(core, context, options, unit, ref anchors, coreOffset);
+            MarkdownEscaper.Escape(core, context, options, unit, ref anchors, coreOffset, ref carry);
             CloseStack(keep, unit);
         }
 
         if (!peeledEnd.IsEmpty)
         {
-            MarkdownEscaper.Escape(peeledEnd, context, peeledOptions, unit, ref anchors, peeledEndOffset);
+            MarkdownEscaper.Escape(peeledEnd, context, peeledOptions, unit, ref anchors, peeledEndOffset, ref carry);
         }
 
         unit.Write(tail);
@@ -471,20 +523,25 @@ internal sealed class InlineRenderer : IDisposable
         }
     }
 
-    private static void WriteMarker(RunToggles toggle, UnitBuffer unit)
+    private void WriteMarker(RunToggles toggle, UnitBuffer unit)
     {
         if (toggle == RunToggles.Strike)
         {
             unit.Write("~~"u8);
+            _markerChar = (byte)'~';
         }
         else if (toggle == RunToggles.Bold)
         {
             unit.Write("**"u8);
+            _markerChar = (byte)'*';
         }
         else
         {
             unit.WriteByte((byte)'*');
+            _markerChar = (byte)'*';
         }
+
+        _markerEnd = unit.Length;
     }
 
     // White space and punctuation count alike for the flanking rules of CommonMark: ASCII punctuation, and Unicode punctuation and symbols.
@@ -795,7 +852,94 @@ internal sealed class InlineRenderer : IDisposable
             }
         }
 
+        AssignAhead(buffer, count);
         return count;
+    }
+
+    // Fills Run.Ahead: the partners that the runs after each run supply to a delimiter in it (MD-ESC-03, a port of delims_ahead in anydoc).
+    // A piece that is not the last cannot see the rest of the paragraph, so every run assumes every partner. Link text is searched on its
+    // own, except that a backtick pairs across the link boundary, because a code span can cross it.
+    private void AssignAhead(InlineBuffer buffer, int count)
+    {
+        if (!_isLastPiece)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                _runs[i].Ahead = Delims.Partners;
+            }
+
+            return;
+        }
+
+        var scan = new AheadScan();
+        for (int i = count - 1; i >= 0; i--)
+        {
+            ref Run run = ref _runs[i];
+            switch (run.Kind)
+            {
+                case RunKind.LinkEnd:
+                    scan.EnterLink();
+                    run.Ahead = Delims.None;
+                    break;
+                case RunKind.LinkStart:
+                    // A backtick or '$' in the link text or in the destination pairs with one outside the link: a code span and inline math can cross it.
+                    scan.LeaveLink(DestinationSupplies(buffer, run));
+                    run.Ahead = Delims.None;
+                    break;
+                case RunKind.Text or RunKind.Image:
+                    run.Ahead = scan.Add(Supplies(buffer, run));
+                    break;
+                default:
+                    // A hard break, a check box and a note reference supply no partner.
+                    run.Ahead = scan.Add(Delims.None);
+                    break;
+            }
+        }
+    }
+
+    // What one run supplies to the delimiters before it.
+    private static Delims Supplies(InlineBuffer buffer, in Run run)
+    {
+        if (run.Kind == RunKind.Image)
+        {
+            // A linked image keeps its alt text in the auxiliary area. Only a backtick of it pairs with a code span.
+            return buffer.Aux.Slice(run.AuxStart, run.AuxLength).Contains((byte)'`') ? Delims.Backtick : Delims.None;
+        }
+
+        ReadOnlySpan<byte> text = buffer.Text.Slice(run.Start, run.Length);
+        if (run.Style != RunToggles.None)
+        {
+            return PartnerSearch.StyledClosers(text, run.Style);
+        }
+
+        if (!PartnerSearch.HasDelimiter(text))
+        {
+            return Delims.None;
+        }
+
+        Span<int> offsets = stackalloc int[64];
+        int count = 0;
+        foreach (AnchorMark mark in buffer.Anchors)
+        {
+            if (mark.ItemIndex > run.FirstItem && mark.ItemIndex < run.EndItem && count < offsets.Length)
+            {
+                offsets[count++] = Math.Max(mark.Offset - run.Start, 0);
+            }
+        }
+
+        return PartnerSearch.Closers(text, offsets[..count]);
+    }
+
+    // The delimiters of a link destination that can pair with one outside the link. An internal link has a fragment that is percent-encoded.
+    private static Delims DestinationSupplies(InlineBuffer buffer, in Run linkStart)
+    {
+        if ((linkStart.Flags & InlineFlags.InternalLink) != InlineFlags.None)
+        {
+            return Delims.None;
+        }
+
+        ReadOnlySpan<byte> destination = linkStart.Continued ? buffer.ContinuedDestination : buffer.Aux.Slice(linkStart.AuxStart, linkStart.AuxLength);
+        return (destination.Contains((byte)'`') ? Delims.Backtick : Delims.None) | (destination.Contains((byte)'$') ? Delims.Dollar : Delims.None);
     }
 
     private static Run MarkerRun(in InlineItem item, int index) => new()
@@ -886,6 +1030,53 @@ internal sealed class InlineRenderer : IDisposable
         return end;
     }
 
+    // The reverse pass of AssignAhead: the partners that the runs after the current position supply, outside links and inside the link text that is open.
+    [StructLayout(LayoutKind.Auto)]
+    private struct AheadScan
+    {
+        // The partners that pair across a link boundary: a code span and inline math are not closed by the brackets of a link.
+        private const Delims CrossesLinks = Delims.Backtick | Delims.Dollar;
+
+        private Delims _outside;
+        private Delims _inside;
+        private Delims _outsideAtLinkEnd;
+        private Delims _linkCrossing;
+        private bool _inLink;
+
+        public void EnterLink()
+        {
+            if (!_inLink)
+            {
+                _inLink = true;
+                _outsideAtLinkEnd = _outside;
+                _inside = Delims.None;
+                _linkCrossing = Delims.None;
+            }
+        }
+
+        public void LeaveLink(Delims destination)
+        {
+            _outside |= (_inLink ? _linkCrossing : Delims.None) | (destination & CrossesLinks);
+            _inLink = false;
+        }
+
+        // Returns the partners ahead of a run that supplies the given delimiters, and adds them for the runs before it.
+        public Delims Add(Delims supplied)
+        {
+            if (_inLink)
+            {
+                Delims ahead = _inside | (_outsideAtLinkEnd & CrossesLinks);
+                _inside |= supplied;
+                _linkCrossing |= supplied & CrossesLinks;
+                return ahead;
+            }
+
+            Delims outside = _outside;
+            _outside |= supplied;
+            return outside;
+        }
+    }
+
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Trailing(
         bool Active,
@@ -894,7 +1085,9 @@ internal sealed class InlineRenderer : IDisposable
         bool Joins = false,
         RunToggles NextStyle = RunToggles.None,
         bool NextTextStartsWithBoundary = true,
-        bool EndsWithBoundary = true);
+        bool EndsWithBoundary = true,
+        bool EndsLine = false,
+        Delims Ahead = Delims.None);
 
     [StructLayout(LayoutKind.Auto)]
     private struct Run
@@ -911,5 +1104,8 @@ internal sealed class InlineRenderer : IDisposable
         public int TargetLength;
         public InlineFlags Flags;
         public bool Continued;
+
+        // The partners that the runs after this one supply (MD-ESC-03).
+        public Delims Ahead;
     }
 }

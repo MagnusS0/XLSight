@@ -38,24 +38,86 @@ internal ref struct AnchorCursor
     public bool InTableCell { get; set; }
 
     /// <summary>Writes the anchors that sit before the item with the given index.</summary>
-    public void WriteBeforeItem(int itemIndex, UnitBuffer unit)
+    /// <returns><see langword="true"/> when the method wrote an anchor.</returns>
+    public bool WriteBeforeItem(int itemIndex, UnitBuffer unit)
     {
+        bool wrote = false;
         while (_next < _marks.Length && _marks[_next].ItemIndex <= itemIndex)
         {
             WriteMark(_marks[_next++], unit);
+            wrote = true;
         }
+
+        return wrote;
     }
 
     /// <summary>Sets the end of the run of text that the escaper is about to write. Anchors from this item on are not inside the run.</summary>
     public void SetRunEnd(int endItemIndex) => _insideLimit = endItemIndex;
 
     /// <summary>Writes the anchors inside the current run of text whose text offset is at or before <paramref name="offset"/>.</summary>
-    public void WriteInsideUpTo(int offset, UnitBuffer unit)
+    /// <returns><see langword="true"/> when the method wrote an anchor.</returns>
+    public bool WriteInsideUpTo(int offset, UnitBuffer unit)
     {
+        bool wrote = false;
         while (_next < _marks.Length && _marks[_next].ItemIndex < _insideLimit && _marks[_next].Offset <= offset)
         {
             WriteMark(_marks[_next++], unit);
+            wrote = true;
         }
+
+        return wrote;
+    }
+
+    /// <summary>Gets a value indicating whether an anchor is still to be written inside the current run of text.</summary>
+    public readonly bool HasInside => _next < _marks.Length && _marks[_next].ItemIndex < _insideLimit;
+
+    /// <summary>
+    /// Returns whether the next anchor inside the current run of text sits at or before <paramref name="offset"/>. An anchor that the renderer
+    /// writes there is a non-space character between the two characters of the text (MD-LNK-04).
+    /// </summary>
+    public readonly bool InsideAtOrBefore(int offset) =>
+        _next < _marks.Length && _marks[_next].ItemIndex < _insideLimit && _marks[_next].Offset <= offset;
+
+    /// <summary>
+    /// Copies the text offsets of the anchors that are still to be written inside the current run, relative to the start of the span of text
+    /// from <paramref name="baseOffset"/> to <paramref name="baseOffset"/> + <paramref name="length"/>.
+    /// </summary>
+    /// <param name="baseOffset">The offset of the span in the paragraph text.</param>
+    /// <param name="length">The length of the span.</param>
+    /// <param name="destination">Room for the offsets. An anchor that does not fit is not listed.</param>
+    /// <returns>The number of offsets written.</returns>
+    public readonly int CopyInsideOffsets(int baseOffset, int length, Span<int> destination)
+    {
+        int count = 0;
+        for (int i = _next; i < _marks.Length && _marks[i].ItemIndex < _insideLimit && count < destination.Length; i++)
+        {
+            int offset = _marks[i].Offset - baseOffset;
+            if (offset <= length)
+            {
+                destination[count++] = Math.Max(offset, 0);
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Returns whether the renderer writes an anchor right after the run of text that ends before item <paramref name="endItem"/>, and before the
+    /// run that starts at item <paramref name="nextFirstItem"/>.
+    /// </summary>
+    /// <param name="endItem">The index after the last item of the run.</param>
+    /// <param name="nextFirstItem">The index of the first item of the next run, or <see cref="int.MaxValue"/> when the run is the last of the paragraph.</param>
+    public readonly bool FollowsRun(int endItem, int nextFirstItem)
+    {
+        for (int i = _next; i < _marks.Length; i++)
+        {
+            if (_marks[i].ItemIndex >= endItem)
+            {
+                return _marks[i].ItemIndex <= nextFirstItem;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Writes the anchors that are left inside the current run of text.</summary>

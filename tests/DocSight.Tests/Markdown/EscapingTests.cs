@@ -20,18 +20,18 @@ public sealed class EscapingTests
     }
 
     [Theory]
-    [InlineData("a*b", "a\\*b")]
+    [InlineData("a*b", "a*b")]
     [InlineData("2 * 3", "2 * 3")]
     [InlineData("a_b", "a_b")]
     [InlineData("snake_case_name", "snake_case_name")]
-    [InlineData("see _this", "see \\_this")]
-    [InlineData("a~b", "a\\~b")]
+    [InlineData("see _this", "see _this")]
+    [InlineData("a~b", "a~b")]
     [InlineData("a ~ b", "a ~ b")]
-    [InlineData("use `x` now", "use \\`x\\` now")]
-    [InlineData("a [b] c", "a \\[b] c")]
-    [InlineData("costs $5", "costs \\$5")]
+    [InlineData("use `x` now", "use \\`x` now")]
+    [InlineData("a [b] c", "a [b] c")]
+    [InlineData("costs $5", "costs $5")]
     [InlineData("costs $ 5", "costs $ 5")]
-    public void MD_ESC_03_ConservativeEscaperEscapesPairableDelimitersBeforeNonSpace(string text, string expected)
+    public void MD_ESC_03_DelimiterWithNoPartnerStaysUnescaped(string text, string expected)
     {
         Assert.Equal(expected + "\n", Convert(PT(text)));
     }
@@ -139,6 +139,6 @@ public sealed class EscapingTests
     public void MD_ESC_06_FenceMarkersAtTheStartOfALineAreEscaped()
     {
         Assert.Equal("\\`\\`\\`\n", Convert(PT("```")));
-        Assert.Equal("\\~\\~~\n", Convert(PT("~~~")));
+        Assert.Equal("\\~\\~\\~\n", Convert(PT("~~~")));
     }
 }

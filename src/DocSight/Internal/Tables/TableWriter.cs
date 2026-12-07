@@ -58,6 +58,9 @@ internal sealed partial class TableWriter : IDisposable
     private InlineRenderer.State _cellState;
     private bool _cellBlockStarted;
 
+    // The current cell of a real table already holds text or a nested table, so the next block follows a <br>.
+    private bool _cellHasText;
+
     /// <summary>Creates a table writer.</summary>
     /// <param name="writer">The block writer of the conversion.</param>
     /// <param name="limits">The limits that size the table buffer.</param>
@@ -106,6 +109,7 @@ internal sealed partial class TableWriter : IDisposable
         {
             // A table in a cell ends the code that the cell holds so far.
             FlushCellCode(_count - 1);
+            _cellHasText = true;
         }
 
         if (_frames.Length == 0)
@@ -209,7 +213,14 @@ internal sealed partial class TableWriter : IDisposable
         frame.CellRecord = -1;
         frame.CellEmitted = false;
         frame.CellHadDroppedText = false;
-        _cellState = default;
+
+        // The blocks of one cell are one inline container, also when a table inside the cell holds them (MD-ESC-03), so only a cell of a real table starts the carry again.
+        _cellState = new InlineRenderer.State { CellCarry = frame.IsFlat ? _cellState.CellCarry : Delims.None };
+        if (!frame.IsFlat)
+        {
+            _cellHasText = false;
+        }
+
         _cellBlockStarted = false;
         ResetPlain();
     }
