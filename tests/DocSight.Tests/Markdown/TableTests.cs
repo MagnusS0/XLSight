@@ -703,7 +703,7 @@ public sealed class TableTests
 
         (string markdown, string[] sidecar) = ConvertWithDeviations(Table(Tr(Cell("a"), placeholder), Tr(Cell("c"), placeholder)));
 
-        Assert.Equal("|  |  |\n| --- | --- |\n| a | Click here to enter text. |\n| c | Click here to enter text. |\n", markdown);
+        Assert.Equal("|  |  |\n| --- | --- |\n| a | <!-- placeholder -->Click here to enter text.<!-- /placeholder --> |\n| c | <!-- placeholder -->Click here to enter text.<!-- /placeholder --> |\n", markdown);
         Assert.Empty(sidecar);
     }
 

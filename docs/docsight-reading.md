@@ -11,8 +11,8 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > It writes the content of text boxes in drawings, at the position of the drawing
 > ([MD-SPC-01](docsight-markdown.md#md-spc-01)). It writes footnotes and endnotes: a `[^n]` reference in
 > the text and a definition after the body ([MD-NOTE-01](docsight-markdown.md#md-note-01) to
-> [MD-NOTE-03](docsight-markdown.md#md-note-03)). It drops hidden text and the placeholder text of content
-> controls. It writes images ([MD-LNK-05](docsight-markdown.md#md-lnk-05)) and the line for an embedded
+> [MD-NOTE-03](docsight-markdown.md#md-note-03)). It drops hidden text. It marks the placeholder text of content
+> controls ([MD-SPC-02](docsight-markdown.md#md-spc-02)). It writes images ([MD-LNK-05](docsight-markdown.md#md-lnk-05)) and the line for an embedded
 > object ([MD-SPC-10](docsight-markdown.md#md-spc-10)); it does not yet write charts, SmartArt or math, and a
 > drawing that holds one gives nothing. A text box nested
 > deeper than eight levels is a `LimitExceeded` error. A document with more than 16,384 notes that show

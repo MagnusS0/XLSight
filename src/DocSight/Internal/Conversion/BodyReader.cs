@@ -49,6 +49,7 @@ internal sealed partial class BodyReader : IDisposable
     private const int MaxStoryDepth = 8;
 
     // Bits of the per-depth flags: what an element must undo when it ends.
+    private const byte FlagPlaceholder = 1;
     private const byte FlagCheckbox = 2;
     private const byte FlagLink = 8;
     private const byte FlagContainer = 16;
@@ -181,6 +182,7 @@ internal sealed partial class BodyReader : IDisposable
         _cellPending = false;
         _cellCovered = false;
         _checkboxDepth = 0;
+        _placeholderDepth = 0;
         _rubyBaseDepth = 0;
         _wrappedRows = 0;
         _deletedRows = 0;
@@ -458,6 +460,14 @@ internal sealed partial class BodyReader : IDisposable
                 return ClassifyParagraphProperty(parent, local);
             case Mode.Control:
                 return ClassifyControl(local, depth);
+            case Mode.ControlProperties:
+                if (Is(local, "showingPlcHdr"u8))
+                {
+                    _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> shows);
+                    _controls[_controlTop - 1].Placeholder = OoxmlValues.IsOn(shows);
+                }
+
+                return Mode.Skip;
             case Mode.FieldChar:
                 return Is(local, "ffData"u8) ? Mode.FormField : Mode.Skip;
             case Mode.FormField:
@@ -941,6 +951,7 @@ internal sealed partial class BodyReader : IDisposable
             _insertions?.Add(_buffer.TextLength, cleaned.Length, "MD-SPC-06");
         }
 
+        OpenPlaceholderMarker(cleaned);
         SeparateAltText(cleaned, alt, addedByDocSight);
         StoreText(cleaned, style);
     }

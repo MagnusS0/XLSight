@@ -68,6 +68,7 @@ internal sealed partial class BodyReader
             _fields.ClearLinkMarks();
         }
 
+        ClosePlaceholderMarker();
         _fields.Abandon(_para.Serial);
 
         if (_recorder is not null)

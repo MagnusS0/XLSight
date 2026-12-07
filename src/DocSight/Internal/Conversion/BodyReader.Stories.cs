@@ -153,6 +153,10 @@ internal sealed partial class BodyReader
         }
 
         Debug.Assert(!_heldParagraphs, "A paragraph is open at the start of a story, so no paragraph is held.");
+
+        // The blocks of the story come between the text before the story and the text after it, so a placeholder pair cannot span the story.
+        // The text after the story opens a new pair.
+        ClosePlaceholderMarker();
         _stories ??= new StoryFrame[MaxStoryDepth];
         ref StoryFrame frame = ref _stories[_storyTop];
         frame = new StoryFrame

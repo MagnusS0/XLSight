@@ -633,7 +633,19 @@ The anchor paragraph above holds "Before the box", a text box with one paragraph
 - anydoc writes text in a hidden run and in a text box with a hidden anchor. DocSight drops both ([MD-DOC-05](#md-doc-05)).
 - anydoc has no depth limit for nested text boxes. DocSight stops with a limit error at the ninth level.
 
-<a id="md-spc-02"></a>**MD-SPC-02 Content controls.** `w:sdt` is transparent at block, inline, and cell level: DocSight renders `sdtContent` and ignores `sdtPr`, except for the check box state ([MD-SPC-03](#md-spc-03)). A control with `w:showingPlcHdr` shows only its prompt text, such as `Click here to enter text.`, and a reader sees that text, so DocSight writes it as ordinary content: text with its run formatting, and the text boxes, images and note references that it holds. DocSight writes no marker that tells a placeholder from filled-in text. A table-of-contents content control follows [MD-SPC-07](#md-spc-07).
+<a id="md-spc-02"></a>**MD-SPC-02 Content controls.** `w:sdt` is transparent at block, inline, and cell level: DocSight renders `sdtContent` and ignores `sdtPr`, except for the check box state ([MD-SPC-03](#md-spc-03)). A control with `w:showingPlcHdr` shows only its prompt text, such as `Click here to enter text.`, and a reader sees that text, so DocSight writes it as content: text with its run formatting, and the text boxes, images and note references that it holds. A table-of-contents content control follows [MD-SPC-07](#md-spc-07).
+
+DocSight marks the placeholder text, so that a reader can tell an unfilled field from content that a person wrote:
+
+```markdown
+Name: <!-- placeholder -->Click here to enter text.<!-- /placeholder -->
+```
+
+- The markers are inline HTML comments. A marker pair stays inside one paragraph and one table cell and never crosses a block boundary. A block-level control that holds several paragraphs gets a pair in each paragraph that has placeholder text. A text box starts a new block, so a pair also ends where a text box starts, and the text after the box opens a new pair ([MD-SPC-01](#md-spc-01)).
+- The start marker goes before the first text that is not white space, and the end marker after the last text of the control in that paragraph. The run formatting of the text stays inside the pair: `<!-- placeholder -->**hint**<!-- /placeholder -->`. Like an anchor, a marker is not part of the text for the emphasis and escaping rules ([MD-LNK-04](#md-lnk-04)), and it does not change the white space around the words ([MD-LNK-05](#md-lnk-05)). A marker inside link text goes before the link.
+- **A comment at the start of a line.** In CommonMark a line that starts with `<!--` is an HTML block that ends on the same line, so a renderer shows the rest of that line without reading Markdown in it. This happens when a placeholder is the first text of a paragraph, a list item or a quote line (in a table cell, the `| ` before the marker prevents it). The text in the source is the same, and the escaping rules treat the marker as absent, so the line reads as it would without the comment. Only a renderer shows the emphasis markers and backslash escapes of that line as they are written. DocSight keeps the marker inline, as this rule says, because a marker on a line of its own would break the pair across two lines.
+- A control that has no `w:showingPlcHdr`, or has `w:showingPlcHdr w:val="0"`, is filled in and has no marker. A placeholder with no visible text, or with white space only, has no marker. A placeholder that holds only an image with no alt text, or only a check box, has none either.
+- A paragraph holds at most 32 markers. Two places are kept for the pair of a placeholder, so a start marker always has its end marker. A code block writes no marker, because its text is literal.
 
 A `w:sdt` that wraps `w:tr` elements is also transparent. DocSight renders the rows inside it.
 

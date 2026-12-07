@@ -1,3 +1,4 @@
+using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
 
@@ -42,32 +43,109 @@ public sealed class ContentControlTests
         Assert.Equal("| row one |\n| --- |\n| row two |\n", Convert(table));
     }
 
+    private const string Open = "<!-- placeholder -->";
+    private const string Close = "<!-- /placeholder -->";
+
     [Fact]
-    public void MD_SPC_02_InlinePlaceholderControlKeepsItsText()
+    public void MD_SPC_02_InlinePlaceholderControlIsMarkedAroundItsText()
     {
         string body = P(R("Name: "), Sdt("<w:showingPlcHdr/>", R("Click here to enter text."))) + PT("next");
 
-        Assert.Equal("Name: Click here to enter text.\n\nnext\n", Convert(body));
+        Assert.Equal($"Name: {Open}Click here to enter text.{Close}\n\nnext\n", Convert(body));
     }
 
     [Fact]
-    public void MD_SPC_02_BlockPlaceholderControlKeepsItsParagraph()
+    public void MD_SPC_02_BlockPlaceholderControlMarksEachOfItsParagraphs()
     {
-        Assert.Equal("Choose an item.\n\nafter\n", Convert(Sdt("<w:showingPlcHdr/>", PT("Choose an item.")) + PT("after")));
+        string markdown = Convert(Sdt("<w:showingPlcHdr/>", PT("Choose an item.") + PT("Or this one.")) + PT("after"));
+
+        Assert.Equal($"{Open}Choose an item.{Close}\n\n{Open}Or this one.{Close}\n\nafter\n", markdown);
     }
 
     [Fact]
-    public void MD_SPC_02_CellPlaceholderControlKeepsItsText()
+    public void MD_SPC_02_BlockPlaceholderControlSkipsParagraphsWithoutVisibleText()
+    {
+        string markdown = Convert(Sdt("<w:showingPlcHdr/>", PT("Choose.") + PT("   ") + PT("Again.")));
+
+        Assert.Equal($"{Open}Choose.{Close}\n\n{Open}Again.{Close}\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_CellPlaceholderControlIsMarkedInsideTheCell()
     {
         string table = "<w:tbl><w:tr>" + Sdt("<w:showingPlcHdr/>", "<w:tc>" + PT("Pick a date.") + "</w:tc>") + "</w:tr></w:tbl>";
 
-        Assert.Equal("Pick a date.\n", Convert(table));
+        Assert.Equal($"{Open}Pick a date.{Close}\n", Convert(table));
     }
 
     [Fact]
-    public void MD_SPC_02_PlaceholderControlKeepsTheFormattingOfItsRuns()
+    public void MD_SPC_02_PlaceholderInATableCellKeepsTheRowSyntax()
     {
-        Assert.Equal("a **hint** b\n", Convert(P(R("a "), Sdt("<w:showingPlcHdr/>", R("hint", "<w:b/>")), R(" b"))));
+        string table = "<w:tbl><w:tr><w:tc>" + PT("Field") + "</w:tc><w:tc>" + P(Sdt("<w:showingPlcHdr/>", R("Pick a date."))) + "</w:tc></w:tr><w:tr><w:tc>" + PT("a") + "</w:tc><w:tc>" + PT("b") + "</w:tc></w:tr></w:tbl>";
+
+        Assert.Equal($"| Field | {Open}Pick a date.{Close} |\n| --- | --- |\n| a | b |\n", Convert(table));
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderMarkersStayOutsideTheEmphasisOfItsRuns()
+    {
+        string markdown = Convert(P(R("a "), Sdt("<w:showingPlcHdr/>", R("hint", "<w:b/>")), R(" b")));
+
+        Assert.Equal($"a {Open}**hint**{Close} b\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderWithMixedFormattingKeepsEveryRunInsideOnePair()
+    {
+        string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("Click ", "<w:i/>") + R("here", "<w:b/>") + R(" now"))));
+
+        Assert.Equal($"{Open}*Click* **here** now{Close}\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderEmphasisThatEndsInPunctuationIsRepairedLikeOtherText()
+    {
+        string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("(hint)", "<w:b/>")), R("text")));
+
+        Assert.Equal($"{Open}**(hint**){Close}text\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderPairDoesNotSpanATextBox()
+    {
+        string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("before ") + StoryHarness.Box(PT("inside")) + R(" after"))));
+
+        Assert.Equal($"{Open}before {Close}\n\n{Open}inside{Close}\n\n{Open}after{Close}\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_MarkerAtTheStartOfALineDoesNotChangeTheEscapingOfTheText()
+    {
+        string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("1. Name"))));
+
+        Assert.Equal($"{Open}1\\. Name{Close}\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderInACodeBlockGetsNoMarker()
+    {
+        string markdown = Convert(PWith(CodeTests.UseCode, Sdt("<w:showingPlcHdr/>", R("code hint"))), CodeTests.s_styles);
+
+        Assert.Equal("```\ncode hint\n```\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderWithoutVisibleTextGetsNoMarker()
+    {
+        Assert.Equal("a\n", Convert(P(R("a")) + P(Sdt("<w:showingPlcHdr/>", R("  "))) + P(Sdt("<w:showingPlcHdr/>", string.Empty))));
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderInALinkIsMarkedBesideTheLink()
+    {
+        string markdown = ConvertWithLinks(P(Sdt("<w:showingPlcHdr/>", Link("rId1", R("site")))), "https://example.com");
+
+        Assert.Equal($"{Open}[site](https://example.com){Close}\n", markdown);
     }
 
     [Theory]

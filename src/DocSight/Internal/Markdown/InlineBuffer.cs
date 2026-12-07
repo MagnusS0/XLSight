@@ -42,6 +42,12 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>The most anchors that one paragraph buffer holds. Anchors beyond the cap are dropped.</summary>
     public const int MaxAnchors = 64;
 
+    /// <summary>
+    /// The most page and placeholder markers that one paragraph buffer holds, besides the anchors. A page marker beyond the cap is dropped.
+    /// Two places stay free for the pair of a placeholder, so that a start marker always gets its end marker.
+    /// </summary>
+    public const int MaxMarkers = 32;
+
     /// <summary>The most tab marks that one paragraph buffer holds. A tab beyond the cap stays a space in code.</summary>
     public const int MaxTabMarks = 256;
 
@@ -57,7 +63,7 @@ internal sealed class InlineBuffer : IDisposable
     private int _itemCount;
 
     private byte[] _aux;
-    private readonly AnchorMark[] _anchors = new AnchorMark[MaxAnchors];
+    private readonly AnchorMark[] _anchors = new AnchorMark[MaxAnchors + MaxMarkers];
     private int _anchorCount;
 
     // The offsets in the text of the spaces that a w:tab left. A code block writes a TAB there, and prose ignores the marks (MD-BLK-12).
@@ -375,11 +381,57 @@ internal sealed class InlineBuffer : IDisposable
     /// <returns><see langword="false"/> when the anchor was dropped because a cap is reached.</returns>
     public bool AppendAnchor(ReadOnlySpan<byte> name)
     {
-        if (name.IsEmpty || name.Length > MaxAnchorNameBytes || _anchorCount == MaxAnchors || AuxLength + name.Length > AuxCapacity)
+        if (name.IsEmpty || name.Length > MaxAnchorNameBytes || _anchorCount - MarkerCount() == MaxAnchors || AuxLength + name.Length > AuxCapacity)
         {
             return false;
         }
 
+        InsertMark(AnchorKind.Bookmark, AppendAux(name), name.Length, 0);
+        return true;
+    }
+
+    /// <summary>
+    /// Adds a page marker or a placeholder marker at the current position, with the placement rules of an anchor: inside link text it goes
+    /// directly before the link.
+    /// </summary>
+    /// <param name="kind">The kind. Not <see cref="AnchorKind.Bookmark"/>.</param>
+    /// <param name="value">The page number of a page marker.</param>
+    /// <returns><see langword="false"/> when the marker was dropped because a cap is reached.</returns>
+    public bool AppendMarker(AnchorKind kind, int value = 0)
+    {
+        Debug.Assert(kind != AnchorKind.Bookmark, "A bookmark has a name: use AppendAnchor.");
+        int limit = kind switch
+        {
+            AnchorKind.Page => MaxMarkers - 2,
+            AnchorKind.PlaceholderStart => MaxMarkers - 1,
+            _ => MaxMarkers,
+        };
+
+        if (MarkerCount() >= limit)
+        {
+            return false;
+        }
+
+        InsertMark(kind, 0, 0, value);
+        return true;
+    }
+
+    private int MarkerCount()
+    {
+        int count = 0;
+        for (int i = 0; i < _anchorCount; i++)
+        {
+            if (_anchors[i].Kind != AnchorKind.Bookmark)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private void InsertMark(AnchorKind kind, int auxStart, int auxLength, int value)
+    {
         int itemIndex;
         int offset;
         if (_linkOpen)
@@ -397,13 +449,18 @@ internal sealed class InlineBuffer : IDisposable
             bool follows = _anchorCount > 0 && _anchors[_anchorCount - 1].ItemIndex == itemIndex && _anchors[_anchorCount - 1].Offset == offset;
             if (!follows)
             {
-                _wordBeforeAnchors = _itemCount > 0 && _items[_itemCount - 1].Kind == InlineKind.Text;
+                // Only a bookmark anchor moves to the start of a word. A page or placeholder marker stays where the source put it.
+                _wordBeforeAnchors = kind == AnchorKind.Bookmark && _itemCount > 0 && _items[_itemCount - 1].Kind == InlineKind.Text;
             }
         }
 
-        _endsWord = false;
-        _afterAltWord = false;
-        int auxStart = AppendAux(name);
+        if (kind == AnchorKind.Bookmark)
+        {
+            // A page or placeholder marker is a comment, so the words around it stay one text for the alt text rule (MD-LNK-05).
+            _endsWord = false;
+            _afterAltWord = false;
+        }
+
         int position = _anchorCount;
         while (position > 0 && _anchors[position - 1].ItemIndex > itemIndex)
         {
@@ -411,9 +468,8 @@ internal sealed class InlineBuffer : IDisposable
             position--;
         }
 
-        _anchors[position] = new AnchorMark(itemIndex, offset, auxStart, name.Length);
+        _anchors[position] = new AnchorMark(itemIndex, offset, auxStart, auxLength, kind, value);
         _anchorCount++;
-        return true;
     }
 
     /// <summary>
@@ -460,6 +516,7 @@ internal sealed class InlineBuffer : IDisposable
         Rune.DecodeFromUtf8(next, out Rune first, out _);
         int trailing = 0;
         while (trailing < _anchorCount
+            && _anchors[_anchorCount - 1 - trailing].Kind == AnchorKind.Bookmark
             && _anchors[_anchorCount - 1 - trailing].ItemIndex == _itemCount
             && _anchors[_anchorCount - 1 - trailing].Offset == TextLength)
         {
@@ -660,7 +717,7 @@ internal sealed class InlineBuffer : IDisposable
         {
             if (_anchors[i].ItemIndex >= itemCount)
             {
-                _anchors[keptAnchors++] = new AnchorMark(_anchors[i].ItemIndex - itemCount, _anchors[i].Offset - bytes, _anchors[i].AuxStart, _anchors[i].AuxLength);
+                _anchors[keptAnchors++] = _anchors[i] with { ItemIndex = _anchors[i].ItemIndex - itemCount, Offset = _anchors[i].Offset - bytes };
             }
         }
 
@@ -814,13 +871,16 @@ internal sealed class InlineBuffer : IDisposable
         Clear();
     }
 
-    /// <summary>Copies the names of all anchors to <paramref name="names"/> and removes the anchors.</summary>
+    /// <summary>Copies the names of all bookmark anchors to <paramref name="names"/> and removes all anchors and markers. A page or placeholder marker has no name and is dropped.</summary>
     /// <param name="names">The store that takes the names.</param>
     public void MoveAnchorsTo(PendingAnchors names)
     {
         for (int i = 0; i < _anchorCount; i++)
         {
-            names.Add(_aux.AsSpan(_anchors[i].AuxStart, _anchors[i].AuxLength));
+            if (_anchors[i].Kind == AnchorKind.Bookmark)
+            {
+                names.Add(_aux.AsSpan(_anchors[i].AuxStart, _anchors[i].AuxLength));
+            }
         }
 
         _anchorCount = 0;
@@ -969,7 +1029,10 @@ internal sealed class InlineBuffer : IDisposable
 
         for (int i = 0; i < _anchorCount; i++)
         {
-            lowest = Math.Min(lowest, _anchors[i].AuxStart);
+            if (_anchors[i].Kind == AnchorKind.Bookmark)
+            {
+                lowest = Math.Min(lowest, _anchors[i].AuxStart);
+            }
         }
 
         if (lowest == int.MaxValue)
@@ -995,7 +1058,10 @@ internal sealed class InlineBuffer : IDisposable
 
         for (int i = 0; i < _anchorCount; i++)
         {
-            _anchors[i] = _anchors[i] with { AuxStart = _anchors[i].AuxStart - lowest };
+            if (_anchors[i].Kind == AnchorKind.Bookmark)
+            {
+                _anchors[i] = _anchors[i] with { AuxStart = _anchors[i].AuxStart - lowest };
+            }
         }
     }
 

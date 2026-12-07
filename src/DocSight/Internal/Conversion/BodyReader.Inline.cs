@@ -20,6 +20,9 @@ internal sealed partial class BodyReader
     // How many enclosing constructs hide the text they contain. Each one counts separately because each reports a different rule.
     private int _checkboxDepth;
 
+    // The number of open content controls that show placeholder text (MD-SPC-02).
+    private int _placeholderDepth;
+
     // A link that a HYPERLINK field opened is open in the paragraph buffer.
     private bool _fieldLinkOpen;
 
@@ -276,6 +279,12 @@ internal sealed partial class BodyReader
             flags |= FlagCheckbox;
         }
 
+        if (control.Placeholder)
+        {
+            _placeholderDepth++;
+            flags |= FlagPlaceholder;
+        }
+
         _depthFlags[depth] |= flags;
         return content;
     }
@@ -295,6 +304,31 @@ internal sealed partial class BodyReader
             ReportCheckbox(in _controls[_controlTop - 1]);
         }
 
+        if ((flags & FlagPlaceholder) != 0 && --_placeholderDepth == 0)
+        {
+            ClosePlaceholderMarker();
+        }
+    }
+
+    // ---- Placeholder markers (MD-SPC-02) ----
+
+    // Writes the start marker before the first visible text of a placeholder in this paragraph. The pair stays inside one paragraph buffer, so it
+    // never crosses a block: the paragraph end and the start of a story close it.
+    private void OpenPlaceholderMarker(ReadOnlySpan<byte> text)
+    {
+        if (_placeholderDepth > 0 && !_para.PlaceholderOpen && HasNonWhiteSpace(text) && _buffer.AppendMarker(AnchorKind.PlaceholderStart))
+        {
+            _para.PlaceholderOpen = true;
+        }
+    }
+
+    private void ClosePlaceholderMarker()
+    {
+        if (_para.PlaceholderOpen)
+        {
+            _buffer.AppendMarker(AnchorKind.PlaceholderEnd);
+            _para.PlaceholderOpen = false;
+        }
     }
 
     // anydoc writes the glyph of the control as text. DocSight writes the state (MD-SPC-03).
@@ -411,6 +445,7 @@ internal sealed partial class BodyReader
     [StructLayout(LayoutKind.Auto)]
     private struct ControlState
     {
+        public bool Placeholder;
         public bool HasCheckbox;
         public bool Checked;
         public bool CheckboxShown;

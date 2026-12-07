@@ -470,7 +470,7 @@ public sealed class ImageTests
     [Fact]
     public void MD_SPC_02_ImageInAPlaceholderIsKept()
     {
-        Assert.Equal("a hint b\n", Out(P(R("a "), Sdt("<w:showingPlcHdr/>", PicRun("hint")), R("b"))));
+        Assert.Equal("a <!-- placeholder -->hint<!-- /placeholder --> b\n", Out(P(R("a "), Sdt("<w:showingPlcHdr/>", PicRun("hint")), R("b"))));
     }
 
     [Fact]

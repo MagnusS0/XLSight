@@ -1,10 +1,12 @@
+using System.Buffers.Text;
 using System.Runtime.InteropServices;
 
 namespace DocSight.Internal.Markdown;
 
 /// <summary>
-/// Walks the anchors of a paragraph buffer in order and writes each one as <c>&lt;a id="name"&gt;&lt;/a&gt;</c>
-/// when the renderer reaches its position (MD-LNK-04).
+/// Walks the anchors and markers of a paragraph buffer in order and writes each one when the renderer reaches its position: a bookmark
+/// as <c>&lt;a id="name"&gt;&lt;/a&gt;</c> (MD-LNK-04), a page marker as <c>&lt;!-- page N --&gt;</c> (MD-DOC-10), and a placeholder
+/// marker as <c>&lt;!-- placeholder --&gt;</c> or <c>&lt;!-- /placeholder --&gt;</c> (MD-SPC-02).
 /// </summary>
 /// <remarks>
 /// The renderer writes an anchor before the item it sits in front of. An anchor between two items
@@ -48,15 +50,18 @@ internal ref struct AnchorCursor
     /// <summary>Gets or sets a value indicating whether the output is a table cell, where <c>|</c> in a name is written as an entity.</summary>
     public bool InTableCell { get; set; }
 
-    /// <summary>Writes the anchors that sit before the item with the given index.</summary>
-    /// <returns><see langword="true"/> when the method wrote an anchor.</returns>
+    /// <summary>Writes the anchors and markers that sit before the item with the given index.</summary>
+    /// <returns>
+    /// <see langword="true"/> when the method wrote a bookmark anchor. A page or placeholder marker is a comment that the escaping rules read as
+    /// absent, so it does not count: the text after it starts the line as if it were not there (MD-ESC-04).
+    /// </returns>
     public bool WriteBeforeItem(int itemIndex, UnitBuffer unit)
     {
         bool wrote = false;
         while (_next < _marks.Length && _marks[_next].ItemIndex <= itemIndex)
         {
+            wrote |= _marks[_next].Kind == AnchorKind.Bookmark;
             WriteMark(_marks[_next++], unit);
-            wrote = true;
         }
 
         return wrote;
@@ -153,6 +158,23 @@ internal ref struct AnchorCursor
 
     private readonly void WriteMark(AnchorMark mark, UnitBuffer unit)
     {
+        switch (mark.Kind)
+        {
+            case AnchorKind.Page:
+                unit.Write("<!-- page "u8);
+                Span<byte> digits = stackalloc byte[11];
+                Utf8Formatter.TryFormat(mark.Value, digits, out int count);
+                unit.Write(digits[..count]);
+                unit.Write(" -->"u8);
+                return;
+            case AnchorKind.PlaceholderStart:
+                unit.Write("<!-- placeholder -->"u8);
+                return;
+            case AnchorKind.PlaceholderEnd:
+                unit.Write("<!-- /placeholder -->"u8);
+                return;
+        }
+
         unit.Write("<a id=\""u8);
         ReadOnlySpan<byte> name = _aux.Slice(mark.AuxStart, mark.AuxLength);
         foreach (byte b in name)

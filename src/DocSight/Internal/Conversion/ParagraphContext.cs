@@ -35,6 +35,9 @@ internal struct ParagraphContext
     /// <summary>The numbering is resolved. It steps the list counters, so it happens once for each paragraph.</summary>
     public bool NumberingResolved;
 
+    /// <summary>A placeholder start marker is in the paragraph buffer and its end marker is not (MD-SPC-02).</summary>
+    public bool PlaceholderOpen;
+
     /// <summary>The paragraph mark has a tracked deletion.</summary>
     public bool MarkDeleted;
 
@@ -110,6 +113,7 @@ internal struct ParagraphContext
         NumberingResolved = false;
         Visible = false;
         MarkDeleted = false;
+        PlaceholderOpen = false;
         KindSpent = false;
         SplitDone = false;
         EmptyBoxSplit = false;

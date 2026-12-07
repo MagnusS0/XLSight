@@ -176,6 +176,7 @@ public sealed class BodyReaderBindTests
         ["_fields"] = "story (isolated by a floor)",
         ["_rubyBaseDepth"] = "story (saved, zero inside)",
         ["_checkboxDepth"] = "story (inherited)",
+        ["_placeholderDepth"] = "story (inherited)",
         ["_deletedRows"] = "story (inherited)",
         ["_wrappedRows"] = "story (inherited)",
         ["_fieldLinkOpen"] = "story (cleared when a story starts)",
