@@ -369,5 +369,5 @@ internal sealed partial class BodyReader
     private ParagraphInfo KindOf(in ParagraphContext paragraph) =>
         paragraph.KindSpent
             ? new ParagraphInfo(0)
-            : new ParagraphInfo(paragraph.HeadingLevel, paragraph.MarkerSlot < 0 ? null : _markers![paragraph.MarkerSlot]);
+            : new ParagraphInfo(paragraph.HeadingLevel, paragraph.MarkerSlot < 0 ? null : _markers![paragraph.MarkerSlot], NotAnydocItem: paragraph.MarkerSlot >= 0 && _recorder is not null && !paragraph.AnydocItem);
 }

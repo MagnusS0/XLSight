@@ -57,15 +57,19 @@ internal sealed class ListNumbering
     /// <param name="directLevel">The <c>ilvl</c> of the paragraph's own <c>numPr</c>, or -1 when it has none.</param>
     /// <param name="paragraphStyle">The index of the style that applies to the paragraph (MD-BLK-13), or -1.</param>
     /// <param name="marker">The marker to fill, or <see langword="null"/> to create it. The caller keeps one marker for each paragraph that is still open, so the next call does not overwrite the marker of another paragraph.</param>
+    /// <param name="anydocStyle">
+    /// The style that anydoc applies to the paragraph, for the deviation sidecar: the paragraph's own <c>pStyle</c>, or -1 when it has none, because
+    /// anydoc applies no default style (MD-BLK-13). Without a value it is <paramref name="paragraphStyle"/>.
+    /// </param>
     /// <returns>
     /// The filled <paramref name="marker"/>, or <see langword="null"/> when the paragraph is not numbered: it has no
     /// <c>numPr</c>, its <c>numId</c> is 0 or names no list, or its level has the format <c>none</c>.
     /// </returns>
-    public ListItemMarker? Resolve(int directNumId, int directLevel, int paragraphStyle, ref ListItemMarker? marker)
+    public ListItemMarker? Resolve(int directNumId, int directLevel, int paragraphStyle, ref ListItemMarker? marker, int anydocStyle = int.MinValue)
     {
         if (_anydoc is not null)
         {
-            AnydocMarker = _anydoc.Resolve(directNumId, directLevel, paragraphStyle);
+            AnydocMarker = _anydoc.Resolve(directNumId, directLevel, anydocStyle == int.MinValue ? paragraphStyle : anydocStyle);
         }
 
         int numId = directNumId;

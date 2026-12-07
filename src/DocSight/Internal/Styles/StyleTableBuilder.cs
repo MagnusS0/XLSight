@@ -30,6 +30,7 @@ internal sealed class StyleTableBuilder
     private int _arenaLength;
     private RunToggles _docDefaults;
     private bool _dropped;
+    private int _droppedCount;
     private bool _incomplete;
 
     private StyleRecord _current;
@@ -77,7 +78,7 @@ internal sealed class StyleTableBuilder
             return StyleTable.Empty;
         }
 
-        return new StyleTable(_arena.AsSpan(0, _arenaLength).ToArray(), [.. _records], _docDefaults, incomplete);
+        return new StyleTable(_arena.AsSpan(0, _arenaLength).ToArray(), [.. _records], _docDefaults, incomplete, _droppedCount);
     }
 
     private void OnStart()
@@ -188,8 +189,14 @@ internal sealed class StyleTableBuilder
     private bool BeginStyle()
     {
         _currentActive = false;
-        if (_dropped || !_reader.TryGetWordAttribute("styleId"u8, out ReadOnlySpan<byte> rawId) || rawId.IsEmpty)
+        if (!_reader.TryGetWordAttribute("styleId"u8, out ReadOnlySpan<byte> rawId) || rawId.IsEmpty)
         {
+            return false;
+        }
+
+        if (_dropped)
+        {
+            _droppedCount++;
             return false;
         }
 
@@ -264,6 +271,7 @@ internal sealed class StyleTableBuilder
     {
         _dropped = true;
         _incomplete = true;
+        _droppedCount++;
     }
 
     private void EnsureArena(int extra)

@@ -524,6 +524,7 @@ internal sealed class InlineRenderer : IDisposable
         {
             _stack[_stackCount++] = toggle;
             WriteMarker(toggle, unit);
+            unit.Tally?.Emphasis(strong: toggle == RunToggles.Bold, strike: toggle == RunToggles.Strike);
         }
     }
 
@@ -591,6 +592,7 @@ internal sealed class InlineRenderer : IDisposable
         unit.Write("]("u8);
         LinkDestination.WriteExternal(destination, unit);
         unit.WriteByte((byte)')');
+        unit.Tally?.Link();
         state.LineHasContent = true;
         WriteNoteRefs(index + 1, skipTo + 1, ref state, unit);
         return false;
@@ -601,6 +603,7 @@ internal sealed class InlineRenderer : IDisposable
     {
         Run start = _runs[startIndex];
         ReadOnlySpan<byte> destination = start.Continued ? buffer.ContinuedDestination : buffer.Aux.Slice(start.AuxStart, start.AuxLength);
+        unit.Tally?.Link();
         unit.Write("]("u8);
         if ((start.Flags & InlineFlags.InternalLink) != InlineFlags.None)
         {
@@ -655,6 +658,7 @@ internal sealed class InlineRenderer : IDisposable
     {
         WriteDeferred(ref state, unit);
         unit.Write((_runs[index].Flags & InlineFlags.Checked) != InlineFlags.None ? "[x]"u8 : "[ ]"u8);
+        unit.Tally?.Literal('[');
         state.LineHasContent = true;
 
         // The box stands apart from the caption that follows it, unless the caption starts with white space.

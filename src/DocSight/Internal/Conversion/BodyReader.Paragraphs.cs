@@ -146,7 +146,7 @@ internal sealed partial class BodyReader
             _recorder.Added("MD-SPC-02", _buffer.Text);
         }
 
-        ParagraphInfo info = _para.KindSpent ? new ParagraphInfo(0) : new ParagraphInfo(headingLevel, ParagraphMarker);
+        ParagraphInfo info = _para.KindSpent ? new ParagraphInfo(0) : new ParagraphInfo(headingLevel, ParagraphMarker, NotAnydocItem: IsDefaultStyleItem);
         if (!(inCell ? _tables.WriteParagraphEnd(_buffer, info) : _writer.WriteParagraphEnd(_buffer, info)))
         {
             Stopped = true;
@@ -172,7 +172,7 @@ internal sealed partial class BodyReader
             ReportMergedParagraphs(_para.HeadingLevel);
         }
 
-        ParagraphInfo info = _para.KindSpent ? new ParagraphInfo(0) : new ParagraphInfo(_para.HeadingLevel, ParagraphMarker);
+        ParagraphInfo info = _para.KindSpent ? new ParagraphInfo(0) : new ParagraphInfo(_para.HeadingLevel, ParagraphMarker, NotAnydocItem: IsDefaultStyleItem);
         if (_tables.RoutesToCell
             ? _tables.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock)
             : _writer.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock))
@@ -183,6 +183,9 @@ internal sealed partial class BodyReader
         Stopped = true;
         return false;
     }
+
+    // The paragraph is a list item that anydoc does not read as one. Only the diagnostics path asks.
+    private bool IsDefaultStyleItem => _recorder is not null && ParagraphMarker is not null && !_para.AnydocItem;
 
     private void RecordParagraphDeviations()
     {
@@ -218,11 +221,9 @@ internal sealed partial class BodyReader
             recorder.Structure("MD-BLK-08", "paragraphs", -_para.BreakSplits);
         }
 
-        if (!inTable && _para.Style < 0 && _para.DirectOutlineLevel < 0 && _para.HeadingLevel > 0)
+        if (!inTable)
         {
-            // anydoc applies no style to a paragraph without pStyle, so a heading from the default style is a paragraph there (MD-BLK-13).
-            recorder.Structure("MD-BLK-13", FeatureOf(_para.HeadingLevel), 1);
-            recorder.Structure("MD-BLK-13", "paragraphs", -1);
+            RecordDefaultStyleDeviations(recorder);
         }
 
         int style = _styles.EffectiveParagraphStyle(_para.Style);
@@ -244,6 +245,24 @@ internal sealed partial class BodyReader
         {
             // The page number of a table of contents entry is words that anydoc writes (MD-SPC-07).
             recorder.Replaced("MD-SPC-07", _tocAnydoc!.ToString().Trim(), _tocOurs!.ToString().Trim());
+        }
+    }
+
+    // anydoc applies no default paragraph style, so what only that style gives a paragraph is missing in anydoc (MD-BLK-13).
+    private void RecordDefaultStyleDeviations(DeviationRecorder recorder)
+    {
+        if (IsDefaultStyleItem)
+        {
+            // A list item that only the default style numbers is a paragraph there. The item counts of MD-LST-05 follow from the items
+            // that anydoc finds, and a literal marker label is reported with the item.
+            recorder.Structure("MD-BLK-13", "paragraphs", -1);
+        }
+
+        if (_para.Style < 0 && _para.DirectOutlineLevel < 0 && _para.HeadingLevel > 0)
+        {
+            // A heading from the default style is a paragraph there.
+            recorder.Structure("MD-BLK-13", FeatureOf(_para.HeadingLevel), 1);
+            recorder.Structure("MD-BLK-13", "paragraphs", -1);
         }
     }
 

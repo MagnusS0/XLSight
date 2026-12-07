@@ -102,6 +102,7 @@ internal sealed partial class TableWriter
             _cellBlockStarted = true;
         }
 
+        SettleCellTally(index);
         if (isLast)
         {
             _cellState = default;
@@ -110,6 +111,26 @@ internal sealed partial class TableWriter
         }
 
         return ok;
+    }
+
+    // The counts of the cell text that was just rendered are part of the output when the text went into the table buffer or a flat line. A table that
+    // turned out to be a layout container has dropped it (MD-TBL-08).
+    private void SettleCellTally(int index)
+    {
+        if (_writer.Tally is not { } tally)
+        {
+            return;
+        }
+
+        ref Frame frame = ref _frames[index];
+        if (frame.IsFlat || frame.State is RealState.Buffering or RealState.Streaming or RealState.RowStreaming)
+        {
+            tally.CommitPiece(nested: _writer.IsCapturing && index != _captureFrame);
+        }
+        else
+        {
+            tally.DropPiece();
+        }
     }
 
     private bool AppendCellText(int index, ReadOnlySpan<byte> text, bool startsBlock)

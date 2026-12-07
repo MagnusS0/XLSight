@@ -10,10 +10,17 @@ namespace DocSight.Internal.Diagnostics;
 /// hold a <see langword="null"/> recorder and call it only on rare paths.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The format is described in <c>.local/parity/sidecar-schema.md</c>. Consecutive dropped spans of
 /// one rule join into one entry until <see cref="VisibleText"/> or <see cref="EndParagraph"/>.
 /// An entry holds at most <see cref="MaxEntryTextBytes"/> bytes of text, so a longer span becomes
-/// several entries.
+/// several entries. A span joins its fragments as they are, so two runs that the document splits inside a word give one word, and a
+/// space appears only where the text has one.
+/// </para>
+/// <para>
+/// A recorder created with <c>writeStats</c> also counts the markup that the writer produces and writes one <c>stats</c> line when it is
+/// disposed (see <see cref="MarkupTally"/>). The line is data for the structural check of the parity tool, not a deviation.
+/// </para>
 /// </remarks>
 internal sealed class DeviationRecorder : IDisposable
 {
@@ -28,11 +35,16 @@ internal sealed class DeviationRecorder : IDisposable
 
     /// <summary>Creates a recorder that writes JSON lines to <paramref name="output"/>.</summary>
     /// <param name="output">The sidecar stream. The caller keeps ownership.</param>
-    public DeviationRecorder(Stream output)
+    /// <param name="writeStats">Whether to count the markup that the writer produces and to write the <c>stats</c> line at the end.</param>
+    public DeviationRecorder(Stream output, bool writeStats = false)
     {
         _output = output;
+        Tally = writeStats ? new MarkupTally() : null;
         _writer = new Utf8JsonWriter(output, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
     }
+
+    /// <summary>Gets the counts for the <c>stats</c> line, or <see langword="null"/> when the recorder writes none.</summary>
+    public MarkupTally? Tally { get; }
 
     /// <summary>Reports text that anydoc writes and DocSight drops. Calls for the same rule in a row join into one span.</summary>
     /// <param name="rule">The contract rule that causes the difference.</param>
@@ -44,20 +56,30 @@ internal sealed class DeviationRecorder : IDisposable
             FlushPending(feature: null, delta: 0);
         }
 
-        string words = Encoding.UTF8.GetString(text).Trim();
-        if (words.Length == 0)
+        // The fragments join as they are: the document may split a word between two runs, and white space is already in the text where the
+        // source has it. White space alone only separates the words around it.
+        string fragment = Encoding.UTF8.GetString(text);
+        if (string.IsNullOrWhiteSpace(fragment))
         {
+            Gap();
             return;
         }
 
         _pendingRule = rule;
         _noteDropped = true;
+        _pending.Append(fragment);
+    }
+
+    /// <summary>
+    /// Reports white space or a break that DocSight writes between two spans of dropped text. The words on both sides stay apart, as in the source,
+    /// although the gap itself is not part of a dropped span.
+    /// </summary>
+    public void Gap()
+    {
         if (_pending.Length > 0)
         {
             _pending.Append(' ');
         }
-
-        _pending.Append(words);
     }
 
     /// <summary>Starts to read a note that DocSight does not write, to report the words in it that anydoc writes.</summary>
@@ -152,6 +174,12 @@ internal sealed class DeviationRecorder : IDisposable
     public void Dispose()
     {
         FlushPending(feature: null, delta: 0);
+        if (Tally is { } tally)
+        {
+            tally.Write(_writer);
+            EndLine();
+        }
+
         _writer.Dispose();
         _output.Flush();
     }
@@ -163,7 +191,7 @@ internal sealed class DeviationRecorder : IDisposable
             return;
         }
 
-        string text = _pending.ToString();
+        string text = _pending.ToString().Trim();
         string rule = _pendingRule;
         _pending.Clear();
         _pendingRule = null;

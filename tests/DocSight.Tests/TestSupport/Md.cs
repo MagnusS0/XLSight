@@ -110,6 +110,24 @@ internal static class Md
         return (markdown, text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
+    /// <summary>Converts a document with a recorder that also writes the <c>stats</c> line, and returns the Markdown and the sidecar lines.</summary>
+    public static (string Markdown, string[] Sidecar) ConvertWithStats(byte[] docx, DocxLimits? limits = null)
+    {
+        using var sidecar = new MemoryStream();
+        string markdown;
+        using (var recorder = new DeviationRecorder(sidecar, writeStats: true))
+        {
+            markdown = Convert(docx, Options(limits, deviations: recorder));
+        }
+
+        string text = Encoding.UTF8.GetString(sidecar.ToArray());
+        return (markdown, text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>Converts a body with a recorder that writes the <c>stats</c> line.</summary>
+    public static (string Markdown, string[] Sidecar) ConvertWithStats(string body, string? styles = null, string? numbering = null) =>
+        ConvertWithStats(Docx(body, styles, numbering: numbering));
+
     /// <summary>Collects the blocks that a conversion reports.</summary>
     public sealed class BlockLog : IBlockObserver
     {

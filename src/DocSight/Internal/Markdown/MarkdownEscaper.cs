@@ -29,6 +29,7 @@ internal static class MarkdownEscaper
     /// <param name="baseOffset">The offset of <paramref name="text"/> in the paragraph text, for the positions of the anchors.</param>
     public static void Escape(ReadOnlySpan<byte> text, InlineContext context, EscapeOptions options, UnitBuffer destination, ref AnchorCursor anchors, int baseOffset)
     {
+        destination.Tally?.Literals(text);
         bool lineHasContent = !(options.AtLineStart && context == InlineContext.Block);
         int index = 0;
         Rune previous = default;

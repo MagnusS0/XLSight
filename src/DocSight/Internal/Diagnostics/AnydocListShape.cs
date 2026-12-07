@@ -21,6 +21,7 @@ internal sealed class AnydocListShape
     private const int LostLabelColumns = 4;
 
     private readonly List<Entry> _entries = [];
+    private readonly List<Entry> _anydocEntries = [];
     private int _ourMaxDepth;
     private int _anydocMaxDepth;
     private int _anydocOrdered;
@@ -36,9 +37,16 @@ internal sealed class AnydocListShape
     /// <param name="ordered">Whether the item has a native number.</param>
     /// <param name="labelColumns">The number of characters of the literal marker with its space, or 0 when the item has none.</param>
     /// <param name="depth">The depth of the item in the output of DocSight, from 0.</param>
-    public void Add(int level, bool ordered, int labelColumns, int depth)
+    /// <param name="inAnydoc">Whether anydoc reads the paragraph as a list item too. A paragraph that only the default paragraph style numbers is an ordinary paragraph there (MD-BLK-13), so it takes no part in the lists that anydoc builds.</param>
+    public void Add(int level, bool ordered, int labelColumns, int depth, bool inAnydoc = true)
     {
-        _entries.Add(new Entry(level, ordered, labelColumns));
+        var entry = new Entry(level, ordered, labelColumns);
+        _entries.Add(entry);
+        if (inAnydoc)
+        {
+            _anydocEntries.Add(entry);
+        }
+
         _ourMaxDepth = Math.Max(_ourMaxDepth, depth + 1);
     }
 
@@ -53,12 +61,13 @@ internal sealed class AnydocListShape
 
         _anydocOrdered = 0;
         _anydocUnordered = 0;
-        Build(0, _entries.Count, 1, parentLost: false);
+        Build(_anydocEntries, 0, _anydocEntries.Count, 1, parentLost: false);
         int ordered = _entries.Count(static e => e.Ordered);
         int unordered = _entries.Count - ordered;
         _orderedDelta += ordered - _anydocOrdered;
         _unorderedDelta += unordered - _anydocUnordered;
         _entries.Clear();
+        _anydocEntries.Clear();
     }
 
     /// <summary>Reports the totals of the document: the items and the depth that anydoc has more or fewer than DocSight.</summary>
@@ -87,12 +96,12 @@ internal sealed class AnydocListShape
 
     // anydoc's build_lists: the entries of the range whose level is at most the lowest level are the items of one list level. The entries
     // between them are deeper, and they form the list below the item before them.
-    private void Build(int start, int end, int depth, bool parentLost)
+    private void Build(List<Entry> entries, int start, int end, int depth, bool parentLost)
     {
         int lowest = int.MaxValue;
         for (int i = start; i < end; i++)
         {
-            lowest = Math.Min(lowest, _entries[i].Level);
+            lowest = Math.Min(lowest, entries[i].Level);
         }
 
         bool hasParent = false;
@@ -100,18 +109,18 @@ internal sealed class AnydocListShape
         int lastColumns = 0;
         for (int i = start; i < end;)
         {
-            if (_entries[i].Level <= lowest)
+            if (entries[i].Level <= lowest)
             {
-                Count(_entries[i].Ordered, depth, parentLost);
+                Count(entries[i].Ordered, depth, parentLost);
                 hasParent = true;
                 lastLost = parentLost;
-                lastColumns = _entries[i].LabelColumns;
+                lastColumns = entries[i].LabelColumns;
                 i++;
                 continue;
             }
 
             int next = i;
-            while (next < end && _entries[next].Level > lowest)
+            while (next < end && entries[next].Level > lowest)
             {
                 next++;
             }
@@ -125,7 +134,7 @@ internal sealed class AnydocListShape
                 lastColumns = 0;
             }
 
-            Build(i, next, depth + 1, lastLost || lastColumns >= LostLabelColumns);
+            Build(entries, i, next, depth + 1, lastLost || lastColumns >= LostLabelColumns);
             i = next;
         }
     }

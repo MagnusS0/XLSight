@@ -103,7 +103,17 @@ internal sealed class MarkdownBlockWriter : IDisposable
         _gate = gate;
         _recorder = recorder;
         _shape = recorder is null ? null : new AnydocListShape();
+        if (recorder?.Tally is { } tally)
+        {
+            // The text of a paragraph and of a cell, and the label of a list item in a cell, is text that the parser sees. The prefix of a block item is not.
+            _unit.Tally = tally;
+            _cellUnit.Tally = tally;
+            _markerUnit.Tally = tally;
+        }
     }
+
+    /// <summary>Gets the tally of the diagnostics path, or <see langword="null"/>.</summary>
+    public MarkupTally? Tally => _recorder?.Tally;
 
     /// <summary>Gets the number of blocks written so far.</summary>
     public int BlockCount => _nextOrdinal;
@@ -224,6 +234,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
     public void BeginCapture(UnitLog log)
     {
         _capture = log;
+        _recorder?.Tally?.BeginCapture();
     }
 
     /// <summary>Stops the diversion and forgets the logged units. The block in progress is forgotten with them.</summary>
@@ -231,6 +242,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
     {
         _capture?.Clear();
         _capture = null;
+        _recorder?.Tally?.EndCapture(keepBlocks: false);
         _state = default;
         _blockStarted = false;
         BreakList();
@@ -242,6 +254,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
     {
         UnitLog log = _capture!;
         _capture = null;
+        _recorder?.Tally?.EndCapture(keepBlocks: true);
         bool accepted = true;
         for (int i = 0; i < log.Count && accepted; i++)
         {
@@ -365,7 +378,9 @@ internal sealed class MarkdownBlockWriter : IDisposable
         state.BreakAsHtml = true;
         state.ForceBold = bold;
         _cellUnit.Clear();
+        _cellUnit.Tally?.SetCell(true);
         _renderer.Render(buffer, itemCount, isLast && itemCount == buffer.ItemCount, InlineContext.Cell, ref state, _cellUnit);
+        _cellUnit.Tally?.SetCell(false);
         int trimmed = _cellUnit.TrimEndWhiteSpace(0);
         if (!isLast && trimmed > 0 && state.LineHasContent)
         {
@@ -467,7 +482,9 @@ internal sealed class MarkdownBlockWriter : IDisposable
                 _markerUnit.Write(". "u8);
                 break;
             default:
+                _markerUnit.Tally?.SetCell(true);
                 WriteLabel(marker, InlineContext.Cell, _markerUnit);
+                _markerUnit.Tally?.SetCell(false);
                 _markerUnit.WriteByte((byte)' ');
                 break;
         }
@@ -759,9 +776,16 @@ internal sealed class MarkdownBlockWriter : IDisposable
         _listOrdered[depth] = marker.Kind == MarkerKind.Number;
         _listAlternate[depth] = _plan.Alternate;
         _listWidths[depth] = _plan.Width;
+        if (marker.Kind == MarkerKind.Literal)
+        {
+            // The label of a literal marker follows the bullet as text, so its delimiters are text that the parser sees. The prefix is built again for a
+            // piece that wrote nothing, so the count waits for the block that the gate accepted.
+            _unit.Tally?.Literals(marker.Label);
+        }
+
         if (_shape is not null && _tableDepth == 0)
         {
-            _shape.Add(marker.Level, marker.Kind == MarkerKind.Number, _labelColumns, depth);
+            _shape.Add(marker.Level, marker.Kind == MarkerKind.Number, _labelColumns, depth, inAnydoc: !info.NotAnydocItem);
         }
     }
 

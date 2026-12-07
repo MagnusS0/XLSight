@@ -56,7 +56,7 @@ internal sealed partial class BodyReader
         _para.NumberingResolved = true;
         int slot = _storyTop;
         ListItemMarker? slotMarker = _markers?[slot];
-        ListItemMarker? marker = _numbering.Resolve(_para.DirectNumId, _para.DirectLevel, _styles.EffectiveParagraphStyle(_para.Style), ref slotMarker);
+        ListItemMarker? marker = _numbering.Resolve(_para.DirectNumId, _para.DirectLevel, _styles.EffectiveParagraphStyle(_para.Style), ref slotMarker, anydocStyle: _para.Style);
         if (_recorder is not null)
         {
             BeginMarkerReport(marker);
@@ -89,7 +89,7 @@ internal sealed partial class BodyReader
     private void BeginMarkerReport(ListItemMarker? marker)
     {
         AnydocNumbering.Marker? anydoc = _numbering.AnydocMarker;
-        // anydoc applies no default style, so a paragraph that only the default style numbers is not a list item there (MD-BLK-13).
+        // anydoc applies no default style, so a paragraph that only the default style numbers is not a list item there, and it steps no counter (MD-BLK-13).
         _para.AnydocItem = anydoc is not null && (_para.DirectNumId >= 0 || _para.Style >= 0);
         _para.MarkerReport = marker is null && anydoc is null
             ? null
@@ -139,7 +139,7 @@ internal sealed partial class BodyReader
             return;
         }
 
-        string rule = report.Anydoc?.Rule ?? "MD-LST-02";
+        string rule = report.Anydoc?.Rule ?? (IsDefaultStyleItem ? "MD-BLK-13" : "MD-LST-02");
         _recorder!.Replaced(rule, $"{theirs} {snippet}".Trim(), $"{ours} {snippet}".Trim());
     }
 

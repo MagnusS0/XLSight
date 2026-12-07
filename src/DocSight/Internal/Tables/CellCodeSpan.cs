@@ -24,6 +24,7 @@ internal static class CellCodeSpan
 
         // The delimiter is the shortest run of backticks that is longer than every run in the code.
         int fence = longestRun + 1;
+        unit.Tally?.CodeSpan();
         bool pad = code.Length > 0 && (code[0] == (byte)'`' || code[^1] == (byte)'`');
         WriteFence(unit, fence);
         if (pad)

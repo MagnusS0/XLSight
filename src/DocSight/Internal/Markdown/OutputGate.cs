@@ -89,6 +89,9 @@ internal sealed class OutputGate : IDisposable
     /// <summary>Gets the number of blocks whose first byte is committed.</summary>
     public int CommittedBlocks { get; private set; }
 
+    /// <summary>Gets or sets the tally that learns of the truncation notice, whose markup is part of the output, or <see langword="null"/>.</summary>
+    public MarkupTally? Tally { get; set; }
+
     /// <summary>Gets the number of bytes committed since the last <see cref="Attach"/>.</summary>
     public long CommittedSinceAttach { get; private set; }
 
@@ -390,6 +393,7 @@ internal sealed class OutputGate : IDisposable
         }
 
         Write(_notice);
+        Tally?.TruncationNotice();
     }
 
     private void Write(ReadOnlySpan<byte> bytes)

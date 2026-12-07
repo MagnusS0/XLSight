@@ -935,6 +935,11 @@ internal sealed partial class BodyReader : IDisposable
             _para.BreakRun = 0;
             _para.TextBeforeBreaks = true;
         }
+        else
+        {
+            // White space between two spans of dropped text keeps their words apart in the report.
+            _recorder?.Gap();
+        }
 
         if (_tocDepth > 0 && _tocOurs is not null)
         {
@@ -971,6 +976,7 @@ internal sealed partial class BodyReader : IDisposable
         }
 
         _para.BreakRun++;
+        _recorder?.Gap();
 
         while (!_buffer.AppendBreak())
         {

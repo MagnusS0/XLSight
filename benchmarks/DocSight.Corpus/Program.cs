@@ -16,7 +16,8 @@
 // --max-output-percent P Set MaxOutputBytes to P percent of the size of the same file converted without a limit (same limits).
 //
 // The tool writes results.jsonl in the schema of the anydoc oracle: {"path","exit","ms","bytes_out","error"}, and "truncated" and
-// "notes_without_output" (the definitions that got the bare line of the safety net; it must be 0 on the corpus).
+// "notes_without_output" (the definitions that got the bare line of the safety net; it must be 0 on the corpus), and
+// "dropped_relationships" and "dropped_styles" (entries that a cap of the relationship or style table dropped, MD-LIM-01).
 // Exit 0 is a converted file, 1 a typed DocSightException, 2 any other exception (a bug).
 
 using System.Buffers;
@@ -91,6 +92,7 @@ int converted = 0;
 int typed = 0;
 int untyped = 0;
 int totalNotesWithoutOutput = 0;
+int totalCapped = 0;
 using var results = new StreamWriter(resultsPath, append: true, new UTF8Encoding(false)) { NewLine = "\n" };
 foreach (string rel in relatives)
 {
@@ -105,10 +107,13 @@ foreach (string rel in relatives)
     string? error = null;
     bool truncated = false;
     int notesWithoutOutput = 0;
+    int droppedRelationships = 0;
+    int droppedStyles = 0;
     var stopwatch = new Stopwatch();
     using (var sidecar = new FileStream(target + ".deviations.jsonl", FileMode.Create, FileAccess.Write))
     {
-        using var recorder = new DeviationRecorder(sidecar);
+        // The stats line of the sidecar counts what the recorder sees, so a run without a recorder has none.
+        using var recorder = new DeviationRecorder(sidecar, writeStats: !noRecorder);
         try
         {
             long limit = maxOutput ?? long.MaxValue;
@@ -129,6 +134,8 @@ foreach (string rel in relatives)
             stopwatch.Stop();
             truncated = conversion.Result.IsTruncated;
             notesWithoutOutput = conversion.NotesWithoutOutput;
+            droppedRelationships = conversion.DroppedRelationships;
+            droppedStyles = conversion.DroppedStyles;
             converted++;
         }
         catch (DocSightException ex)
@@ -166,12 +173,15 @@ foreach (string rel in relatives)
         ["error"] = error,
         ["truncated"] = truncated,
         ["notes_without_output"] = notesWithoutOutput,
+        ["dropped_relationships"] = droppedRelationships,
+        ["dropped_styles"] = droppedStyles,
     };
     totalNotesWithoutOutput += notesWithoutOutput;
+    totalCapped += droppedRelationships > 0 || droppedStyles > 0 ? 1 : 0;
     results.WriteLine(JsonSerializer.Serialize(line));
 }
 
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Converted {converted}, typed errors {typed}, unexpected errors {untyped}, notes without output {totalNotesWithoutOutput}. Output: {outDir}"));
+Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Converted {converted}, typed errors {typed}, unexpected errors {untyped}, notes without output {totalNotesWithoutOutput}, files at a relationship or style cap {totalCapped}. Output: {outDir}"));
 return untyped == 0 ? 0 : 1;
 
 static DocxLimits? ParseLimits(string? spec)

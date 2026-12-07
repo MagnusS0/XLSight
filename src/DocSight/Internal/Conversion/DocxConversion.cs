@@ -66,11 +66,33 @@ internal sealed class DocxConversion : IDisposable
         _limits = package.Limits;
         _notes = new NoteTable(_limits.MaxNotes);
         _reports = options.Deviations is not null;
-        _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver);
+        _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver) { Tally = options.Deviations?.Tally };
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, options.Deviations);
         _body = new BodyReader(styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), _writer, _buffer, _cleaner, _limits, options.Deviations, _notes);
+        DroppedRelationships = relationships.DroppedCount;
+        DroppedStyles = styles.DroppedCount;
+        if (options.Deviations is { } recorder)
+        {
+            // A table that reached its cap lost its later entries. A link through a dropped relationship is its text, an image is its alt text, and
+            // a paragraph with a dropped style has no style (MD-LIM-01). The entry only tells the parity report that the document is out of the ordinary.
+            if (DroppedRelationships > 0)
+            {
+                recorder.Structure("MD-LIM-01", "relationships", DroppedRelationships);
+            }
+
+            if (DroppedStyles > 0)
+            {
+                recorder.Structure("MD-LIM-01", "styles", DroppedStyles);
+            }
+        }
     }
+
+    /// <summary>Gets the number of relationships that the cap on the relationship table dropped (MD-LIM-01). The conversion counts it; it is not a public signal.</summary>
+    internal int DroppedRelationships { get; }
+
+    /// <summary>Gets the number of styles that the cap on the style table dropped (MD-LIM-01). The conversion counts it; it is not a public signal.</summary>
+    internal int DroppedStyles { get; }
 
     /// <summary>Gets the notes that have visible content. The table is complete after <see cref="Open"/>.</summary>
     internal NoteTable Notes => _notes;

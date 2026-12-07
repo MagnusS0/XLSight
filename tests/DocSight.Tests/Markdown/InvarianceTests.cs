@@ -126,7 +126,7 @@ public sealed class InvarianceTests
         var log = new BlockLog();
         using var sidecar = new MemoryStream();
         var output = new ArrayBufferWriter<byte>();
-        using (var recorder = new DeviationRecorder(sidecar))
+        using (var recorder = new DeviationRecorder(sidecar, writeStats: true))
         using (var input = new MemoryStream(Docx(body, s_styles, relationships: s_relationships, numbering: s_numbering)))
         {
             DocxMarkdown.Convert(input, output, Options(limits, maxBytes, log, recorder));

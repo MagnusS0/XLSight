@@ -43,6 +43,9 @@ internal sealed partial class TableWriter : IDisposable
     private readonly MarkdownBlockWriter _writer;
     private readonly DeviationRecorder? _recorder;
     private readonly TableBuffer _buffer;
+    // The frame whose first cell is rendered twice while the log of its normal blocks is captured. Only the diagnostics path reads it.
+    private int _captureFrame;
+
     private readonly UnitBuffer _unit = new();
     private readonly UnitBuffer _pending = new();
     private readonly UnitLog _log = new();

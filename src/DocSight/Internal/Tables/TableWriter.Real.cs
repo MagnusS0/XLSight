@@ -61,6 +61,7 @@ internal sealed partial class TableWriter
             frame.RowRecord = _buffer.AddRow(row);
             if (frame.Candidate && !_writer.IsCapturing)
             {
+                _captureFrame = index;
                 _writer.BeginCapture(_log);
             }
         }
