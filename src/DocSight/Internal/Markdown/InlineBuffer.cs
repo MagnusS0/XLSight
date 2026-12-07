@@ -41,6 +41,9 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>The most anchors that one paragraph buffer holds. Anchors beyond the cap are dropped.</summary>
     public const int MaxAnchors = 64;
 
+    /// <summary>The most tab marks that one paragraph buffer holds. A tab beyond the cap stays a space in code.</summary>
+    public const int MaxTabMarks = 256;
+
     private const int InitialTextBytes = 16 * 1024;
     private const int InitialItems = 256;
     private const int InitialAuxBytes = 2 * 1024;
@@ -55,6 +58,10 @@ internal sealed class InlineBuffer : IDisposable
     private byte[] _aux;
     private readonly AnchorMark[] _anchors = new AnchorMark[MaxAnchors];
     private int _anchorCount;
+
+    // The offsets in the text of the spaces that a w:tab left. A code block writes a TAB there, and prose ignores the marks (MD-BLK-12).
+    private int[]? _tabMarks;
+    private int _tabCount;
 
     private bool _linkOpen;
     private int _openLinkItem = -1;
@@ -123,6 +130,23 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Gets the anchors, in order of their item index.</summary>
     public ReadOnlySpan<AnchorMark> Anchors => _anchors.AsSpan(0, _anchorCount);
 
+    /// <summary>Gets the offsets in <see cref="Text"/> of the spaces that stand for a tab, in order.</summary>
+    public ReadOnlySpan<int> TabMarks => _tabMarks is null ? default : _tabMarks.AsSpan(0, _tabCount);
+
+    /// <summary>Marks the space at <paramref name="offset"/> as a tab. The offset is in the text and follows the offset of the last mark.</summary>
+    /// <returns><see langword="false"/> when the cap is reached and the tab stays a space.</returns>
+    public bool MarkTab(int offset)
+    {
+        if (_tabCount == MaxTabMarks)
+        {
+            return false;
+        }
+
+        _tabMarks ??= new int[MaxTabMarks];
+        _tabMarks[_tabCount++] = offset;
+        return true;
+    }
+
     /// <summary>Gets the number of anchors.</summary>
     public int AnchorCount => _anchorCount;
 
@@ -159,6 +183,7 @@ internal sealed class InlineBuffer : IDisposable
         _itemCount = 0;
         AuxLength = 0;
         _anchorCount = 0;
+        _tabCount = 0;
         _linkOpen = false;
         _openLinkItem = -1;
         _hasContinuedLink = false;
@@ -442,6 +467,16 @@ internal sealed class InlineBuffer : IDisposable
         }
 
         _anchorCount = keptAnchors;
+        int keptTabs = 0;
+        for (int i = 0; i < _tabCount; i++)
+        {
+            if (_tabMarks![i] >= bytes)
+            {
+                _tabMarks[keptTabs++] = _tabMarks[i] - bytes;
+            }
+        }
+
+        _tabCount = keptTabs;
         CompactAux();
     }
 
@@ -551,6 +586,13 @@ internal sealed class InlineBuffer : IDisposable
 
         _anchors.AsSpan(0, _anchorCount).CopyTo(destination._anchors);
         destination._anchorCount = _anchorCount;
+        if (_tabCount > 0)
+        {
+            destination._tabMarks ??= new int[MaxTabMarks];
+            _tabMarks.AsSpan(0, _tabCount).CopyTo(destination._tabMarks);
+        }
+
+        destination._tabCount = _tabCount;
 
         destination._linkOpen = _linkOpen;
         destination._openLinkItem = _openLinkItem;

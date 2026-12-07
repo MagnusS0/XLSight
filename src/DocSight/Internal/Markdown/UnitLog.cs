@@ -22,9 +22,10 @@ internal sealed class UnitLog : IDisposable
     /// <param name="BlockOffset">The output offset where the first byte of the block starts, after its blank line. Meaningful only when <paramref name="StartsBlock"/> is set.</param>
     /// <param name="HeadingLevel">The heading level of the block that starts here, or 0.</param>
     /// <param name="ListKind">The marker kind when the block that starts here is a list item, otherwise <see langword="null"/>.</param>
+    /// <param name="Closing">The sequence that closes the construct that the unit leaves open, or <see langword="null"/> (<see cref="OutputGate.SetClosing"/>).</param>
     /// <param name="Style">The block style when a quote or a code block starts here, otherwise <see cref="BlockStyle.None"/>. A later paragraph of a quote starts no block.</param>
     [StructLayout(LayoutKind.Auto)]
-    public readonly record struct Entry(int Offset, int Length, bool EndsLine, bool StartsBlock, long BlockOffset, int HeadingLevel, MarkerKind? ListKind, BlockStyle Style);
+    public readonly record struct Entry(int Offset, int Length, bool EndsLine, bool StartsBlock, long BlockOffset, int HeadingLevel, MarkerKind? ListKind, BlockStyle Style, byte[]? Closing);
 
     /// <summary>Gets the number of logged bytes.</summary>
     public int Length { get; private set; }
@@ -39,7 +40,7 @@ internal sealed class UnitLog : IDisposable
     public ReadOnlySpan<byte> BytesOf(int index) => _bytes.AsSpan(_entries[index].Offset, _entries[index].Length);
 
     /// <summary>Appends a unit.</summary>
-    public void Add(ReadOnlySpan<byte> unit, bool endsLine, bool startsBlock, long blockOffset, int headingLevel, MarkerKind? listKind, BlockStyle style = BlockStyle.None)
+    public void Add(ReadOnlySpan<byte> unit, bool endsLine, bool startsBlock, long blockOffset, int headingLevel, MarkerKind? listKind, BlockStyle style = BlockStyle.None, byte[]? closing = null)
     {
         if (Length + unit.Length > _bytes.Length)
         {
@@ -62,7 +63,7 @@ internal sealed class UnitLog : IDisposable
         }
 
         unit.CopyTo(_bytes.AsSpan(Length));
-        _entries[Count++] = new Entry(Length, unit.Length, endsLine, startsBlock, blockOffset, headingLevel, listKind, style);
+        _entries[Count++] = new Entry(Length, unit.Length, endsLine, startsBlock, blockOffset, headingLevel, listKind, style, closing);
         Length += unit.Length;
     }
 

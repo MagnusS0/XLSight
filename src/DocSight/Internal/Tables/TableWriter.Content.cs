@@ -91,6 +91,13 @@ internal sealed partial class TableWriter
             GatherPlain(buffer, itemCount, info);
         }
 
+        if (info.Block == BlockStyle.Code)
+        {
+            AppendCellCode(index, buffer, itemCount, isLast);
+            return !Stopped;
+        }
+
+        FlushCellCode(index);
         bool ok = true;
         ReadOnlySpan<byte> text = _writer.RenderCellPiece(buffer, itemCount, isLast, ref _cellState, bold: info.HeadingLevel > 0);
         if (!text.IsEmpty)

@@ -14,6 +14,7 @@ Every fixture also converts to the same output with lexer read sizes of 1, 16, 6
 
 | Fixture | DocSight against anydoc | Rules |
 |---|---|---|
+| `handmade-blockstyle` | equal | |
 | `handmade-manyrefs` | equal | |
 | `handmade-outline` | equal | |
 | `handmade-strict` | equal | |
@@ -30,6 +31,5 @@ a reason that no rule of the contract describes. They join the set when the feat
 | Fixture | Missing feature |
 |---|---|
 | `handmade-altpath`, `text`, `corrupt-styles--skips`, `missing-styles--skips` | footnotes and endnotes (`text` also: images, code blocks, text boxes) |
-| `handmade-blockstyle` | code blocks, block quotes |
 | `handmade-math` | math |
 | `handmade-ole`, `handmade-rich` | embedded objects, images, charts |

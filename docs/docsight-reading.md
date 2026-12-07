@@ -22,9 +22,9 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > were written.
 >
 > A paragraph in a quote style is written as a block quote ([MD-BLK-11](docsight-markdown.md#md-blk-11)).
-> This version does not implement code blocks ([MD-BLK-12](docsight-markdown.md#md-blk-12)). A paragraph
-> in a code style is written as an ordinary paragraph, so the line breaks and the indentation of code are
-> not kept. The contract page lists what the finished converter writes.
+> A paragraph in a code style is written as a fenced code block that keeps the line breaks and the
+> indentation, with a TAB for each tab ([MD-BLK-12](docsight-markdown.md#md-blk-12)). A code block larger than
+> the paragraph buffer is streamed and may be written as several fenced blocks.
 
 ## Images and alt text
 

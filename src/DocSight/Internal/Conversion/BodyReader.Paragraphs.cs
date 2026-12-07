@@ -137,9 +137,9 @@ internal sealed partial class BodyReader
         bool inCell = _tables.RoutesToCell;
 
         // An empty list item keeps its marker (MD-LST-10). A cell writes no marker for it.
-        if (_buffer.ItemCount == 0 && (ParagraphMarker is null || inCell))
+        if (_buffer.ItemCount == 0 && (ParagraphMarker is null || inCell) && BlockStyleOf(in _para) != BlockStyle.Code)
         {
-            EndQuoteAtEmptyParagraph();
+            EndRunAtEmptyParagraph();
             return;
         }
 
@@ -150,7 +150,7 @@ internal sealed partial class BodyReader
         }
         else
         {
-            EndQuoteAtEmptyParagraph();
+            EndRunAtEmptyParagraph();
         }
 
         if (_wrappedRows > 0 && _recorder is not null && _para.Visible)
@@ -196,24 +196,26 @@ internal sealed partial class BodyReader
         return _styles.BlockClass(paragraph.Style) switch
         {
             StyleClass.Quote => BlockStyle.Quote,
+            StyleClass.Code => BlockStyle.Code,
             _ => BlockStyle.None,
         };
     }
 
     // A paragraph with no output ends the quote unless it is a quote paragraph itself. anydoc reads a paragraph that only the default style makes a quote as plain.
     // The paragraph of a text box that has not written its anchor yet is no break in the quote of the anchor paragraph: anydoc reads the box as a container of its own.
-    private void EndQuoteAtEmptyParagraph()
+    private void EndRunAtEmptyParagraph()
     {
         if (_storyTop > 0 && !_stories![_storyTop - 1].SplitDone)
         {
             return;
         }
 
-        if (BlockStyleOf(in _para) != BlockStyle.Quote)
+        BlockStyle block = BlockStyleOf(in _para);
+        if (block == BlockStyle.None)
         {
             _writer.EndStyledRun();
         }
-        else if (_recorder is not null && _para.Style < 0)
+        else if (block == BlockStyle.Quote && _recorder is not null && _para.Style < 0)
         {
             _writer.NoteAnydocQuoteBreak();
         }

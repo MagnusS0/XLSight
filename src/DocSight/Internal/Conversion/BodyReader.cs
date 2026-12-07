@@ -95,6 +95,10 @@ internal sealed partial class BodyReader : IDisposable
     // The number of open ruby base elements.
     private int _rubyBaseDepth;
 
+    // The document has a code style, so a w:tab leaves a mark that a code block turns into a TAB (MD-BLK-12). Prose ignores the mark.
+    private readonly bool _trackTabs;
+    private bool _tabPending;
+
     /// <summary>Creates a body reader.</summary>
     public BodyReader(
         StyleTable styles,
@@ -107,6 +111,7 @@ internal sealed partial class BodyReader : IDisposable
         NoteTable? notes = null)
     {
         _styles = styles;
+        _trackTabs = styles.HasCodeStyle;
         _numbering = numbering;
         _writer = writer;
         _buffer = buffer;
@@ -673,7 +678,9 @@ internal sealed partial class BodyReader : IDisposable
                 return Mode.Skip;
             case 3 when Is(local, "tab"u8):
             case 4 when Is(local, "ptab"u8):
+                _tabPending = _trackTabs;
                 EmitRunText(" "u8);
+                _tabPending = false;
                 return Mode.Skip;
             case 3 when Is(local, "sym"u8):
                 ApplySymbol();
@@ -985,9 +992,21 @@ internal sealed partial class BodyReader : IDisposable
         }
 
         SeparateAltText(cleaned, alt, addedByDocSight);
+        StoreText(cleaned, style);
+    }
+
+    // Stores the text in the paragraph buffer, and writes a piece when the buffer is full. A space that a w:tab left gets a mark.
+    private void StoreText(ReadOnlySpan<byte> cleaned, RunToggles style)
+    {
         while (!cleaned.IsEmpty)
         {
+            int at = _buffer.TextLength;
             int stored = _buffer.AppendText(cleaned, style, out bool itemCapReached);
+            if (_tabPending && stored == 1)
+            {
+                _buffer.MarkTab(at);
+            }
+
             cleaned = cleaned[stored..];
             if (!cleaned.IsEmpty && !Overflow(itemCapReached))
             {

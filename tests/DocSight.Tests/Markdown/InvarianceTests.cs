@@ -16,7 +16,8 @@ public sealed class InvarianceTests
         StyleXml.Style("Heading1", name: "heading 1", runProperties: "<w:b/>")
         + StyleXml.Style("Heading2", name: "heading 2", paragraphProperties: NumberingXml.NumPr(2))
         + StyleXml.Style("Hid", type: "character", name: "Hid", runProperties: "<w:vanish/>")
-        + StyleXml.Style("Quote", name: "Quote"));
+        + StyleXml.Style("Quote", name: "Quote")
+        + StyleXml.Style("Code", name: "Source Code"));
 
     private static readonly string s_relationships = HyperlinkRelationships(("rId1", "https://example.com/a b(c)"), ("rId2", "docs/read me.docx"));
 
@@ -96,6 +97,12 @@ public sealed class InvarianceTests
         PWith(DeletedMark, R("merged ")) + PWith(DeletedMark, R("chain ")) + PT("end") + P(R("kept "), "<w:ins w:id=\"1\" w:author=\"a\">" + R("inserted ") + "</w:ins>", "<w:del w:id=\"2\" w:author=\"a\"><w:r><w:delText>deleted</w:delText></w:r></w:del>"),
         PT("plain") + PT("second"),
         QuoteTests.MixedBody(),
+        PT("a") + CodeTests.C("x") + CodeTests.C(R("b"), "<w:r><w:tab/></w:r>", R("c")) + PWith(CodeTests.UseCode) + CodeTests.C("```") + CodeTests.C("y") + PT("z"),
+        string.Concat(Enumerable.Range(0, 40).Select(static i => CodeTests.C("line " + i.ToString(System.Globalization.CultureInfo.InvariantCulture)))) + CodeTests.C("```") + CodeTests.C("~~~~") + CodeTests.C("`") + PT("end"),
+        CodeTests.C(R("one"), "<w:r><w:br/></w:r>", R("two"), "<w:r><w:br/></w:r>", "<w:r><w:br/></w:r>") + QuoteTests.Q("q") + CodeTests.C("   ```"),
+        Table(Tr(Tc(CodeTests.C("cell a") + CodeTests.C("cell b") + PT("plain") + CodeTests.C("c")), Cell("x")), Row("p", "q")) + Table(Tr(Tc(CodeTests.C("layout a") + CodeTests.C("layout b")))) + CodeTests.C("after"),
+        P(R("lead "), StoryHarness.Box(CodeTests.C("boxed") + CodeTests.C("more")), R("tail")) + PWith(CodeTests.UseCode, R("before "), StoryHarness.Box(PT("boxed")), R("after")),
+        PWith(DeletedMark, R("held "), "<w:r><w:tab/></w:r>") + PWith(CodeTests.UseCode, R("code"), "<w:r><w:tab/></w:r>", R("end")),
         QuoteTests.Q("a") + PWith(QuoteTests.UseQuote + DeletedMark, R("held ")) + QuoteTests.Q("kept") + PWith(DeletedMark, R("plain held ")) + PT("end"),
         Table(Tr(Tc(QuoteTests.Q("layout a") + QuoteTests.Q("layout b")))) + QuoteTests.Q(new string('q', 100) + " " + new string('r', 100)),
         PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head"), R(" ing", "<w:i/>")) + PT("after"),

@@ -96,6 +96,23 @@ internal sealed class StyleTable
     /// </summary>
     public int DefaultParagraphStyle { get; private set; }
 
+    /// <summary>Gets a value indicating whether any style is a code style, so that a paragraph can be code (MD-BLK-12).</summary>
+    public bool HasCodeStyle
+    {
+        get
+        {
+            for (int i = 0; i < _records.Length; i++)
+            {
+                if (_records[i].Class == StyleClass.Code)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>Gets the index of the default character style, or -1.</summary>
     public int DefaultCharacterStyle { get; private set; }
 

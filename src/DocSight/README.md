@@ -7,8 +7,7 @@ links with bookmark anchors, fields, check boxes, tables (as GFM pipe tables) an
 tracked changes, lists (bullets, numbers, and roman, alphabetic and composite markers), the content of text boxes (MD-SPC-01)
 and footnotes and endnotes (`[^n]` references and definitions after the body, MD-NOTE-01 to MD-NOTE-03), and it drops hidden text and
 content-control placeholders. It writes the alt text of images, linked images as `![alt](url)` and the line for an embedded object
-(MD-LNK-05, MD-SPC-10); it never opens a picture. It does not yet write charts, SmartArt or math. It writes block quotes (MD-BLK-11). It does not implement code blocks
-(MD-BLK-12) in this version: a paragraph in a code style is an ordinary paragraph, and the indentation of code is lost.
+(MD-LNK-05, MD-SPC-10); it never opens a picture. It does not yet write charts, SmartArt or math. It writes block quotes (MD-BLK-11) and code blocks (MD-BLK-12, always fenced, with a streaming fence for large blocks).
 The planned output format is described in `docs/docsight-markdown.md` in the repository, and the API in `docs/docsight-reading.md`.
 
 ## Usage

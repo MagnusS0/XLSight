@@ -499,6 +499,8 @@ internal sealed partial class TableWriter
             return;
         }
 
+        // A code block that the first cell holds is a unit of the log once it ends.
+        _writer.EndStyledRun();
         bool oneCell = frame.RowsKept == 1 && frame.CellsInRow == 1;
         if (!oneCell || _log.Count == 0)
         {

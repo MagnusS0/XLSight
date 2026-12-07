@@ -68,7 +68,7 @@ internal sealed class DocxConversion : IDisposable
         _reports = options.Deviations is not null;
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver) { Tally = options.Deviations?.Tally };
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
-        _writer = new MarkdownBlockWriter(_gate, options.Deviations);
+        _writer = new MarkdownBlockWriter(_gate, options.Deviations, _limits.ParagraphBufferBytes);
         _body = new BodyReader(styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), _writer, _buffer, _cleaner, _limits, options.Deviations, _notes);
         DroppedRelationships = relationships.DroppedCount;
         DroppedStyles = styles.DroppedCount;

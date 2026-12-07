@@ -115,6 +115,8 @@ public sealed class BodyReaderBindTests
     {
         // Document-wide: set at construction, or shared by every story.
         ["_styles"] = "document",
+        ["_trackTabs"] = "document",
+        ["_tabPending"] = "element (one w:tab)",
         ["_numbering"] = "document",
         ["_writer"] = "document",
         ["_buffer"] = "document",

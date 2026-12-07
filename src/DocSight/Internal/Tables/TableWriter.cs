@@ -67,6 +67,7 @@ internal sealed partial class TableWriter : IDisposable
         _writer = writer;
         _recorder = recorder;
         _buffer = new TableBuffer(limits.TableBufferRows, limits.TableBufferBytes);
+        _cellCodePart = limits.ParagraphBufferBytes;
     }
 
     private enum RealState : byte
@@ -101,6 +102,12 @@ internal sealed partial class TableWriter : IDisposable
     /// <summary>Starts a table.</summary>
     public void BeginTable()
     {
+        if (_count > 0)
+        {
+            // A table in a cell ends the code that the cell holds so far.
+            FlushCellCode(_count - 1);
+        }
+
         if (_frames.Length == 0)
         {
             _frames = ArrayPool<Frame>.Shared.Rent(MaxFrames);
@@ -232,6 +239,7 @@ internal sealed partial class TableWriter : IDisposable
     {
         int index = _count - 1;
         EnsureCellReady(index);
+        FlushCellCode(index);
         ref Frame frame = ref _frames[index];
         if (frame.IsFlat)
         {
@@ -309,6 +317,7 @@ internal sealed partial class TableWriter : IDisposable
         _frames = [];
         _count = 0;
         _buffer.Dispose();
+        _cellContent?.Dispose();
         _unit.Dispose();
         _pending.Dispose();
         _log.Dispose();

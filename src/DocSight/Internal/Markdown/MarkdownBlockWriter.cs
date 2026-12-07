@@ -30,7 +30,7 @@ namespace DocSight.Internal.Markdown;
 /// yet know whether a table is a layout container. <see cref="ReplayCapture"/> then sends the logged units to the gate.
 /// </para>
 /// </remarks>
-internal sealed class MarkdownBlockWriter : IDisposable
+internal sealed partial class MarkdownBlockWriter : IDisposable
 {
     /// <summary>
     /// Room before the body of a unit for the blank line and the heading marker, so they are written without moving the body.
@@ -106,9 +106,12 @@ internal sealed class MarkdownBlockWriter : IDisposable
     /// <summary>Creates a writer.</summary>
     /// <param name="gate">The gate that receives the units.</param>
     /// <param name="recorder">The deviation recorder, or <see langword="null"/>.</param>
-    public MarkdownBlockWriter(OutputGate gate, DeviationRecorder? recorder = null)
+    /// <param name="codeHoldBytes">The most bytes of a code block that the writer holds to choose the fence before it streams the block (MD-BLK-12).</param>
+    public MarkdownBlockWriter(OutputGate gate, DeviationRecorder? recorder = null, int codeHoldBytes = 64 * 1024)
     {
         _gate = gate;
+        _codeHoldBytes = codeHoldBytes;
+        _codeContent = new CodeContent(this);
         _recorder = recorder;
         _shape = recorder is null ? null : new AnydocListShape();
         if (recorder?.Tally is { } tally)
@@ -259,6 +262,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
         _blockStarted = false;
         BreakList();
         ResetQuote();
+        ResetCode();
     }
 
     /// <summary>Stops the diversion and sends the logged units to the gate.</summary>
@@ -288,6 +292,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
                 ReportUnwrappedBlock(entry.HeadingLevel, entry.ListKind, entry.Style);
             }
 
+            _gate.SetClosing(entry.Closing);
             accepted = _gate.Submit(log.BytesOf(i), entry.EndsLine, start);
             if (accepted && start is not null)
             {
@@ -295,6 +300,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
             }
         }
 
+        _gate.SetClosing(_closing);
         log.Clear();
         return accepted;
     }
@@ -469,6 +475,11 @@ internal sealed class MarkdownBlockWriter : IDisposable
             return true;
         }
 
+        if (!EndCode())
+        {
+            return false;
+        }
+
         _blockStarted = false;
         _headroom = Headroom;
         bool written = SubmitParagraphUnit(new ParagraphInfo(0), isLast: true);
@@ -513,6 +524,9 @@ internal sealed class MarkdownBlockWriter : IDisposable
         _cellUnit.Dispose();
         _prefix.Dispose();
         _markerUnit.Dispose();
+        _codeContent.Dispose();
+        _codeHold?.Dispose();
+        _codeUnit?.Dispose();
     }
 
     private static void WriteNumber(int number, UnitBuffer destination)
@@ -679,6 +693,12 @@ internal sealed class MarkdownBlockWriter : IDisposable
     /// </summary>
     public void EndStyledRun()
     {
+        EndQuote();
+        EndCode();
+    }
+
+    private void EndQuote()
+    {
         if (!_quoteOpen)
         {
             return;
@@ -714,6 +734,16 @@ internal sealed class MarkdownBlockWriter : IDisposable
     private bool WritePiece(InlineBuffer buffer, int itemCount, in ParagraphInfo info, bool isLast)
     {
         InlineContext context = info.HeadingLevel > 0 ? InlineContext.Heading : InlineContext.Block;
+        if (info.Block == BlockStyle.Code)
+        {
+            return WriteCodePiece(buffer, itemCount, info, isLast);
+        }
+
+        if (!EndCode())
+        {
+            return false;
+        }
+
         bool quote = info.Block == BlockStyle.Quote;
         _state.QuoteLines = quote;
         bool startsItem = info.IsListItem && !_blockStarted;
@@ -805,11 +835,12 @@ internal sealed class MarkdownBlockWriter : IDisposable
     {
         if (_capture is { } log)
         {
-            log.Add(unit, isLast, starts is not null, starts?.Offset ?? 0, info.HeadingLevel, info.ListItem?.Kind, starts?.Style ?? BlockStyle.None);
+            log.Add(unit, isLast, starts is not null, starts?.Offset ?? 0, info.HeadingLevel, info.ListItem?.Kind, starts?.Style ?? BlockStyle.None, _closing);
             return true;
         }
 
         BlockStart? start = starts is null ? null : NextBlock(info, starts.Value.Offset, starts.Value.ContinuesQuote);
+        _gate.SetClosing(_closing);
         if (!_gate.Submit(unit, endsLine: isLast, start))
         {
             return false;
@@ -955,7 +986,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
             return null;
         }
 
-        BlockKind kind = info.IsListItem ? BlockKind.ListItem : info.HeadingLevel > 0 ? BlockKind.Heading : info.Block == BlockStyle.Quote ? BlockKind.Quote : BlockKind.Paragraph;
+        BlockKind kind = info.IsListItem ? BlockKind.ListItem : info.HeadingLevel > 0 ? BlockKind.Heading : info.Block == BlockStyle.Quote ? BlockKind.Quote : info.Block == BlockStyle.Code ? BlockKind.Code : BlockKind.Paragraph;
         if (_tableDepth > 0)
         {
             if (_tableCounted)
@@ -990,6 +1021,11 @@ internal sealed class MarkdownBlockWriter : IDisposable
         {
             // anydoc flattens a quote in a cell to plain text.
             _recorder.Structure("MD-TBL-08", "blockquotes", 1);
+        }
+        else if (style == BlockStyle.Code)
+        {
+            // anydoc writes code in a cell as a code span.
+            _recorder.Structure("MD-TBL-08", "code_fenced", 1);
         }
     }
 }

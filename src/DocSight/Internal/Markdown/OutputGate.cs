@@ -35,13 +35,23 @@ namespace DocSight.Internal.Markdown;
 /// </para>
 /// <para>
 /// A unit of a table row that leaves a cell open reserves the two closing bytes <c> |</c> next to the notice, and a cut writes
-/// them before the notice. Code fences and open links do not exist yet, so no other closing bytes are reserved.
+/// them before the notice.
+/// </para>
+/// <para>
+/// A streamed code block leaves a fence open (MD-BLK-12). The writer gives the gate the closing sequence of the fence with
+/// <see cref="SetClosing"/>: the fence and a line end, at most <see cref="MaxClosingBytes"/> bytes after the line prefix. Each unit that is held keeps the
+/// sequence that was set when it arrived. The sequence starts a line, so the gate writes it as a unit is written: after a line end when the unit did not
+/// end its line, and through the line prefix of the open note definition. The length that the gate compares with the limit is that expanded length, so
+/// a cut after any unit leaves the fence closed, inside the definition, and the notice follows outside it (MD-DOC-06).
 /// </para>
 /// </remarks>
 internal sealed class OutputGate : IDisposable
 {
     /// <summary>The most bytes of the text that <see cref="BeginLinePrefix"/> takes: <c>[^16384]: </c> is 10 bytes.</summary>
     public const int MaxPrefixBytes = 16;
+
+    /// <summary>The most bytes of a closing sequence that <see cref="SetClosing"/> takes, before the gate adds a line end and the line prefix.</summary>
+    public const int MaxClosingBytes = 96;
 
     private static ReadOnlySpan<byte> CellClosing => " |"u8;
 
@@ -51,6 +61,10 @@ internal sealed class OutputGate : IDisposable
     private IBufferWriter<byte>? _sink;
     private bool _midLine;
     private bool _cellOpen;
+
+    // The closing sequence that the units from now on carry, and the sequence of the unit that was committed last.
+    private byte[]? _closing;
+    private byte[]? _committedClosing;
 
     private byte[] _heldBytes = [];
     private int _heldLength;
@@ -106,6 +120,21 @@ internal sealed class OutputGate : IDisposable
     {
         _sink = sink;
         CommittedSinceAttach = 0;
+    }
+
+    /// <summary>
+    /// Sets the sequence that closes the construct that the units from now on leave open: the closing fence of a code block and a line end. It starts a line. An
+    /// output cut after one of these units writes it before the notice, through the line prefix. A <see langword="null"/> value says that no construct is open.
+    /// </summary>
+    /// <param name="closing">The sequence, at most <see cref="MaxClosingBytes"/> bytes, ending with a line end. The gate keeps the array, so the caller does not change it.</param>
+    public void SetClosing(byte[]? closing)
+    {
+        if (closing is not null && closing.Length > MaxClosingBytes)
+        {
+            throw new ArgumentException("The closing sequence is too long.", nameof(closing));
+        }
+
+        _closing = closing;
     }
 
     /// <summary>Starts a line prefix: the units that follow get <paramref name="first"/> before the first byte of their first non-empty line, and <paramref name="indent"/> spaces before each later non-empty line.</summary>
@@ -211,6 +240,12 @@ internal sealed class OutputGate : IDisposable
             _cellOpen = false;
             _midLine = false;
         }
+
+        if (closeOpenConstructs && _committedClosing is not null)
+        {
+            WriteClosing();
+            _midLine = false;
+        }
     }
 
     // The closing bytes of a cell are a space, a pipe and a line end.
@@ -219,7 +254,8 @@ internal sealed class OutputGate : IDisposable
         while (_heldCount > 0)
         {
             HeldUnit last = _held[_heldFirst + _heldCount - 1];
-            if (!last.OpenCell || Committed + _heldLength + CellClosing.Length + 1 <= _maxBytes)
+            bool leavesRoom = Committed + _heldLength + last.ClosingLength <= _maxBytes;
+            if ((!last.OpenCell || Committed + _heldLength + CellClosing.Length + 1 <= _maxBytes) && leavesRoom)
             {
                 return;
             }
@@ -243,8 +279,9 @@ internal sealed class OutputGate : IDisposable
     }
 
     // True when the unit, a blank line and the notice fit after the committed bytes.
+    // A unit that leaves a fence open needs the closing sequence, which ends its own line, so only the blank line is added.
     private bool FitsWithNotice(in HeldUnit unit) =>
-        _maxBytes - Committed - unit.Length >= _notice.Length + (unit.EndsLine ? 1 : 2) + (unit.OpenCell ? CellClosing.Length : 0);
+        _maxBytes - Committed - unit.Length >= _notice.Length + (unit.ClosingLength > 0 ? 1 + unit.ClosingLength : unit.EndsLine ? 1 : 2) + (unit.OpenCell ? CellClosing.Length : 0);
 
     private void Hold(ReadOnlySpan<byte> unit, bool endsLine, BlockStart? block, bool opensCell)
     {
@@ -284,7 +321,8 @@ internal sealed class OutputGate : IDisposable
             unit.CopyTo(_heldBytes.AsSpan(_heldStart + _heldLength));
         }
 
-        _held[_heldFirst + _heldCount++] = new HeldUnit(length, endsLine, block, opensCell);
+        int closingLength = _closing is null ? 0 : (endsLine ? 0 : 1) + ClosingIndent() + _closing.Length;
+        _held[_heldFirst + _heldCount++] = new HeldUnit(length, endsLine, block, opensCell, _closing, closingLength);
         _heldLength = needed;
     }
 
@@ -344,10 +382,31 @@ internal sealed class OutputGate : IDisposable
         return length;
     }
 
+    // The bytes that the line prefix puts before a line that starts here: the indent of a definition, or its first text when no line has been written yet.
+    private int ClosingIndent() => !_prefixActive ? 0 : _prefixPending ? _prefixFirstLength : _prefixIndent;
+
+    // Writes the closing sequence of the unit that was committed last: a line end when its line is open, the indent of the definition, the sequence.
+    private void WriteClosing()
+    {
+        byte[] closing = _committedClosing!;
+        if (_midLine)
+        {
+            Write("\n"u8);
+        }
+
+        Span<byte> line = stackalloc byte[MaxClosingBytes + MaxPrefixBytes + 1];
+        int indent = _prefixActive ? _prefixIndent : 0;
+        line[..indent].Fill((byte)' ');
+        closing.CopyTo(line[indent..]);
+        Write(line[..(indent + closing.Length)]);
+        _committedClosing = null;
+    }
+
     private void CommitFirst()
     {
         HeldUnit unit = _held[_heldFirst++];
         _heldCount--;
+        _committedClosing = unit.Closing;
         if (unit.Block is { } block)
         {
             _observer?.OnBlock(block.Ordinal, block.Kind, block.Offset);
@@ -375,8 +434,9 @@ internal sealed class OutputGate : IDisposable
         _heldLength = 0;
         _heldStart = 0;
         int closing = _cellOpen ? CellClosing.Length : 0;
-        int separator = (_midLine ? 1 : 0) + (Committed > 0 ? 1 : 0);
-        if (_maxBytes - Committed < closing + separator + _notice.Length)
+        int fence = _committedClosing is null ? 0 : (_midLine ? 1 : 0) + (_prefixActive ? _prefixIndent : 0) + _committedClosing.Length;
+        int separator = (_midLine && _committedClosing is null ? 1 : 0) + (Committed > 0 ? 1 : 0);
+        if (_maxBytes - Committed < closing + fence + separator + _notice.Length)
         {
             return;
         }
@@ -385,6 +445,12 @@ internal sealed class OutputGate : IDisposable
         {
             Write(CellClosing);
             _cellOpen = false;
+        }
+
+        if (_committedClosing is not null)
+        {
+            WriteClosing();
+            _midLine = false;
         }
 
         for (int i = 0; i < separator; i++)
@@ -419,5 +485,5 @@ internal sealed class OutputGate : IDisposable
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct HeldUnit(int Length, bool EndsLine, BlockStart? Block, bool OpenCell);
+    private readonly record struct HeldUnit(int Length, bool EndsLine, BlockStart? Block, bool OpenCell, byte[]? Closing, int ClosingLength);
 }
