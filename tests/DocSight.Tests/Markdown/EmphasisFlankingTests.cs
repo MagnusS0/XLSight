@@ -106,7 +106,7 @@ public sealed class EmphasisFlankingTests
         Assert.Equal("***A*B**C\n", Convert(P(R("A", BoldItalic), R("B", Bold), R("C", BoldItalic))));
     }
 
-    // ---- MD-INL-10: the markers that are written are tested on the bytes that are written (D14) ----
+    // ---- MD-INL-10: the markers that are written are tested on the bytes that are written ----
 
     [Fact]
     public void MD_INL_10_PunctuationOnlyRunBetweenTwoStyledRunsLosesItsEmphasis()
@@ -201,7 +201,7 @@ public sealed class EmphasisFlankingTests
         Assert.Equal("# ~~***Ab***~~ \\#\n", Convert(PWith(heading, R("Ab #", BoldItalic + Strike), R(" ", Bold)), styles));
     }
 
-    // ---- MD-LNK-01: white space at the edge of link text moves outside the brackets (D15) ----
+    // ---- MD-LNK-01: white space at the edge of link text moves outside the brackets ----
 
     [Fact]
     public void MD_LNK_01_WhiteSpaceAtTheEndOfLinkTextMovesAfterTheLink()

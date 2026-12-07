@@ -8,7 +8,7 @@ using static DocSight.Tests.TestSupport.Tbl;
 
 namespace DocSight.Tests.Markdown;
 
-/// <summary>The recorder diagnostics of M2b slice 1: the <c>stats</c> line, the cap entries and the T4 fixes. None of them changes the Markdown.</summary>
+/// <summary>The recorder diagnostics: the <c>stats</c> line, the cap entries and the recorder gap fixes. None of them changes the Markdown.</summary>
 public sealed class RecorderStatsTests
 {
     private const string Bold = "<w:b/>";
@@ -147,7 +147,7 @@ public sealed class RecorderStatsTests
         Assert.Empty(sidecar);
     }
 
-    // ---- T4 recorder gaps ----
+    // ---- Recorder gaps ----
 
     [Fact]
     public void MD_DOC_05_HiddenRunsThatTheDocumentSplitsInsideAWordJoinWithoutASpace()

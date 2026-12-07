@@ -944,7 +944,7 @@ internal sealed partial class BodyReader : IDisposable
         }
     }
 
-    // The only path that adds text to the paragraph buffer. The caller has checked that the run is shown. Alt text has no emphasis (D2).
+    // The only path that adds text to the paragraph buffer. The caller has checked that the run is shown. Alt text has no emphasis.
     private void AppendVisible(ReadOnlySpan<byte> cleaned, bool addedByDocSight = false, AltKind alt = AltKind.None)
     {
         if (_para.MarkerReport is not null)

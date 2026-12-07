@@ -18,7 +18,7 @@ public sealed class ImageTests
 
     private static string Out(string body, string? relationships = null) => Convert(Docx(body, relationships: relationships ?? StandardRels()));
 
-    // ---- Alt text of an embedded image (D1, D2) ----
+    // ---- Alt text of an embedded image ----
 
     [Fact]
     public void MD_LNK_05_EmbeddedImageWritesItsAltTextAsPlainText()
@@ -98,7 +98,7 @@ public sealed class ImageTests
         Assert.Equal("alt\n", Out(P(PicRun("alt", "r:embed=\"rIdNone\""))));
     }
 
-    // ---- The space between alt text and a word (D2, Q4) ----
+    // ---- The space between alt text and a word ----
 
     [Theory]
     [InlineData("Stop", "outline", "Post", "Stop outline Post\n")]
@@ -223,7 +223,7 @@ public sealed class ImageTests
         Assert.Contains(lines, static l => l.Contains("dropped-text", StringComparison.Ordinal) && l.Contains("MD-LNK-05", StringComparison.Ordinal));
     }
 
-    // ---- Linked image (D3) ----
+    // ---- Linked image ----
 
     [Fact]
     public void MD_LNK_05_LinkedImageWritesAnImageWithItsAltText()
@@ -283,7 +283,7 @@ public sealed class ImageTests
         Assert.Equal("wow\\!![](https://example.com/pic.png)\n", Out(P(R("wow!"), PicRun(null, LinkedBlip))));
     }
 
-    // ---- Targets that are not written (D3, D17) ----
+    // ---- Targets that are not written ----
 
     [Theory]
     [InlineData("file:///C:/Users/x/pic.png")]
@@ -344,7 +344,7 @@ public sealed class ImageTests
     }
 
 
-    // ---- Where an image is (D4, D6) ----
+    // ---- Where an image is ----
 
     [Fact]
     public void MD_LNK_05_ImageInAHeadingIsPartOfTheHeading()
@@ -450,7 +450,7 @@ public sealed class ImageTests
         Assert.Equal("Right\n", Out(P(run)));
     }
 
-    // ---- Text that is not shown (D6) ----
+    // ---- Text that is not shown ----
 
     [Fact]
     public void MD_DOC_05_ImageInHiddenTextIsDropped()
@@ -492,7 +492,7 @@ public sealed class ImageTests
         Assert.Contains(lines, static l => l.Contains("MD-DOC-05", StringComparison.Ordinal) && l.Contains("secret words", StringComparison.Ordinal));
     }
 
-    // ---- Embedded objects (D5, MD-SPC-10) ----
+    // ---- Embedded objects ----
 
     [Fact]
     public void MD_SPC_10_ObjectWritesItsProgId()
@@ -533,7 +533,7 @@ public sealed class ImageTests
         Assert.Equal("x\n", Out(P(R("x"), hidden)));
     }
 
-    // ---- Notes (D6) ----
+    // ---- Notes ----
 
     [Fact]
     public void MD_NOTE_02_NoteThatHoldsOnlyAnImageWithAltTextIsWritten()
@@ -606,7 +606,7 @@ public sealed class ImageTests
         Assert.Single(lines, static l => l.Contains("MD-LNK-03", StringComparison.Ordinal));
     }
 
-    // ---- Destinations (D16, D17) ----
+    // ---- Destinations ----
 
     [Fact]
     public void MD_LNK_02_BackslashInADestinationIsPercentEncoded()

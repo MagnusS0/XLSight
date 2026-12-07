@@ -63,7 +63,7 @@ internal sealed partial class BodyReader
         }
     }
 
-    // The alt text is the descr of the first wp:docPr (D1). It is cleaned like text, trimmed and cut at MaxAltTextBytes.
+    // The alt text is the descr of the first wp:docPr. It is cleaned like text, trimmed and cut at MaxAltTextBytes.
     private void ReadDocPr()
     {
         if (_drawing.Has(DrawingFlags.HasDocPr))
@@ -92,7 +92,7 @@ internal sealed partial class BodyReader
         _drawing.AltLength = alt.Length;
     }
 
-    // The relationship of the image is r:embed of the first a:blip, else its r:link (D3). A later a:blip is not read.
+    // The relationship of the image is r:embed of the first a:blip, else its r:link. A later a:blip is not read.
     private void ReadBlip()
     {
         if (_drawing.Has(DrawingFlags.HasBlip))
@@ -242,7 +242,7 @@ internal sealed partial class BodyReader
         _recorder.Replaced("MD-LNK-02", original, original.Replace("\\", "%5C", StringComparison.Ordinal));
     }
 
-    // Writes alt text as plain inline text: no emphasis, and it merges with the plain text next to it (D2). Returns whether it was shown.
+    // Writes alt text as plain inline text: no emphasis, and it merges with the plain text next to it. Returns whether it was shown.
     private bool WriteAltText(ReadOnlySpan<byte> text, AltKind kind = AltKind.Embedded)
     {
         if (text.IsEmpty || !Accepts(text))
@@ -263,7 +263,7 @@ internal sealed partial class BodyReader
         return true;
     }
 
-    // An image with an external source: ![alt](target). It is shown where text is shown, and a probe counts it as content (D6).
+    // An image with an external source: ![alt](target). It is shown where text is shown, and a probe counts it as content.
     private void WriteLinkedImage(ReadOnlySpan<byte> alt, int record)
     {
         if (!IsShown(alt))
@@ -299,7 +299,7 @@ internal sealed partial class BodyReader
         }
     }
 
-    // One space between alt text and a letter or digit next to it, on either side (D2). Deviation from anydoc, which glues them.
+    // One space between alt text and a letter or digit next to it, on either side. Deviation from anydoc, which glues them.
     private void SeparateAltText(ReadOnlySpan<byte> next, AltKind nextKind, bool addedByDocSight)
     {
         bool join = (_buffer.AfterAltWord || (nextKind != AltKind.None && _buffer.EndsWithWordCharacter)) && StartsWithLetterOrDigit(next);

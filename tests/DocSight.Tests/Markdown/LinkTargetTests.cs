@@ -166,7 +166,7 @@ public sealed partial class LinkTargetTests
     [Fact]
     public void MD_LNK_04_LinkInANoteToABodyBookmarkIsTextBecauseTheBodyWasReadFirst()
     {
-        // The probe reads the notes before the body and records no link (review S1): the body bookmark gets no anchor, and the link in the note is text.
+        // The probe reads the notes before the body and records no link: the body bookmark gets no anchor, and the link in the note is text.
         string body = P(R("a "), Mark("bm"), R("b"), FootnoteRef(1));
         byte[] docx = DocxWithNotes(body, Footnotes(Note("1", P(BookmarkLink("bm", R("go"))))));
 

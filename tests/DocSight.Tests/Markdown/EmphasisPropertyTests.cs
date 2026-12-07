@@ -10,12 +10,11 @@ using static DocSight.Tests.TestSupport.NotesXml;
 namespace DocSight.Tests.Markdown;
 
 // MD-INL-10: whatever the styles, punctuation and neighbours of the runs are, the markers that DocSight writes pair, and no literal character pairs
-// with them. The renderer check is .local/parity/emphasis_property.py. These tests make the cases, assert what no renderer is needed for (the text
+// with them. A renderer check outside the repository pairs the written markers with markdown-it and cmark-gfm. These tests make the cases, assert what no renderer is needed for (the text
 // changes only by markers and backslashes), and write the cases to the file that DOCSIGHT_EMPHASIS_CASES names:
 //
 //   F=$(mktemp); DOCSIGHT_EMPHASIS_CASES=$F DOCSIGHT_EMPHASIS_COUNT=100000 dotnet test --project tests/DocSight.Tests/DocSight.Tests.csproj \
 //       --filter-method "*MD_INL_10_GeneratedRunsKeepTheTextAndWriteMarkersThatThePythonCheckPairs"
-//   uv run --no-project --with markdown-it-py==4.3.0 --with mdit-py-plugins==0.7.0 --with cmarkgfm python -I .local/parity/emphasis_property.py $F
 public sealed partial class EmphasisPropertyTests
 {
     private const string Heading = "<w:pStyle w:val=\"Heading1\"/>";

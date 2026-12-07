@@ -145,7 +145,7 @@ public sealed class PairedEscapingTests
         Assert.Equal("a\\_**b**\n", Convert(P(R("a_"), R("b", Bold))));
     }
 
-    // ---- Written markup is a neighbour (MD-LNK-04, review S4) ----
+    // ---- Written markup is a neighbour (MD-LNK-04) ----
 
     [Fact]
     public void MD_LNK_04_AnchorInsideTheTextCountsAsANonSpaceNeighbour()
@@ -183,7 +183,7 @@ public sealed class PairedEscapingTests
         Assert.Equal("\\[a[^1]\n\n[^1]: note\n", ConvertWithNote(P(R("[a"), FootnoteRef(1))));
     }
 
-    // ---- Table cell (review S3) ----
+    // ---- Table cell ----
 
     [Fact]
     public void MD_TBL_05_OpenerOfAnEarlierBlockEscapesTheClosersOfTheLaterBlocks()
@@ -248,7 +248,7 @@ public sealed class PairedEscapingTests
         Assert.Contains("| \\`a<br>``c`d``<br>b\\` |", both, StringComparison.Ordinal);
     }
 
-    // ---- The additions of D11 ----
+    // ---- The additions to the escaping rules ----
 
     [Fact]
     public void MD_ESC_03_LiteralDelimiterNextToAWrittenMarkerOfTheSameCharacterIsEscaped()
@@ -522,7 +522,7 @@ public sealed class PairedEscapingTests
         Assert.Equal(reference, Md.ConvertWithStats(docx).Markdown);
     }
 
-    // The cases of the generated tests go to a file for the renderer check (.local/parity/escape_property.py) when DOCSIGHT_ESCAPE_CASES names one.
+    // The cases of the generated tests go to a file for a renderer check when DOCSIGHT_ESCAPE_CASES names one.
     private static readonly Lock s_dumpLock = new();
 
     private static void Dump(int seed, string kind, string[] blocks, string markdown)

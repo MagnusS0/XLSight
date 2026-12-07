@@ -6,7 +6,7 @@ using System.Text;
 namespace DocSight.Internal.Markdown;
 
 /// <summary>
-/// Checks the emphasis markers that were written against the bytes that surround them (MD-INL-10, D14): each marker run is tested for left-flanking and
+/// Checks the emphasis markers that were written against the bytes that surround them (MD-INL-10): each marker run is tested for left-flanking and
 /// right-flanking as CommonMark defines them, and the markers are paired with the delimiter algorithm of the specification. The test runs under both
 /// definitions of punctuation: P (ASCII punctuation and the Unicode categories P, as cmark-gfm counts them) and PS (P and the Unicode categories S, as CommonMark 0.31
 /// and markdown-it count them). A marker passes only when it does under both.

@@ -3,7 +3,7 @@
 Streaming Word (.docx) to Markdown converter for .NET 10.
 
 DocSight is under development. It writes headings, paragraphs, hard breaks, emphasis and escaping,
-links with bookmark anchors (only for bookmarks that an earlier link names, MD-LNK-04), fields, check boxes, tables (as GFM pipe tables) and the accepted view of
+links with bookmark anchors (DocSight reads once, so a bookmark gets an anchor only when a link that comes before it names it, and a link that comes after its bookmark is plain text, MD-LNK-04), fields, check boxes, tables (as GFM pipe tables) and the accepted view of
 tracked changes, lists (bullets, numbers, and roman, alphabetic and composite markers), the content of text boxes (MD-SPC-01)
 and footnotes and endnotes (`[^n]` references and definitions after the body, MD-NOTE-01 to MD-NOTE-03), and it drops hidden text and
 content-control placeholders. It writes the alt text of images, linked images as `![alt](url)` and the line for an embedded object

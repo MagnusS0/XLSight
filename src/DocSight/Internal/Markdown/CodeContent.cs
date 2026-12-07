@@ -119,7 +119,7 @@ internal sealed class CodeContent : IDisposable
     /// </summary>
     /// <param name="buffer">The paragraph buffer.</param>
     /// <param name="itemCount">The number of leading items to add.</param>
-    /// <param name="tabs">Whether a space that stands for a <c>w:tab</c> is written as a TAB (D10). A table cell writes a space.</param>
+    /// <param name="tabs">Whether a space that stands for a <c>w:tab</c> is written as a TAB. A table cell writes a space.</param>
     public void AddItems(InlineBuffer buffer, int itemCount, bool tabs)
     {
         ReadOnlySpan<InlineItem> items = buffer.Items;

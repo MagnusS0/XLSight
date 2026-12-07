@@ -13,7 +13,7 @@ namespace DocSight.Internal.Markdown;
 /// This is a port of <c>partner_slot</c>, <c>can_close</c>, <c>can_close_math</c> and <c>Delims::insert_closers</c> in
 /// <c>src/render/markdown/escape.rs</c> of anydoc (https://github.com/firecrawl/anydoc, MIT), over UTF-8. A run of identical
 /// delimiter characters is a partner when it can close: a backtick or <c>]</c> always can, a <c>$</c> can after a non-space and
-/// before a non-digit, and <c>*</c>, <c>_</c> and <c>~</c> can when they are right-flanking by a test that holds under both definitions of punctuation (review S9).
+/// before a non-digit, and <c>*</c>, <c>_</c> and <c>~</c> can when they are right-flanking by a test that holds under both definitions of punctuation.
 /// </para>
 /// <para>
 /// A neighbour that the text does not show counts as the worst case. That holds at the edges of the text, and next to an
@@ -260,7 +260,7 @@ internal static class PartnerSearch
 
     // "Punctuation" for the flanking test is the Unicode punctuation categories only. CommonMark 0.31 and markdown-it also count the symbols
     // ($ + < = > ^ ` | ~ and every S category), but cmark-gfm does not, so a character that only one definition calls punctuation is none here: the
-    // delimiter can close under the other definition, and the search must see it as a partner (review S9).
+    // delimiter can close under the other definition, and the search must see it as a partner.
     private static bool IsPunctuation(Rune rune) => Rune.IsPunctuation(rune);
 
     private static bool EndsWithWhiteSpace(ReadOnlySpan<byte> text) =>

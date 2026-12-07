@@ -37,6 +37,13 @@ not show on the page, so it can hold anything that the author typed, such as a f
 directory, or text for a reader that the page hides. Treat it like any other text of the document. See
 [MD-LNK-05](docsight-markdown.md#md-lnk-05).
 
+## Internal links and anchors
+
+DocSight reads a document once. It writes an anchor (`<a id="name"></a>`) at a bookmark only when an internal
+link to that name has already shown text. A link that comes before its bookmark keeps its link and the bookmark
+gets its anchor. A link that comes after its bookmark is plain text, and the bookmark has no anchor. A link to a
+bookmark that does not exist stays a link. See [MD-LNK-04](docsight-markdown.md#md-lnk-04).
+
 ## Convert a file
 
 ```csharp

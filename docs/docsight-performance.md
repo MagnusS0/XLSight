@@ -122,8 +122,9 @@ The spread of the four A runs is under 4% for every fixture (under 1.5% for all 
   and writes the notes as well, and its time goes up by more than twice. Per byte of XML read, the
   speed is 203 MB/s against 231 MB/s for the baseline. A note-heavy document is the worst case. All notes parts of the corpus together are 1.3% of all
   main parts together.
-- Reading the probe at the byte level and skipping to the end of a note after its first visible text
-  would remove part of that cost. It is on the list after M2a and is not in the figures.
+- Skipping to the end of a note at the byte level, after its first visible text, was measured in M2b
+  and gave at most 2 to 4% on the corpus and 0 to 2% for each fixture above. The cost of a notes part
+  is inflating it and moving its bytes, not lexing it, so the skip was not kept.
 - The allocation is lower than the baseline in every row, because the probe and the writer share one
   reader. Peak RSS of the process, measured as `VmHWM` of the harness, is the same as the baseline within
   3%: 61 MB (boxes), 70 to 72 MB (footnotes), 91 to 93 MB (endnotes and boxes), 93 MB (plain).
@@ -145,6 +146,64 @@ section above, inside a cgroup of 256 MB without swap (640 conversions, 0 unexpe
 
 The earlier run of the same first set gave 129 MB, so the notes and text boxes add nothing to the
 peak.
+
+## Images, quotes, code, escaping, anchors and emphasis (M2b)
+
+M2b adds the alt text of images and the embedded object line, block quotes, code blocks, escaping that
+looks for a partner, anchors only for bookmarks that a link names, and a flanking check of the emphasis
+markers that are written. The measured tree is `f857af9`. The baseline is `80c2bb6`, the exit of M2a. The
+build of the baseline came from a separate `git worktree` that was removed afterwards. Both sides ran
+the same console harness as in the section on text boxes and notes (a reference to each `DocSight.dll`,
+`DocxMarkdown.Convert` from a `MemoryStream` into a discarding writer, 20 warmup conversions, then 60 to
+300 timed ones), built in Release by the same command. Each fixture ran four times for each side, with the
+order swapped in every second round, and the table gives the median of the four run medians. The text box file
+`CEAS_2025_Melone` is small (1.7 ms), so it ran again with 1,500 timed conversions in each run. Allocated is
+`GC.GetAllocatedBytesForCurrentThread()` over the last conversion, and peak RSS is `VmHWM` of the harness.
+
+| Fixture | Baseline | M2b | Change | Spread of the baseline runs | Allocated, baseline | Allocated, M2b | Peak RSS, baseline | Peak RSS, M2b |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| Text boxes, 500 markers (voa.va.gov form) | 10.07 ms | 9.31 ms | -7.6% | 9.59 to 10.31 ms | 189 KB | 184 KB | 56 MB | 58 MB |
+| Text boxes, 310 markers (`CEAS_2025_Melone`) | 1.70 ms | 1.79 ms | +5.0% | 1.69 to 1.73 ms | 65 KB | 66 KB | 60 MB | 61 MB |
+| Footnotes, 584 KB notes part (AJIL article) | 9.04 ms | 9.28 ms | +2.7% | 8.95 to 9.20 ms | 99 KB | 99 KB | 57 MB | 57 MB |
+| Endnotes, 504 KB notes part, 38 boxes | 33.85 ms | 33.70 ms | -0.4% | 33.75 to 34.06 ms | 174 KB | 175 KB | 96 MB | 96 MB |
+| Plain prose (GOV.UK minutes) | 22.94 ms | 23.10 ms | +0.7% | 22.73 to 23.32 ms | 472 KB | 473 KB | 57 MB | 59 MB |
+
+- No fixture is more than 10% slower. The 2.7% of the AJIL file is inside its spread: the minimum of
+  the run minima is 8.32 ms against 8.28 ms, and one M2b run of the four had a single slow outlier
+  (10.98 ms). The 5% of the small text box file is the largest change that holds up. The voa form
+  is 7.6% faster. The baseline runs of that file spread by 7%, and the change was not investigated, so read it as a
+  tie.
+- These documents hold few of the new features, so what they show is the cost on the paths that every
+  paragraph takes: the escaping, which now searches for a partner, and the flanking check of the emphasis
+  markers. That cost was not profiled.
+- The corpus driver (4,321 files, `--no-recorder`, one process) converts the corpus in 6.59 s of summed
+  conversion time at the baseline (6.54 to 6.61 s in three runs) and in 6.99 s at M2b (6.89 to 7.17 s): +6%.
+  Wall time is 6.8 to 6.9 s and 7.2 to 7.4 s, and the peak RSS of the driver is 295 MB in both, since
+  it converts many files in parallel. The Markdown of the corpus is byte for byte the same with and without
+  a recorder.
+- The allocation of a warm conversion does not grow: the tests
+  `MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfImagesAfterWarmUp` and
+  `MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfNotesAfterWarmUp` run on every build.
+
+Peak RSS under 64 concurrent conversions was measured again at `f857af9` and at `80c2bb6` with the
+command of the section above, inside a cgroup of 256 MB without swap (640 conversions in every run, 0
+unexpected failures):
+
+| Set | Baseline | M2b |
+|---|---:|---:|
+| the five largest real documents (172 MB of XML per round), three runs | 122, 122 MB | 125, 124, 122 MB |
+| text box and note heavy: two form files, the AJIL article, the endnotes article, a 7.9 MB book, three runs | 118, 115 MB | 130, 131, 129 MB |
+| the 7.9 MB book alone (2,743 bookmarks) | 116 MB | 137 MB |
+| the voa form alone (785 bookmarks) | 116 MB | 123 MB |
+| the AJIL article alone (27 bookmarks) | 113 MB | 108 MB |
+
+- The first set is where M2a left it (124 MB). The second set rises by about 13 MB. The rise follows the
+  number of bookmarks: it is 21 MB for the book with 2,743 bookmarks, 7 MB for the form with 785 and none
+  for the article with 27. The link target table of a conversion grows with the number of names, in rented
+  arrays ([MD-LNK-04](docsight-markdown.md#md-lnk-04)), and 64 conversions hold 64 tables. One conversion of the book
+  allocates the same bytes as at the baseline (2.2 MB) and its single-thread peak RSS is 1.4 MB higher.
+  This explanation fits the numbers and was not isolated by an experiment. The largest peak, 137 MB, is
+  within the 256 MB budget.
 
 ## Input stream kind: `MemoryStream` and `FileStream`
 

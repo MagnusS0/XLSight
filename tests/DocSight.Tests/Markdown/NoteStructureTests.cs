@@ -13,8 +13,7 @@ using static DocSight.Tests.TestSupport.Tbl;
 namespace DocSight.Tests.Markdown;
 
 // Lists, tables, headings and text boxes inside the definition of a note (MD-NOTE-03), and the references that the predicate of
-// MD-DOC-05 drops. Both renderers that the parity tools use read each expected output as a block inside its definition
-// (.local/parity/footnote_render_check.py).
+// MD-DOC-05 drops. Both markdown-it and cmark-gfm read each expected output as a block inside its definition.
 public sealed class NoteStructureTests
 {
     private static readonly string s_numbering = NumberingXml.Part(

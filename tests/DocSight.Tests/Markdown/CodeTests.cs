@@ -373,7 +373,7 @@ public sealed class CodeTests
         }
     }
 
-    // ---- Code larger than the hold (D9, B1) ----
+    // ---- Code larger than the hold ----
 
     private static string Lines(int count, string prefix = "line ") => string.Concat(Enumerable.Range(0, count).Select(i => C(prefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture))));
 
@@ -521,7 +521,7 @@ public sealed class CodeTests
     [Fact]
     public void MD_BLK_12_LineOf200KiBacktickInANoteGivesTheShapeThatBothRenderersParse()
     {
-        // The same text is a case of .local/parity/footnote_render_check.py, which parses it with markdown-it and cmark-gfm.
+        // The same text is a case of the renderer check, which parses it with markdown-it and cmark-gfm.
         string lines = C("first") + C(new string('`', 200000)) + C("<script>x</script>") + C("# h") + C("- li") + C("> q") + PT("after");
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", lines)), styles: s_styles);
         var limits = new DocxLimits { ParagraphBufferBytes = 4096 };
@@ -536,7 +536,7 @@ public sealed class CodeTests
     [Fact]
     public void MD_BLK_12_TruncationInsideCodeInANoteGivesTheShapeThatBothRenderersParse()
     {
-        // A case of .local/parity/footnote_render_check.py: the closing fence has the indent of the definition, and the notice is at column 0.
+        // A case of the renderer check: the closing fence has the indent of the definition, and the notice is at column 0.
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", C("one") + C("two") + C(new string('x', 100)) + C("last"))), styles: s_styles);
         var limits = new DocxLimits { ParagraphBufferBytes = 16 };
         bool seen = false;
