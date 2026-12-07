@@ -46,10 +46,35 @@ public sealed class InvarianceTests
         Item(2, 0, string.Join(' ', Enumerable.Repeat("long item text", 150))) + Item(2, 0, "short"),
     ];
 
+    // Text boxes in every position that changes where the anchor paragraph splits: after text, in a heading, in a list item, in a link,
+    // in a cell, nested, empty, hidden, from a fallback branch and past the size that lets the anchor text wait.
+    private static readonly string[] s_boxFixtures =
+    [
+        P(R("before "), R("bold", "<w:b/>"), StoryHarness.Box(PT("inside") + PWith("<w:pStyle w:val=\"Heading1\"/>", R("boxed head"))), R(" after")),
+        PWith("<w:pStyle w:val=\"Heading1\"/>", StoryHarness.Box(PT("first")), R("Title "), R("tail", "<w:i/>")),
+        Item(2, 0, "one") + PWith(NumberingXml.NumPr(2, 0), R("item "), StoryHarness.Box(Item(2, 0, "boxed") + PT("plain")), R("rest")) + Item(2, 0, "three"),
+        PWith(NumberingXml.NumPr(2, 0), R(" "), StoryHarness.Box(PT("only box"))) + Item(2, 0, "next"),
+        P(Link("rId1", R("the "), StoryHarness.Box("<w:p/>"), R("link"))) + P(Link("rId1", R("split "), StoryHarness.Box(PT("inside")), R("link"))),
+        Table(Tr(Tc(P(R("lead"), StoryHarness.Box(PT("one") + Table(Row("a", "b"), Row("c", "d"))), R("tail"))), Cell("other"))),
+        Table(Tr(Tc(P(R("lead"), StoryHarness.Box(PT("one") + PT("two")), R("tail"))))) + PT("after layout"),
+        P(R("outer"), StoryHarness.Box(P(R("mid"), StoryHarness.Box(PT("inner")), R("tail"))), R("end")),
+        P(R("a "), StoryHarness.Box("<w:p/>"), R("b "), StoryHarness.Box(PT("   ")), R("c")),
+        P(R("keep "), StoryHarness.HiddenBox(PT("secret")), R("more")),
+        P("<w:r><mc:AlternateContent><mc:Choice Requires=\"wps\">" + StoryHarness.Drawing(PT("copy")) + "</mc:Choice><mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent>" + PT("copy") + "</w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>", R("tail")),
+        P(R(string.Join(' ', Enumerable.Repeat("long anchor text", 400))), StoryHarness.Box("<w:p/>"), R("tail")),
+        P(R(string.Join(' ', Enumerable.Repeat("long anchor text", 400))), StoryHarness.Box(PT("inside")), R("tail")),
+        P(R("one"), StoryHarness.Box(PT("x")), R("two"), StoryHarness.Box(PT("y")), R("three")) + Item(2, 0, "after"),
+    ];
+
     public static TheoryData<string> Fixtures()
     {
         TheoryData<string> data = BaseFixtures();
         foreach (string fixture in s_listFixtures)
+        {
+            data.Add(fixture);
+        }
+
+        foreach (string fixture in s_boxFixtures)
         {
             data.Add(fixture);
         }

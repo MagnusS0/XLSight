@@ -224,7 +224,11 @@ internal sealed partial class BodyReader : IDisposable
         Mode mode = Mode.Skip;
         _depthFlags[depth] = 0;
         _roles[depth] = 0;
-        if (parent != Mode.Skip)
+        if (parent == Mode.Drawing)
+        {
+            mode = ClassifyDrawingChild(depth);
+        }
+        else if (parent != Mode.Skip)
         {
             if (_reader.Namespace == NsClass.W)
             {
@@ -623,9 +627,29 @@ internal sealed partial class BodyReader : IDisposable
             case 13 when Is(local, "noBreakHyphen"u8):
                 ApplyNoBreakHyphen();
                 return Mode.Skip;
+            case 7 when Is(local, "drawing"u8):
+            case 4 when Is(local, "pict"u8):
+            case 6 when Is(local, "object"u8):
+                _sawTextBox &= ~(1 << _storyTop);
+                return Mode.Drawing;
             default:
-                return StorySeam && Is(local, "txbxContent"u8) ? EnterStory() : Mode.Skip;
+                return Mode.Skip;
         }
+    }
+
+    // A drawing is read down to the text boxes in it. Every element that the reader reports is a step on the way (DrawingML shapes and
+    // groups, VML shapes and text boxes), and a text box content element starts a story. Anything else in a drawing, such as a picture or a
+    // chart, writes nothing yet.
+    private Mode ClassifyDrawingChild(int depth)
+    {
+        if (_reader.Namespace == NsClass.W && Is(_reader.LocalName, "txbxContent"u8))
+        {
+            // Mark the drawing, so that a picture that sits beside a text box can be left out of the output (MD-SPC-11).
+            _sawTextBox |= 1 << _storyTop;
+            return EnterStory();
+        }
+
+        return Mode.Drawing;
     }
 
     private void ApplyRunProperty(ReadOnlySpan<byte> local)
@@ -942,5 +966,8 @@ internal sealed partial class BodyReader : IDisposable
         Grid,
         CellProperties,
         NumberingProperties,
+
+        // A drawing, a picture or an object, and everything below it that can lead to a text box.
+        Drawing,
     }
 }

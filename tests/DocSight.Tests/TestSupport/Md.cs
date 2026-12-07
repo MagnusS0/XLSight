@@ -28,7 +28,7 @@ internal static class Md
 
     /// <summary>The XML of a document that declares the namespaces of the markup that the tests use.</summary>
     public static string DocumentXml(string body) =>
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="{DocxBuilder.TransitionalWordNamespace}" xmlns:r="{RelationshipNamespace}" xmlns:w14="{Word2010Namespace}"><w:body>{body}</w:body></w:document>""";
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="{DocxBuilder.TransitionalWordNamespace}" xmlns:r="{RelationshipNamespace}" xmlns:w14="{Word2010Namespace}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><w:body>{body}</w:body></w:document>""";
 
     /// <summary>The XML of the relationships of the main part. Each hyperlink is an external relationship.</summary>
     public static string HyperlinkRelationships(params (string Id, string Target)[] links) =>

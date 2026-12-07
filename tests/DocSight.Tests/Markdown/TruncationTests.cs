@@ -79,6 +79,20 @@ public sealed class TruncationTests
     }
 
     [Fact]
+    public void MD_DOC_06_EveryLimitCutsAWholeBlockWhenTextBoxesSplitTheirAnchorParagraphs()
+    {
+        string box = StoryHarness.Box(PT("boxed") + Tbl.Table(Tbl.Row("a", "b")));
+        byte[] docx = Fixture(P(R("before "), box, R(" after")) + P(R("empty "), StoryHarness.Box("<w:p/>"), R("box")) + PT("last"));
+        string full = Encoding.UTF8.GetString(Run(docx, long.MaxValue).Bytes);
+
+        for (long limit = 0; limit <= full.Length + 80; limit++)
+        {
+            (byte[] bytes, DocxMarkdownResult result) = Run(docx, limit);
+            AssertCutAtFlushUnit(full, limit, bytes, result);
+        }
+    }
+
+    [Fact]
     public void MD_DOC_06_LargerLimitsNeverWriteLessThanSmallerOnes()
     {
         byte[] docx = Fixture();

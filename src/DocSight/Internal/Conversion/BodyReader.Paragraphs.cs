@@ -117,6 +117,7 @@ internal sealed partial class BodyReader
         if (_para.SplitDone && !_buffer.HasVisibleContent())
         {
             // A story split the paragraph and no text of its own is left: it writes nothing, not even an empty list item (MD-SPC-01).
+            ReportItemWithoutText();
             return;
         }
 
@@ -128,7 +129,11 @@ internal sealed partial class BodyReader
             return;
         }
 
-        EnsureAnchorsWritten();
+        // Text that is only white space writes nothing, so it does not start a block and does not split the anchor paragraph of a story.
+        if (_buffer.HasVisibleContent() || (ParagraphMarker is not null && !inCell))
+        {
+            EnsureAnchorsWritten();
+        }
 
         if (_wrappedRows > 0 && _recorder is not null && _para.Visible)
         {
@@ -185,6 +190,7 @@ internal sealed partial class BodyReader
             return;
         }
 
+        ReportStoryDeviations(recorder, inTable);
         if (_para.TocDropped)
         {
             // The entry below names the whole paragraph, characters that DocSight adds included.

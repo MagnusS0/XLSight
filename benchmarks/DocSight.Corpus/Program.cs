@@ -6,6 +6,7 @@
 // --corpus DIR   The corpus root. Default: ~/.cache/sight-corpus/docx
 // --out DIR      Where to write <rel>.md, <rel>.deviations.jsonl and results.jsonl. Default: ~/.cache/sight-corpus/out/docsight
 // --fresh        Start results.jsonl again. Without it the tool appends, and the report reads the last line of each path.
+// --no-recorder  Convert without a deviation recorder. The sidecars are empty. Compare the Markdown with a normal run to check that the recorder changes nothing.
 //
 // Stress options, to compare two builds under non-default internal limits:
 // --limits LIST          Comma-separated key=value with the keys lexer, pbytes, pitems, trows, tbytes and flush
@@ -31,6 +32,7 @@ string corpus = Path.Combine(home, ".cache", "sight-corpus", "docx");
 string outDir = Path.Combine(home, ".cache", "sight-corpus", "out", "docsight");
 string? sample = null;
 bool fresh = false;
+bool noRecorder = false;
 string? limitsSpec = Environment.GetEnvironmentVariable("DOCSIGHT_CORPUS_LIMITS");
 long? maxOutput = null;
 int? maxOutputPercent = null;
@@ -49,6 +51,9 @@ for (int i = 0; i < args.Length; i++)
             break;
         case "--fresh":
             fresh = true;
+            break;
+        case "--no-recorder":
+            noRecorder = true;
             break;
         case "--limits" when i + 1 < args.Length:
             limitsSpec = args[++i];
@@ -111,7 +116,7 @@ foreach (string rel in relatives)
             }
 
             stopwatch.Start();
-            DocxMarkdownResult result = DocxMarkdown.Convert(source, output, new DocxMarkdownOptions { Deviations = recorder, Limits = limits, MaxOutputBytes = limit });
+            DocxMarkdownResult result = DocxMarkdown.Convert(source, output, new DocxMarkdownOptions { Deviations = noRecorder ? null : recorder, Limits = limits, MaxOutputBytes = limit });
             stopwatch.Stop();
             truncated = result.IsTruncated;
             converted++;

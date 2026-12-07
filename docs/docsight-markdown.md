@@ -84,7 +84,7 @@ DocSight drops the emphasis (bold, italic, strikethrough) that the heading style
 # **Notice**          (direct bold on a style that is not bold)
 ```
 
-If a heading paragraph contains a text box or another block-level drawing, the first run of text is the heading. Later text becomes ordinary paragraphs, and the drawing blocks keep their source order.
+If a heading paragraph contains a text box, the heading goes to the first block of the paragraph, as [MD-SPC-01](#md-spc-01) says. If the box comes first, the blocks of the box come first, and the heading follows with the text after the box. Later text becomes ordinary paragraphs, and the drawing blocks keep their source order.
 
 <a id="md-blk-04"></a>**MD-BLK-04 Numbered headings.** If a heading paragraph has automatic numbering with an ordered format, the rendered number label and one space precede the text. The counter advances as for any list ([MD-LST-02](#md-lst-02)). A heading with bullet numbering gets no label. The label is the full number text of the level without control characters: `3.` for the default marker, and `1.2` or `iv)` for a composite or non-decimal level ([MD-LST-04](#md-lst-04)). It is plain text inside the heading, so a heading in a table cell has it inside the bold text ([MD-TBL-05](#md-tbl-05)). A heading with no visible text writes no label, but it still advances the counter. A heading that follows paragraphs with deleted marks ([MD-SPC-04](#md-spc-04)) writes no label, and the same holds for a paragraph with a deleted mark that no paragraph follows; both still advance the counter.
 
@@ -241,7 +241,7 @@ Inside emphasis markers, DocSight escapes `*`, `_`, `~`, and `` ` `` uncondition
 
 <a id="md-lnk-04"></a>**MD-LNK-04 Internal links.** `w:hyperlink w:anchor` and `HYPERLINK \l "name"` render as `[link text](#name)`, where `name` is the bookmark name. DocSight keeps ASCII letters, digits, `-`, `.`, `_`, and `~` in the fragment and percent-encodes every other UTF-8 byte (`%XX`). DocSight does not check that the target exists, so a link to a missing bookmark stays a link.
 
-DocSight writes `<a id="name"></a>` at the position of each `w:bookmarkStart`, whether or not a link targets it. A paragraph holds at most 64 anchors, and a name longer than 1024 bytes gets no anchor. It skips `_GoBack` and every name that starts with `_Toc`. Links in the result of a table of contents are not links in the output ([MD-SPC-07](#md-spc-07)), so those bookmarks need no anchor. In the id, DocSight writes the name as it is, except that `&`, `<`, `>`, and `"` become entities and `|` in a table cell becomes `&#124;`. Duplicate names produce duplicate anchors.
+DocSight writes `<a id="name"></a>` at the position of each `w:bookmarkStart`, whether or not a link targets it. A paragraph holds at most 64 anchors, and a name longer than 1024 bytes gets no anchor. It skips `_GoBack` and every name that starts with `_Toc`. Links in the result of a table of contents are not links in the output ([MD-SPC-07](#md-spc-07)), so those bookmarks need no anchor. In the id, DocSight writes the name as it is, except that `&`, `<`, `>`, and `"` become entities and `|` in a table cell becomes `&#124;`. Duplicate names produce duplicate anchors. An anchor that waits in the paragraph that holds a text box stays with that paragraph. An anchor that waits between blocks when a paragraph of a text box starts goes to that paragraph ([MD-SPC-01](#md-spc-01)).
 
 - The anchor sits in the inline flow at the bookmark position. In a heading it is part of the heading text ([MD-BLK-06](#md-blk-06)). Inside link text, DocSight writes it directly before the link.
 - A `bookmarkStart` outside a paragraph (child of the body, a row, or a cell), and an anchor in a paragraph with no other visible content, move to the start of the next paragraph in the same container. If there is none, DocSight drops the anchor.
@@ -341,7 +341,11 @@ Nesting is relative to the first item of a list run. That item is a root item, a
 2. Two
 ```
 
-<a id="md-lst-06"></a>**MD-LST-06 Further blocks in an item.** A `.docx` paragraph with numbering is one item, and the next numbered paragraph is the next item. An unnumbered paragraph does not continue an item, even if it has an indent: it ends the list ([MD-LST-08](#md-lst-08)). An item gets further blocks only from block content inside its paragraph: a text box ([MD-SPC-01](#md-spc-01)), a chart ([MD-SPC-08](#md-spc-08)), or SmartArt ([MD-SPC-09](#md-spc-09)). These blocks follow the item text. A blank line separates them, and the width of the marker indents them ([MD-LST-05](#md-lst-05)).
+<a id="md-lst-06"></a>**MD-LST-06 Further blocks in an item.** A `.docx` paragraph with numbering is one item, and the next numbered paragraph is the next item. An unnumbered paragraph does not continue an item, even if it has an indent: it ends the list ([MD-LST-08](#md-lst-08)). An item gets further blocks only from block content inside its paragraph: a chart ([MD-SPC-08](#md-spc-08)) or SmartArt ([MD-SPC-09](#md-spc-09)). These blocks follow the item text. A blank line separates them, and the width of the marker indents them ([MD-LST-05](#md-lst-05)).
+
+A text box ([MD-SPC-01](#md-spc-01)) is not nested in the item. Its blocks are ordinary blocks of the container, and a list that the box holds is a list of its own. If the item has text before the box, DocSight writes the item, and the blocks of the box and the text after the box are ordinary blocks after it, so the list ends there ([MD-LST-08](#md-lst-08)) and its counter goes on. If the box comes first, its blocks come first, and the item follows with the text after the box.
+
+**Deviation from anydoc:** anydoc writes the blocks of a text box as further blocks of the item. DocSight does not nest them, because the size of the item would then depend on the size of the box, and the text of the box would depend on the marker of the paragraph around it.
 
 <a id="md-lst-07"></a>**MD-LST-07 Tight and loose.** DocSight decides the separator for each pair of neighboring items, not for the whole list. An item has several blocks if its paragraph produced further blocks ([MD-LST-06](#md-lst-06)); a nested list does not count. A blank line separates item k from item k+1 when item k or item k+1 has several blocks or contains a blank line. Otherwise `\n` separates them.
 
@@ -372,7 +376,9 @@ One more blank line is needed for the first item of a nested list. That item dir
 
 **Deviation from anydoc:** anydoc writes both lists with `N.`. CommonMark merges them into one list, so the second start number is lost.
 
-<a id="md-lst-10"></a>**MD-LST-10 Empty items.** An empty item keeps its marker and its number (`-` alone, `3.` alone). An item is empty when its paragraph has no text, or only white space, or only text that DocSight drops ([MD-DOC-05](#md-doc-05)). It is a block ([MD-ORD-02](#md-ord-02)). A list item in a table cell has no marker when it is empty ([MD-TBL-05](#md-tbl-05)).
+<a id="md-lst-10"></a>**MD-LST-10 Empty items.** An empty item keeps its marker and its number (`-` alone, `3.` alone). An item is empty when its paragraph has no text, or only white space, or only text that DocSight drops ([MD-DOC-05](#md-doc-05)). It is a block ([MD-ORD-02](#md-ord-02)). A list item in a table cell has no marker when it is empty ([MD-TBL-05](#md-tbl-05)). A numbered paragraph that a text box splits and that has no text of its own, once the box has written a block, is not an empty item: it writes no item and steps its counter ([MD-SPC-01](#md-spc-01)).
+
+**Deviation from anydoc:** anydoc writes an item that holds the blocks of the text box, so its list has one item more.
 
 <a id="md-lst-11"></a>**MD-LST-11 Large numbers.** An ordered number above 999999999 renders as `- <number>. text` ([MD-LST-03](#md-lst-03)) because CommonMark limits list numbers to nine digits. The marker is escaped like any literal marker, so the output is `- 1000000000\. text`: without the backslash, a parser would read `1000000000. text` as a nested list. Every item whose number is above 999999999 takes this form, whatever the number of the item before it.
 
@@ -471,9 +477,35 @@ If the first cell overflows the table buffer ([MD-LIM-03](#md-lim-03)) and the t
 
 ## 6. Special content
 
-<a id="md-spc-01"></a>**MD-SPC-01 Text boxes.** The content of `w:txbxContent` (DrawingML and VML) renders as separate blocks at the position of the drawing in the paragraph, in document order. Text before the drawing stays in its paragraph. When a text box is in a link, a field result, or a heading, the blocks follow that content. Group shapes render each text box in order. DocSight does not adjust the spaces around the drawing, so a double space can remain where the box sat.
+<a id="md-spc-01"></a>**MD-SPC-01 Text boxes.** The content of `w:txbxContent` (DrawingML and VML, also in a group shape) renders as blocks at the position of its drawing, in document order. DocSight reads a text box from `w:drawing`, `w:pict` and `w:object`. It does not adjust the spaces around the drawing, so a double space can remain where the box sat. These rules decide the output:
 
-A drawing that contains a text box renders only the text box content. For `mc:AlternateContent`, [MD-SPC-12](#md-spc-12) selects one branch, so text does not appear twice.
+1. **A text box that writes no block changes nothing.** A box with no paragraphs, with only empty paragraphs, with only white space, or with only text that DocSight drops ([MD-DOC-05](#md-doc-05)) does not split the paragraph that holds it (the *anchor paragraph*). The anchor paragraph stays one paragraph, with the text on both sides of the box.
+2. **A text box that writes a block splits the anchor paragraph.** The text of the anchor paragraph before the box is written first, as a block of its own. The blocks of the box follow. The text of the anchor paragraph after the box starts a new block. A box in a group shape, or several boxes in one paragraph, are written in document order, and the text between two boxes is a block of its own.
+3. **The kind of the anchor paragraph goes to its first block.** If the anchor paragraph is a heading ([MD-BLK-03](#md-blk-03)) or a list item ([MD-LST-06](#md-lst-06)), its heading level or list marker goes to the first piece that writes a block. Every later piece is an ordinary paragraph. A numbered anchor paragraph that a text box splits and that has no text of its own writes no item, not even an empty one ([MD-LST-10](#md-lst-10)), but it steps its counter.
+4. **A text box belongs to the container of its anchor paragraph.** The blocks go to the body, to a table cell, to an unwrapped layout table ([MD-TBL-08](#md-tbl-08)), or to the text box around it. In a table cell the blocks are further blocks of the cell ([MD-TBL-05](#md-tbl-05)), and a table inside the box is a nested table in the cell. A list in a box is a list of its own. It does not continue a list around the box, and a list after the box does not continue it ([MD-LST-08](#md-lst-08)). The list counters are shared ([MD-LST-02](#md-lst-02)).
+5. **A link ends where the paragraph is split.** The text after the box is plain text, not link text ([MD-LNK-03](#md-lnk-03)). A box that writes nothing leaves the link whole.
+6. **A text box is dropped with its content when its anchor is not shown.** This is the case when the run that holds the drawing is hidden ([MD-DOC-05](#md-doc-05)), when the drawing is in placeholder content ([MD-SPC-02](#md-spc-02)), when it is in a deleted row ([MD-SPC-04](#md-spc-04)), and when it is in another box that is dropped. A drawing in deleted text ([MD-SPC-04](#md-spc-04)) is not read. A field instruction, a page number of a table of contents, a table of contents, and a check box control do not hide a box.
+7. **A text box can nest in another one,** to a depth of eight. A ninth level is a limit error ([MD-LIM-05](#md-lim-05)).
+8. **A frame is an ordinary paragraph.** A paragraph with `w:framePr` is written at its position in the source, like any other paragraph.
+
+A drawing that contains a text box writes nothing else ([MD-SPC-11](#md-spc-11)). For `mc:AlternateContent`, [MD-SPC-12](#md-spc-12) selects one branch, so text does not appear twice. Text boxes in headers, footers and comments are not read ([MD-DOC-05](#md-doc-05)).
+
+```markdown
+Before the box
+
+Text in the box
+
+After the box
+```
+
+The anchor paragraph above holds "Before the box", a text box with one paragraph, and "After the box".
+
+**Deviation from anydoc:** anydoc follows the same split, so an empty text box does not split a paragraph in either. These differences remain:
+- A paragraph with more than 4096 bytes of text, 128 items or 8192 bytes of link destinations before the box is written before DocSight knows whether the box has content, so that DocSight holds no more than a fixed amount of anchor text. An empty box then splits such a paragraph in DocSight and not in anydoc. The limits count what the document holds and do not depend on buffer sizes ([MD-ORD-03](#md-ord-03)).
+- anydoc puts the blocks of a text box in a list item inside that item. DocSight writes them as ordinary blocks after the item ([MD-LST-06](#md-lst-06)).
+- anydoc writes the blocks of a text box in a link or a field result after the whole link or result. DocSight ends the link at the box, so the words after the box are not link text.
+- anydoc writes text in a hidden run and in a text box with a hidden anchor. DocSight drops both ([MD-DOC-05](#md-doc-05)).
+- anydoc has no depth limit for nested text boxes. DocSight stops with a limit error at the ninth level.
 
 <a id="md-spc-02"></a>**MD-SPC-02 Content controls.** `w:sdt` is transparent at block, inline, and cell level: DocSight renders `sdtContent` and ignores `sdtPr`, except for placeholder text. If the `w:sdt` has `w:showingPlcHdr`, DocSight drops its content. A table-of-contents content control follows [MD-SPC-07](#md-spc-07).
 
@@ -553,7 +585,9 @@ Embedded object: Excel.Sheet.12
 
 <a id="md-spc-11"></a>**MD-SPC-11 Drawing order.** The checks for a drawing run in this order, and the first match decides the output: text boxes ([MD-SPC-01](#md-spc-01)), chart ([MD-SPC-08](#md-spc-08)), SmartArt ([MD-SPC-09](#md-spc-09)), embedded object ([MD-SPC-10](#md-spc-10)), image ([MD-LNK-05](#md-lnk-05)). Chart, SmartArt, and embedded-object output appear at the position of the drawing, like text boxes.
 
-<a id="md-spc-12"></a>**MD-SPC-12 Alternate content.** For `mc:AlternateContent`, DocSight takes the first `mc:Choice` whose `Requires` prefixes all name understood namespaces. A `Choice` without `Requires` is understood. If no `Choice` qualifies, DocSight takes `mc:Fallback`. If there is no `Fallback`, DocSight renders nothing. The understood namespaces are WordprocessingML, DrawingML (main, picture, chart, diagram), WordprocessingDrawing, Markup Compatibility, VML, Office VML, WordprocessingShape (`wps`), and WordprocessingGroup (`wpg`). DocSight applies the rule at block, paragraph, and run level.
+<a id="md-spc-12"></a>**MD-SPC-12 Alternate content.** For `mc:AlternateContent`, DocSight takes the first `mc:Choice` whose `Requires` prefixes all name understood namespaces. A `Choice` without `Requires` is understood. If no `Choice` qualifies, DocSight takes `mc:Fallback`. If there is no `Fallback`, DocSight renders nothing. The understood namespaces are WordprocessingML, DrawingML (main, picture, chart, diagram), WordprocessingDrawing, Markup Compatibility, VML, Office VML, WordprocessingShape (`wps`), and WordprocessingGroup (`wpg`). DocSight applies the rule at block, paragraph, and run level, and in a drawing too, so a text box is read once ([MD-SPC-01](#md-spc-01)).
+
+**Deviation from anydoc:** inside a drawing anydoc reads every `mc:Choice` and never an `mc:Fallback`. DocSight reads a `Fallback` when no `Choice` qualifies, for example for a `wpc` canvas, whose `Choice` names a namespace that DocSight does not understand. The `Fallback` of such a drawing holds a VML copy of the text of the `Choice`, so both converters write the same words, and the order of several boxes can differ. The deviation sidecar reports nothing for this case.
 
 ## 7. Equations
 
@@ -608,12 +642,12 @@ An `m:oMathPara` with several `m:oMath` children produces one `$$` block per equ
 - a display math block ([MD-MTH-01](#md-mth-01));
 - a list item at any depth, in document order. A list is not a block, and a nested item counts as an item of its own. The further blocks inside an item ([MD-LST-06](#md-lst-06)) belong to that item;
 - a table, including a one-cell layout table ([MD-TBL-08](#md-tbl-08)). The blocks inside a table, and the blocks that DocSight writes for an unwrapped layout table, do not count;
-- a block from a text box ([MD-SPC-01](#md-spc-01)) or from a chart ([MD-SPC-08](#md-spc-08)), when DocSight writes it at the top level;
+- a block from a text box ([MD-SPC-01](#md-spc-01)) or from a chart ([MD-SPC-08](#md-spc-08)), when DocSight writes it at the top level. A text box is not a block itself. The pieces of an anchor paragraph that a text box splits count as blocks when they write one. The blocks in a cell, in an unwrapped layout table, and in a note definition do not count;
 - a footnote definition ([MD-NOTE-03](#md-note-03)), in output order after all body blocks.
 
 These do not count: blocks that produce no output ([MD-DOC-04](#md-doc-04)), content in headers, footers, and comments ([MD-DOC-05](#md-doc-05)), the truncation notice, and anchors ([MD-LNK-04](#md-lnk-04)).
 
-<a id="md-ord-03"></a>**MD-ORD-03 Stability.** The ordinal of a block depends only on the document and the reader options that change content. It does not depend on the chunk size of the input stream, on the size of the output buffers, or on `MaxOutputBytes`. A block that DocSight writes before a truncation keeps its ordinal. The only exception is a chain of paragraphs with deleted marks that fills the paragraph buffer ([MD-SPC-04](#md-spc-04)). DocSight then splits the chain, and each part counts as a block. Overflowed tables, overflowed paragraphs, and code blocks in indented form stay one block each, as do layout tables.
+<a id="md-ord-03"></a>**MD-ORD-03 Stability.** The ordinal of a block depends only on the document and the reader options that change content. It does not depend on the chunk size of the input stream, on the size of the output buffers, or on `MaxOutputBytes`. A block that DocSight writes before a truncation keeps its ordinal. The only exception is a chain of paragraphs with deleted marks that fills the paragraph buffer ([MD-SPC-04](#md-spc-04)). DocSight then splits the chain, and each part counts as a block. Overflowed tables, overflowed paragraphs, and code blocks in indented form stay one block each, as do layout tables. Whether a text box splits its anchor paragraph depends on the document alone: on whether the box writes a block, and on the size of the text before it (the limits in [MD-SPC-01](#md-spc-01)). It does not depend on a buffer size, a read size, or `MaxOutputBytes`.
 
 **Deviation from anydoc:** anydoc has no block addresses. This rule is a DocSight addition.
 
@@ -659,7 +693,9 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 
 <a id="md-lim-04"></a>**MD-LIM-04 Notes table.** The notes pre-pass records the id of each blank note and the id of each note it keeps. If the notes parts hold more notes than the limit, DocSight drops the notes beyond the limit and their references, as for a blank note ([MD-NOTE-02](#md-note-02)).
 
-<a id="md-lim-05"></a>**MD-LIM-05 Reading limits.** DocSight stops reading and reports a limit error (see [DocSight reading](docsight-reading.md)) when an element nests deeper than the context-stack cap, the frame-stack cap, or the field-stack cap, or when a part exceeds the part-size or inflate-ratio limit. DocSight checks the shape of the package first, before it reads any part: it rejects a zip archive with more than 4096 entries or a central directory larger than 1 MiB, and `ConvertAsync` rejects a stream that cannot seek and is larger than 64 MiB. A real Word document has fewer than 200 entries, so the limits do not touch a normal file. The check reads the end record of the archive and builds no entry, so the memory that a package costs does not depend on its entry count.
+<a id="md-lim-05"></a>**MD-LIM-05 Reading limits.** DocSight stops reading and reports a limit error (see [DocSight reading](docsight-reading.md)) when an element nests deeper than the context-stack cap, the frame-stack cap, or the field-stack cap, or when text boxes nest deeper than eight levels ([MD-SPC-01](#md-spc-01)), or when a part exceeds the part-size or inflate-ratio limit. DocSight checks the shape of the package first, before it reads any part: it rejects a zip archive with more than 4096 entries or a central directory larger than 1 MiB, and `ConvertAsync` rejects a stream that cannot seek and is larger than 64 MiB. A real Word document has fewer than 200 entries, so the limits do not touch a normal file. The check reads the end record of the archive and builds no entry, so the memory that a package costs does not depend on its entry count.
+
+The field-stack cap counts the open fields of the body and of every open text box together, so a text box cannot add fields beyond the cap.
 
 If the conversion fails because of a defect in DocSight and not because of the document, the caller gets a `DocSightException` of kind `InternalError`. The output before it is valid Markdown, as for a limit error.
 

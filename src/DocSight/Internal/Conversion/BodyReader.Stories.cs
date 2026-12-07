@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
+using DocSight.Internal.Numbering;
 
 namespace DocSight.Internal.Conversion;
 
@@ -30,11 +32,12 @@ internal sealed partial class BodyReader
     // The recorder scratch of each story, created on first use. Only a conversion with a recorder has it.
     private RecorderScratch?[]? _scratches;
 
-    /// <summary>
-    /// Gets or sets a value indicating whether a <c>w:txbxContent</c> element that is a child of a run starts a story. This is a test seam:
-    /// a document reaches a text box through its drawing, which the reader does not read yet.
-    /// </summary>
-    internal bool StorySeam { get; set; }
+    // One bit for each story: the drawing that is open in that story holds a text box. A drawing clears its bit when it starts. M2b reads it
+    // when the drawing ends, to leave out the picture of a drawing that holds a text box (MD-SPC-11).
+    private int _sawTextBox;
+
+    /// <summary>Gets a value indicating whether the drawing that is open in the current story holds a text box.</summary>
+    internal bool SawTextBox => (_sawTextBox & (1 << _storyTop)) != 0;
 
     /// <summary>Gets the number of open stories. The body is not counted.</summary>
     internal int StoryDepth => _storyTop;
@@ -43,6 +46,7 @@ internal sealed partial class BodyReader
     {
         _storyTop = 0;
         _hiddenStories = 0;
+        _sawTextBox = 0;
         if (_scratches is not null)
         {
             UseScratch(BodyStory);
@@ -109,6 +113,28 @@ internal sealed partial class BodyReader
         return true;
     }
 
+    // How a paragraph that has a story differs from anydoc.
+    private void ReportStoryDeviations(DeviationRecorder recorder, bool inTable)
+    {
+        if (_para.EmptyBoxSplit && !inTable && _buffer.HasVisibleContent())
+        {
+            // The text before an empty text box is already a block, so the text after it is one more block than in anydoc (MD-SPC-01).
+            recorder.Structure("MD-SPC-01", "paragraphs", 1);
+        }
+    }
+
+    // anydoc writes a list item that holds the blocks of the story. DocSight writes the blocks and no item (MD-LST-10).
+    private void ReportItemWithoutText()
+    {
+        ListItemMarker? marker = ParagraphMarker;
+        if (_recorder is null || marker is null || !_para.AnydocItem || _para.KindSpent || _tables.RoutesToCell)
+        {
+            return;
+        }
+
+        _recorder.Structure("MD-LST-10", marker.IsOrdered ? "list_items_ordered" : "list_items_unordered", -1);
+    }
+
     // The rule that hides the outermost story that is not shown.
     private string SuppressedRule()
     {
@@ -151,14 +177,7 @@ internal sealed partial class BodyReader
             RubyBaseDepth = _rubyBaseDepth,
             FieldLinkOpen = _fieldLinkOpen,
         };
-        _tocDepth = 0;
-        _pageRefDepth = 0;
-        _checkboxDepth = 0;
-        _rubyBaseDepth = 0;
-        _fieldLinkOpen = false;
-        _pendingCheckbox = -1;
-        _cellPending = false;
-        _cellCovered = false;
+        ClearStoryBarrierState();
 
         bool deferred = CanDeferAnchor();
         int index = _storyTop++;
@@ -176,7 +195,11 @@ internal sealed partial class BodyReader
         }
         else
         {
+            frame.EagerSplit = true;
             SplitAnchor(ref frame, _buffer);
+
+            // Writing the anchor of this story is not a block of the story itself.
+            frame.WroteBlock = false;
         }
 
         _depthFlags[depth] |= FlagContainer | FlagStory;
@@ -186,6 +209,19 @@ internal sealed partial class BodyReader
         }
 
         return Mode.Blocks;
+    }
+
+    // The state that a story starts with, and that the anchor paragraph keeps in its frame (2.3 of the design).
+    private void ClearStoryBarrierState()
+    {
+        _tocDepth = 0;
+        _pageRefDepth = 0;
+        _checkboxDepth = 0;
+        _rubyBaseDepth = 0;
+        _fieldLinkOpen = false;
+        _pendingCheckbox = -1;
+        _cellPending = false;
+        _cellCovered = false;
     }
 
     // The anchor text may wait in the stash when the paragraph is small, and it is not the end of a chain of merged paragraphs.
@@ -241,6 +277,9 @@ internal sealed partial class BodyReader
             _writer.BreakList();
         }
 
+        // anydoc keeps the anchor paragraph whole around a story that writes nothing, and DocSight has already written its first part.
+        _para.EmptyBoxSplit |= frame.EagerSplit && !frame.WroteBlock && _para.KindSpent;
+
         if (frame.State == StoryState.Suppressed)
         {
             _hiddenStories--;
@@ -258,7 +297,8 @@ internal sealed partial class BodyReader
     {
         for (int i = 0; i < _storyTop; i++)
         {
-            if (_stories![i].SplitPending)
+            _stories![i].WroteBlock = true;
+            if (_stories[i].SplitPending)
             {
                 SplitAnchor(ref _stories[i], _stashes![i]!);
             }

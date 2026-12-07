@@ -89,6 +89,8 @@ internal sealed partial class BodyReader
     private void BeginMarkerReport(ListItemMarker? marker)
     {
         AnydocNumbering.Marker? anydoc = _numbering.AnydocMarker;
+        // anydoc applies no default style, so a paragraph that only the default style numbers is not a list item there (MD-BLK-13).
+        _para.AnydocItem = anydoc is not null && (_para.DirectNumId >= 0 || _para.Style >= 0);
         _para.MarkerReport = marker is null && anydoc is null
             ? null
             : new MarkerReport(

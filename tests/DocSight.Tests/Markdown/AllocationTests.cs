@@ -242,4 +242,67 @@ public sealed class AllocationTests
 
         Assert.True(Math.Abs(Allocated(large) - Allocated(small)) < 16 * 1024);
     }
+
+    // Anchor text, a box with a paragraph and a table, an empty box, a nested box and a box in a cell.
+    private static string TextBoxes(int count)
+    {
+        var body = new StringBuilder();
+        for (int i = 0; i < count; i++)
+        {
+            string n = i.ToString(CultureInfo.InvariantCulture);
+            body.Append(P(R("anchor " + n + " "), StoryHarness.Box(PT("inside " + n) + Table(Row("a", n))), R(" after " + n)));
+            body.Append(P(R("empty "), StoryHarness.Box("<w:p/>"), R(" box " + n)));
+            body.Append(P(R("outer "), StoryHarness.Box(P(R("mid "), StoryHarness.Box(PT("inner " + n)), R(" tail")))));
+            body.Append(Table(Tr(Tc(P(R("cell "), StoryHarness.Box(PT("in cell " + n))), Cell("x")))));
+        }
+
+        return body.ToString();
+    }
+
+    [Fact]
+    public void MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfTextBoxesAfterWarmUp()
+    {
+        byte[] small = Docx(TextBoxes(50));
+        byte[] large = Docx(TextBoxes(5_000));
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(small);
+            _ = Allocated(large);
+        }
+
+        long smallBytes = Allocated(small);
+        long largeBytes = Allocated(large);
+
+        Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
+    }
+
+    [Fact]
+    public void MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfTextBoxesInOneParagraphAfterWarmUp()
+    {
+        byte[] small = Docx(P(R("anchor "), string.Concat(Enumerable.Repeat(StoryHarness.Box(PT("x")), 20))));
+        byte[] large = Docx(P(R("anchor "), string.Concat(Enumerable.Repeat(StoryHarness.Box(PT("x")), 10_000))));
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(small);
+            _ = Allocated(large);
+        }
+
+        Assert.True(Math.Abs(Allocated(large) - Allocated(small)) < 16 * 1024);
+    }
+
+    [Fact]
+    public void MD_LIM_01_DrawingsWithoutATextBoxAddNoAllocation()
+    {
+        string drawing = "<w:r><w:drawing><wp:inline><a:graphic><a:graphicData><wps:wsp><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>";
+        byte[] plain = Docx(Paragraphs(200));
+        byte[] drawings = Docx(Paragraphs(200) + string.Concat(Enumerable.Repeat(P(R("x"), drawing), 5_000)));
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(plain);
+            _ = Allocated(drawings);
+        }
+
+        // The extra paragraphs are plain text, so the difference is what the drawings alone cost: nothing per drawing.
+        Assert.True(Math.Abs(Allocated(drawings) - Allocated(plain)) < 16 * 1024);
+    }
 }

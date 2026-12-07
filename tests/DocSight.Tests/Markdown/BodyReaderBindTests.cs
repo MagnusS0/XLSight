@@ -134,7 +134,7 @@ public sealed class BodyReaderBindTests
         ["_storyTop"] = "story (the number of open stories)",
         ["_hiddenStories"] = "story (the number of open stories that are not shown)",
         ["_stashes"] = "document (the anchor text of each open story, created on first use)",
-        ["<StorySeam>k__BackingField"] = "document (test seam)",
+        ["_sawTextBox"] = "story (one bit for each story: the open drawing holds a text box)",
         ["_chainFeatures"] = "story (recorder, merge chain)",
 
         // Part-level: reset by Bind.
@@ -210,8 +210,8 @@ public sealed class BodyReaderBindTests
             Assert.True(s_levels.Any(l => level.StartsWith(l, StringComparison.Ordinal)), $"{name} is classified as '{level}', which is not a document, part, depth, story, container, table or element level.");
         }
 
-        Assert.Equal(typeof(ParagraphContext), fields.Single(static f => f.Name == "_para").FieldType);
-        Assert.Equal(typeof(RunContext), fields.Single(static f => f.Name == "_run").FieldType);
-        Assert.Empty(fields.Where(static f => f.IsStatic && !f.IsInitOnly));
+        Assert.Equal(typeof(ParagraphContext), fields.Single(static f => string.Equals(f.Name, "_para", StringComparison.Ordinal)).FieldType);
+        Assert.Equal(typeof(RunContext), fields.Single(static f => string.Equals(f.Name, "_run", StringComparison.Ordinal)).FieldType);
+        Assert.DoesNotContain(fields, static f => f.IsStatic && !f.IsInitOnly);
     }
 }

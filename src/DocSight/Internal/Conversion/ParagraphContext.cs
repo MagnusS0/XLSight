@@ -50,6 +50,15 @@ internal struct ParagraphContext
     /// <summary>A story inside the paragraph wrote a block, so the paragraph was split. It writes nothing when it has no visible text of its own.</summary>
     public bool SplitDone;
 
+    /// <summary>
+    /// Recorder state: a story split the paragraph at the start of the story, because the anchor text was too long to wait, and then wrote
+    /// no block. anydoc keeps the paragraph whole (MD-SPC-01).
+    /// </summary>
+    public bool EmptyBoxSplit;
+
+    /// <summary>Recorder state: anydoc also reads the paragraph as a list item. A paragraph that only DocSight numbers, from a default style, is not one there.</summary>
+    public bool AnydocItem;
+
     /// <summary>Recorder state: the paragraph has visible text.</summary>
     public bool Visible;
 
@@ -98,6 +107,8 @@ internal struct ParagraphContext
         TocDropped = false;
         KindSpent = false;
         SplitDone = false;
+        EmptyBoxSplit = false;
+        AnydocItem = false;
         BreakRun = 0;
         TextBeforeBreaks = false;
         BreakSplits = 0;

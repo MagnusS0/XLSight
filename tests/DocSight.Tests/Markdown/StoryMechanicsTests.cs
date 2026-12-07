@@ -8,8 +8,7 @@ using static DocSight.Tests.TestSupport.Tbl;
 
 namespace DocSight.Tests.Markdown;
 
-// The enter and leave sequences of a story (section 2.3 of the M2a design), reached through the test seam of the reader:
-// a w:txbxContent element that is a child of a run. These tests fix the mechanics before text boxes are read from drawings.
+// The enter and leave sequences of a story (section 2.3 of the M2a design), reached through a text box in a drawing.
 public sealed class StoryMechanicsTests
 {
     private static readonly string s_numbering = BulletAndDecimal();
@@ -330,15 +329,5 @@ public sealed class StoryMechanicsTests
         Assert.Equal(2, dropped.Length);
         Assert.Contains("alpha", dropped[0], StringComparison.Ordinal);
         Assert.Contains("beta", dropped[1], StringComparison.Ordinal);
-    }
-
-    // ---- The seam is closed in a normal reading ----
-
-    [Fact]
-    public void Document_WithATextBoxContentElement_StillWritesNothingForIt()
-    {
-        string markdown = Convert(Docx(P(R("before"), Box(PT("inside")), R("after"))));
-
-        Assert.Equal("beforeafter\n", markdown);
     }
 }

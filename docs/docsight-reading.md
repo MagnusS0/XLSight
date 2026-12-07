@@ -8,8 +8,10 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > DocSight is in development. The converter writes headings, paragraphs, hard breaks, emphasis and
 > escaping, links and bookmark anchors, field results, check boxes, lists (bullets, numbers, and roman,
 > alphabetic and composite markers), tables (as pipe tables) and the accepted view of tracked changes.
-> It drops hidden text and the placeholder text of content controls. It does not yet write footnotes,
-> images, text boxes, charts or math. Drawings and note references give nothing.
+> It writes the content of text boxes in drawings, at the position of the drawing
+> ([MD-SPC-01](docsight-markdown.md#md-spc-01)). It drops hidden text and the placeholder text of content
+> controls. It does not yet write footnotes, images, charts or math. Other drawings and note references
+> give nothing. A text box nested deeper than eight levels is a `LimitExceeded` error.
 >
 > This version does not implement block quotes ([MD-BLK-11](docsight-markdown.md#md-blk-11)) or code
 > blocks ([MD-BLK-12](docsight-markdown.md#md-blk-12)). A paragraph in a quote or code style is written
