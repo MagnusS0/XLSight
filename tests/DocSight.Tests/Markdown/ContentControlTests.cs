@@ -59,7 +59,7 @@ public sealed class ContentControlTests
     {
         string markdown = Convert(Sdt("<w:showingPlcHdr/>", PT("Choose an item.") + PT("Or this one.")) + PT("after"));
 
-        Assert.Equal($"{Open}Choose an item.{Close}\n\n{Open}Or this one.{Close}\n\nafter\n", markdown);
+        Assert.Equal($"{Open}\nChoose an item.{Close}\n\n{Open}\nOr this one.{Close}\n\nafter\n", markdown);
     }
 
     [Fact]
@@ -67,15 +67,15 @@ public sealed class ContentControlTests
     {
         string markdown = Convert(Sdt("<w:showingPlcHdr/>", PT("Choose.") + PT("   ") + PT("Again.")));
 
-        Assert.Equal($"{Open}Choose.{Close}\n\n{Open}Again.{Close}\n", markdown);
+        Assert.Equal($"{Open}\nChoose.{Close}\n\n{Open}\nAgain.{Close}\n", markdown);
     }
 
     [Fact]
-    public void MD_SPC_02_CellPlaceholderControlIsMarkedInsideTheCell()
+    public void MD_SPC_02_PlaceholderInATableThatHasOneCellIsAParagraphWithTheOwnLineMarker()
     {
         string table = "<w:tbl><w:tr>" + Sdt("<w:showingPlcHdr/>", "<w:tc>" + PT("Pick a date.") + "</w:tc>") + "</w:tr></w:tbl>";
 
-        Assert.Equal($"{Open}Pick a date.{Close}\n", Convert(table));
+        Assert.Equal($"{Open}\nPick a date.{Close}\n", Convert(table));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class ContentControlTests
     {
         string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("Click ", "<w:i/>") + R("here", "<w:b/>") + R(" now"))));
 
-        Assert.Equal($"{Open}*Click* **here** now{Close}\n", markdown);
+        Assert.Equal($"{Open}\n*Click* **here** now{Close}\n", markdown);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed class ContentControlTests
     {
         string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("(hint)", "<w:b/>")), R("text")));
 
-        Assert.Equal($"{Open}**(hint**){Close}text\n", markdown);
+        Assert.Equal($"{Open}\n**(hint**){Close}text\n", markdown);
     }
 
     [Fact]
@@ -115,7 +115,96 @@ public sealed class ContentControlTests
     {
         string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("before ") + StoryHarness.Box(PT("inside")) + R(" after"))));
 
-        Assert.Equal($"{Open}before {Close}\n\n{Open}inside{Close}\n\n{Open}after{Close}\n", markdown);
+        Assert.Equal($"{Open}\nbefore {Close}\n\n{Open}\ninside{Close}\n\n{Open}\nafter{Close}\n", markdown);
+    }
+
+    private const string Break = "<w:r><w:br/></w:r>";
+    private static readonly string s_placeholderProperties = "<w:showingPlcHdr/>";
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderThatStartsAParagraphGetsItsStartMarkerOnALineOfItsOwn()
+    {
+        string markdown = Convert(P(Sdt(s_placeholderProperties, R("Insert Project/Site Name"))));
+
+        Assert.Equal($"{Open}\nInsert Project/Site Name{Close}\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderThatStartsAListItemKeepsItsLineInsideTheItem()
+    {
+        string item = PWith(NumberingXml.NumPr(2, 0), Sdt(s_placeholderProperties, R("Pick one")));
+
+        string markdown = Md.Convert(item + PWith(NumberingXml.NumPr(2, 0), R("next")), numbering: NumberingXml.BulletAndDecimal());
+
+        Assert.Equal($"1. {Open}\n   Pick one{Close}\n2. next\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderThatStartsABulletItemIsIndentedByTheMarkerWidth()
+    {
+        string item = PWith(NumberingXml.NumPr(1, 0), Sdt(s_placeholderProperties, R("Pick one")));
+
+        Assert.Equal($"- {Open}\n  Pick one{Close}\n", Md.Convert(item, numbering: NumberingXml.BulletAndDecimal()));
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderThatStartsAQuoteLineGetsTheQuotePrefixOnBothLines()
+    {
+        string markdown = Md.Convert(PWith(QuoteTests.UseQuote, Sdt(s_placeholderProperties, R("Quoted hint"))), QuoteTests.s_styles);
+
+        Assert.Equal($"> {Open}\n> Quoted hint{Close}\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderAfterAHardBreakGoesBeforeTheBreakSoTheBreakStaysAHardBreak()
+    {
+        string markdown = Convert(P(R("Name"), Break, Sdt(s_placeholderProperties, R("Enter name"))));
+
+        Assert.Equal($"Name{Open}\\\nEnter name{Close}\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderAfterAHardBreakInAListItemAndInAQuoteGoesBeforeTheBreak()
+    {
+        string item = PWith(NumberingXml.NumPr(1, 0), R("a"), Break, Sdt(s_placeholderProperties, R("b")));
+        string quote = PWith(QuoteTests.UseQuote, R("a"), Break, Sdt(s_placeholderProperties, R("b")));
+
+        Assert.Equal($"- a{Open}\\\n  b{Close}\n", Md.Convert(item, numbering: NumberingXml.BulletAndDecimal()));
+        Assert.Equal($"> a{Open}\\\n> b{Close}\n", Md.Convert(quote, QuoteTests.s_styles));
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderAfterAHardBreakAndWhiteSpaceGoesBeforeTheBreak()
+    {
+        string markdown = Convert(P(R("Name"), Break, R(" "), Sdt(s_placeholderProperties, R("Enter name"))));
+
+        Assert.Equal($"Name{Open}\\\nEnter name{Close}\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderInTheMiddleOfALineStaysInline()
+    {
+        Assert.Equal($"Name: {Open}Enter{Close}\n", Convert(P(R("Name: "), Sdt(s_placeholderProperties, R("Enter")))));
+    }
+
+    [Fact]
+    public void MD_SPC_02_PlaceholderAfterWhiteSpaceThatStartsAParagraphGetsItsStartMarkerOnALineOfItsOwn()
+    {
+        Assert.Equal($"{Open}\nEnter{Close}\n", Convert(P(R("  "), Sdt(s_placeholderProperties, R("Enter")))));
+    }
+
+    [Fact]
+    public void MD_SPC_02_BoldPlaceholderAtTheStartOfALineKeepsItsEmphasisOnTheTextLine()
+    {
+        string markdown = Convert(P(Sdt(s_placeholderProperties, R("Bold hint", "<w:b/>"))));
+
+        Assert.Equal($"{Open}\n**Bold hint**{Close}\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_02_BackslashEscapeOnTheTextLineOfAPlaceholderIsKept()
+    {
+        Assert.Equal($"{Open}\n1\\. Name{Close}\n", Convert(P(Sdt(s_placeholderProperties, R("1. Name")))));
     }
 
     [Fact]
@@ -123,7 +212,7 @@ public sealed class ContentControlTests
     {
         string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("1. Name"))));
 
-        Assert.Equal($"{Open}1\\. Name{Close}\n", markdown);
+        Assert.Equal($"{Open}\n1\\. Name{Close}\n", markdown);
     }
 
     [Fact]
@@ -145,7 +234,7 @@ public sealed class ContentControlTests
     {
         string markdown = ConvertWithLinks(P(Sdt("<w:showingPlcHdr/>", Link("rId1", R("site")))), "https://example.com");
 
-        Assert.Equal($"{Open}[site](https://example.com){Close}\n", markdown);
+        Assert.Equal($"{Open}\n[site](https://example.com){Close}\n", markdown);
     }
 
     [Theory]

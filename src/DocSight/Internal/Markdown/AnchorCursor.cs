@@ -22,6 +22,11 @@ internal ref struct AnchorCursor
     private int _next;
     private int _insideLimit;
     private int _hold;
+    private bool _ownLine;
+    private bool _pieceAtLineStart;
+    private int _pieceStart;
+    private int _lineIndent;
+    private bool _lineQuote;
 
     /// <summary>Creates a cursor over the anchors of a buffer.</summary>
     /// <param name="marks">The anchors, in order.</param>
@@ -45,6 +50,23 @@ internal ref struct AnchorCursor
     {
         readonly get => _hold - 1;
         set => _hold = value + 1;
+    }
+
+    /// <summary>
+    /// Turns on the own-line form of the placeholder start marker (MD-SPC-02). In CommonMark a line whose content starts with <c>&lt;!--</c> is an HTML block
+    /// that ends on that line, so a start marker that would begin a line is written on a line of its own, and the text goes on the next line.
+    /// </summary>
+    /// <param name="pieceStart">The length of the unit when the piece starts.</param>
+    /// <param name="pieceAtLineStart">Whether the piece starts an output line, after the marker of a list item or a quote.</param>
+    /// <param name="indent">The number of spaces that start a later line of the paragraph.</param>
+    /// <param name="quote">Whether a later line of the paragraph starts with <c>&gt; </c> after the spaces.</param>
+    public void UseOwnLineMarkers(int pieceStart, bool pieceAtLineStart, int indent, bool quote)
+    {
+        _ownLine = true;
+        _pieceStart = pieceStart;
+        _pieceAtLineStart = pieceAtLineStart;
+        _lineIndent = indent;
+        _lineQuote = quote;
     }
 
     /// <summary>Gets or sets a value indicating whether the output is a table cell, where <c>|</c> in a name is written as an entity.</summary>
@@ -156,6 +178,69 @@ internal ref struct AnchorCursor
 
     private readonly bool Held(int offset) => _hold != 0 && offset >= _hold - 1;
 
+    // Writes the start marker of a placeholder. A marker that would start a line goes on a line of its own (MD-SPC-02). The line after a hard break cannot
+    // start with the comment, because an HTML block interrupts the paragraph and the backslash of the break is then literal text. A marker there goes before
+    // the break instead.
+    private readonly void WritePlaceholderStart(UnitBuffer unit)
+    {
+        ReadOnlySpan<byte> marker = "<!-- placeholder -->"u8;
+        if (!_ownLine)
+        {
+            unit.Write(marker);
+            return;
+        }
+
+        int lineEnd = unit.Length > _pieceStart ? unit.Written[_pieceStart..].LastIndexOf((byte)'\n') : -1;
+        if (lineEnd < 0)
+        {
+            bool startsLine = unit.Length == _pieceStart && _pieceAtLineStart;
+            unit.Write(marker);
+            if (startsLine)
+            {
+                WriteLinePrefix(unit);
+            }
+
+            return;
+        }
+
+        // Text has no raw line end, so the last one in the piece belongs to a hard break. The line is empty when only the prefix of the break follows it.
+        int breakStart = _pieceStart + lineEnd - 1;
+        if (breakStart >= _pieceStart && unit.Written[breakStart] == (byte)'\\' && unit.Length - (breakStart + 2) == LinePrefixLength && PrefixFollows(unit, breakStart + 2))
+        {
+            unit.Shrink(unit.Length - breakStart);
+            unit.Write(marker);
+            unit.WriteByte((byte)'\\');
+            WriteLinePrefix(unit);
+            return;
+        }
+
+        unit.Write(marker);
+    }
+
+    private readonly int LinePrefixLength => _lineIndent + (_lineQuote ? 2 : 0);
+
+    // Whether the bytes from position to the end of the unit are the prefix of a line: the spaces of the indent and the quote prefix.
+    private readonly bool PrefixFollows(UnitBuffer unit, int position)
+    {
+        ReadOnlySpan<byte> line = unit.Written[position..];
+        if (_lineQuote)
+        {
+            return line.EndsWith("> "u8) && !line[..^2].ContainsAnyExcept((byte)' ');
+        }
+
+        return !line.ContainsAnyExcept((byte)' ');
+    }
+
+    private readonly void WriteLinePrefix(UnitBuffer unit)
+    {
+        unit.WriteByte((byte)'\n');
+        unit.WriteSpaces(_lineIndent);
+        if (_lineQuote)
+        {
+            unit.Write("> "u8);
+        }
+    }
+
     private readonly void WriteMark(AnchorMark mark, UnitBuffer unit)
     {
         switch (mark.Kind)
@@ -168,7 +253,7 @@ internal ref struct AnchorCursor
                 unit.Write(" -->"u8);
                 return;
             case AnchorKind.PlaceholderStart:
-                unit.Write("<!-- placeholder -->"u8);
+                WritePlaceholderStart(unit);
                 return;
             case AnchorKind.PlaceholderEnd:
                 unit.Write("<!-- /placeholder -->"u8);

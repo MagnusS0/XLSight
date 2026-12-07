@@ -641,9 +641,27 @@ DocSight marks the placeholder text, so that a reader can tell an unfilled field
 Name: <!-- placeholder -->Click here to enter text.<!-- /placeholder -->
 ```
 
-- The markers are inline HTML comments. A marker pair stays inside one paragraph and one table cell and never crosses a block boundary. A block-level control that holds several paragraphs gets a pair in each paragraph that has placeholder text. A text box starts a new block, so a pair also ends where a text box starts, and the text after the box opens a new pair ([MD-SPC-01](#md-spc-01)).
+- The markers are HTML comments. A marker pair stays inside one paragraph and one table cell and never crosses a block boundary. A block-level control that holds several paragraphs gets a pair in each paragraph that has placeholder text. A text box starts a new block, so a pair also ends where a text box starts, and the text after the box opens a new pair ([MD-SPC-01](#md-spc-01)).
 - The start marker goes before the first text that is not white space, and the end marker after the last text of the control in that paragraph. The run formatting of the text stays inside the pair: `<!-- placeholder -->**hint**<!-- /placeholder -->`. Like an anchor, a marker is not part of the text for the emphasis and escaping rules ([MD-LNK-04](#md-lnk-04)), and it does not change the white space around the words ([MD-LNK-05](#md-lnk-05)). A marker inside link text goes before the link.
-- **A comment at the start of a line.** In CommonMark a line that starts with `<!--` is an HTML block that ends on the same line, so a renderer shows the rest of that line without reading Markdown in it. This happens when a placeholder is the first text of a paragraph, a list item or a quote line (in a table cell, the `| ` before the marker prevents it). The text in the source is the same, and the escaping rules treat the marker as absent, so the line reads as it would without the comment. Only a renderer shows the emphasis markers and backslash escapes of that line as they are written. DocSight keeps the marker inline, as this rule says, because a marker on a line of its own would break the pair across two lines.
+- **A start marker at the start of a line.** In CommonMark a line whose content starts with `<!--` is an HTML block that ends on that line, so a renderer would show the rest of the line without reading Markdown in it: emphasis markers and backslash escapes would appear as written. When the start marker would begin an output line, DocSight writes it on a line of its own, directly before the line with the text, with no blank line between. The text line follows the HTML block, so it is a paragraph line of the same paragraph, list item or quote. The line starts with the continuation prefix of the paragraph: the spaces that hold it in its list item, and `> ` in a quote. The end marker stays inline. The escaping rules read the marker as absent, so the text line is escaped as the first line of a paragraph. A marker that is not at the start of a line stays inline. This applies to the first line of a paragraph, a list item and a quote:
+
+  ```markdown
+  <!-- placeholder -->
+  Insert Project/Site Name<!-- /placeholder -->
+
+  - <!-- placeholder -->
+    Pick one<!-- /placeholder -->
+
+  > <!-- placeholder -->
+  > Quoted hint<!-- /placeholder -->
+
+  Name<!-- placeholder -->\
+  Enter name<!-- /placeholder -->
+  ```
+
+  The line after a hard break cannot start with the comment: an HTML block interrupts the paragraph, and the backslash of the break would then be literal text. A start marker for text that follows a hard break goes before the break, at the end of the previous line, as the last example shows.
+
+  In a table cell and in a heading the marker stays inline, because the `| ` or `# ` before it keeps the line from starting with the comment. A table with one cell is a paragraph and follows this rule.
 - A control that has no `w:showingPlcHdr`, or has `w:showingPlcHdr w:val="0"`, is filled in and has no marker. A placeholder with no visible text, or with white space only, has no marker. A placeholder that holds only an image with no alt text, or only a check box, has none either.
 - A paragraph holds at most 32 markers. Two places are kept for the pair of a placeholder, so a start marker always has its end marker. A code block writes no marker, because its text is literal.
 

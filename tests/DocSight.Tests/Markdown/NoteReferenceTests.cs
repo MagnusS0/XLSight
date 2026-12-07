@@ -178,7 +178,7 @@ public sealed class NoteReferenceTests
         string body = P(R("a")) + P(Sdt("<w:showingPlcHdr/>", R("hint") + FootnoteRef(1)));
         byte[] docx = DocxWithNotes(body, Footnotes(TextNote(1, "gone")));
 
-        Assert.Equal("a\n\n<!-- placeholder -->hint[^1]<!-- /placeholder -->\n\n[^1]: gone\n", Convert(docx));
+        Assert.Equal("a\n\n<!-- placeholder -->\nhint[^1]<!-- /placeholder -->\n\n[^1]: gone\n", Convert(docx));
     }
 
     [Fact]

@@ -342,6 +342,11 @@ internal sealed class InlineRenderer : IDisposable
         _markerChar = state.AfterMarker;
         _anchorStartsLine = false;
         var anchors = new AnchorCursor(buffer.Anchors, buffer.Aux) { InTableCell = context == InlineContext.Cell };
+        if (context == InlineContext.Block)
+        {
+            anchors.UseOwnLineMarkers(unit.Length, !state.LineHasContent, state.ContinuationIndent, state.QuoteLines);
+        }
+
         _openRun = -1;
         for (int i = 0; i < count; i++)
         {
