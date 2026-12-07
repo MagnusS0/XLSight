@@ -1,9 +1,8 @@
 using System.Text;
 using Sight.Common.Packaging;
-using XLSight.Internal.Packaging;
 using Xunit;
 
-namespace XLSight.Tests.Infrastructure;
+namespace Sight.Common.Tests.Packaging;
 
 public sealed class SeekableBackingTests
 {
@@ -43,13 +42,13 @@ public sealed class SeekableBackingTests
     }
 
     [Fact]
-    public void Create_FromNonSeekableStream_ThrowsInvalidOperationException()
+    public void Create_FromNonSeekableStream_ThrowsTheProductException()
     {
         using var stream = new NonSeekableReadStream(new MemoryStream(Encoding.UTF8.GetBytes("abc")));
 
         var exception = Assert.Throws<InvalidOperationException>(() => SeekableBacking.Create(stream));
 
-        Assert.Contains("OpenAsync", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(CommonThrow.NonSeekableStream().Message, exception.Message);
     }
 
     [Fact]

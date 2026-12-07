@@ -2,6 +2,7 @@ using System.IO.Compression;
 
 namespace Sight.Common.Packaging;
 
+/// <summary>Opens package entries with read buffers sized to the entry.</summary>
 internal static class ZipEntryExtensions
 {
     private const int MaxReadBufferSize = 65536;
@@ -11,9 +12,8 @@ internal static class ZipEntryExtensions
     /// Opens a zip entry with a read buffer of up to 64 KB.
     /// <para>
     /// Without buffering, the underlying <see cref="System.IO.Compression.DeflateStream"/>
-    /// receives many tiny reads from <see cref="System.Xml.XmlReader"/>, each incurring
-    /// decompressor overhead. A 64 KB buffer amortises those calls significantly.
-    /// ExcelDataReader uses this same technique specifically for .NET Core performance.
+    /// receives many small reads from XML parsers, and each read pays decompressor overhead.
+    /// A buffer of up to 64 KB spreads that cost over far fewer calls.
     /// </para>
     /// </summary>
     internal static Stream OpenBuffered(this ZipArchiveEntry entry) =>
@@ -21,7 +21,7 @@ internal static class ZipEntryExtensions
 
     /// <summary>
     /// Sizes a read buffer to the entry's declared uncompressed length, capped at 64 KB.
-    /// Most package parts (main part metadata, rels, styles) are a few KB, so a fixed 64 KB
+    /// Most package parts, such as relationships and styles, are a few KB, so a fixed 64 KB
     /// buffer is mostly unused heap. The declared length is only a sizing hint: if it
     /// understates the real size the stream still reads correctly, just in smaller chunks.
     /// </summary>

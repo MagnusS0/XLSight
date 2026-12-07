@@ -1,5 +1,14 @@
 namespace Sight.Common.Packaging;
 
+/// <summary>
+/// Provides the seekable stream that a zip archive needs, and tracks whether it must be disposed.
+/// </summary>
+/// <remarks>
+/// <see cref="Create"/> rewinds a seekable input to position 0 and uses it directly. A
+/// <see cref="MemoryStream"/> with an accessible buffer is never owned, whatever the
+/// <c>takeOwnership</c> argument says. A non-seekable input needs <see cref="CreateAsync"/>,
+/// which copies it into memory.
+/// </remarks>
 internal sealed class SeekableBacking : IDisposable, IAsyncDisposable
 {
     private bool _disposed;

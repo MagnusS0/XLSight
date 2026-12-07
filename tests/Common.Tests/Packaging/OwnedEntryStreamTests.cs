@@ -2,10 +2,9 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using Sight.Common.Packaging;
-using XLSight.Internal.Packaging;
 using Xunit;
 
-namespace XLSight.Tests.Packaging;
+namespace Sight.Common.Tests.Packaging;
 
 /// <summary>
 /// Tests for OwnedEntryStream through OpcPackage,

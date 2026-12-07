@@ -2,6 +2,21 @@ using System.IO.Compression;
 
 namespace Sight.Common.Packaging;
 
+/// <summary>
+/// A read-only Open Packaging Conventions (zip) package, such as an .xlsx or .docx file.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Entry lookup treats <c>\</c> as <c>/</c> and tries an exact match first. It then falls back to
+/// a case-insensitive scan, because OPC compares part names without regard to case.
+/// </para>
+/// <para>
+/// Concurrency: fresh entry streams are safe to read concurrently only when
+/// <see cref="IsFileBacked"/> is <see langword="true"/>. Each fresh stream then reads through its
+/// own archive over its own file handle. Otherwise all reads share one archive, which is not
+/// thread-safe, so callers must read one entry at a time.
+/// </para>
+/// </remarks>
 internal sealed class OpcPackage : IDisposable, IAsyncDisposable
 {
     private const int MaxPooledArchives = 4;
@@ -32,7 +47,11 @@ internal sealed class OpcPackage : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>True when the package was opened from a file path and concurrent entry reads are safe.</summary>
+    /// <summary>
+    /// Gets a value indicating whether the package reads from a <see cref="FileStream"/>, which
+    /// makes concurrent entry reads safe. Fresh archives reopen the file by its path, so they
+    /// read whatever file is at that path when they open.
+    /// </summary>
     public bool IsFileBacked => _backing.Stream is FileStream;
 
     public IReadOnlyList<ZipArchiveEntry> Entries
@@ -153,8 +172,8 @@ internal sealed class OpcPackage : IDisposable, IAsyncDisposable
         try
         {
             raw = entry.Open();
-            // addBuffer=false when the caller supplies its own pool buffer (e.g. XlsbRecordIterator),
-            // avoiding a redundant 65 KB heap allocation that would otherwise pressure the GC.
+            // Callers that read through their own pooled buffer pass addBuffer=false, which avoids
+            // a second buffer of up to 64 KB per open entry.
             Stream inner = addBuffer ? new BufferedStream(raw, ZipEntryExtensions.ReadBufferSize(entry)) : raw;
             // RentArchive opens the file for synchronous I/O, so async reads would only move the
             // same blocking read onto a thread-pool thread.

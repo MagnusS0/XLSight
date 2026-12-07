@@ -1,10 +1,9 @@
 using System.IO.Compression;
 using System.Text;
 using Sight.Common.Packaging;
-using XLSight.Internal.Packaging;
 using Xunit;
 
-namespace XLSight.Tests.Packaging;
+namespace Sight.Common.Tests.Packaging;
 
 public sealed class OpcPackageTests
 {

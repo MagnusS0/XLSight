@@ -127,7 +127,7 @@ public sealed class WorkbookMetadataTests
     }
 
     [Fact]
-    public void Phase1Integration_XlsxPackage_ParseMetadata_VerifiesSheetNamesAndPaths()
+    public void ParseMetadata_FromOpcPackage_ReturnsSheetNamesAndPaths()
     {
         using var packageStream = CreateWorkbookPackage(
             workbookXml: """

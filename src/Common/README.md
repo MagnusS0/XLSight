@@ -9,8 +9,7 @@ and not a package**: each consuming project compiles these files into its own as
 ```
 
 This is the pattern dotnet/runtime uses for `src/libraries/Common/src` and aspnetcore uses for
-`src/Shared`. Because every consumer gets its own copy of these internal types, no project may
-see the internals of two consumers at once (CS0433); grant `InternalsVisibleTo` per product.
+`src/Shared`. Every consumer gets its own copy of these internal types.
 
 Rules:
 
@@ -20,5 +19,9 @@ Rules:
 - Only leaf product assemblies (XLSight, DocSight) link this folder. Satellite packages such as
   XLSight.Layout already see XLSight's copy through `InternalsVisibleTo`; linking again would
   raise CS0436.
-- No project may see the internals of two products: DocSight's tests never reference XLSight.
-- Tests live in `tests/Common.Tests`, which compiles this folder directly.
+- No project may see the internals of two products, because both copies of a Common type would
+  then be visible (CS0433). Grant `InternalsVisibleTo` per product, and give each product its own
+  test and benchmark projects.
+- Test format-neutral behavior in `tests/Common.Tests`, which compiles this folder directly and
+  references no product. Test product wording, such as `CommonThrow` messages, in the product's
+  own tests.
