@@ -71,7 +71,16 @@ internal static class Md
     public static string LinkWith(string id, string attributes, params string[] content) => $"<w:hyperlink r:id=\"{id}\"{attributes}>{string.Concat(content)}</w:hyperlink>";
 
     /// <summary>A hyperlink element to a bookmark.</summary>
-    public static string BookmarkLink(string bookmark, string content) => $"<w:hyperlink w:anchor=\"{Xml(bookmark)}\">{content}</w:hyperlink>";
+    public static string BookmarkLink(string bookmark, string content) => $"<w:hyperlink w:anchor=\"{Xml(bookmark).Replace("\"", "&quot;", StringComparison.Ordinal)}\">{content}</w:hyperlink>";
+
+    /// <summary>A paragraph with an internal link to a bookmark. A bookmark that a later <c>bookmarkStart</c> names gets its anchor (MD-LNK-04).</summary>
+    public static string RefTo(string bookmark) => P(BookmarkLink(bookmark, R("ref")));
+
+    /// <summary>The Markdown of <see cref="RefTo"/>, with the blank line after it.</summary>
+    public static string RefToLine(string bookmark) => $"[ref](#{bookmark})\n\n";
+
+    /// <summary>A <c>bookmarkStart</c> element.</summary>
+    public static string BookmarkStart(string name, int id = 1) => $"<w:bookmarkStart w:id=\"{id}\" w:name=\"{name}\"/>";
 
     public static string FldBegin => "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>";
 

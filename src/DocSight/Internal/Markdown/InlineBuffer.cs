@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using DocSight.Internal.Styles;
 
@@ -72,6 +73,12 @@ internal sealed class InlineBuffer : IDisposable
 
     // After an anchor, the next text starts a new item, so that the anchor sits between two items.
     private bool _startNewItem;
+
+    // The text before the anchors that wait at the end of the items ends with a letter or digit, so a letter or digit that comes next puts them inside a word (MD-LNK-04).
+    private bool _wordBeforeAnchors;
+
+    // The open link has shown text that is not white space, an image or a check box since its start (MD-LNK-04).
+    private bool _linkHasContent;
 
     // The text before the end of the items ends with a letter or digit, with no other item after it. Alt text puts a space between two such
     // words (MD-LNK-05). The state follows the end of the items, so it survives a piece that removes the items before it.
@@ -188,6 +195,8 @@ internal sealed class InlineBuffer : IDisposable
         _openLinkItem = -1;
         _hasContinuedLink = false;
         _startNewItem = false;
+        _wordBeforeAnchors = false;
+        _linkHasContent = false;
         _endsWord = false;
         _afterAltWord = false;
     }
@@ -233,6 +242,16 @@ internal sealed class InlineBuffer : IDisposable
             return 0;
         }
 
+        if (_wordBeforeAnchors)
+        {
+            MoveAnchorsToWordStart(text[..count]);
+        }
+
+        if (_linkOpen && !_linkHasContent && !IsAllWhiteSpace(text[..count]))
+        {
+            _linkHasContent = true;
+        }
+
         EnsureTextCapacity(TextLength + count);
         text[..count].CopyTo(_text.AsSpan(TextLength));
         if (extends)
@@ -260,7 +279,16 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Appends a check box (MD-SPC-03).</summary>
     /// <param name="isChecked">Whether the box is checked.</param>
     /// <returns><see langword="false"/> when the item cap is reached.</returns>
-    public bool AppendCheckbox(bool isChecked) => TryAddMarker(InlineKind.Checkbox, isChecked ? InlineFlags.Checked : InlineFlags.None);
+    public bool AppendCheckbox(bool isChecked)
+    {
+        if (!TryAddMarker(InlineKind.Checkbox, isChecked ? InlineFlags.Checked : InlineFlags.None))
+        {
+            return false;
+        }
+
+        _linkHasContent |= _linkOpen;
+        return true;
+    }
 
     /// <summary>Appends a footnote or endnote reference (MD-NOTE-01). Inside link text the renderer writes it after the link.</summary>
     /// <param name="number">The number of the note in the output, at least 1.</param>
@@ -294,6 +322,7 @@ internal sealed class InlineBuffer : IDisposable
         AppendAux(target);
         AddItem(new InlineItem { Start = TextLength, Length = target.Length, Kind = InlineKind.Image, AuxStart = auxStart, AuxLength = altText.Length });
         _totalItemAppends++;
+        _linkHasContent |= _linkOpen;
         _endsWord = false;
         _afterAltWord = false;
         return true;
@@ -314,6 +343,7 @@ internal sealed class InlineBuffer : IDisposable
         AddItem(new InlineItem { Start = TextLength, Kind = InlineKind.LinkStart, AuxStart = auxStart, AuxLength = destination.Length, Flags = flags });
         _totalItemAppends++;
         _linkOpen = true;
+        _linkHasContent = false;
         _openLinkItem = _itemCount - 1;
         _endsWord = false;
         _afterAltWord = false;
@@ -362,6 +392,13 @@ internal sealed class InlineBuffer : IDisposable
             itemIndex = _itemCount;
             offset = TextLength;
             _startNewItem = true;
+
+            // Several anchors in a row sit before the same word, so only the first one reads the end of the text.
+            bool follows = _anchorCount > 0 && _anchors[_anchorCount - 1].ItemIndex == itemIndex && _anchors[_anchorCount - 1].Offset == offset;
+            if (!follows)
+            {
+                _wordBeforeAnchors = _itemCount > 0 && _items[_itemCount - 1].Kind == InlineKind.Text;
+            }
         }
 
         _endsWord = false;
@@ -378,6 +415,166 @@ internal sealed class InlineBuffer : IDisposable
         _anchorCount++;
         return true;
     }
+
+    /// <summary>
+    /// Gets the name of the open link when it is an internal link that has shown text since its start (MD-LNK-04). A link that continues from an
+    /// earlier piece counts with the destination that the buffer kept.
+    /// </summary>
+    /// <param name="name">The bookmark name. It is valid until the next change of the buffer.</param>
+    /// <returns><see langword="false"/> when no link is open, the link is not internal, or it has shown nothing.</returns>
+    public bool TryGetOpenInternalLinkName(out ReadOnlySpan<byte> name)
+    {
+        name = default;
+        if (!_linkOpen || !_linkHasContent)
+        {
+            return false;
+        }
+
+        if (_openLinkItem >= 0)
+        {
+            InlineItem start = _items[_openLinkItem];
+            if ((start.Flags & InlineFlags.InternalLink) == InlineFlags.None)
+            {
+                return false;
+            }
+
+            name = _aux.AsSpan(start.AuxStart, start.AuxLength);
+            return true;
+        }
+
+        if (_hasContinuedLink && (_continuedFlags & InlineFlags.InternalLink) != InlineFlags.None)
+        {
+            name = _continued.AsSpan(0, _continuedLength);
+            return true;
+        }
+
+        return false;
+    }
+
+    // The anchors at the end of the items are about to be followed by text that starts with a letter or digit, and the text before them ends with
+    // one: they sit inside a word. They move to its start, when the word starts in the same run of text (items of one style that touch). A word
+    // that the style of the text cuts is left as it is.
+    private void MoveAnchorsToWordStart(ReadOnlySpan<byte> next)
+    {
+        _wordBeforeAnchors = false;
+        Rune.DecodeFromUtf8(next, out Rune first, out _);
+        int trailing = 0;
+        while (trailing < _anchorCount
+            && _anchors[_anchorCount - 1 - trailing].ItemIndex == _itemCount
+            && _anchors[_anchorCount - 1 - trailing].Offset == TextLength)
+        {
+            trailing++;
+        }
+
+        if (!Rune.IsLetterOrDigit(first) || trailing == 0 || _itemCount + 2 > _maxItems || _items[_itemCount - 1].Kind != InlineKind.Text)
+        {
+            return;
+        }
+
+        if (!TryFindWordStart(out int index, out int position))
+        {
+            return;
+        }
+        int itemIndex = index;
+        if (position > 0)
+        {
+            if (!SplitItem(index, position))
+            {
+                return;
+            }
+
+            itemIndex = index + 1;
+        }
+
+        int offset = _items[itemIndex].Start;
+        for (int i = _anchorCount - trailing; i < _anchorCount; i++)
+        {
+            _anchors[i] = _anchors[i] with { ItemIndex = itemIndex, Offset = offset };
+        }
+
+        // The anchors that stay behind keep the order by item index: the moved ones go before any anchor that sits after the word start.
+        for (int i = _anchorCount - trailing; i < _anchorCount; i++)
+        {
+            AnchorMark mark = _anchors[i];
+            int slot = i;
+            while (slot > 0 && _anchors[slot - 1].ItemIndex > mark.ItemIndex)
+            {
+                _anchors[slot] = _anchors[slot - 1];
+                slot--;
+            }
+
+            _anchors[slot] = mark;
+        }
+    }
+
+    // The start of the word that ends the last item: the item and the offset in its text. The word goes back over touching text items of one style. There
+    // is no start to move to when the text does not end with a word character, or when the word goes on in an item of another style.
+    private bool TryFindWordStart(out int index, out int position)
+    {
+        index = _itemCount - 1;
+        position = _items[index].Length;
+        if (position == 0)
+        {
+            return false;
+        }
+
+        Rune.DecodeLastFromUtf8(_text.AsSpan(_items[index].Start, position), out Rune last, out _);
+        if (!IsWordRune(last))
+        {
+            return false;
+        }
+
+        while (true)
+        {
+            ReadOnlySpan<byte> text = _text.AsSpan(_items[index].Start, position);
+            while (position > 0)
+            {
+                Rune.DecodeLastFromUtf8(text[..position], out Rune rune, out int width);
+                if (!IsWordRune(rune))
+                {
+                    break;
+                }
+
+                position -= width;
+            }
+
+            if (position > 0 || index == 0 || !TouchesTextBefore(index, out bool sameStyle, out bool endsWithWord) || !endsWithWord)
+            {
+                return true;
+            }
+
+            if (!sameStyle)
+            {
+                return false;
+            }
+
+            index--;
+            position = _items[index].Length;
+        }
+    }
+
+    // Whether the text item before the item at index ends where it starts, and if so, whether it has the same style and ends with a word character.
+    private bool TouchesTextBefore(int index, out bool sameStyle, out bool endsWithWord)
+    {
+        InlineItem before = _items[index - 1];
+        sameStyle = before.Style == _items[index].Style;
+        endsWithWord = false;
+        if (before.Kind != InlineKind.Text || before.Start + before.Length != _items[index].Start)
+        {
+            return false;
+        }
+
+        if (before.Length > 0)
+        {
+            Rune.DecodeLastFromUtf8(_text.AsSpan(before.Start, before.Length), out Rune rune, out _);
+            endsWithWord = IsWordRune(rune);
+        }
+
+        return true;
+    }
+
+    private static bool IsWordRune(Rune rune) =>
+        Rune.IsLetterOrDigit(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
 
     /// <summary>Gets the offset in the text where item <paramref name="index"/> starts, or the text length when the index is the item count.</summary>
     public int StartOf(int index) => index < _itemCount ? _items[index].Start : TextLength;
@@ -446,6 +643,7 @@ internal sealed class InlineBuffer : IDisposable
         }
 
         _hasContinuedLink = open;
+        _wordBeforeAnchors = false;
         _openLinkItem = _openLinkItem >= itemCount ? _openLinkItem - itemCount : -1;
 
         _text.AsSpan(bytes, TextLength - bytes).CopyTo(_text);
@@ -597,6 +795,8 @@ internal sealed class InlineBuffer : IDisposable
         destination._linkOpen = _linkOpen;
         destination._openLinkItem = _openLinkItem;
         destination._startNewItem = _startNewItem;
+        destination._wordBeforeAnchors = _wordBeforeAnchors;
+        destination._linkHasContent = _linkHasContent;
         destination._endsWord = _endsWord;
         destination._afterAltWord = _afterAltWord;
         destination._hasContinuedLink = _hasContinuedLink;
@@ -708,6 +908,7 @@ internal sealed class InlineBuffer : IDisposable
 
         _items[_itemCount++] = item;
         _startNewItem = false;
+        _wordBeforeAnchors = false;
     }
 
     private void EnsureItemCapacity(int needed)

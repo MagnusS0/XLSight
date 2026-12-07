@@ -6,7 +6,7 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 
 > [!NOTE]
 > DocSight is in development. The converter writes headings, paragraphs, hard breaks, emphasis and
-> escaping, links and bookmark anchors, field results, check boxes, lists (bullets, numbers, and roman,
+> escaping, links and bookmark anchors (only for bookmarks that an earlier link names), field results, check boxes, lists (bullets, numbers, and roman,
 > alphabetic and composite markers), tables (as pipe tables) and the accepted view of tracked changes.
 > It writes the content of text boxes in drawings, at the position of the drawing
 > ([MD-SPC-01](docsight-markdown.md#md-spc-01)). It writes footnotes and endnotes: a `[^n]` reference in

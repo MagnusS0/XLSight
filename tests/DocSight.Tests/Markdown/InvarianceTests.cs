@@ -88,6 +88,7 @@ public sealed class InvarianceTests
 
     private static TheoryData<string> BaseFixtures() => new()
     {
+        RefTo("a") + RefTo("b") + P(R("one fo"), "<w:bookmarkStart w:id=\"1\" w:name=\"a\"/>", R("o two "), "<w:bookmarkStart w:id=\"2\" w:name=\"b\"/>", R("x")) + P("<w:bookmarkStart w:id=\"3\" w:name=\"c\"/>", R("pass ")) + P(BookmarkLink("c", R("back"))),
         P(R("see "), Link("rId1", R("a link ", "<w:b/>"), R("with [brackets] and café ☃ \U0001F600")), R(" and "), BookmarkLink("tgt", R("internal")), R(" end")),
         P("<w:bookmarkStart w:id=\"1\" w:name=\"a&amp;b\"/>", R("x"), "<w:bookmarkStart w:id=\"2\" w:name=\"c\"/>", R(" y", "<w:b/>")) + "<w:bookmarkStart w:id=\"3\" w:name=\"loose\"/>" + PT("next"),
         P(R("page "), Field("HYPERLINK \"https://e.com/field\"", R("field link ", "<w:i/>")), R(" tail"), Field("PAGE", R("4"))),

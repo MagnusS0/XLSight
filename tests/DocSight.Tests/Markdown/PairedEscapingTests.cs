@@ -151,20 +151,20 @@ public sealed class PairedEscapingTests
     public void MD_LNK_04_AnchorInsideTheTextCountsAsANonSpaceNeighbour()
     {
         Assert.Equal("a * b c*\n", Convert(PT("a * b c*")));
-        Assert.Equal("a \\*<a id=\"x\"></a> b c*\n", Convert(P(R("a *"), Bookmark("x"), R(" b c*"))));
+        Assert.Equal(RefToLine("x") + "a \\*<a id=\"x\"></a> b c*\n", Convert(RefTo("x") + P(R("a *"), Bookmark("x"), R(" b c*"))));
     }
 
     [Fact]
     public void MD_LNK_04_AnchorBeforeAClosingDelimiterMakesItAPartner()
     {
-        Assert.Equal("a \\*b <a id=\"x\"></a>*\n", Convert(P(R("a *b "), Bookmark("x"), R("*"))));
+        Assert.Equal(RefToLine("x") + "a \\*b <a id=\"x\"></a>*\n", Convert(RefTo("x") + P(R("a *b "), Bookmark("x"), R("*"))));
     }
 
     [Fact]
     public void MD_LNK_04_AnchorAfterTheRunMakesTheFinalDelimiterAnOpener()
     {
-        Assert.Equal("a\\_<a id=\"x\"></a>b_\n", Convert(P(R("a_"), Bookmark("x"), R("b_"))));
-        Assert.Equal("a_<a id=\"x\"></a>\n", Convert(P(R("a_"), Bookmark("x"))));
+        Assert.Equal(RefToLine("x") + "a\\_<a id=\"x\"></a>b_\n", Convert(RefTo("x") + P(R("a_"), Bookmark("x"), R("b_"))));
+        Assert.Equal(RefToLine("x") + "a_<a id=\"x\"></a>\n", Convert(RefTo("x") + P(R("a_"), Bookmark("x"))));
     }
 
     [Fact]

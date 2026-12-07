@@ -1,4 +1,5 @@
 using System.Buffers;
+using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
@@ -43,6 +44,7 @@ internal sealed class DocxConversion : IDisposable
 
     // A recorder is attached. A notes part that has no note that shows something is still read then, to report the text that DocSight drops.
     private readonly bool _reports;
+    private readonly DeviationRecorder? _deviations;
 
     // The part that the conversion reads now: the main part, or a notes part. It is null between phases.
     private XmlPart? _part;
@@ -66,6 +68,7 @@ internal sealed class DocxConversion : IDisposable
         _limits = package.Limits;
         _notes = new NoteTable(_limits.MaxNotes);
         _reports = options.Deviations is not null;
+        _deviations = options.Deviations;
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver) { Tally = options.Deviations?.Tally };
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, options.Deviations, _limits.ParagraphBufferBytes);
@@ -93,6 +96,18 @@ internal sealed class DocxConversion : IDisposable
 
     /// <summary>Gets the number of styles that the cap on the style table dropped (MD-LIM-01). The conversion counts it; it is not a public signal.</summary>
     internal int DroppedStyles { get; }
+
+    /// <summary>Gets the number of bookmark names that the full link target table refused so far (MD-LIM-01). It is not a public signal.</summary>
+    internal int DroppedLinkTargets => _body.DroppedLinkTargets;
+
+    // A bookmark name that the table refused gets no anchor, and a link to it stays a link. The entry only tells the parity report that the document is out of the ordinary.
+    private void ReportDroppedLinkTargets()
+    {
+        if (_deviations is not null && DroppedLinkTargets > 0)
+        {
+            _deviations.Structure("MD-LIM-01", "link_targets", DroppedLinkTargets);
+        }
+    }
 
     /// <summary>Gets the notes that have visible content. The table is complete after <see cref="Open"/>.</summary>
     internal NoteTable Notes => _notes;
@@ -293,6 +308,7 @@ internal sealed class DocxConversion : IDisposable
                 {
                     _writer.EndStyledRun();
                     _writer.ReportListShape();
+                    ReportDroppedLinkTargets();
                     _gate.Finish();
                     return _status = _gate.Truncated ? ConversionStatus.Truncated : ConversionStatus.Completed;
                 }

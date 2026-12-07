@@ -119,6 +119,7 @@ internal sealed partial class BodyReader : IDisposable
         _outputRecorder = recorder;
         _recorder = recorder;
         _notes = notes;
+        _maxLinkTargets = limits.MaxLinkTargets;
         _para.Reset();
         _run.Reset();
         _tables =new TableWriter(writer, limits, recorder);
@@ -261,6 +262,8 @@ internal sealed partial class BodyReader : IDisposable
     {
         _tables.Dispose();
         _fields.Dispose();
+        _linkTargets?.Dispose();
+        _linkTargets = null;
         DisposeStashes();
         if (_drawingText is not null)
         {

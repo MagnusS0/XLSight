@@ -31,6 +31,17 @@ internal sealed partial class BodyReader
     // A link that a HYPERLINK field opened is open in the paragraph buffer.
     private bool _fieldLinkOpen;
 
+    // The bookmark names that links have named, and the names that the reader has passed (MD-LNK-04). It belongs to the conversion, so every part shares it,
+    // and it is created at the first bookmark or link. The probe and the report-only read never touch it.
+    private LinkTargetTable? _linkTargets;
+    private readonly int _maxLinkTargets;
+
+    // Recorder only: the links that named a bookmark since the last block was written.
+    private int _linksCounted;
+
+    /// <summary>Gets the number of names that the link target table refused because it was full (MD-LIM-01).</summary>
+    internal int DroppedLinkTargets => _linkTargets?.Dropped ?? 0;
+
     private int _legacyChecked = -1;
     private bool _legacyDefault;
 
@@ -105,6 +116,13 @@ internal sealed partial class BodyReader
     {
         if ((flags & InlineFlags.InternalLink) != InlineFlags.None)
         {
+            // The reader has passed the bookmark without an anchor, so the link has no target and its text stays as text (MD-LNK-04).
+            if (_linkTargets is not null && _linkTargets.IsPassed(_destination.AsSpan(0, length)))
+            {
+                _recorder?.Structure("MD-LNK-04", "links_internal", -1);
+                return false;
+            }
+
             return true;
         }
 
@@ -138,8 +156,24 @@ internal sealed partial class BodyReader
         return false;
     }
 
+    // The end of an internal link that showed text names its bookmark (MD-LNK-04). The probe and the report-only read open no link, so they
+    // never get here. A link in a code paragraph writes no link, so it names nothing.
+    private void MarkLinkTarget(InlineBuffer buffer, in ParagraphContext paragraph)
+    {
+        if (_probe || !buffer.TryGetOpenInternalLinkName(out ReadOnlySpan<byte> name) || BlockStyleOf(in paragraph) == BlockStyle.Code)
+        {
+            return;
+        }
+
+        if ((_linkTargets ??= new LinkTargetTable(_maxLinkTargets)).MarkLinked(name) && _recorder is not null)
+        {
+            _linksCounted++;
+        }
+    }
+
     private void CloseLink()
     {
+        MarkLinkTarget(_buffer, in _para);
         while (!_buffer.AppendLinkEnd())
         {
             if (!Overflow(itemCapReached: true))
@@ -385,14 +419,23 @@ internal sealed partial class BodyReader
         }
 
         ReadOnlySpan<byte> name = _cleaner.Clean(raw, isCData: false);
-        if (name.IsEmpty || name.SequenceEqual("_GoBack"u8) || name.StartsWith("_Toc"u8))
+        if (name.IsEmpty)
         {
             return;
         }
 
-        // An anchor in text that is not shown is dropped with the text. A probe keeps no anchors.
+        // An anchor in text that is not shown is dropped with the text. A probe keeps no anchors and passes no name.
         if (_probe || _placeholderDepth > 0 || _checkboxDepth > 0 || _deletedRows > 0 || _pageRefDepth > 0 || _fields.InInstruction)
         {
+            return;
+        }
+
+        // The anchor is written only when a link that showed text has named the bookmark. Otherwise the reader has passed the name, and a later link
+        // to it is text (MD-LNK-04). The decision depends on the read order only.
+        LinkTargetTable targets = _linkTargets ??= new LinkTargetTable(_maxLinkTargets);
+        if (!targets.IsLinked(name))
+        {
+            targets.MarkPassed(name);
             return;
         }
 

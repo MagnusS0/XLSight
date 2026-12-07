@@ -81,6 +81,12 @@ internal sealed record DocxLimits
     /// </summary>
     public const ushort DefaultMaxNotes = 16384;
 
+    /// <summary>
+    /// Gets the most bookmark names that the link target table holds (MD-LNK-04): 8,192 names in at most 16,384 slots (144 KiB). Past the limit a new name is
+    /// not recorded, so a link to it gets no anchor and a bookmark with that name gets none. The conversion counts the refusals (MD-LIM-01).
+    /// </summary>
+    public int MaxLinkTargets { get; init; } = Markdown.LinkTargetTable.DefaultMaxNames;
+
     /// <summary>Gets the number of bytes requested from a part stream per read. Tests lower it to vary where text chunks split.</summary>
     public int LexerReadSize { get; init; } = Sight.Common.Xml.XmlLexer.DefaultReadSize;
 

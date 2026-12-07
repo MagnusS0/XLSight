@@ -325,6 +325,7 @@ internal sealed partial class BodyReader
             if (source.LinkOpen)
             {
                 // A link cannot span blocks, so it ends here. The text after the story is plain text.
+                MarkLinkTarget(source, in frame.Paragraph);
                 while (!source.AppendLinkEnd())
                 {
                     Debug.Assert(fromBuffer, "The stash holds fewer items than its capacity.");

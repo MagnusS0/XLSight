@@ -85,9 +85,9 @@ public sealed class LinkTests
     [Fact]
     public void MD_LNK_04_BookmarkStartWritesAnAnchorAtItsPosition()
     {
-        string markdown = Convert(P(R("one "), "<w:bookmarkStart w:id=\"1\" w:name=\"mid\"/>", R("two")));
+        string markdown = Convert(RefTo("mid") + P(R("one "), "<w:bookmarkStart w:id=\"1\" w:name=\"mid\"/>", R("two")));
 
-        Assert.Equal("one <a id=\"mid\"></a>two\n", markdown);
+        Assert.Equal(RefToLine("mid") + "one <a id=\"mid\"></a>two\n", markdown);
     }
 
     [Theory]
@@ -101,17 +101,17 @@ public sealed class LinkTests
     [Fact]
     public void MD_LNK_04_AnchorNameEscapesEntitiesAndDuplicatesStay()
     {
-        string markdown = Convert(P("<w:bookmarkStart w:id=\"1\" w:name=\"a&amp;b&lt;c&gt;&quot;d\"/>", R("x"), "<w:bookmarkStart w:id=\"2\" w:name=\"a&amp;b&lt;c&gt;&quot;d\"/>", R("y")));
+        string markdown = Convert(RefTo("a&b<c>\"d") + P("<w:bookmarkStart w:id=\"1\" w:name=\"a&amp;b&lt;c&gt;&quot;d\"/>", R("x "), "<w:bookmarkStart w:id=\"2\" w:name=\"a&amp;b&lt;c&gt;&quot;d\"/>", R("y")));
 
-        Assert.Equal("<a id=\"a&amp;b&lt;c&gt;&quot;d\"></a>x<a id=\"a&amp;b&lt;c&gt;&quot;d\"></a>y\n", markdown);
+        Assert.Equal("[ref](#a%26b%3Cc%3E%22d)\n\n<a id=\"a&amp;b&lt;c&gt;&quot;d\"></a>x <a id=\"a&amp;b&lt;c&gt;&quot;d\"></a>y\n", markdown);
     }
 
     [Fact]
     public void MD_LNK_04_AnchorInsideALinkGoesDirectlyBeforeTheLink()
     {
-        string markdown = ConvertWithLinks(P(R("a "), Link("rId1", "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>" + R("text"))), "https://e.com");
+        string markdown = ConvertWithLinks(RefTo("m") + P(R("a "), Link("rId1", "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>" + R("text"))), "https://e.com");
 
-        Assert.Equal("a <a id=\"m\"></a>[text](https://e.com)\n", markdown);
+        Assert.Equal(RefToLine("m") + "a <a id=\"m\"></a>[text](https://e.com)\n", markdown);
     }
 
     [Fact]
@@ -119,27 +119,27 @@ public sealed class LinkTests
     {
         string styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1"));
 
-        string markdown = Convert(PWith("<w:pStyle w:val=\"Heading1\"/>", "<w:bookmarkStart w:id=\"1\" w:name=\"h\"/>", R("Title")), styles);
+        string markdown = Convert(RefTo("h") + PWith("<w:pStyle w:val=\"Heading1\"/>", "<w:bookmarkStart w:id=\"1\" w:name=\"h\"/>", R("Title")), styles);
 
-        Assert.Equal("# <a id=\"h\"></a>Title\n", markdown);
+        Assert.Equal(RefToLine("h") + "# <a id=\"h\"></a>Title\n", markdown);
     }
 
     [Fact]
     public void MD_LNK_04_AnchorDoesNotSplitAStyledRunOrChangeEscaping()
     {
-        string styled = Convert(P(R("a", "<w:b/>"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R(" b", "<w:b/>")));
-        string plain = Convert(P(R("# a"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R(" b")));
+        string styled = Convert(RefTo("m") + P(R("a", "<w:b/>"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R(" b", "<w:b/>")));
+        string plain = Convert(RefTo("m") + P(R("# a"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R(" b")));
 
-        Assert.Equal("**a<a id=\"m\"></a> b**\n", styled);
-        Assert.Equal("\\# a<a id=\"m\"></a> b\n", plain);
+        Assert.Equal(RefToLine("m") + "**a<a id=\"m\"></a> b**\n", styled);
+        Assert.Equal(RefToLine("m") + "\\# a<a id=\"m\"></a> b\n", plain);
     }
 
     [Fact]
     public void MD_LNK_04_AnchorOutsideAParagraphMovesToTheNextParagraphOfTheContainer()
     {
-        string markdown = Convert("<w:bookmarkStart w:id=\"1\" w:name=\"loose\"/>" + PT("first") + PT("second"));
+        string markdown = Convert(RefTo("loose") + "<w:bookmarkStart w:id=\"1\" w:name=\"loose\"/>" + PT("first") + PT("second"));
 
-        Assert.Equal("<a id=\"loose\"></a>first\n\nsecond\n", markdown);
+        Assert.Equal(RefToLine("loose") + "<a id=\"loose\"></a>first\n\nsecond\n", markdown);
     }
 
     [Fact]
@@ -153,17 +153,17 @@ public sealed class LinkTests
     [Fact]
     public void MD_LNK_04_AnchorInAParagraphWithNoOtherVisibleContentMovesToTheNextParagraph()
     {
-        string markdown = Convert(P("<w:bookmarkStart w:id=\"1\" w:name=\"empty\"/>", R("  ")) + PT("next"));
+        string markdown = Convert(RefTo("empty") + P("<w:bookmarkStart w:id=\"1\" w:name=\"empty\"/>", R("  ")) + PT("next"));
 
-        Assert.Equal("<a id=\"empty\"></a>next\n", markdown);
+        Assert.Equal(RefToLine("empty") + "<a id=\"empty\"></a>next\n", markdown);
     }
 
     [Fact]
     public void MD_LNK_04_AnchorInHiddenTextIsDropped()
     {
-        string markdown = Convert(P(R("a"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R("hidden", "<w:vanish/>")));
+        string markdown = Convert(RefTo("m") + P(R("a"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R("hidden", "<w:vanish/>")));
 
-        Assert.Equal("a<a id=\"m\"></a>\n", markdown);
+        Assert.Equal(RefToLine("m") + "a<a id=\"m\"></a>\n", markdown);
     }
 
     [Fact]

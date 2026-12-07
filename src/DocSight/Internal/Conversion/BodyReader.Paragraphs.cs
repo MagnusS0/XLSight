@@ -165,12 +165,25 @@ internal sealed partial class BodyReader
         }
     }
 
+    // Recorder only: a link of a merge chain named its bookmark when its paragraph was not code, and the chain ended in a code paragraph, which writes
+    // no link. The anchor is written and nothing links to it (MD-LNK-04), so the sidecar says that DocSight has that many anchors more.
+    private void ReportLinksOfCodeBlock(BlockStyle block)
+    {
+        if (_linksCounted > 0 && block == BlockStyle.Code)
+        {
+            _recorder?.Structure("MD-LNK-04", "anchors", _linksCounted);
+        }
+
+        _linksCounted = 0;
+    }
+
     // What the writer needs to know about the paragraph that it is about to write. A paragraph that a story split writes its later pieces
     // as a plain paragraph, except that the block style stays (MD-BLK-11).
     private ParagraphInfo InfoOf(in ParagraphContext paragraph)
     {
         BlockStyle block = BlockStyleOf(in paragraph);
         bool notAnydocBlock = block != BlockStyle.None && _recorder is not null && paragraph.Style < 0;
+        ReportLinksOfCodeBlock(block);
         if (paragraph.KindSpent)
         {
             return new ParagraphInfo(0, Block: block, NotAnydocBlock: notAnydocBlock);
