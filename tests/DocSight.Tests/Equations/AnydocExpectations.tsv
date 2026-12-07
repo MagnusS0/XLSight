@@ -1,0 +1,171 @@
+MD_MTH_03_frac	<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	\frac{a}{b}
+MD_MTH_03_frac_lin	<m:f><m:fPr><m:type m:val="lin"/></m:fPr><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	{a}/{b}
+MD_MTH_03_frac_skw	<m:f><m:fPr><m:type m:val="skw"/></m:fPr><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	{}^{a}/_{b}
+MD_MTH_03_frac_noBar	<m:f><m:fPr><m:type m:val="noBar"/></m:fPr><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	{a\atop b}
+MD_MTH_03_sup	<m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>	x^{2}
+MD_MTH_03_sub	<m:sSub><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sub><m:r><m:t>i</m:t></m:r></m:sub></m:sSub>	x_{i}
+MD_MTH_03_subsup	<m:sSubSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSubSup>	x_{i}^{2}
+MD_MTH_03_pre	<m:sPre><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:sup><m:r><m:t>2</m:t></m:r></m:sup><m:e><m:r><m:t>x</m:t></m:r></m:e></m:sPre>	{}_{i}^{2}{x}
+MD_MTH_03_rad	<m:rad><m:deg><m:r><m:t>3</m:t></m:r></m:deg><m:e><m:r><m:t>y</m:t></m:r></m:e></m:rad>	\sqrt[3]{y}
+MD_MTH_03_rad_degHide	<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg><m:r><m:t>3</m:t></m:r></m:deg><m:e><m:r><m:t>y</m:t></m:r></m:e></m:rad>	\sqrt{y}
+MD_MTH_03_rad_degHide_off	<m:rad><m:radPr><m:degHide m:val="0"/></m:radPr><m:deg><m:r><m:t>3</m:t></m:r></m:deg><m:e><m:r><m:t>y</m:t></m:r></m:e></m:rad>	\sqrt[3]{y}
+MD_MTH_03_rad_empty_deg	<m:rad><m:deg></m:deg><m:e><m:r><m:t>y</m:t></m:r></m:e></m:rad>	\sqrt{y}
+MD_MTH_03_nary_sum_limits	<m:nary><m:naryPr><m:chr m:val="∑"/><m:limLoc m:val="undOvr"/></m:naryPr><m:sub><m:r><m:t>i=1</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:r><m:t>i</m:t></m:r></m:e></m:nary>	\sum_{i=1}^{n}{i}
+MD_MTH_03_nary_default_integral	<m:nary><m:sub><m:r><m:t>0</m:t></m:r></m:sub><m:sup><m:r><m:t>1</m:t></m:r></m:sup><m:e><m:r><m:t>x</m:t></m:r></m:e></m:nary>	\int_{0}^{1}{x}
+MD_MTH_03_nary_integral_limits	<m:nary><m:naryPr><m:chr m:val="∫"/><m:limLoc m:val="undOvr"/></m:naryPr><m:sub><m:r><m:t>0</m:t></m:r></m:sub><m:sup><m:r><m:t>1</m:t></m:r></m:sup><m:e><m:r><m:t>i</m:t></m:r></m:e></m:nary>	\int\limits_{0}^{1}{i}
+MD_MTH_03_nary_sum_nolimits	<m:nary><m:naryPr><m:chr m:val="∑"/><m:limLoc m:val="subSup"/></m:naryPr><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:r><m:t>i</m:t></m:r></m:e></m:nary>	\sum\nolimits_{i}^{n}{i}
+MD_MTH_03_nary_unknown_chr	<m:nary><m:naryPr><m:chr m:val="q"/></m:naryPr><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:r><m:t>i</m:t></m:r></m:e></m:nary>	\operatorname*{q}_{i}^{n}{i}
+MD_MTH_03_nary_circled_plus	<m:nary><m:naryPr><m:chr m:val="⊕"/></m:naryPr><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:r><m:t>i</m:t></m:r></m:e></m:nary>	\oplus_{i}^{n}{i}
+MD_MTH_03_nary_hidden_limits	<m:nary><m:naryPr><m:chr m:val="∏"/><m:subHide m:val="1"/><m:supHide m:val="on"/></m:naryPr><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:r><m:t>i</m:t></m:r></m:e></m:nary>	\prod{i}
+MD_MTH_03_nary_empty_limits	<m:nary><m:sub></m:sub><m:sup></m:sup><m:e><m:r><m:t>x</m:t></m:r></m:e></m:nary>	\int{x}
+MD_MTH_03_d_default	<m:d><m:e><m:r><m:t>x</m:t></m:r></m:e></m:d>	\left(x\right)
+MD_MTH_03_d_chars_and_separator	<m:d><m:dPr><m:begChr m:val="{"/><m:endChr m:val="⟩"/><m:sepChr m:val="⌈"/></m:dPr><m:e><m:r><m:t>a</m:t></m:r></m:e><m:e><m:r><m:t>b</m:t></m:r></m:e><m:e><m:r><m:t>c</m:t></m:r></m:e></m:d>	\left\{a\middle\lceil b\middle\lceil c\right\rangle
+MD_MTH_03_d_default_separator	<m:d><m:e><m:r><m:t>a</m:t></m:r></m:e><m:e><m:r><m:t>b</m:t></m:r></m:e></m:d>	\left(a\middle|b\right)
+MD_MTH_03_d_empty_chars	<m:d><m:dPr><m:begChr/><m:endChr m:val=""/><m:sepChr/></m:dPr><m:e><m:r><m:t>a</m:t></m:r></m:e><m:e><m:r><m:t>b</m:t></m:r></m:e></m:d>	\left.a,b\right.
+MD_MTH_03_d_no_e	<m:d></m:d>	\left(\right)
+MD_MTH_03_d_unknown_char	<m:d><m:dPr><m:begChr m:val="z"/><m:endChr m:val="\"/></m:dPr><m:e><m:r><m:t>a</m:t></m:r></m:e></m:d>	\left.a\right\backslash
+MD_MTH_03_matrix	<m:m><m:mr><m:e><m:r><m:t>a</m:t></m:r></m:e><m:e><m:r><m:t>b</m:t></m:r></m:e></m:mr><m:mr><m:e><m:r><m:t>c</m:t></m:r></m:e><m:e><m:r><m:t>d</m:t></m:r></m:e></m:mr></m:m>	\begin{matrix} a & b \\ c & d \end{matrix}
+MD_MTH_03_func	<m:func><m:fName><m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>sin</m:t></m:r></m:fName><m:e><m:r><m:t>θ</m:t></m:r></m:e></m:func>	\sin{\theta}
+MD_MTH_03_func_lim	<m:func><m:fName><m:limLow><m:e><m:r><m:t>lim</m:t></m:r></m:e><m:lim><m:r><m:t>x→0</m:t></m:r></m:lim></m:limLow></m:fName><m:e><m:r><m:t>f</m:t></m:r></m:e></m:func>	\lim_{x\to0}{f}
+MD_MTH_03_func_limupp	<m:func><m:fName><m:limUpp><m:e><m:r><m:t>max</m:t></m:r></m:e><m:lim><m:r><m:t>n</m:t></m:r></m:lim></m:limUpp></m:fName><m:e><m:r><m:t>f</m:t></m:r></m:e></m:func>	\max^{n}{f}
+MD_MTH_03_func_unknown_name	<m:func><m:fName><m:r><m:t>foo</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\operatorname{foo}{x}
+MD_MTH_03_func_padded_name	<m:func><m:fName><m:r><m:t> Pr </m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\Pr{x}
+MD_MTH_03_func_through_box	<m:func><m:fName><m:box><m:e><m:r><m:t>cos</m:t></m:r></m:e></m:box></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	{\cos}{x}
+MD_MTH_03_func_name_outside	<m:func><m:fName><m:r><m:t>s1n</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	s1n{x}
+MD_MTH_03_acc_default	<m:acc><m:e><m:r><m:t>x</m:t></m:r></m:e></m:acc>	\hat{x}
+MD_MTH_03_acc_chars	<m:acc><m:accPr><m:chr m:val="̃"/></m:accPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:acc><m:acc><m:accPr><m:chr m:val="→"/></m:accPr><m:e><m:r><m:t>y</m:t></m:r></m:e></m:acc><m:acc><m:accPr><m:chr m:val="Z"/></m:accPr><m:e><m:r><m:t>z</m:t></m:r></m:e></m:acc>	\tilde{x}\vec{y}\hat{z}
+MD_MTH_03_acc_empty_chr	<m:acc><m:accPr><m:chr/></m:accPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:acc>	\hat{x}
+MD_MTH_03_bar_top	<m:bar><m:barPr><m:pos m:val="top"/></m:barPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:bar>	\overline{x}
+MD_MTH_03_bar_bottom	<m:bar><m:barPr><m:pos m:val="bot"/></m:barPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:bar>	\underline{x}
+MD_MTH_03_box	<m:box><m:e><m:r><m:t>x</m:t></m:r></m:e></m:box>	{x}
+MD_MTH_03_borderBox	<m:borderBox><m:e><m:r><m:t>x</m:t></m:r></m:e></m:borderBox>	\boxed{x}
+MD_MTH_03_phant	<m:phant><m:e><m:r><m:t>x</m:t></m:r></m:e></m:phant>	{x}
+MD_MTH_03_phant_hidden	<m:phant><m:phantPr><m:show m:val="0"/></m:phantPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:phant>	\phantom{x}
+MD_MTH_03_phant_shown	<m:phant><m:phantPr><m:show m:val="1"/></m:phantPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:phant>	{x}
+MD_MTH_03_groupChr_default	<m:groupChr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:groupChr>	\underbrace{x}
+MD_MTH_03_groupChr_overbrace	<m:groupChr><m:groupChrPr><m:chr m:val="⏞"/><m:pos m:val="top"/></m:groupChrPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:groupChr>	\overbrace{x}
+MD_MTH_03_groupChr_overset	<m:groupChr><m:groupChrPr><m:chr m:val="="/><m:pos m:val="top"/></m:groupChrPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:groupChr>	\overset{=}{x}
+MD_MTH_03_groupChr_underset	<m:groupChr><m:groupChrPr><m:chr m:val="="/></m:groupChrPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:groupChr>	\underset{=}{x}
+MD_MTH_03_groupChr_arrow	<m:groupChr><m:groupChrPr><m:chr m:val="→"/></m:groupChrPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:groupChr>	\vec{x}
+MD_MTH_03_limLow	<m:limLow><m:e><m:r><m:t>lim</m:t></m:r></m:e><m:lim><m:r><m:t>n</m:t></m:r></m:lim></m:limLow>	\underset{n}{lim}
+MD_MTH_03_limUpp	<m:limUpp><m:e><m:r><m:t>x</m:t></m:r></m:e><m:lim><m:r><m:t>n</m:t></m:r></m:lim></m:limUpp>	\overset{n}{x}
+MD_MTH_03_eqArr_aligned	<m:eqArr><m:e><m:r><m:t>a&amp;=b</m:t></m:r></m:e><m:e><m:r><m:t>c&amp;=d</m:t></m:r></m:e></m:eqArr>	\begin{aligned} a & =b \\ c & =d \end{aligned}
+MD_MTH_03_eqArr_gathered	<m:eqArr><m:e><m:r><m:t>a</m:t></m:r></m:e><m:e><m:r><m:t>b</m:t></m:r></m:e></m:eqArr>	\begin{gathered} a \\ b \end{gathered}
+MD_MTH_03_eqArr_escaped_ampersand	<m:eqArr><m:e><m:r><m:rPr><m:nor/></m:rPr><m:t>&amp;</m:t></m:r></m:e></m:eqArr>	\begin{aligned} \text{\&} \end{aligned}
+MD_MTH_03_eqArr_nested_in_row	<m:eqArr><m:e><m:f><m:num><m:r><m:t>a&amp;b</m:t></m:r></m:num><m:den><m:r><m:t>c</m:t></m:r></m:den></m:f><m:r><m:t>x&amp;y</m:t></m:r></m:e></m:eqArr>	\begin{aligned} \frac{a\&b}{c}x & y \end{aligned}
+MD_MTH_03_eqArr_empty	<m:eqArr></m:eqArr>	\begin{gathered} \end{gathered}
+spacing_alpha_x	<m:r><m:t>αx</m:t></m:r>	\alpha x
+spacing_alpha_letter_run	<m:r><m:t>α</m:t></m:r><m:r><m:t>x</m:t></m:r><m:r><m:t>β</m:t></m:r><m:r><m:t>2</m:t></m:r>	\alpha x\beta2
+spacing_left_langle_x	<m:d><m:dPr><m:begChr m:val="⟨"/></m:dPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:d>	\left\langle x\right)
+spacing_left_langle_alpha	<m:d><m:dPr><m:begChr m:val="⟨"/></m:dPr><m:e><m:r><m:t>α</m:t></m:r></m:e></m:d>	\left\langle\alpha\right)
+spacing_child_starts_with_digit	<m:r><m:t>α</m:t></m:r><m:sSup><m:e><m:r><m:t>2</m:t></m:r></m:e><m:sup><m:r><m:t>x</m:t></m:r></m:sup></m:sSup>	\alpha2^{x}
+spacing_child_starts_with_control_word	<m:r><m:t>α</m:t></m:r><m:sSup><m:e><m:r><m:t>β</m:t></m:r></m:e><m:sup><m:r><m:t>x</m:t></m:r></m:sup></m:sSup>	\alpha\beta^{x}
+spacing_empty_child	<m:r><m:t>α</m:t></m:r><m:sSup><m:e></m:e><m:sup><m:r><m:t>x</m:t></m:r></m:sup></m:sSup>	\alpha{}^{x}
+spacing_alpha_then_sSup_x	<m:r><m:t>α</m:t></m:r><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>	\alpha x^{2}
+spacing_alpha_then_sSub_multichar	<m:r><m:t>α</m:t></m:r><m:sSub><m:e><m:r><m:t>xy</m:t></m:r></m:e><m:sub><m:r><m:t>2</m:t></m:r></m:sub></m:sSub>	\alpha{xy}_{2}
+spacing_alpha_then_eqArr	<m:r><m:t>α</m:t></m:r><m:eqArr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:eqArr>	\alpha\begin{gathered} x \end{gathered}
+spacing_alpha_then_frac	<m:r><m:t>α</m:t></m:r><m:f><m:num><m:r><m:t>x</m:t></m:r></m:num><m:den><m:r><m:t>y</m:t></m:r></m:den></m:f>	\alpha\frac{x}{y}
+spacing_alpha_then_sPre	<m:r><m:t>α</m:t></m:r><m:sPre><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:sup><m:r><m:t>j</m:t></m:r></m:sup><m:e><m:r><m:t>x</m:t></m:r></m:e></m:sPre>	\alpha{}_{i}^{j}{x}
+spacing_alpha_then_rad	<m:r><m:t>α</m:t></m:r><m:rad><m:deg><m:r><m:t>n</m:t></m:r></m:deg><m:e><m:r><m:t>x</m:t></m:r></m:e></m:rad>	\alpha\sqrt[n]{x}
+spacing_alpha_then_nary	<m:r><m:t>α</m:t></m:r><m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:r><m:t>i</m:t></m:r></m:e></m:nary>	\alpha\sum_{i}^{n}{i}
+spacing_alpha_then_func	<m:r><m:t>α</m:t></m:r><m:func><m:fName><m:r><m:t>sin</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\alpha\sin{x}
+spacing_alpha_then_acc	<m:r><m:t>α</m:t></m:r><m:acc><m:e><m:r><m:t>x</m:t></m:r></m:e></m:acc>	\alpha\hat{x}
+spacing_alpha_then_matrix	<m:r><m:t>α</m:t></m:r><m:m><m:mr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:mr></m:m>	\alpha\begin{matrix} x \end{matrix}
+spacing_alpha_then_d	<m:r><m:t>α</m:t></m:r><m:d><m:e><m:r><m:t>x</m:t></m:r></m:e></m:d>	\alpha\left(x\right)
+spacing_alpha_then_phant	<m:r><m:t>α</m:t></m:r><m:phant><m:e><m:r><m:t>x</m:t></m:r></m:e></m:phant>	\alpha{x}
+spacing_alpha_then_unknown_element	<m:r><m:t>α</m:t></m:r><m:zzz><m:r><m:t>x</m:t></m:r></m:zzz>	\alpha x
+spacing_alpha_then_limLow	<m:r><m:t>α</m:t></m:r><m:limLow><m:e><m:r><m:t>x</m:t></m:r></m:e><m:lim><m:r><m:t>y</m:t></m:r></m:lim></m:limLow>	\alpha\underset{y}{x}
+spacing_sin_then_x	<m:func><m:fName><m:r><m:t>sin</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func><m:r><m:t>x</m:t></m:r>	\sin{x}x
+spacing_nary_without_limits	<m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub></m:sub><m:sup></m:sup><m:e><m:r><m:t>i</m:t></m:r></m:e></m:nary>	\sum{i}
+spacing_text_after_macro	<m:r><m:t>α</m:t></m:r><m:r><m:rPr><m:nor/></m:rPr><m:t>for</m:t></m:r><m:r><m:t>β</m:t></m:r>	\alpha\text{for}\beta
+order_den_before_num	<m:f><m:den><m:r><m:t>b</m:t></m:r></m:den><m:num><m:r><m:t>a</m:t></m:r></m:num></m:f>	\frac{a}{b}
+order_two_num	<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:num><m:r><m:t>z</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	\frac{a}{b}
+order_fPr_last_lin	<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den><m:fPr><m:type m:val="lin"/></m:fPr></m:f>	{a}/{b}
+order_two_fPr	<m:f><m:fPr><m:type m:val="lin"/></m:fPr><m:fPr><m:type m:val="skw"/></m:fPr><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	{a}/{b}
+order_two_type	<m:f><m:fPr><m:type m:val="lin"/><m:type m:val="skw"/></m:fPr><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	{a}/{b}
+order_sup_before_sub	<m:sSubSup><m:sup><m:r><m:t>2</m:t></m:r></m:sup><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:e><m:r><m:t>x</m:t></m:r></m:e></m:sSubSup>	x_{i}^{2}
+order_second_e_ignored	<m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:e><m:r><m:t>z</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>	x^{2}
+order_phant_pr_last	<m:phant><m:e><m:r><m:t>x</m:t></m:r></m:e><m:phantPr><m:show m:val="0"/></m:phantPr></m:phant>	\phantom{x}
+order_nary_e_first	<m:nary><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:naryPr><m:chr m:val="∑"/></m:naryPr></m:nary>	\sum_{i}^{n}{x}
+skipped_stray_run_in_frac	<m:f><m:r><m:t>z</m:t></m:r><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	\frac{a}{b}
+skipped_stray_run_in_d	<m:d><m:e><m:r><m:t>a</m:t></m:r></m:e><m:r><m:t>z</m:t></m:r><m:e><m:r><m:t>b</m:t></m:r></m:e></m:d>	\left(a\middle|b\right)
+skipped_stray_run_in_matrix	<m:m><m:r><m:t>z</m:t></m:r><m:mr><m:r><m:t>z</m:t></m:r><m:e><m:r><m:t>a</m:t></m:r></m:e><m:e><m:r><m:t>b</m:t></m:r></m:e></m:mr></m:m>	\begin{matrix} a & b \end{matrix}
+skipped_text_in_frac	<m:f>junk<m:num><m:r><m:t>a</m:t></m:r></m:num>tail<m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	\frac{a}{b}
+skipped_stray_run_in_eqArr	<m:eqArr><m:r><m:t>z</m:t></m:r><m:e><m:r><m:t>a</m:t></m:r></m:e></m:eqArr>	\begin{gathered} a \end{gathered}
+skipped_wrong_arg_name_in_frac	<m:f><m:sub><m:r><m:t>z</m:t></m:r></m:sub><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	\frac{a}{b}
+skipped_stray_element_in_sSup	<m:sSup><m:zzz><m:r><m:t>z</m:t></m:r></m:zzz><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>	x^{2}
+skipped_run_child_not_t	<m:r><m:zzz><m:t>z</m:t></m:zzz><m:t>a</m:t></m:r>	a
+skipped_non_m_in_structure	<m:f><w:r><w:t>z</w:t></w:r><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>	\frac{a}{b}
+skipped_second_fName	<m:func><m:fName><m:r><m:t>sin</m:t></m:r></m:fName><m:fName><m:r><m:t>cos</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\sin{x}
+skipped_stray_element_in_mr	<m:m><m:mr><m:e><m:r><m:t>a</m:t></m:r></m:e><m:zzz><m:r><m:t>q</m:t></m:r></m:zzz><m:e><m:r><m:t>b</m:t></m:r></m:e></m:mr></m:m>	\begin{matrix} a & b \end{matrix}
+transparent_unknown_m_element	<m:zzz><m:r><m:t>a</m:t></m:r><m:r><m:t>b</m:t></m:r></m:zzz>	ab
+transparent_foreign_element	<w:ins><m:r><m:t>a</m:t></m:r></w:ins><m:r><m:t>b</m:t></m:r>	ab
+transparent_nested_oMath	<m:oMath><m:r><m:t>a</m:t></m:r></m:oMath><m:r><m:t>b</m:t></m:r>	ab
+transparent_skipped_del	<m:del><m:r><m:t>a</m:t></m:r></m:del><m:moveFrom><m:r><m:t>b</m:t></m:r></m:moveFrom><w:del><m:r><m:t>c</m:t></m:r></w:del><m:r><m:t>d</m:t></m:r>	abd
+transparent_skipped_pr	<m:ctrlPr><m:t>a</m:t></m:ctrlPr><w:rPr><w:b/></w:rPr><w:pPr><w:b/></w:pPr><m:r><m:t>b</m:t></m:r>	b
+transparent_text_outside_run	<m:t>αx</m:t><m:t>y</m:t>	\alpha xy
+transparent_text_outside_run_in_arg	<m:sSup><m:e><m:t>x</m:t></m:e><m:sup><m:t>2</m:t></m:sup></m:sSup>	x^{2}
+transparent_unknown_in_arg	<m:sSup><m:e><m:zzz><m:r><m:t>x</m:t></m:r></m:zzz></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>	x^{2}
+transparent_run_with_two_t	<m:r><m:t>a</m:t><m:t>b</m:t></m:r>	ab
+transparent_foreign_in_fName	<m:func><m:fName><w:ins><m:r><m:t>sin</m:t></m:r></w:ins></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\sin{x}
+text_nor_then_styled	<m:r><m:rPr><m:nor/></m:rPr><m:t>for all </m:t></m:r><m:r><m:t>𝐱 ∈ ℝ</m:t></m:r>	\text{for all }\mathbf{x} \in \mathbb{R}
+text_nor_off	<m:r><m:rPr><m:nor m:val="0"/></m:rPr><m:t>a</m:t></m:r>	a
+text_nor_specials	<m:r><m:rPr><m:nor m:val="on"/></m:rPr><m:t>a{b}%&amp;#_\^~ c</m:t></m:r>	\text{a\{b\}\%\&\#\_\textbackslash{}\textasciicircum{}\textasciitilde{} c}
+text_nor_nbsp_tab	<m:r><m:rPr><m:nor/></m:rPr><m:t>a b&#9;cd</m:t></m:r>	\text{a~b c d}
+text_specials	<m:r><m:t>{}%&amp;#_</m:t></m:r>	\{\}\%\&\#\_
+text_backslash_tilde	<m:r><m:t>a\b~c</m:t></m:r>	a\backslash b\sim c
+text_nbsp	<m:r><m:t>a b</m:t></m:r>	a\ b
+text_invisible	<m:r><m:t>a​b⁡c⁢d⁣e⁤f﻿g</m:t></m:r>	abcdefg
+text_space_collapse	<m:r><m:t>  a   b  </m:t></m:r><m:r><m:t> c</m:t></m:r>	a b c
+text_whitespace_kinds	<m:r><m:t>a&#9;b&#10;c d e f　g</m:t></m:r>	a b c\;d\,e\:f g
+text_control	<m:r><m:t>abc</m:t></m:r>	a bc
+text_astral	<m:r><m:t>😀x𝔸</m:t></m:r>	😀x\mathbb{A}
+text_unmapped	<m:r><m:t>ß→ñ€£</m:t></m:r>	ß\toñ€£
+text_styled_bold	<m:r><m:t>𝐚𝐛𝐜x𝐀</m:t></m:r>	\mathbf{abc}x\mathbf{A}
+text_styled_mixed	<m:r><m:t>𝐚𝑏𝒄𝓓𝔈𝔸𝖺𝗮𝘢𝙖𝚊</m:t></m:r>	\mathbf{a}b\boldsymbol{c}\mathcal{D}\mathfrak{E}\mathbb{A}\mathsf{aaaa}\mathtt{a}
+text_styled_greek	<m:r><m:t>𝛂𝛃𝛢𝜶𝝰𝞪</m:t></m:r>	\mathbf{\alpha\beta}A\boldsymbol{\alpha}\mathsf{\alpha\alpha}
+text_styled_digits	<m:r><m:t>𝟎𝟏𝟘𝟙𝟢𝟬𝟶</m:t></m:r>	\mathbf{01}\mathbb{01}\mathsf{00}\mathtt{0}
+text_letterlike	<m:r><m:t>ℝℂℕℤℚℍℙℎℬℰℱℒℐℑℜ</m:t></m:r>	\mathbb{RCNZQHP}h\mathcal{BEFLI}\mathfrak{IR}
+text_styled_between_plain	<m:r><m:t>a𝐛c𝐝𝐞f</m:t></m:r>	a\mathbf{b}c\mathbf{de}f
+text_styled_then_symbol	<m:r><m:t>𝐚α𝐛</m:t></m:r>	\mathbf{a}\alpha\mathbf{b}
+text_sty_p	<m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>ab</m:t></m:r>	\mathrm{ab}
+text_sty_b	<m:r><m:rPr><m:sty m:val="b"/></m:rPr><m:t>ab</m:t></m:r>	\mathbf{ab}
+text_sty_bi	<m:r><m:rPr><m:sty m:val="bi"/></m:rPr><m:t>ab</m:t></m:r>	\boldsymbol{ab}
+text_sty_i	<m:r><m:rPr><m:sty m:val="i"/></m:rPr><m:t>ab</m:t></m:r>	ab
+text_sty_numeric	<m:r><m:rPr><m:sty m:val="0"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:sty m:val="1"/></m:rPr><m:t>b</m:t></m:r><m:r><m:rPr><m:sty m:val="3"/></m:rPr><m:t>c</m:t></m:r><m:r><m:rPr><m:sty m:val="2"/></m:rPr><m:t>d</m:t></m:r>	\mathrm{a}\mathbf{b}\boldsymbol{c}d
+text_scr_all	<m:r><m:rPr><m:scr m:val="script"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="fraktur"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="double-struck"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="sans-serif"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="monospace"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="roman"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="1"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="2"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="3"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="4"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="5"/></m:rPr><m:t>a</m:t></m:r><m:r><m:rPr><m:scr m:val="0"/></m:rPr><m:t>a</m:t></m:r>	\mathcal{a}\mathfrak{a}\mathbb{a}\mathsf{a}\mathtt{a}a\mathcal{a}\mathfrak{a}\mathbb{a}\mathsf{a}\mathtt{a}a
+text_scr_beats_sty	<m:r><m:rPr><m:scr m:val="fraktur"/><m:sty m:val="b"/></m:rPr><m:t>ab</m:t></m:r>	\mathfrak{ab}
+text_unknown_scr_falls_to_sty	<m:r><m:rPr><m:scr m:val="roman"/><m:sty m:val="b"/></m:rPr><m:t>ab</m:t></m:r>	\mathbf{ab}
+text_second_scr_ignored	<m:r><m:rPr><m:scr m:val="roman"/><m:scr m:val="fraktur"/></m:rPr><m:t>ab</m:t></m:r>	ab
+text_second_rPr_property_read	<m:r><m:rPr><m:sty m:val="b"/></m:rPr><m:rPr><m:scr m:val="fraktur"/></m:rPr><m:t>ab</m:t></m:r>	\mathbf{ab}
+text_font_around_empty_text	<m:r><m:rPr><m:sty m:val="b"/></m:rPr><m:t>​</m:t></m:r>	\mathbf{}
+text_font_around_styled	<m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>𝐚b</m:t></m:r>	\mathrm{\mathbf{a}b}
+text_font_around_greek	<m:r><m:rPr><m:sty m:val="b"/></m:rPr><m:t>αβ</m:t></m:r>	\mathbf{\alpha\beta}
+text_run_with_empty_t	<m:r><m:rPr><m:sty m:val="b"/></m:rPr><m:t/></m:r><m:r><m:t>x</m:t></m:r>	x
+text_array_ampersands	<m:eqArr><m:e><m:r><m:t>a&amp;b</m:t></m:r><m:r><m:t>&amp;</m:t></m:r><m:r><m:t>&amp;&amp;c</m:t></m:r></m:e></m:eqArr>	\begin{aligned} a & b & & & c \end{aligned}
+text_array_ampersand_font	<m:eqArr><m:e><m:r><m:rPr><m:sty m:val="b"/></m:rPr><m:t>a&amp;b</m:t></m:r></m:e></m:eqArr>	\begin{aligned} \mathbf{a & b} \end{aligned}
+text_array_ampersand_nor	<m:eqArr><m:e><m:r><m:rPr><m:nor/></m:rPr><m:t>a&amp;b</m:t></m:r></m:e></m:eqArr>	\begin{aligned} \text{a\&b} \end{aligned}
+text_ampersand_outside_array	<m:r><m:t>a&amp;b</m:t></m:r>	a\&b
+text_function_names	<m:func><m:fName><m:r><m:t>sin</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func><m:func><m:fName><m:r><m:t>Pr</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func><m:func><m:fName><m:r><m:t>pr</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func><m:func><m:fName><m:r><m:t>liminf</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func><m:func><m:fName><m:r><m:t>foo</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func><m:func><m:fName><m:r><m:t>sin x</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func><m:func><m:fName><m:r><m:t></m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func><m:func><m:fName><m:r><m:t>sin1</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func><m:func><m:fName><m:r><m:t>ln</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\sin{x}\Pr{x}\operatorname{pr}{x}\liminf{x}\operatorname{foo}{x}sin x{x}{x}sin1{x}\ln{x}
+text_function_name_in_array_row	<m:eqArr><m:e><m:func><m:fName><m:r><m:t>sin</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func></m:e></m:eqArr>	\begin{gathered} \sin{x} \end{gathered}
+text_function_name_nbsp	<m:func><m:fName><m:r><m:t> sin </m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\sin{x}
+text_function_name_with_nor	<m:func><m:fName><m:r><m:rPr><m:nor/></m:rPr><m:t>sin</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\text{sin}{x}
+text_function_name_with_font	<m:func><m:fName><m:r><m:rPr><m:sty m:val="b"/></m:rPr><m:t>sin</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\sin{x}
+text_function_name_two_runs	<m:func><m:fName><m:r><m:t>s</m:t></m:r><m:r><m:t>in</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\operatorname{s}\operatorname{in}{x}
+text_function_mode_in_limLow_base	<m:limLow><m:e><m:r><m:t>lim</m:t></m:r></m:e><m:lim><m:r><m:t>x</m:t></m:r></m:lim></m:limLow>	\underset{x}{lim}
+text_function_mode_in_hidden_phant	<m:func><m:fName><m:phant><m:phantPr><m:show m:val="0"/></m:phantPr><m:e><m:r><m:t>sin</m:t></m:r></m:e></m:phant></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\phantom{sin}{x}
+text_function_mode_in_shown_phant	<m:func><m:fName><m:phant><m:phantPr><m:show m:val="1"/></m:phantPr><m:e><m:r><m:t>sin</m:t></m:r></m:e></m:phant></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	{\sin}{x}
+text_function_mode_not_in_fraction	<m:func><m:fName><m:f><m:num><m:r><m:t>sin</m:t></m:r></m:num><m:den><m:r><m:t>cos</m:t></m:r></m:den></m:f></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\frac{sin}{cos}{x}
+text_function_mode_not_in_lim	<m:func><m:fName><m:limLow><m:e><m:r><m:t>lim</m:t></m:r></m:e><m:lim><m:r><m:t>sin</m:t></m:r></m:lim></m:limLow></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\lim_{sin}{x}
+text_function_mode_not_in_d	<m:func><m:fName><m:d><m:e><m:r><m:t>sin</m:t></m:r></m:e></m:d></m:fName><m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>	\left(sin\right){x}
+text_array_mode_in_box	<m:eqArr><m:e><m:box><m:e><m:r><m:t>a&amp;b</m:t></m:r></m:e></m:box></m:e></m:eqArr>	\begin{aligned} {a & b} \end{aligned}
+text_array_mode_in_limLow	<m:eqArr><m:e><m:limLow><m:e><m:r><m:t>a&amp;b</m:t></m:r></m:e><m:lim><m:r><m:t>c&amp;d</m:t></m:r></m:lim></m:limLow></m:e></m:eqArr>	\begin{aligned} \underset{c\&d}{a & b} \end{aligned}
+text_array_mode_not_in_fraction	<m:eqArr><m:e><m:f><m:num><m:r><m:t>a&amp;b</m:t></m:r></m:num><m:den><m:r><m:t>c</m:t></m:r></m:den></m:f></m:e></m:eqArr>	\begin{aligned} \frac{a\&b}{c} \end{aligned}
+text_symbols_mixed	<m:r><m:t>a≤b≥c≠d→e⇒f∀x∃y∈S∉T∪U∩V∅∞∂∇</m:t></m:r>	a\le b\ge c\ne d\to e\Rightarrow f\forall x\exists y\in S\notin T\cup U\cap V\emptyset\infty\partial\nabla
+text_degree_and_primes	<m:r><m:t>30°</m:t></m:r><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup><m:r><m:t>′″‴</m:t></m:r>	30^{\circ}x^{2}''''''
+text_dashes	<m:r><m:t>a−b‐c–d</m:t></m:r>	a-b-c-d
+text_dots	<m:r><m:t>…⋯⋮⋱⋰</m:t></m:r>	\ldots\cdots\vdots\ddots\iddots
+text_ported_as_is	<m:r><m:t>≔≝⨌∯∰</m:t></m:r>	\coloneqq\overset{\mathrm{def}}{=}\iiiint\oiint\oiiint
+text_ascii_punctuation	<m:r><m:t>a+b=c(d)[e]|f|&lt;g&gt;!,;:.?/-*'"@</m:t></m:r>	a+b=c(d)[e]|f|<g>!,;:.?/-*'"@
+frac_in_frac	<m:f><m:num><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:num><m:den><m:r><m:t>c</m:t></m:r></m:den></m:f>	\frac{\frac{a}{b}}{c}
+deep_mix	<m:rad><m:deg></m:deg><m:e><m:sSup><m:e><m:d><m:e><m:r><m:t>x+y</m:t></m:r></m:e></m:d></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:e></m:rad>	\sqrt{{\left(x+y\right)}^{2}}
