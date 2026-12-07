@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Text;
 
 namespace Sight.Common.Xml;
 
@@ -9,25 +8,34 @@ namespace Sight.Common.Xml;
 /// <remarks>
 /// <para>
 /// The lexer reports start tags, end tags and character data. It skips comments, processing
-/// instructions and DOCTYPE declarations, and it does not resolve namespaces, decode entities or
-/// check that end tags match start tags. Callers interpret names and decode text with
-/// <see cref="Utf8XmlText"/>.
+/// instructions and DOCTYPE declarations. It does not resolve namespaces, decode entities, read
+/// the XML declaration or check that end tags match start tags. Callers interpret names, decode
+/// text with <see cref="Utf8XmlText"/>, and reject damage such as a DOCTYPE (see
+/// <see cref="HasDocumentTypeDeclaration"/>) or an encoding other than UTF-8.
 /// </para>
 /// <para>
 /// All spans returned by members stay valid only until the next call to <see cref="Read"/> or
 /// <see cref="SkipElement"/>, because the lexer reuses one pooled buffer.
 /// </para>
 /// <para>
-/// Two limits are independent on purpose. <c>readSize</c> caps how many bytes one stream read
-/// requests, and it never changes the token sequence. <c>maxTagBytes</c> caps how large one tag
-/// can be while its attributes stay available. A larger tag is streamed past: the lexer still
-/// reports its name, depth and empty-element flag, but <see cref="AttributesAvailable"/> is
-/// <see langword="false"/>. This keeps memory bounded for tags such as VML image data
-/// attributes, which can be hundreds of kilobytes.
+/// The token sequence does not depend on how the stream splits its data or on
+/// <c>readSize</c>. Only the boundaries between consecutive <see cref="XmlTokenKind.Text"/>
+/// chunks can differ. A text chunk never ends inside an entity reference or inside a UTF-8
+/// sequence.
 /// </para>
 /// <para>
-/// Character data can arrive as several consecutive <see cref="XmlTokenKind.Text"/> tokens when
-/// it does not fit in the buffer. A text chunk never ends inside an entity reference.
+/// Memory stays bounded. <c>maxTagBytes</c> caps how large one start tag can be while its
+/// attributes stay available. A larger tag is streamed past: the lexer still reports its name,
+/// depth and empty-element flag, but <see cref="AttributesAvailable"/> is
+/// <see langword="false"/>. This handles tags such as VML image data attributes, which can be
+/// hundreds of kilobytes. Comments, processing instructions, DOCTYPE declarations, end tags and
+/// CDATA sections of any size are streamed through the same buffer. Names longer than 1024 bytes
+/// are cut to their first 1024 bytes.
+/// </para>
+/// <para>
+/// Malformed input produces a best-effort token sequence. <see cref="Depth"/> becomes negative
+/// after unmatched end tags, and a tag such as <c>&lt;e/ &gt;</c> is reported as a start tag that
+/// is not empty.
 /// </para>
 /// </remarks>
 internal sealed class XmlLexer : IDisposable
@@ -35,14 +43,16 @@ internal sealed class XmlLexer : IDisposable
     /// <summary>The default number of bytes requested from the stream per read.</summary>
     public const int DefaultReadSize = 64 * 1024;
 
-    /// <summary>The default size limit for a tag whose attributes stay available.</summary>
-    public const int DefaultMaxTagBytes = 256 * 1024;
+    /// <summary>
+    /// The default size limit for a start tag whose attributes stay available. It equals the
+    /// default buffer size, so well-formed WordprocessingML never makes the buffer grow.
+    /// </summary>
+    public const int DefaultMaxTagBytes = 64 * 1024;
 
-    private const int MaxNameBytes = 1024;
+    /// <summary>The longest name the lexer reports. Longer names are cut to this length.</summary>
+    public const int MaxNameBytes = 1024;
 
-    // An entity reference longer than this is treated as literal text, so the text-chunk split
-    // rule never holds back an unbounded tail.
-    private const int MaxEntityBytes = 32;
+    private const int MinBufferSize = 4096;
 
     private static readonly SearchValues<byte> s_tagEndOrQuote = SearchValues.Create(">\"'"u8);
     private static readonly SearchValues<byte> s_nameEnd = SearchValues.Create(" \t\r\n/>"u8);
@@ -50,45 +60,65 @@ internal sealed class XmlLexer : IDisposable
     private readonly Stream _source;
     private readonly int _readSize;
     private readonly int _maxTagBytes;
+
+    // Text and CDATA are collected up to this many bytes before a chunk is returned. It is half
+    // the initial buffer, so character data never makes the buffer grow.
+    private readonly int _textChunkTarget;
+
     private byte[] _buffer;
     private int _pos;
     private int _end;
     private long _bufferOffset;
     private bool _eof;
     private bool _disposed;
+    private bool _inCData;
 
-    private int _tokenStart;
+    // Start-tag scan state. It survives Fill, which moves the unconsumed bytes to the start of
+    // the buffer, because offsets are relative to _pos.
+    private int _scanOffset;
+    private byte _quote;
+
+    private long _tokenPosition;
     private int _nameStart;
     private int _nameLength;
+    private int _nameColon;
     private int _attributesStart;
     private int _attributesLength;
     private int _textStart;
     private int _textLength;
-    private byte[]? _detachedName;
+    private byte[]? _nameCopy;
+    private bool _nameCopied;
 
     /// <summary>Creates a lexer over <paramref name="source"/>, which must produce UTF-8.</summary>
     /// <param name="source">The stream to read. The lexer does not dispose it.</param>
-    /// <param name="readSize">The maximum number of bytes requested per stream read.</param>
-    /// <param name="maxTagBytes">The largest tag whose attributes stay available.</param>
+    /// <param name="readSize">The maximum number of bytes requested per stream read. At least 1.</param>
+    /// <param name="maxTagBytes">
+    /// The largest start tag, in bytes, whose attributes stay available. At least
+    /// 2 × <see cref="MaxNameBytes"/>, so the name of an oversized tag is always in the buffer.
+    /// </param>
     public XmlLexer(Stream source, int readSize = DefaultReadSize, int maxTagBytes = DefaultMaxTagBytes)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentOutOfRangeException.ThrowIfLessThan(readSize, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(maxTagBytes, 64);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxTagBytes, 2 * MaxNameBytes);
 
         _source = source;
         _readSize = readSize;
         _maxTagBytes = maxTagBytes;
-        _buffer = ArrayPool<byte>.Shared.Rent(Math.Max(Math.Min(readSize, DefaultReadSize), 4096));
+
+        int initialSize = Math.Clamp(readSize, MinBufferSize, DefaultReadSize);
+        _buffer = ArrayPool<byte>.Shared.Rent(initialSize);
+        _textChunkTarget = initialSize / 2;
     }
 
     /// <summary>Gets the kind of the current token.</summary>
     public XmlTokenKind Kind { get; private set; }
 
     /// <summary>
-    /// Gets the element depth. A start tag increments it before it is reported, an end tag
-    /// decrements it before it is reported, and an empty-element tag reports the depth of its
-    /// content without changing it afterwards.
+    /// Gets the element depth. A start tag increments it before it is reported, and an end tag
+    /// decrements it before it is reported, so a root element is reported at depth 1 and its end
+    /// tag at depth 0. An empty-element tag is reported at the depth of its content, and the
+    /// next token is back at the parent's depth.
     /// </summary>
     public int Depth { get; private set; }
 
@@ -97,7 +127,7 @@ internal sealed class XmlLexer : IDisposable
 
     /// <summary>
     /// Gets a value indicating whether the attributes of the current start tag can be read.
-    /// It is <see langword="false"/> when the tag exceeded the tag size limit.
+    /// It is <see langword="false"/> when the tag is larger than the tag size limit.
     /// </summary>
     public bool AttributesAvailable { get; private set; }
 
@@ -105,48 +135,69 @@ internal sealed class XmlLexer : IDisposable
     /// <remarks>CDATA text is literal; callers must not decode entities in it.</remarks>
     public bool IsCData { get; private set; }
 
-    /// <summary>Gets a value indicating whether the input ended inside markup.</summary>
+    /// <summary>
+    /// Gets a value indicating whether the input ended inside markup or a CDATA section.
+    /// Once set, it stays set.
+    /// </summary>
     public bool IsTruncated { get; private set; }
 
-    /// <summary>Gets the stream offset of the first byte of the current token.</summary>
-    public long TokenPosition => _bufferOffset + _tokenStart;
-
-    /// <summary>Gets the qualified name of the current start or end tag.</summary>
-    public ReadOnlySpan<byte> Name =>
-        _detachedName is not null
-            ? _detachedName.AsSpan(0, _nameLength)
-            : _buffer.AsSpan(_nameStart, _nameLength);
-
-    /// <summary>Gets the prefix of <see cref="Name"/>, or an empty span when it has none.</summary>
-    public ReadOnlySpan<byte> Prefix
-    {
-        get
-        {
-            ReadOnlySpan<byte> name = Name;
-            int colon = name.IndexOf((byte)':');
-            return colon < 0 ? default : name[..colon];
-        }
-    }
-
-    /// <summary>Gets the local part of <see cref="Name"/>.</summary>
-    public ReadOnlySpan<byte> LocalName
-    {
-        get
-        {
-            ReadOnlySpan<byte> name = Name;
-            return name[(name.IndexOf((byte)':') + 1)..];
-        }
-    }
-
-    /// <summary>Gets the raw bytes of the current text token. Entities are not decoded.</summary>
-    public ReadOnlySpan<byte> Text => _buffer.AsSpan(_textStart, _textLength);
-
-    /// <summary>Gets the raw attribute region of the current start tag.</summary>
-    public XmlAttributeReader Attributes =>
-        AttributesAvailable ? new XmlAttributeReader(_buffer.AsSpan(_attributesStart, _attributesLength)) : default;
+    /// <summary>
+    /// Gets a value indicating whether the input contained a DOCTYPE declaration. The lexer
+    /// skips the declaration and never expands entities declared in it. Office Open XML parts
+    /// must not contain one, so callers can treat it as damage.
+    /// </summary>
+    public bool HasDocumentTypeDeclaration { get; private set; }
 
     /// <summary>
-    /// Finds an attribute by its exact qualified name and returns its raw value.
+    /// Gets the byte offset of the first byte of the current token in the stream given to the
+    /// lexer. The offset counts a UTF-8 byte order mark. For a text token it is the offset of the
+    /// chunk's first byte; for CDATA text that is after <c>&lt;![CDATA[</c>.
+    /// </summary>
+    public long TokenPosition => _tokenPosition;
+
+    /// <summary>Gets the qualified name of the current start or end tag.</summary>
+    public ReadOnlySpan<byte> Name
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _nameCopied ? _nameCopy!.AsSpan(0, _nameLength) : _buffer.AsSpan(_nameStart, _nameLength);
+        }
+    }
+
+    /// <summary>Gets the prefix of <see cref="Name"/>, or an empty span when it has none.</summary>
+    public ReadOnlySpan<byte> Prefix => _nameColon < 0 ? default : Name[.._nameColon];
+
+    /// <summary>Gets the local part of <see cref="Name"/>.</summary>
+    public ReadOnlySpan<byte> LocalName => Name[(_nameColon + 1)..];
+
+    /// <summary>Gets the raw bytes of the current text token. Entities are not decoded.</summary>
+    public ReadOnlySpan<byte> Text
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _buffer.AsSpan(_textStart, _textLength);
+        }
+    }
+
+    /// <summary>Gets a reader over the attributes of the current start tag.</summary>
+    /// <remarks>The reader is empty when <see cref="AttributesAvailable"/> is <see langword="false"/>.</remarks>
+    public XmlAttributeReader Attributes
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return AttributesAvailable ? new XmlAttributeReader(_buffer.AsSpan(_attributesStart, _attributesLength)) : default;
+        }
+    }
+
+    /// <summary>Gets the capacity of the internal buffer, for tests of the memory bound.</summary>
+    internal int BufferCapacity => _buffer.Length;
+
+    /// <summary>
+    /// Finds an attribute by its exact qualified name and returns its raw value. When the tag
+    /// repeats the attribute, the first occurrence wins.
     /// </summary>
     /// <returns><see langword="false"/> when the attribute is absent or attributes are unavailable.</returns>
     public bool TryGetAttribute(ReadOnlySpan<byte> qualifiedName, out ReadOnlySpan<byte> rawValue)
@@ -177,13 +228,23 @@ internal sealed class XmlLexer : IDisposable
             Depth--;
         }
 
-        _detachedName = null;
+        _nameCopied = false;
         IsEmptyElement = false;
         AttributesAvailable = false;
         IsCData = false;
 
         while (true)
         {
+            if (_inCData)
+            {
+                if (ReadCData())
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
             if (_pos >= _end && !Fill())
             {
                 Kind = XmlTokenKind.None;
@@ -195,7 +256,7 @@ internal sealed class XmlLexer : IDisposable
                 continue;
             }
 
-            _tokenStart = _pos;
+            _tokenPosition = _bufferOffset + _pos;
             if (_buffer[_pos] != (byte)'<')
             {
                 ReadText();
@@ -209,38 +270,13 @@ internal sealed class XmlLexer : IDisposable
         }
     }
 
-    // Reads the markup at _pos. Returns false when the markup produces no token, such as a
-    // comment, a processing instruction or a declaration.
-    private bool ReadMarkup()
-    {
-        if (!EnsureAvailable(2))
-        {
-            IsTruncated = true;
-            _pos = _end;
-            return false;
-        }
-
-        return _buffer[_pos + 1] switch
-        {
-            (byte)'/' => ReadEndTag(),
-            (byte)'?' => SkipProcessingInstruction(),
-            (byte)'!' => ReadBangConstruct(),
-            _ => ReadStartTag(),
-        };
-    }
-
-    private bool SkipProcessingInstruction()
-    {
-        SkipPast("?>"u8);
-        return false;
-    }
-
     /// <summary>
     /// Skips the content of the current start tag, leaving the lexer on its matching end tag.
     /// Does nothing for an empty-element tag.
     /// </summary>
+    /// <returns><see langword="false"/> when the input ended before the matching end tag.</returns>
     /// <exception cref="InvalidOperationException">The current token is not a start tag.</exception>
-    public void SkipElement()
+    public bool SkipElement()
     {
         if (Kind != XmlTokenKind.StartElement)
         {
@@ -249,7 +285,7 @@ internal sealed class XmlLexer : IDisposable
 
         if (IsEmptyElement)
         {
-            return;
+            return true;
         }
 
         int targetDepth = Depth - 1;
@@ -257,9 +293,11 @@ internal sealed class XmlLexer : IDisposable
         {
             if (Kind == XmlTokenKind.EndElement && Depth == targetDepth)
             {
-                return;
+                return true;
             }
         }
+
+        return false;
     }
 
     /// <inheritdoc/>
@@ -273,6 +311,31 @@ internal sealed class XmlLexer : IDisposable
         _disposed = true;
         ArrayPool<byte>.Shared.Return(_buffer);
         _buffer = [];
+    }
+
+    // Reads the markup at _pos. Returns false when the markup produces no token, such as a
+    // comment, a processing instruction or a declaration.
+    private bool ReadMarkup()
+    {
+        if (!EnsureAvailable(2))
+        {
+            IsTruncated = true;
+            _pos = _end;
+            return false;
+        }
+
+        switch (_buffer[_pos + 1])
+        {
+            case (byte)'/':
+                return ReadEndTag();
+            case (byte)'?':
+                SkipThrough("?>"u8, offset: 2);
+                return false;
+            case (byte)'!':
+                return ReadBangConstruct();
+            default:
+                return ReadStartTag();
+        }
     }
 
     // Skips a UTF-8 byte order mark at the start of the stream. Returns true when it skipped one.
@@ -299,18 +362,12 @@ internal sealed class XmlLexer : IDisposable
                 return;
             }
 
-            // Collect at least half a read before splitting, so text arrives in large chunks.
-            if (!_eof && available.Length < Math.Max(_readSize, 4096) / 2 && Fill())
+            if (!_eof && available.Length < _textChunkTarget && Fill())
             {
                 continue;
             }
 
-            int length = available.Length;
-            if (!_eof)
-            {
-                length = SafeTextSplit(available);
-            }
-
+            int length = _eof ? available.Length : SafeTextSplit(available);
             SetText(_pos, length);
             return;
         }
@@ -324,41 +381,88 @@ internal sealed class XmlLexer : IDisposable
         _pos = start + length;
     }
 
-    // Returns a split point that does not cut an entity reference in two.
+    // Returns where to end a text chunk that is not the last one: before an entity reference
+    // that may continue in the next read, or else before an incomplete UTF-8 sequence.
     private static int SafeTextSplit(ReadOnlySpan<byte> text)
     {
-        int window = Math.Min(text.Length, MaxEntityBytes);
+        int window = Math.Min(text.Length, Utf8XmlText.MaxReferenceBytes);
         int amp = text[^window..].LastIndexOf((byte)'&');
-        if (amp < 0)
+        if (amp >= 0)
+        {
+            int ampIndex = text.Length - window + amp;
+
+            // A chunk must not be empty, so a reference at the very start is returned as is.
+            if (ampIndex > 0 && !text[ampIndex..].Contains((byte)';'))
+            {
+                return ampIndex;
+            }
+        }
+
+        return Utf8CompleteLength(text);
+    }
+
+    // Returns the length of the longest prefix of text that does not end inside a UTF-8 sequence.
+    private static int Utf8CompleteLength(ReadOnlySpan<byte> text)
+    {
+        int start = text.Length - 1;
+        while (start >= 0 && text.Length - start <= 3 && (text[start] & 0xC0) == 0x80)
+        {
+            start--;
+        }
+
+        if (start <= 0)
         {
             return text.Length;
         }
 
-        int ampIndex = text.Length - window + amp;
-        if (text[ampIndex..].IndexOf((byte)';') >= 0 || ampIndex == 0)
+        byte lead = text[start];
+        int needed = lead switch
         {
-            return text.Length;
-        }
+            >= 0xF0 => 4,
+            >= 0xE0 => 3,
+            >= 0xC0 => 2,
+            _ => 1,
+        };
 
-        return ampIndex;
+        return text.Length - start < needed ? start : text.Length;
     }
 
     private bool ReadEndTag()
     {
-        int nameOffset = 2;
-        int gt = FindInMarkup((byte)'>', nameOffset);
-        if (gt < 0)
+        const int nameOffset = 2;
+        int searched = nameOffset;
+        while (true)
         {
-            IsTruncated = true;
-            _pos = _end;
-            return false;
+            int gt = _buffer.AsSpan(_pos + searched, _end - _pos - searched).IndexOf((byte)'>');
+            if (gt >= 0)
+            {
+                gt += searched;
+                SetName(_buffer.AsSpan(_pos + nameOffset, gt - nameOffset), _pos + nameOffset);
+                _pos += gt + 1;
+                break;
+            }
+
+            searched = _end - _pos;
+            if (searched > nameOffset + MaxNameBytes)
+            {
+                // A huge end tag: keep the name and stream past the rest.
+                CopyName(_buffer.AsSpan(_pos + nameOffset, MaxNameBytes + 1));
+                if (!SkipThrough(">"u8, offset: nameOffset + MaxNameBytes))
+                {
+                    return false;
+                }
+
+                break;
+            }
+
+            if (!Fill())
+            {
+                IsTruncated = true;
+                _pos = _end;
+                return false;
+            }
         }
 
-        ReadOnlySpan<byte> inner = _buffer.AsSpan(_pos + nameOffset, gt - nameOffset);
-        int nameEnd = inner.IndexOfAny(s_nameEnd);
-        _nameStart = _pos + nameOffset;
-        _nameLength = nameEnd < 0 ? inner.Length : nameEnd;
-        _pos += gt + 1;
         Depth--;
         Kind = XmlTokenKind.EndElement;
         return true;
@@ -366,19 +470,34 @@ internal sealed class XmlLexer : IDisposable
 
     private bool ReadStartTag()
     {
-        int gt = FindTagEnd(out bool oversized);
-        if (oversized)
+        _scanOffset = 1;
+        _quote = 0;
+        while (true)
         {
-            return ReadOversizedStartTag();
-        }
+            int gt = ScanTagEnd();
+            if (gt >= 0)
+            {
+                ReportStartTag(gt);
+                return true;
+            }
 
-        if (gt < 0)
-        {
-            IsTruncated = true;
-            _pos = _end;
-            return false;
-        }
+            if (_end - _pos >= _maxTagBytes)
+            {
+                return ReadOversizedStartTag();
+            }
 
+            if (!Fill())
+            {
+                IsTruncated = true;
+                _pos = _end;
+                return false;
+            }
+        }
+    }
+
+    // Reports the complete start tag whose closing '>' is at _pos + gt.
+    private void ReportStartTag(int gt)
+    {
         ReadOnlySpan<byte> inner = _buffer.AsSpan(_pos + 1, gt - 1);
         bool isEmpty = !inner.IsEmpty && inner[^1] == (byte)'/';
         if (isEmpty)
@@ -386,254 +505,259 @@ internal sealed class XmlLexer : IDisposable
             inner = inner[..^1];
         }
 
-        int nameEnd = inner.IndexOfAny(s_nameEnd);
-        int nameLength = nameEnd < 0 ? inner.Length : nameEnd;
-
-        _nameStart = _pos + 1;
-        _nameLength = nameLength;
-        _attributesStart = _nameStart + nameLength;
+        int nameLength = SetName(inner, _pos + 1);
+        _attributesStart = _pos + 1 + nameLength;
         _attributesLength = inner.Length - nameLength;
         _pos += gt + 1;
 
         Depth++;
         IsEmptyElement = isEmpty;
 
-        // A tag can fit in one large read and still exceed the limit. Apply the limit here too,
-        // so the read size never changes what callers see.
+        // A tag can arrive in one large read and still exceed the limit. Applying the limit by
+        // tag size, not by buffer contents, keeps the result independent of the read size.
         AttributesAvailable = gt + 1 <= _maxTagBytes;
         Kind = XmlTokenKind.StartElement;
-        return true;
     }
 
     // Reports a start tag that exceeds the tag size limit. Keeps only its name and streams past
-    // the rest, so the buffer never grows beyond the limit.
+    // the rest with the same scan state, so the buffer never grows beyond the limit.
     private bool ReadOversizedStartTag()
     {
-        ReadOnlySpan<byte> head = _buffer.AsSpan(_pos + 1, Math.Min(_end - _pos - 1, MaxNameBytes));
-        int nameEnd = head.IndexOfAny(s_nameEnd);
-        int nameLength = nameEnd < 0 ? head.Length : nameEnd;
-        _detachedName = head[..nameLength].ToArray();
-        _nameLength = nameLength;
-
-        byte quote = 0;
-        byte previous = 0;
-        _pos += 1 + nameLength;
+        // The constructor guarantees _maxTagBytes > MaxNameBytes + 1, so the name region is buffered.
+        CopyName(_buffer.AsSpan(_pos + 1, MaxNameBytes + 1));
         while (true)
         {
-            if (_pos >= _end)
-            {
-                _pos = _end;
-                if (!Fill())
-                {
-                    IsTruncated = true;
-                    return false;
-                }
-            }
-
-            ReadOnlySpan<byte> chunk = _buffer.AsSpan(_pos, _end - _pos);
-            for (int i = 0; i < chunk.Length; i++)
-            {
-                byte b = chunk[i];
-                if (quote != 0)
-                {
-                    if (b == quote)
-                    {
-                        quote = 0;
-                    }
-                }
-                else if (b is (byte)'"' or (byte)'\'')
-                {
-                    quote = b;
-                }
-                else if (b == (byte)'>')
-                {
-                    _pos += i + 1;
-                    Depth++;
-                    IsEmptyElement = previous == (byte)'/';
-                    AttributesAvailable = false;
-                    Kind = XmlTokenKind.StartElement;
-                    return true;
-                }
-
-                previous = b;
-            }
-
-            _pos = _end;
-        }
-    }
-
-    private bool ReadBangConstruct()
-    {
-        if (StartsWithAvailable("<!--"u8))
-        {
-            SkipPast("-->"u8);
-            return false;
-        }
-
-        if (StartsWithAvailable("<![CDATA["u8))
-        {
-            int bodyOffset = "<![CDATA["u8.Length;
-            int close = FindSequenceInMarkup("]]>"u8, bodyOffset);
-            if (close < 0)
+            // Drop everything scanned except the last byte, which decides IsEmptyElement.
+            _pos += _scanOffset - 1;
+            _scanOffset = 1;
+            if (!Fill())
             {
                 IsTruncated = true;
                 _pos = _end;
                 return false;
             }
 
-            Kind = XmlTokenKind.Text;
-            IsCData = true;
-            _textStart = _pos + bodyOffset;
-            _textLength = close - bodyOffset;
-            _pos += close + 3;
-            return true;
+            int gt = ScanTagEnd();
+            if (gt >= 0)
+            {
+                IsEmptyElement = _buffer[_pos + gt - 1] == (byte)'/';
+                _pos += gt + 1;
+                Depth++;
+                AttributesAvailable = false;
+                Kind = XmlTokenKind.StartElement;
+                return true;
+            }
+        }
+    }
+
+    // Continues the quote-aware scan for the '>' that closes the start tag at _pos.
+    // Returns its offset from _pos, or -1 when more input is needed.
+    private int ScanTagEnd()
+    {
+        ReadOnlySpan<byte> span = _buffer.AsSpan(_pos, _end - _pos);
+        int i = _scanOffset;
+        while (i < span.Length)
+        {
+            if (_quote != 0)
+            {
+                int close = span[i..].IndexOf(_quote);
+                if (close < 0)
+                {
+                    i = span.Length;
+                    break;
+                }
+
+                i += close + 1;
+                _quote = 0;
+                continue;
+            }
+
+            int hit = span[i..].IndexOfAny(s_tagEndOrQuote);
+            if (hit < 0)
+            {
+                i = span.Length;
+                break;
+            }
+
+            i += hit;
+            if (span[i] == (byte)'>')
+            {
+                _scanOffset = i;
+                return i;
+            }
+
+            _quote = span[i];
+            i++;
+        }
+
+        _scanOffset = i;
+        return -1;
+    }
+
+    // Sets the name from the start of region, cut to MaxNameBytes. Returns the full name length.
+    private int SetName(ReadOnlySpan<byte> region, int bufferIndex)
+    {
+        int nameEnd = region.IndexOfAny(s_nameEnd);
+        int fullLength = nameEnd < 0 ? region.Length : nameEnd;
+        _nameStart = bufferIndex;
+        _nameLength = Math.Min(fullLength, MaxNameBytes);
+        _nameColon = _buffer.AsSpan(_nameStart, _nameLength).IndexOf((byte)':');
+        return fullLength;
+    }
+
+    // Copies the name at the start of region out of the buffer, cut to MaxNameBytes, so the
+    // buffer can be reused while the rest of the tag streams past.
+    private void CopyName(ReadOnlySpan<byte> region)
+    {
+        int nameEnd = region.IndexOfAny(s_nameEnd);
+        ReadOnlySpan<byte> name = region[..Math.Min(nameEnd < 0 ? region.Length : nameEnd, MaxNameBytes)];
+        _nameCopy ??= new byte[MaxNameBytes];
+        name.CopyTo(_nameCopy);
+        _nameLength = name.Length;
+        _nameColon = name.IndexOf((byte)':');
+        _nameCopied = true;
+    }
+
+    private bool ReadBangConstruct()
+    {
+        if (StartsWithAvailable("<!--"u8))
+        {
+            // Search after "<!--", so "<!-->" does not count as a complete comment.
+            SkipThrough("-->"u8, offset: 4);
+            return false;
+        }
+
+        if (StartsWithAvailable("<![CDATA["u8))
+        {
+            _pos += "<![CDATA["u8.Length;
+            _inCData = true;
+            return ReadCData();
         }
 
         SkipDeclaration();
         return false;
     }
 
+    // Returns the next chunk of the CDATA section at _pos. Returns false when the section ends
+    // without producing more text.
+    private bool ReadCData()
+    {
+        while (true)
+        {
+            ReadOnlySpan<byte> available = _buffer.AsSpan(_pos, _end - _pos);
+            int close = available.IndexOf("]]>"u8);
+            if (close >= 0)
+            {
+                _inCData = false;
+                if (close == 0)
+                {
+                    _pos += 3;
+                    return false;
+                }
+
+                SetCData(close);
+                _pos += 3;
+                return true;
+            }
+
+            if (!_eof && available.Length < _textChunkTarget && Fill())
+            {
+                continue;
+            }
+
+            if (_eof)
+            {
+                _inCData = false;
+                IsTruncated = true;
+                if (available.IsEmpty)
+                {
+                    return false;
+                }
+
+                SetCData(available.Length);
+                return true;
+            }
+
+            // Hold back two bytes that may start "]]>", and any incomplete UTF-8 sequence.
+            SetCData(Utf8CompleteLength(available[..^2]));
+            return true;
+        }
+    }
+
+    private void SetCData(int length)
+    {
+        _tokenPosition = _bufferOffset + _pos;
+        SetText(_pos, length);
+        IsCData = true;
+    }
+
     // Skips <!DOCTYPE ...> and similar declarations, including an internal subset in brackets.
     // Entities declared there are never expanded, so a declaration cannot amplify the input.
     private void SkipDeclaration()
     {
+        HasDocumentTypeDeclaration = true;
         int bracketDepth = 0;
         int i = 2;
         while (true)
         {
-            if (_pos + i >= _end)
+            for (; _pos + i < _end; i++)
             {
-                if (!Fill())
+                byte b = _buffer[_pos + i];
+                if (b == (byte)'[')
                 {
-                    IsTruncated = true;
-                    _pos = _end;
+                    bracketDepth++;
+                }
+                else if (b == (byte)']')
+                {
+                    bracketDepth--;
+                }
+                else if (b == (byte)'>' && bracketDepth <= 0)
+                {
+                    _pos += i + 1;
                     return;
                 }
-
-                continue;
             }
 
-            byte b = _buffer[_pos + i];
-            if (b == (byte)'[')
+            // Drop the scanned bytes, so a huge declaration does not grow the buffer.
+            _pos = _end;
+            i = 0;
+            if (!Fill())
             {
-                bracketDepth++;
-            }
-            else if (b == (byte)']')
-            {
-                bracketDepth--;
-            }
-            else if (b == (byte)'>' && bracketDepth <= 0)
-            {
-                _pos += i + 1;
+                IsTruncated = true;
                 return;
             }
-
-            i++;
         }
     }
 
-    private void SkipPast(ReadOnlySpan<byte> terminator)
+    // Advances _pos past the next occurrence of terminator at or after _pos + offset. Bytes
+    // already searched are dropped before each refill, so the buffer does not grow.
+    // Returns false and sets IsTruncated when the input ends first.
+    private bool SkipThrough(ReadOnlySpan<byte> terminator, int offset)
     {
-        int index = FindSequenceInMarkup(terminator, 2);
-        if (index < 0)
+        while (true)
         {
-            IsTruncated = true;
-            _pos = _end;
-            return;
-        }
+            int start = Math.Min(_pos + offset, _end);
+            int index = _buffer.AsSpan(start, _end - start).IndexOf(terminator);
+            if (index >= 0)
+            {
+                _pos = start + index + terminator.Length;
+                return true;
+            }
 
-        _pos += index + terminator.Length;
+            // Keep a tail that may hold the start of the terminator.
+            _pos = Math.Max(start, _end - (terminator.Length - 1));
+            offset = 0;
+            if (!Fill())
+            {
+                IsTruncated = true;
+                _pos = _end;
+                return false;
+            }
+        }
     }
 
     private bool StartsWithAvailable(ReadOnlySpan<byte> prefix) =>
         EnsureAvailable(prefix.Length) && _buffer.AsSpan(_pos, prefix.Length).SequenceEqual(prefix);
-
-    // Finds the closing '>' of the start tag at _pos, skipping quoted attribute values.
-    // Returns the offset from _pos, or -1 at end of input. Sets oversized when the tag exceeds
-    // the tag size limit before its end is found.
-    private int FindTagEnd(out bool oversized)
-    {
-        oversized = false;
-        int offset = 1;
-        while (true)
-        {
-            ReadOnlySpan<byte> span = _buffer.AsSpan(_pos, _end - _pos);
-            int i = offset;
-            while (i < span.Length)
-            {
-                int hit = span[i..].IndexOfAny(s_tagEndOrQuote);
-                if (hit < 0)
-                {
-                    i = span.Length;
-                    break;
-                }
-
-                i += hit;
-                byte b = span[i];
-                if (b == (byte)'>')
-                {
-                    return i;
-                }
-
-                int close = span[(i + 1)..].IndexOf(b);
-                if (close < 0)
-                {
-                    // Resume at the opening quote once more data arrives.
-                    break;
-                }
-
-                i += close + 2;
-                offset = i;
-            }
-
-            if (span.Length >= _maxTagBytes)
-            {
-                oversized = true;
-                return -1;
-            }
-
-            if (!Fill())
-            {
-                return -1;
-            }
-        }
-    }
-
-    private int FindInMarkup(byte value, int offset)
-    {
-        while (true)
-        {
-            int index = _buffer.AsSpan(_pos + offset, _end - _pos - offset).IndexOf(value);
-            if (index >= 0)
-            {
-                return offset + index;
-            }
-
-            offset = _end - _pos;
-            if (!Fill())
-            {
-                return -1;
-            }
-        }
-    }
-
-    private int FindSequenceInMarkup(ReadOnlySpan<byte> value, int offset)
-    {
-        while (true)
-        {
-            int index = _buffer.AsSpan(_pos + offset, _end - _pos - offset).IndexOf(value);
-            if (index >= 0)
-            {
-                return offset + index;
-            }
-
-            offset = Math.Max(offset, _end - _pos - value.Length + 1);
-            if (!Fill())
-            {
-                return -1;
-            }
-        }
-    }
 
     private bool EnsureAvailable(int count)
     {
@@ -648,8 +772,9 @@ internal sealed class XmlLexer : IDisposable
         return true;
     }
 
-    // Reads more input after the unconsumed bytes at _pos. Compacts first, and grows the buffer
-    // only while a single tag or construct is larger than the buffer.
+    // Reads more input after the unconsumed bytes at _pos. Moves those bytes to the start of the
+    // buffer first, and grows the buffer only while one start tag within the tag size limit is
+    // larger than the buffer.
     private bool Fill()
     {
         if (_eof)
@@ -662,7 +787,6 @@ internal sealed class XmlLexer : IDisposable
             int remaining = _end - _pos;
             _buffer.AsSpan(_pos, remaining).CopyTo(_buffer);
             _bufferOffset += _pos;
-            _tokenStart -= _pos;
             _end = remaining;
             _pos = 0;
         }
@@ -676,7 +800,7 @@ internal sealed class XmlLexer : IDisposable
         }
 
         int request = Math.Min(_buffer.Length - _end, _readSize);
-        int read = _source.Read(_buffer, _end, request);
+        int read = _source.Read(_buffer.AsSpan(_end, request));
         if (read == 0)
         {
             _eof = true;
@@ -686,32 +810,4 @@ internal sealed class XmlLexer : IDisposable
         _end += read;
         return true;
     }
-
-    /// <summary>
-    /// Returns a stream that produces UTF-8 for an XML part, transcoding UTF-16 input that
-    /// starts with a byte order mark. OPC allows UTF-16 parts, but almost all are UTF-8.
-    /// </summary>
-    /// <remarks>The returned stream owns <paramref name="source"/>.</remarks>
-    public static Stream OpenUtf8(Stream source)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-
-        Span<byte> bom = stackalloc byte[2];
-        int read = source.ReadAtLeast(bom, 2, throwOnEndOfStream: false);
-        Encoding? encoding = read == 2 ? DetectUtf16(bom) : null;
-        if (encoding is not null)
-        {
-            // The byte order mark is consumed here; transcoding it would emit U+FEFF as text.
-            return Encoding.CreateTranscodingStream(source, encoding, Encoding.UTF8, leaveOpen: false);
-        }
-
-        return new PrefixedStream(bom[..read].ToArray(), source);
-    }
-
-    private static Encoding? DetectUtf16(ReadOnlySpan<byte> bom) => bom switch
-    {
-        [0xFF, 0xFE] => Encoding.Unicode,
-        [0xFE, 0xFF] => Encoding.BigEndianUnicode,
-        _ => null,
-    };
 }

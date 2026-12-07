@@ -7,7 +7,14 @@ namespace Sight.Common.Xml;
 /// <summary>Decodes XML character data and attribute values from UTF-8 without allocating.</summary>
 internal static class Utf8XmlText
 {
-    private static ReadOnlySpan<byte> ReplacementCharacter => "�"u8;
+    /// <summary>
+    /// The longest entity reference, including <c>&amp;</c> and <c>;</c>, that is decoded. A longer
+    /// one is kept as literal text. The lexer uses the same limit when it splits text into chunks.
+    /// </summary>
+    public const int MaxReferenceBytes = 32;
+
+    // U+FFFD REPLACEMENT CHARACTER in UTF-8.
+    private static ReadOnlySpan<byte> ReplacementCharacter => [0xEF, 0xBF, 0xBD];
 
     /// <summary>Gets a value indicating whether <paramref name="raw"/> contains an entity reference.</summary>
     public static bool NeedsDecoding(ReadOnlySpan<byte> raw) => raw.Contains((byte)'&');
@@ -44,7 +51,7 @@ internal static class Utf8XmlText
             written += amp;
             raw = raw[amp..];
 
-            int semicolon = raw[..Math.Min(raw.Length, 12)].IndexOf((byte)';');
+            int semicolon = raw[..Math.Min(raw.Length, MaxReferenceBytes)].IndexOf((byte)';');
             if (semicolon > 1 && TryDecodeReference(raw[1..semicolon], destination[written..], out int produced))
             {
                 written += produced;

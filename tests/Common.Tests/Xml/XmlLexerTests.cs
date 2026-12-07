@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
+using System.Xml;
 using Sight.Common.Xml;
 using Xunit;
 
@@ -6,6 +9,8 @@ namespace Sight.Common.Tests.Xml;
 
 public sealed class XmlLexerTests
 {
+    private const int SmallTagLimit = 2 * XmlLexer.MaxNameBytes;
+
     private const string Sample = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
         <!-- leading comment -->
@@ -19,7 +24,20 @@ public sealed class XmlLexerTests
         </w:document>
         """;
 
-    public static TheoryData<int> ReadSizes => [1, 2, 3, 16, 64, 257, 4096, 65536];
+    private static readonly int[] s_readSizes = [1, 2, 3, 7, 16, 64, 257, 4096, 65536];
+
+    private static readonly string[] s_markupFragments =
+    [
+        "<", ">", "/", "a", "b:c", " ", "=", "\"", "'", "<![CDATA[", "]]>", "<!--", "-->", "<?", "?>",
+        "&amp;", "&", ";", "&#x4E2D;", "<!DOCTYPE", "[", "]", "中", "😀", "<a>", "</a>", "<b x='1'/>",
+        new string('x', 3000), new string('n', 1100),
+    ];
+
+    private static readonly string[] s_elementNames = ["a", "w:p", "w:r", "x:y"];
+    private static readonly string[] s_attributeNames = ["id", "w:val", "x:k"];
+    private static readonly string[] s_textFragments = ["hello", " ", "&amp;", "&lt;", "&#233;", "中文", "😀", ">", "x", "\n"];
+
+    public static TheoryData<int> ReadSizes => [.. s_readSizes];
 
     [Theory]
     [MemberData(nameof(ReadSizes))]
@@ -65,11 +83,13 @@ public sealed class XmlLexerTests
     }
 
     [Fact]
-    public void Read_SkipsDoctypeWithInternalSubsetWithoutExpandingEntities()
+    public void Read_SkipsDoctypeWithoutExpandingEntitiesAndReportsIt()
     {
         const string xml = """<!DOCTYPE x [<!ENTITY a "aaaa"> <!ELEMENT x ANY>]><x>&a;</x>""";
+        using XmlLexer lexer = Create(xml, XmlLexer.DefaultReadSize);
 
-        Assert.Equal(["S1 x []", "T &a;", "E0 x"], Tokens(xml, XmlLexer.DefaultReadSize));
+        Assert.Equal(["S1 x []", "T &a;", "E0 x"], Dump(lexer));
+        Assert.True(lexer.HasDocumentTypeDeclaration);
     }
 
     [Theory]
@@ -79,21 +99,55 @@ public sealed class XmlLexerTests
         string huge = new('A', 10_000);
         string xml = $"""<root><v:shape o:gfxdata="{huge}" id="s1"><v:inner/></v:shape><next a="1"/></root>""";
 
-        List<string> tokens = Tokens(xml, readSize, maxTagBytes: 1024);
+        List<string> tokens = Tokens(xml, readSize, SmallTagLimit);
 
         Assert.Equal(
             ["S1 root []", "S2 v:shape (no attributes)", "S3/ v:inner []", "E1 v:shape", "S2/ next [a=1]", "E0 root"],
             tokens);
     }
 
-    [Fact]
-    public void Read_StreamsPastOversizedEmptyTag()
+    [Theory]
+    [MemberData(nameof(ReadSizes))]
+    public void Read_StreamsPastOversizedEmptyTag(int readSize)
     {
         string xml = $"""<root><big data="{new string('B', 5000)}"/><after/></root>""";
 
         Assert.Equal(
             ["S1 root []", "S2/ big (no attributes)", "S2/ after []", "E0 root"],
-            Tokens(xml, 64, maxTagBytes: 256));
+            Tokens(xml, readSize, SmallTagLimit));
+    }
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(1500)]
+    public void Read_CutsLongNamesTheSameWayForEveryReadSize(int nameLength)
+    {
+        string name = new('n', nameLength);
+        string expectedName = name[..Math.Min(nameLength, XmlLexer.MaxNameBytes)];
+        string xml = $"""<{name} a="{new string('x', 3000)}"><b/></{name}>""";
+
+        foreach (int readSize in s_readSizes)
+        {
+            Assert.Equal(
+                [$"S1 {expectedName} (no attributes)", "S2/ b []", $"E0 {expectedName}"],
+                Tokens(xml, readSize, SmallTagLimit));
+        }
+    }
+
+    [Fact]
+    public void Read_TracksQuotesFromTheStartOfAnOversizedTag()
+    {
+        // A quote inside the name opens a quoted run on every path, so the '>' inside it does
+        // not end the tag.
+        string xml = $"""<b"c>{new string('x', 3000)}" a="1"><d/>""";
+
+        List<string> expected = Tokens(xml, XmlLexer.DefaultReadSize, SmallTagLimit);
+        foreach (int readSize in s_readSizes)
+        {
+            Assert.Equal(expected, Tokens(xml, readSize, SmallTagLimit));
+        }
+
+        Assert.Equal("S1 b\"c (no attributes)", expected[0]);
     }
 
     [Fact]
@@ -109,6 +163,54 @@ public sealed class XmlLexerTests
         }
     }
 
+    [Theory]
+    [InlineData("<t>{0}</t>")]
+    [InlineData("<t><![CDATA[{0}]]></t>")]
+    public void Read_NeverSplitsAUtf8SequenceBetweenTextChunks(string template)
+    {
+        string xml = string.Format(CultureInfo.InvariantCulture, template, string.Concat(Enumerable.Repeat("中😀a", 40_000)));
+        using XmlLexer lexer = Create(xml, 4096);
+        int chunks = 0;
+
+        while (lexer.Read())
+        {
+            if (lexer.Kind == XmlTokenKind.Text)
+            {
+                chunks++;
+                Assert.True(Utf8.IsValid(lexer.Text), $"Chunk {chunks} is not valid UTF-8.");
+            }
+        }
+
+        Assert.True(chunks > 1);
+    }
+
+    [Theory]
+    [InlineData("<a><!--{0}--></a>")]
+    [InlineData("<a><?pi {0}?></a>")]
+    [InlineData("<a><![CDATA[{0}]]></a>")]
+    [InlineData("<!DOCTYPE a [{0}]><a></a>")]
+    [InlineData("<a></a{0}>")]
+    [InlineData("<a x=\"{0}\"></a>")]
+    [InlineData("<a>{0}</a>")]
+    public void Read_KeepsTheBufferWithinTheDefaultSizeForHugeConstructs(string template)
+    {
+        string xml = string.Format(CultureInfo.InvariantCulture, template, new string(' ', 2 * 1024 * 1024));
+        using XmlLexer lexer = Create(xml, XmlLexer.DefaultReadSize);
+
+        while (lexer.Read())
+        {
+        }
+
+        Assert.False(lexer.IsTruncated);
+        Assert.True(lexer.BufferCapacity <= XmlLexer.DefaultReadSize, $"Buffer grew to {lexer.BufferCapacity} bytes.");
+    }
+
+    [Fact]
+    public void Read_DoesNotTreatCommentOpenerFollowedByGreaterThanAsAComment()
+    {
+        Assert.Equal(["S1 a []", "E0 a"], Tokens("<a><!--><evil/>--></a>", 64));
+    }
+
     [Fact]
     public void SkipElement_SkipsNestedElementsWithTheSameName()
     {
@@ -117,13 +219,23 @@ public sealed class XmlLexerTests
 
         Assert.True(lexer.Read()); // <a>
         Assert.True(lexer.Read()); // <b>
-        lexer.SkipElement();
+        Assert.True(lexer.SkipElement());
 
         Assert.Equal(XmlTokenKind.EndElement, lexer.Kind);
         Assert.Equal("b", Encoding.UTF8.GetString(lexer.Name));
         Assert.Equal(1, lexer.Depth);
         Assert.True(lexer.Read());
         Assert.Equal("c", Encoding.UTF8.GetString(lexer.Name));
+    }
+
+    [Fact]
+    public void SkipElement_ReturnsFalseWhenInputEndsFirst()
+    {
+        using var lexer = Create("<a><b><c/>", 4);
+
+        Assert.True(lexer.Read());
+
+        Assert.False(lexer.SkipElement());
     }
 
     [Fact]
@@ -153,18 +265,6 @@ public sealed class XmlLexerTests
         Assert.Equal([0L, 3L, 5L, 9L], positions);
     }
 
-    [Fact]
-    public void OpenUtf8_TranscodesUtf16WithByteOrderMark()
-    {
-        const string xml = "<a b=\"ü\">中</a>";
-        byte[] utf16 = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(xml)];
-
-        using Stream utf8 = XmlLexer.OpenUtf8(new MemoryStream(utf16));
-        using var lexer = new XmlLexer(utf8);
-
-        Assert.Equal(["S1 a [b=ü]", "T 中", "E0 a"], Dump(lexer));
-    }
-
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -178,62 +278,92 @@ public sealed class XmlLexerTests
     }
 
     [Fact]
-    public void OpenUtf8_PassesUtf8Through()
+    public void Read_DecodesUtf16PartsOpenedThroughXmlEncoding()
     {
-        using Stream utf8 = XmlLexer.OpenUtf8(new MemoryStream(Encoding.UTF8.GetBytes("<a/>")));
+        byte[] utf16 = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("<a b=\"ü\">中</a>")];
+
+        using Stream utf8 = XmlEncoding.OpenUtf8(new MemoryStream(utf16));
         using var lexer = new XmlLexer(utf8);
 
-        Assert.Equal(["S1/ a []"], Dump(lexer));
+        Assert.Equal(["S1 a [b=ü]", "T 中", "E0 a"], Dump(lexer));
+    }
+
+    [Fact]
+    public void Constructor_RejectsATagLimitThatCannotHoldAName()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new XmlLexer(new MemoryStream(), maxTagBytes: XmlLexer.MaxNameBytes));
+    }
+
+    [Fact]
+    public void Read_ProducesSameTokensForEveryReadSizeOnRandomInput()
+    {
+        var random = new Random(20261207);
+        for (int i = 0; i < 300; i++)
+        {
+            string xml = RandomMarkup(random);
+            List<string> expected = Tokens(xml, XmlLexer.DefaultReadSize, SmallTagLimit, detailed: true);
+            foreach (int readSize in new[] { 1, 7, 64, 4096 })
+            {
+                List<string> actual = Tokens(xml, readSize, SmallTagLimit, detailed: true);
+                Assert.True(expected.SequenceEqual(actual), $"Case {i}, read size {readSize}: {xml[..Math.Min(xml.Length, 200)]}");
+            }
+        }
+    }
+
+    [Fact]
+    public void Read_MatchesXmlReaderOnRandomWellFormedInput()
+    {
+        var random = new Random(7);
+        for (int i = 0; i < 300; i++)
+        {
+            string xml = RandomWellFormedDocument(random);
+            List<string> expected = XmlReaderTokens(xml);
+            foreach (int readSize in new[] { 3, 4096 })
+            {
+                List<string> actual = Tokens(xml, readSize);
+                Assert.True(expected.SequenceEqual(actual), $"Case {i}, read size {readSize}: {xml}");
+            }
+        }
     }
 
     private static XmlLexer Create(string xml, int readSize, int maxTagBytes = XmlLexer.DefaultMaxTagBytes) =>
         new(new MemoryStream(Encoding.UTF8.GetBytes(xml)), readSize, maxTagBytes);
 
-    private static List<string> Tokens(string xml, int readSize, int maxTagBytes = XmlLexer.DefaultMaxTagBytes)
+    private static List<string> Tokens(string xml, int readSize, int maxTagBytes = XmlLexer.DefaultMaxTagBytes, bool detailed = false)
     {
         using XmlLexer lexer = Create(xml, readSize, maxTagBytes);
-        return Dump(lexer);
+        return Dump(lexer, detailed);
     }
 
-    // Renders tokens as strings and joins consecutive text chunks, because chunk boundaries
-    // depend on the read size while the decoded text must not.
-    private static List<string> Dump(XmlLexer lexer)
+    // Renders tokens as strings and joins consecutive chunks of the same kind, because chunk
+    // boundaries depend on the read size while the decoded text must not. The detailed form adds
+    // tag positions and the final flags.
+    private static List<string> Dump(XmlLexer lexer, bool detailed = false)
     {
-        var tokens = new List<string>();
-        var text = new StringBuilder();
-        void FlushText()
-        {
-            if (text.Length > 0)
-            {
-                tokens.Add("T " + text);
-                text.Clear();
-            }
-        }
-
+        var tokens = new TokenList();
         while (lexer.Read())
         {
+            string position = detailed ? $"@{lexer.TokenPosition} " : "";
             switch (lexer.Kind)
             {
-                case XmlTokenKind.Text when lexer.IsCData:
-                    FlushText();
-                    tokens.Add("C " + Encoding.UTF8.GetString(lexer.Text));
-                    break;
                 case XmlTokenKind.Text:
-                    text.Append(Decode(lexer.Text));
+                    tokens.AddText(lexer.IsCData ? Encoding.UTF8.GetString(lexer.Text) : Decode(lexer.Text), lexer.IsCData);
                     break;
                 case XmlTokenKind.StartElement:
-                    FlushText();
-                    tokens.Add($"S{lexer.Depth}{(lexer.IsEmptyElement ? "/" : "")} {Encoding.UTF8.GetString(lexer.Name)} {Attributes(lexer)}");
+                    tokens.Add($"{position}S{lexer.Depth}{(lexer.IsEmptyElement ? "/" : "")} {Encoding.UTF8.GetString(lexer.Name)} {Attributes(lexer)}");
                     break;
                 case XmlTokenKind.EndElement:
-                    FlushText();
-                    tokens.Add($"E{lexer.Depth} {Encoding.UTF8.GetString(lexer.Name)}");
+                    tokens.Add($"{position}E{lexer.Depth} {Encoding.UTF8.GetString(lexer.Name)}");
                     break;
             }
         }
 
-        FlushText();
-        return tokens;
+        if (detailed)
+        {
+            tokens.Add($"truncated={lexer.IsTruncated} doctype={lexer.HasDocumentTypeDeclaration}");
+        }
+
+        return tokens.ToList();
     }
 
     private static string Attributes(XmlLexer lexer)
@@ -257,6 +387,170 @@ public sealed class XmlLexerTests
     {
         byte[] buffer = new byte[raw.Length];
         return Encoding.UTF8.GetString(buffer, 0, Utf8XmlText.Decode(raw, buffer));
+    }
+
+    // Renders XmlReader's view of a well-formed document in the same form as Dump.
+    private static List<string> XmlReaderTokens(string xml)
+    {
+        var tokens = new TokenList();
+        var settings = new XmlReaderSettings
+        {
+            IgnoreComments = true,
+            IgnoreProcessingInstructions = true,
+            DtdProcessing = DtdProcessing.Prohibit,
+        };
+
+        using var reader = XmlReader.Create(new StringReader(xml), settings);
+        while (reader.Read())
+        {
+            switch (reader.NodeType)
+            {
+                case XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace:
+                    tokens.AddText(reader.Value, isCData: false);
+                    break;
+                case XmlNodeType.CDATA:
+                    tokens.AddText(reader.Value, isCData: true);
+                    break;
+                case XmlNodeType.Element:
+                    bool isEmpty = reader.IsEmptyElement;
+                    string start = $"S{reader.Depth + 1}{(isEmpty ? "/" : "")} {reader.Name}";
+                    var attributes = new List<string>();
+                    while (reader.MoveToNextAttribute())
+                    {
+                        attributes.Add($"{reader.Name}={reader.Value}");
+                    }
+
+                    tokens.Add($"{start} [{string.Join('|', attributes)}]");
+                    break;
+                case XmlNodeType.EndElement:
+                    tokens.Add($"E{reader.Depth} {reader.Name}");
+                    break;
+            }
+        }
+
+        return tokens.ToList();
+    }
+
+    private static string RandomMarkup(Random random)
+    {
+        var builder = new StringBuilder();
+        int count = random.Next(1, 40);
+        for (int i = 0; i < count; i++)
+        {
+            builder.Append(s_markupFragments[random.Next(s_markupFragments.Length)]);
+        }
+
+        return builder.ToString();
+    }
+
+    private static string RandomWellFormedDocument(Random random)
+    {
+        var builder = new StringBuilder();
+        builder.Append("<root xmlns:w=\"urn:w\" xmlns:x=\"urn:x\">");
+        AppendContent(builder, random, depth: 1);
+        builder.Append("</root>");
+        return builder.ToString();
+    }
+
+    private static void AppendContent(StringBuilder builder, Random random, int depth)
+    {
+        int count = random.Next(0, 6);
+        for (int i = 0; i < count; i++)
+        {
+            int choice = random.Next(5);
+            if (choice == 0 && depth < 6)
+            {
+                AppendElement(builder, random, depth);
+            }
+            else if (choice == 1)
+            {
+                builder.Append("<![CDATA[").Append(RandomText(random)).Append("]]>");
+            }
+            else if (choice == 2)
+            {
+                builder.Append("<!-- c -->");
+            }
+            else
+            {
+                builder.Append(RandomText(random));
+            }
+        }
+    }
+
+    private static void AppendElement(StringBuilder builder, Random random, int depth)
+    {
+        string name = s_elementNames[random.Next(s_elementNames.Length)];
+        builder.Append('<').Append(name);
+        foreach (string attribute in s_attributeNames)
+        {
+            if (random.Next(2) == 0)
+            {
+                string value = RandomText(random).Replace("\n", " ", StringComparison.Ordinal);
+                builder.Append(' ').Append(attribute).Append("=\"").Append(value).Append('"');
+            }
+        }
+
+        if (random.Next(3) == 0)
+        {
+            builder.Append("/>");
+            return;
+        }
+
+        builder.Append('>');
+        AppendContent(builder, random, depth + 1);
+        builder.Append("</").Append(name).Append('>');
+    }
+
+    private static string RandomText(Random random)
+    {
+        var builder = new StringBuilder();
+        int count = random.Next(1, 8);
+        for (int i = 0; i < count; i++)
+        {
+            builder.Append(s_textFragments[random.Next(s_textFragments.Length)]);
+        }
+
+        return builder.ToString();
+    }
+
+    // Collects rendered tokens and joins consecutive text of the same kind.
+    private sealed class TokenList
+    {
+        private readonly List<string> _tokens = [];
+        private readonly StringBuilder _text = new();
+        private bool _textIsCData;
+
+        public void Add(string token)
+        {
+            FlushText();
+            _tokens.Add(token);
+        }
+
+        public void AddText(string text, bool isCData)
+        {
+            if (_text.Length > 0 && _textIsCData != isCData)
+            {
+                FlushText();
+            }
+
+            _textIsCData = isCData;
+            _text.Append(text);
+        }
+
+        public List<string> ToList()
+        {
+            FlushText();
+            return _tokens;
+        }
+
+        private void FlushText()
+        {
+            if (_text.Length > 0)
+            {
+                _tokens.Add((_textIsCData ? "C " : "T ") + _text);
+                _text.Clear();
+            }
+        }
     }
 
     private sealed class OneBytePerReadStream(byte[] data) : MemoryStream(data)

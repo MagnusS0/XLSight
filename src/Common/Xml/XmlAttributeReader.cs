@@ -7,7 +7,8 @@ namespace Sight.Common.Xml;
 /// </summary>
 /// <remarks>
 /// Values are returned raw, without quotes and without entity decoding. Enumeration stops at the
-/// first malformed attribute, so a damaged tag yields the attributes before the damage.
+/// first malformed attribute, so a damaged tag yields the attributes before the damage. Repeated
+/// attributes are all returned in document order.
 /// </remarks>
 [StructLayout(LayoutKind.Auto)]
 internal ref struct XmlAttributeReader
@@ -54,6 +55,13 @@ internal ref struct XmlAttributeReader
         }
 
         ReadOnlySpan<byte> name = rest[..equals].TrimEnd(" \t\r\n"u8);
+        if (name.ContainsAny(" \t\r\n"u8))
+        {
+            // An attribute without a value, such as "a" in <x a b="1">, is malformed.
+            _remaining = default;
+            return false;
+        }
+
         ReadOnlySpan<byte> afterEquals = rest[(equals + 1)..].TrimStart(" \t\r\n"u8);
         if (afterEquals.IsEmpty || afterEquals[0] is not ((byte)'"' or (byte)'\''))
         {
