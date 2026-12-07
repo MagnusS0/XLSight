@@ -1,9 +1,9 @@
-using System.Buffers;
 using System.Globalization;
 using System.Text;
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
+using static DocSight.Tests.TestSupport.Tbl;
 
 namespace DocSight.Tests.Markdown;
 
@@ -93,16 +93,93 @@ public sealed class AllocationTests
         Assert.True(Math.Abs(longBytes - shortBytes) < 16 * 1024, $"short: {shortBytes} bytes, long: {longBytes} bytes");
     }
 
-    private sealed class DiscardingWriter : IBufferWriter<byte>
+    // Tables of every kind: buffered, with spans and merges, nested, a layout container, and a header row.
+    private static string Tables(int count)
     {
-        private readonly byte[] _buffer = new byte[1 << 20];
-
-        public void Advance(int count)
+        var body = new StringBuilder();
+        for (int i = 0; i < count; i++)
         {
+            string n = i.ToString(CultureInfo.InvariantCulture);
+            body.Append(Table(
+                Row("Item " + n, "Qty"),
+                Row("bolt | " + n, "4"),
+                Tr(Cell("wide " + n, Span(2))),
+                Tr(Cell("top", VMergeRestart), Tc(PT("nested") + Table(Row("a", "b"), Row("c", n)))),
+                Tr(Cell("", VMergeContinue), Tc(PWith("<w:numPr><w:numId w:val=\"1\"/></w:numPr>", R("item " + n)) + P(R("x"), "<w:r><w:br/></w:r>", R("y"))))));
+            body.Append(Table(Tr(Tc(PT("layout " + n) + PT("second")))));
+            body.Append(PT("between " + n));
         }
 
-        public Memory<byte> GetMemory(int sizeHint = 0) => _buffer;
+        return body.ToString();
+    }
 
-        public Span<byte> GetSpan(int sizeHint = 0) => _buffer;
+    [Fact]
+    public void MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfTablesAfterWarmUp()
+    {
+        byte[] small = Docx(Tables(50));
+        byte[] large = Docx(Tables(5_000));
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(small);
+            _ = Allocated(large);
+        }
+
+        long smallBytes = Allocated(small);
+        long largeBytes = Allocated(large);
+
+        Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
+    }
+
+    [Fact]
+    public void MD_LIM_01_AllocationDoesNotGrowWithTheSizeOfOneTableAfterWarmUp()
+    {
+        byte[] small = Docx(Numbered(40, 6));
+        byte[] large = Docx(Numbered(60_000, 6));
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(small);
+            _ = Allocated(large);
+        }
+
+        long smallBytes = Allocated(small);
+        long largeBytes = Allocated(large);
+
+        Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
+    }
+
+    [Fact]
+    public void MD_LIM_01_AllocationDoesNotGrowWithTheSizeOfOneRowOrCellAfterWarmUp()
+    {
+        byte[] small = Docx(Table(2, Tr(Tc(PT("x")), Cell("y"))));
+        byte[] wideRow = Docx(Table(0, Tr(string.Concat(Enumerable.Repeat(Cell("x"), 20_000))), Tr(string.Concat(Enumerable.Repeat(Cell("y"), 20_000)))));
+        byte[] bigCell = Docx(Table(2, Tr(Tc(string.Concat(Enumerable.Repeat(PT("paragraph of a very large cell"), 20_000))), Cell("y"))));
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(small);
+            _ = Allocated(wideRow);
+            _ = Allocated(bigCell);
+        }
+
+        long smallBytes = Allocated(small);
+
+        Assert.True(Math.Abs(Allocated(wideRow) - smallBytes) < 16 * 1024);
+        Assert.True(Math.Abs(Allocated(bigCell) - smallBytes) < 16 * 1024);
+    }
+
+    [Fact]
+    public void MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfEmptyRowsAfterWarmUp()
+    {
+        byte[] small = Docx(Table(1, string.Concat(Enumerable.Repeat("<w:tr><w:tc><w:p/></w:tc></w:tr>", 100))));
+        byte[] large = Docx(Table(1, string.Concat(Enumerable.Repeat("<w:tr><w:tc><w:p/></w:tc></w:tr>", 300_000))));
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(small);
+            _ = Allocated(large);
+        }
+
+        long smallBytes = Allocated(small);
+        long largeBytes = Allocated(large);
+
+        Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
     }
 }

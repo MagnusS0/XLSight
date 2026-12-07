@@ -6,11 +6,12 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 
 > [!NOTE]
 > DocSight is in development. The converter writes headings, paragraphs, hard breaks, emphasis and
-> escaping, links and bookmark anchors, field results, check boxes, and the accepted view of
-> tracked changes. It drops hidden text and the placeholder text of content controls. It does not
-> yet write tables, lists, footnotes, images, text boxes, charts or math. Table cells appear as
-> plain paragraphs, and drawings and note references give nothing. The contract page lists what the
-> finished converter writes.
+> escaping, links and bookmark anchors, field results, check boxes, tables (as pipe tables) and the
+> accepted view of tracked changes. It drops hidden text and the placeholder text of content
+> controls. It does not yet write lists, footnotes, images, text boxes, charts or math. A list item
+> in a table cell starts with a bullet, a list item outside a table is a plain paragraph, and
+> drawings and note references give nothing. The contract page lists what the finished converter
+> writes.
 
 ## Convert a file
 

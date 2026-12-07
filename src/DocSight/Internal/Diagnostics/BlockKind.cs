@@ -9,6 +9,6 @@ internal enum BlockKind : byte
     /// <summary>A heading.</summary>
     Heading,
 
-    /// <summary>A table. Until tables have their own rendering, the first paragraph of a table stands for the table.</summary>
+    /// <summary>A table. The first unit that DocSight writes for a table carries the block. An unwrapped layout table (MD-TBL-08) is one block too.</summary>
     Table,
 }

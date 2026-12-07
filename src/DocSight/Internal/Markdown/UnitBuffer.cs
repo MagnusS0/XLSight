@@ -43,6 +43,9 @@ internal sealed class UnitBuffer : IDisposable
         Length += rune.EncodeToUtf8(_data.AsSpan(Length));
     }
 
+    /// <summary>Removes the last <paramref name="count"/> bytes.</summary>
+    public void Shrink(int count) => Length -= count;
+
     /// <summary>Appends <paramref name="count"/> zero bytes, for the caller to overwrite with <see cref="Overwrite"/>.</summary>
     public void Reserve(int count)
     {

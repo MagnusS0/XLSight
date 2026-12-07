@@ -66,10 +66,10 @@ internal sealed class DeviationRecorder : IDisposable
     /// which the last pending entry carries.
     /// </summary>
     /// <param name="hasVisibleContent">Whether the paragraph produced any output.</param>
-    /// <param name="feature">The parity feature that loses one block when the paragraph vanishes, such as <c>paragraphs</c> or <c>h2</c>.</param>
-    public void EndParagraph(bool hasVisibleContent, string feature)
+    /// <param name="feature">The parity feature that loses one block when the paragraph vanishes, such as <c>paragraphs</c> or <c>h2</c>, or <see langword="null"/> for a paragraph in a table cell, which is no block.</param>
+    public void EndParagraph(bool hasVisibleContent, string? feature)
     {
-        if (hasVisibleContent || _pendingRule is null)
+        if (hasVisibleContent || _pendingRule is null || feature is null)
         {
             FlushPending(feature: null, delta: 0);
         }

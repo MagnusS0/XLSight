@@ -220,10 +220,18 @@ public sealed class HeadingTests
     }
 
     [Fact]
-    public void MD_BLK_03_HeadingStyledParagraphInATableCellIsWrittenAsAPlainParagraph()
+    public void MD_TBL_05_HeadingStyledParagraphInADataTableCellIsBoldText()
     {
-        string table = "<w:tbl><w:tr><w:tc>" + PWith(UseHeading1, R("Cell title", "<w:b/>")) + "</w:tc></w:tr></w:tbl>";
+        string table = "<w:tbl><w:tr><w:tc>" + PWith(UseHeading1, R("Cell title")) + "</w:tc><w:tc>" + PT("other") + "</w:tc></w:tr></w:tbl>";
 
-        Assert.Equal("**Cell title**\n", Convert(table, Styles(Heading(1))));
+        Assert.Equal("|  |  |\n| --- | --- |\n| **Cell title** | other |\n", Convert(table, Styles(Heading(1))));
+    }
+
+    [Fact]
+    public void MD_TBL_08_HeadingStyledParagraphInALayoutCellStaysAHeading()
+    {
+        string table = "<w:tbl><w:tr><w:tc>" + PWith(UseHeading1, R("Cell title")) + "</w:tc></w:tr></w:tbl>";
+
+        Assert.Equal("# Cell title\n", Convert(table, Styles(Heading(1))));
     }
 }

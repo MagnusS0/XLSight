@@ -29,8 +29,9 @@ Terms:
 - a top-level block (including a code block and a table that fits the table buffer). A block quote of one paragraph is a top-level block;
 - one paragraph of a merged block quote ([MD-BLK-11](#md-blk-11)). DocSight writes the paragraph with its `> ` prefixes and the `>` separator line before it. A cut between two paragraphs leaves a shorter, valid quote;
 - one list item, without its nested items (each nested item is a unit of its own);
-- one row of a table that overflowed the table buffer ([MD-LIM-03](#md-lim-03));
-- one flattened block of one cell, when a single row is larger than the table buffer. DocSight writes the block with the opening `| ` of the cell if it is the first one, and joins it to the previous block with `<br>`. The closing ` |` of the cell and the row come with the closing bytes below ([MD-LIM-03](#md-lim-03));
+- the header row and the delimiter row of a table that overflowed the table buffer, as one unit, and then each row of that table ([MD-LIM-03](#md-lim-03));
+- the cells that DocSight had buffered when a single row grew larger than the table buffer, as one unit. DocSight writes the start of the row, the buffered cells, and the text that the open cell has so far;
+- one flattened block of one cell, when a single row is larger than the table buffer. DocSight writes the block with the bytes that come before it: the start of the row, the closing ` |` of the cell before it, and the opening space of the cell. It joins the block to the previous block of the same cell with `<br>`. The closing ` |` of the cell and the row come with the closing bytes below ([MD-LIM-03](#md-lim-03));
 - one source paragraph of a code block written in indented form ([MD-BLK-12](#md-blk-12));
 - one piece of link text, when a single link is larger than the paragraph buffer. DocSight writes the piece as a complete link, `[piece](destination)`. The next piece opens the same destination again ([MD-LIM-02](#md-lim-02));
 - one piece of a single run that is larger than the paragraph buffer. DocSight ends the piece at the last whitespace in the run, or at a code point boundary if the run has none ([MD-LIM-02](#md-lim-02));
@@ -362,15 +363,22 @@ Nesting is relative to the first item of a list run. That item is a root item, a
 ```
 
 <a id="md-tbl-02"></a>**MD-TBL-02 Header row.** DocSight chooses the header row in this order:
-1. If the first row has `trPr/tblHeader`, that row is the header. Only the first row can be a header.
-2. If no row has that marker, DocSight promotes the first row when all of these are true:
-   - The row has no merged cell.
-   - The row width equals the most common width of the next 50 rows.
-   - Every label has at most 64 characters.
-   - The cells below it in a column share one type (number, date, boolean, text) in at least 9 of 10 non-empty cells, and the first-row cell does not have that type.
+1. If the first row has `trPr/tblHeader`, that row is the header. A value of `0`, `false`, `off` or `none` switches the marker off. Only the first row can be a header, also when Word marks more rows.
+2. If the first row has no marker, DocSight promotes it when all of these are true. The checks read the plain text of the cells. A cell with a heading, a list item or a nested table has no plain text.
+   - The table has at least two rows (after [MD-TBL-04](#md-tbl-04)). The first row has no cell with a span, and no vertical merge reaches the second row from it.
+   - The first row has the most common width of the next 50 rows. Fills and spans count as columns. If two widths are equally common, the wider one counts.
+   - The last column with text in the 51 rows is not past the last column of the first row. Every label in the columns up to it has text (the first column can be empty, as in an index column), has one line, and differs from the labels before it (compared in lower case).
+   - The columns decide. A column is *typed* when at least 9 of 10 of its non-empty cells below the label have one type, checked in the order number, boolean, date, text. A typed column of numbers, booleans or dates under a label of text votes for the header. Such a column under a label that is not text votes against it. When any column voted, the first row is the header if more columns voted for it than against it.
+   - When no column voted, a label that recurs among the cells below it in its column makes the first row data. Otherwise the first row is the header when every label has at most 64 characters.
 3. Otherwise the header is an empty row of `|  |` cells, followed by `| --- |`.
 
-<a id="md-tbl-03"></a>**MD-TBL-03 Merged cells.** A cell with `gridSpan` N renders its content in the first column. The N-1 covered columns render as empty cells. A `vMerge` continuation cell renders as empty. DocSight does not repeat spans. A `vMerge` continue with no restart above starts a merge (Word behavior). DocSight matches merges by grid column index, so `gridBefore` and `gridAfter` shift correctly.
+The types are: a number (an optional sign and `%` suffix, digits with `,`, `_` or space as separators, either decimal mark, an exponent), a boolean (`true`, `false`, `yes`, `no`, in any case), a date or time (three numeric parts split by `-`, `/` or `.`, with an optional time, or a bare clock time), and text for everything else.
+
+**Deviation from anydoc:** none. This is the rule of anydoc (`resolve_header_rows`), which an earlier version of this contract summarized in part. A table that overflows the table buffer decides on the buffered rows ([MD-LIM-03](#md-lim-03)).
+
+<a id="md-tbl-03"></a>**MD-TBL-03 Merged cells.** A cell with `gridSpan` N renders its content in the first column. The N-1 covered columns render as empty cells. A `vMerge` continuation cell renders as empty. DocSight does not repeat spans. A `vMerge` continuation covers its cell only when the row above has a cell in the same grid column. Otherwise (the first row, or a row above that is shorter) the cell starts a merge and DocSight keeps its content. DocSight matches merges by grid column index, so `gridBefore` and `gridAfter` shift correctly. A covered cell has no content: DocSight drops its paragraphs and nested tables.
+
+DocSight lays out at most 1000 grid columns. A `gridSpan`, `gridBefore` or `gridAfter` above that, or a value that does not fit an integer, counts as 1000. A value that is not a number is 1 for `gridSpan` and 0 for the others. A row with cells beyond column 1000 folds their text into the last column, separated by `<br>`.
 
 A legacy `hMerge` continuation cell folds into the cell that starts the merge. DocSight appends its content to the origin cell, separated by `<br>`, and renders the covered column as an empty cell.
 
@@ -382,7 +390,11 @@ A legacy `hMerge` continuation cell folds into the cell that starts the merge. D
 | legacy start<br>legacy cont |  |  |
 ```
 
-<a id="md-tbl-04"></a>**MD-TBL-04 Trailing blank rows and columns.** DocSight removes trailing rows and columns that are completely empty and not covered by a span. Interior blank rows and columns stay. A table that has no content after trimming produces no output.
+The first table is the output for a first row that has `tblHeader`. Without the marker, a first row with a merged cell is not a header ([MD-TBL-02](#md-tbl-02)), so the header is empty.
+
+<a id="md-tbl-04"></a>**MD-TBL-04 Trailing blank rows and columns.** DocSight removes trailing rows whose cells are all empty, also when a span or a merge covers them. It removes trailing columns that are completely empty and not covered by a span. Interior blank rows and columns stay. A table that has no content after trimming produces no output. Text that DocSight drops (a placeholder, hidden text) is content in anydoc, so a trailing row or column that holds only such text is blank in DocSight and not in anydoc.
+
+**Deviation from anydoc:** the deviation sidecar reports the cells that this difference adds or removes.
 
 <a id="md-tbl-05"></a>**MD-TBL-05 Cell flattening.** A cell is one line. DocSight flattens each block in the cell as follows:
 
@@ -391,7 +403,7 @@ A legacy `hMerge` continuation cell folds into the cell that starts the merge. D
 | Paragraph | inline content |
 | Heading | `**text**` |
 | List item | `• text` (bullet), `1. text`, or the literal marker; one line per item |
-| Nested table | one line per non-empty row, cells joined with ` / ` |
+| Nested table | one line per non-empty row, cells joined with ` / `. A cell that is empty, or covered by a span or merge, stays in the line as an empty slot, so that values keep their columns. The blocks of a nested cell are joined with `<br>`. |
 | Code block | one code span |
 | Math block | inline math ([MD-MTH-01](#md-mth-01)) |
 | Block quote | its blocks flattened |
@@ -399,15 +411,21 @@ A legacy `hMerge` continuation cell folds into the cell that starts the merge. D
 
 The delimiter of a code span is the shortest run of backticks that is longer than every backtick run in the content. If the content starts or ends with a backtick, one space pads each side. Newlines in code become spaces.
 
-DocSight joins the flattened lines of a cell with `<br>`. It trims whitespace at the edges of each line and removes empty lines.
+DocSight joins the flattened lines of a cell with `<br>`. It trims whitespace at the edges of each line and removes empty lines. A heading in a cell is bold text, whatever its level.
+
+A paragraph is a list item when it has a numbering instance (`w:numPr` with a `w:numId` other than 0). Until the numbering rules apply in cells, DocSight writes `• ` for every list item.
 
 <a id="md-tbl-06"></a>**MD-TBL-06 Line breaks in cells.** A hard break in a cell is `<br>`. A raw newline never appears in a cell.
 
 <a id="md-tbl-07"></a>**MD-TBL-07 Pipes in cells.** `|` in text is `\|`. In code spans, `\|` is also used, and DocSight doubles a backslash run before the pipe so that the escape holds. Link destinations encode `|` as `%7C` ([MD-LNK-02](#md-lnk-02)).
 
-<a id="md-tbl-08"></a>**MD-TBL-08 Layout tables.** A table with exactly one row and one column, and no span, is a layout container. DocSight writes its content as normal blocks and no pipe table. Tables with more than one cell always render as data tables. If the first cell overflows the table buffer ([MD-LIM-03](#md-lim-03)) and the table grid has one column, DocSight unwraps the table and writes the cell content as normal blocks as it reads them. If the grid has more than one column, or no grid, DocSight renders a normal pipe table, and the cell content follows [MD-TBL-05](#md-tbl-05).
+<a id="md-tbl-08"></a>**MD-TBL-08 Layout tables.** A table with exactly one row, one cell and a grid of at most one column, and no span, merge or fill, is a layout container. DocSight writes its content as normal blocks and no pipe table. Tables with more than one cell always render as data tables, and so does a table whose grid has two or more columns. DocSight cannot tell that a table is a layout container until the table has ended, so it keeps the first cell twice while the table is a candidate: as the text of a cell, and as normal blocks. A table that gets a second cell or a second row is a data table, and DocSight drops the normal blocks.
 
-**Deviation from anydoc:** anydoc declares this behavior but never marks `.docx` tables as layout. A one-cell table stays a one-column table with an empty header. DocSight unwraps it so the content reads as normal blocks.
+A nested table inside a layout container is written as paragraphs: one for each non-empty row, in the form of [MD-TBL-05](#md-tbl-05), because DocSight flattens the table before it knows that its container is a layout container. A nested table that DocSight reads after the container has overflowed is a normal table.
+
+If the first cell overflows the table buffer ([MD-LIM-03](#md-lim-03)) and the table grid has one column, DocSight unwraps the table and writes the cell content as normal blocks as it reads them. DocSight then writes the content of every later cell of the table as normal blocks too. If the grid has more than one column, or no grid, DocSight renders a normal pipe table, and the cell content follows [MD-TBL-05](#md-tbl-05).
+
+**Deviation from anydoc:** anydoc declares this behavior but never marks `.docx` tables as layout. A one-cell table stays a one-column table with an empty header. DocSight unwraps it so the content reads as normal blocks. The deviation sidecar reports one `structure` entry each for the loss of a table, of its header row and of its cells (a cell for the empty header and one for each row), and one for each block that DocSight writes ([MD-TBL-08](#md-tbl-08)).
 
 <a id="md-tbl-09"></a>**MD-TBL-09 Blank lines around tables.** DocSight always separates a table from adjacent blocks with a blank line, because GFM ends a table at the first line without a pipe.
 
@@ -434,7 +452,7 @@ A `w:sdt` that wraps `w:tr` elements is also transparent. DocSight renders the r
 
 **Deviation from anydoc:** anydoc writes no checkbox state; it keeps only the glyph text of the control, and a legacy checkbox produces nothing. DocSight writes the state because form state is content that an AI agent needs.
 
-<a id="md-spc-04"></a>**MD-SPC-04 Tracked changes.** DocSight renders the accepted view, which equals what Word shows after Accept All. `w:ins` and `w:moveTo` content is kept. `w:del`, `w:moveFrom`, `w:delText`, and all `*Change` property history elements are ignored. If a paragraph mark has a tracked deletion (`w:del` in `w:pPr/w:rPr`), DocSight merges the paragraph with the next one: the content of the paragraph with the deleted mark joins the following paragraph, and the merged paragraph takes the properties of the paragraph whose mark survives (the later one: style, heading level, numbering, and so on). A chain of such paragraphs merges into the last paragraph of the chain. A paragraph with a deleted mark that has no following paragraph in its container (last in a cell, text box, or note, or before a table) is an ordinary paragraph. DocSight holds the chain in the paragraph buffer. If the chain fills the buffer, DocSight writes the content so far as a paragraph with the properties of the latest paragraph it has read, and the chain continues in a new block ([MD-LIM-02](#md-lim-02)). If a table row has a tracked deletion (`w:del` in `w:trPr`), DocSight writes no row.
+<a id="md-spc-04"></a>**MD-SPC-04 Tracked changes.** DocSight renders the accepted view, which equals what Word shows after Accept All. `w:ins` and `w:moveTo` content is kept. `w:del`, `w:moveFrom`, `w:delText`, and all `*Change` property history elements are ignored. If a paragraph mark has a tracked deletion (`w:del` in `w:pPr/w:rPr`), DocSight merges the paragraph with the next one: the content of the paragraph with the deleted mark joins the following paragraph, and the merged paragraph takes the properties of the paragraph whose mark survives (the later one: style, heading level, numbering, and so on). A chain of such paragraphs merges into the last paragraph of the chain. A paragraph with a deleted mark that has no following paragraph in its container (last in a cell, text box, or note, or before a table) is an ordinary paragraph. DocSight holds the chain in the paragraph buffer. If the chain fills the buffer, DocSight writes the content so far as a paragraph with the properties of the latest paragraph it has read, and the chain continues in a new block ([MD-LIM-02](#md-lim-02)). If a table row has a tracked deletion (`w:del` in `w:trPr`), DocSight writes no row. The row does not count for the grid, for the header, or for vertical merges, and its text is dropped. The deviation sidecar reports the text of the row, and one `structure` entry for the cells that anydoc writes for the row.
 
 **Deviation from anydoc:** anydoc does not read tracked deletions of paragraph marks and table rows, so deleted paragraphs stay separate and deleted rows stay in the table. DocSight applies them so that the output matches the accepted view in Word.
 
@@ -568,7 +586,7 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 | Limit | What it bounds | Effect on output | Rules |
 |---|---|---|---|
 | Paragraph buffer | Bytes of one paragraph, code block, or paragraph-merge chain | Conservative escaping, pieces, indented code, split merge chain | [MD-LIM-02](#md-lim-02), [MD-ESC-03](#md-esc-03), [MD-BLK-12](#md-blk-12), [MD-SPC-04](#md-spc-04) |
-| Table buffer | Rows and bytes of one table | Row streaming with fixed decisions, cell-by-cell streaming of a row that is too large | [MD-LIM-03](#md-lim-03), [MD-TBL-02](#md-tbl-02), [MD-TBL-04](#md-tbl-04), [MD-TBL-08](#md-tbl-08) |
+| Table buffer | 256 rows and 256 KiB of one table | Row streaming with fixed decisions, cell-by-cell streaming of a row that is too large | [MD-LIM-03](#md-lim-03), [MD-TBL-02](#md-tbl-02), [MD-TBL-04](#md-tbl-04), [MD-TBL-08](#md-tbl-08) |
 | `MaxOutputBytes` | Total output bytes | Truncation at a flush unit, then a notice | [MD-DOC-06](#md-doc-06) |
 | Notes table | Notes recorded by the notes pre-pass | A note beyond the limit is dropped with its references | [MD-LIM-04](#md-lim-04), [MD-NOTE-02](#md-note-02) |
 | Nesting caps | Depth of the element context, frame, and field stacks | Reading stops with a limit error | [MD-LIM-05](#md-lim-05) |
@@ -584,14 +602,17 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 
 **Deviation from anydoc:** anydoc holds the whole document, so its partner search always reaches the end of the line. DocSight may write a backslash that anydoc omits, in a line longer than the buffer.
 
-<a id="md-lim-03"></a>**MD-LIM-03 Table buffer.** DocSight buffers a table until it ends or exceeds the table buffer (rows or bytes). An overflowed table continues row by row. These rules change:
-- The header is decided on the buffered rows ([MD-TBL-02](#md-tbl-02)). DocSight does not read the 50-row window past the buffer.
+<a id="md-lim-03"></a>**MD-LIM-03 Table buffer.** DocSight buffers a table until it ends or exceeds the table buffer. The buffer holds at most 256 rows and 256 KiB. The 256 KiB count the text of the cells, 32 bytes for each cell and 24 bytes for each row, so a table of many empty cells also reaches the limit. An overflowed table continues row by row. These rules change:
+- The header is decided on the buffered rows ([MD-TBL-02](#md-tbl-02)). DocSight does not read the 50-row window past the buffer. If the first row is the one that overflows, the header is empty, also when Word marks the row as a header: a cut inside the row would otherwise leave a header row without its delimiter row.
 - DocSight does not trim trailing blank rows or columns ([MD-TBL-04](#md-tbl-04)), and it writes the table even if it has no content so far.
 - The column count is the width of the table grid, or the widest buffered row if the table has no grid. A later row with more cells folds the extra cells into the last column, separated by `<br>`. A row with fewer cells gets empty cells.
-- A single row that is larger than the table buffer is written cell by cell. Each flattened block of a cell is a flush unit ([MD-DOC-06](#md-doc-06)), and DocSight keeps the closing bytes of the cell and the row in reserve. This happens, for example, when a whole document sits in one layout cell.
+- A single row that is larger than the table buffer is written cell by cell. The cells that DocSight had buffered are one flush unit, and each later flattened block of a cell is a flush unit ([MD-DOC-06](#md-doc-06)). DocSight keeps the closing bytes of the cell and the row in reserve. This happens, for example, when a whole document sits in one layout cell.
+- A text that is larger than the whole table buffer is not split, unless it is the line of a nested table. A line of a nested row that does not fit the buffer is written as several blocks of the cell, in parts that never end after a backslash or inside `<br>`.
 - A one-column table whose first cell overflows is unwrapped to blocks ([MD-TBL-08](#md-tbl-08)). A table with more than one column that overflows is a normal pipe table.
 
-**Deviation from anydoc:** anydoc sees the whole table before it decides the header and the columns. DocSight decides on the buffered prefix and keeps the decision.
+**Sizing.** A table that fills the buffer makes one conversion rent about 2 MiB at most: the 256 KiB arena, 256 KiB for the cell records (8192 cells of 32 bytes), a unit buffer for the table (up to 512 KiB), the log of the first cell of a layout candidate (up to 256 KiB), and the output gate, which can hold one table unit (up to 512 KiB). The paragraph buffer needs about 0.3 MiB. A conversion with no table rents none of the table memory, and memory does not depend on the number of tables or on the size of one table. The target of 64 concurrent conversions in 256 MB leaves 4 MiB for each conversion, so these sizes keep a margin of 2 to 1.
+
+**Deviation from anydoc:** anydoc sees the whole table before it decides the header and the columns. DocSight decides on the buffered prefix and keeps the decision. The deviation sidecar reports the cells of the trailing blank rows that anydoc trims and DocSight has already written.
 
 <a id="md-lim-04"></a>**MD-LIM-04 Notes table.** The notes pre-pass records the id of each blank note and the id of each note it keeps. If the notes parts hold more notes than the limit, DocSight drops the notes beyond the limit and their references, as for a blank note ([MD-NOTE-02](#md-note-02)).
 

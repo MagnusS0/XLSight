@@ -40,8 +40,8 @@ internal sealed class DocxConversion : IDisposable
         _limits = package.Limits;
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver);
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes);
-        _writer = new MarkdownBlockWriter(_gate);
-        _body = new BodyReader(new OoxmlReader(part), styles, relationships, _writer, _buffer, _cleaner, options.Deviations);
+        _writer = new MarkdownBlockWriter(_gate, options.Deviations);
+        _body = new BodyReader(new OoxmlReader(part), styles, relationships, _writer, _buffer, _cleaner, _limits, options.Deviations);
     }
 
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
@@ -113,7 +113,7 @@ internal sealed class DocxConversion : IDisposable
         catch (DocSightException)
         {
             // The unit that the gate holds back is complete, so the output before the error ends at a flush unit.
-            _gate.Finish();
+            _gate.Finish(closeOpenConstructs: true);
             // A conversion that failed takes no more output.
             _status = ConversionStatus.Truncated;
             throw;

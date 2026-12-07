@@ -44,7 +44,7 @@ internal static class MarkdownEscaper
             bool nextNonSpace = hasNext ? !Rune.IsWhiteSpace(next) : options.TrailingActive || options.TrailingNonSpace;
             var around = new Neighbours(previous, next, hasNext, startOfLine, nextNonSpace);
 
-            switch (Decide(current, text, index, around, options, out int digitsEnd))
+            switch (Decide(current, text, index, around, options, context, out int digitsEnd))
             {
                 case EscapeAction.Backslash:
                     destination.WriteByte((byte)'\\');
@@ -72,7 +72,7 @@ internal static class MarkdownEscaper
         anchors.WriteInsideUpTo(baseOffset + text.Length, destination);
     }
 
-    private static EscapeAction Decide(Rune current, ReadOnlySpan<byte> text, int index, in Neighbours around, in EscapeOptions options, out int digitsEnd)
+    private static EscapeAction Decide(Rune current, ReadOnlySpan<byte> text, int index, in Neighbours around, in EscapeOptions options, InlineContext context, out int digitsEnd)
     {
         digitsEnd = 0;
         if (current.Value >= 0x80)
@@ -98,6 +98,9 @@ internal static class MarkdownEscaper
                 return ToAction(around.HasNext && around.Next.Value < 0x80 && (char.IsAsciiLetter((char)around.Next.Value) || around.Next.Value is '/' or '!' or '?'));
             case '!':
                 return ToAction(!around.HasNext && options.TrailingActive);
+            case '|':
+                // A row is split into cells before the text is parsed, so a pipe is syntax in a cell (MD-TBL-07).
+                return ToAction(context == InlineContext.Cell);
             case '&':
                 return EntityAhead(text[index..]) ? EscapeAction.Entity : EscapeAction.Copy;
             default:

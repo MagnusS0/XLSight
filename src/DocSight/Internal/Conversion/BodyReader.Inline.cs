@@ -6,27 +6,23 @@ using DocSight.Internal.Xml;
 
 namespace DocSight.Internal.Conversion;
 
-// Fields, links, content controls, check boxes, bookmark anchors and deleted table rows.
+// Fields, links, content controls, check boxes and bookmark anchors.
 internal sealed partial class BodyReader
 {
-    // Set on the row element, so that the end of the row undoes the deletion (MD-SPC-04).
-    private const byte FlagRowDeleted = 32;
 
     private readonly FieldStack _fields = new();
     private readonly ControlState[] _controls = new ControlState[OoxmlReader.MaxElementDepth + 1];
-    private readonly int[] _rowDepths = new int[OoxmlReader.MaxElementDepth + 1];
     private readonly StringBuilder? _tocOurs;
     private readonly StringBuilder? _tocAnydoc;
     private readonly StringBuilder? _checkboxGlyph;
 
     private byte[] _destination;
     private int _controlTop;
-    private int _rowTop;
 
     // How many enclosing constructs hide the text they contain. Each one counts separately because each reports a different rule.
     private int _placeholderDepth;
     private int _checkboxDepth;
-    private int _deletedRows;
+
 
     // Table of contents (MD-SPC-07): the fields and content controls that are open, and the page numbers inside them that are dropped.
     private int _tocDepth;
@@ -378,28 +374,6 @@ internal sealed partial class BodyReader
         else
         {
             _pendingAnchors.Add(name);
-        }
-    }
-
-    // ---- Table rows (MD-SPC-04) ----
-
-    // The row has a tracked deletion: the accepted view has no such row, so its text is not shown.
-    private void MarkRowDeleted()
-    {
-        int row = _rowDepths[_rowTop - 1];
-        if ((_depthFlags[row] & FlagRowDeleted) == 0)
-        {
-            _depthFlags[row] |= FlagRowDeleted;
-            _deletedRows++;
-        }
-    }
-
-    private void EndRow(int depth)
-    {
-        _rowTop--;
-        if ((_depthFlags[depth] & FlagRowDeleted) != 0)
-        {
-            _deletedRows--;
         }
     }
 

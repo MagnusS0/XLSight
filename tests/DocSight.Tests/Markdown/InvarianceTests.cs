@@ -6,6 +6,7 @@ using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
+using static DocSight.Tests.TestSupport.Tbl;
 
 namespace DocSight.Tests.Markdown;
 
@@ -38,6 +39,24 @@ public sealed class InvarianceTests
         PT("1. numbered * star _ under ` tick [x] $5 \\ back") + PT("- dash"),
         "<w:tbl><w:tr><w:tc>" + PT("cell a") + "</w:tc><w:tc>" + PT("cell b") + "</w:tc></w:tr></w:tbl>" + PT("after table"),
         PT(string.Join(' ', Enumerable.Repeat("long paragraph text", 120))),
+        PT("before") + Table(Row("Item", "Qty"), Row("a|b `x` [l]", "4"), Tr(Cell("wide", Span(2))), Tr(Cell("m", VMergeRestart), Cell("n")), Tr(Cell("hidden", VMergeContinue), Cell("o"))) + PT("after"),
+        Table(2, TrWith(HeaderRow, Cell("h1"), Cell("h2")), Tr(Tc(P(R("a"), "<w:r><w:br/></w:r>", R("b", "<w:b/>")) + PWith("<w:pStyle w:val=\"Heading1\"/>", R("title"))), Tc(Table(Row("x", "y"), Row("", "z"))))),
+        Table(Tr(Tc(PT("layout paragraph") + PWith("<w:pStyle w:val=\"Heading1\"/>", R("layout heading")) + Table(Row("n", "m"))))) + PT("after layout"),
+        Table(Row("a", "b"), TrWith(DeletedRow, Cell("gone"), Cell("x")), Tr(Sdt(string.Empty, Cell("c")), "<w:customXml w:element=\"c\">" + Cell("d") + "</w:customXml>")),
+        Table(TrWith("<w:gridBefore w:val=\"1\"/><w:gridAfter w:val=\"1\"/>", Cell("mid")), Tr(Cell("start"), Cell("cont", HMergeContinue), Cell("end")), Row("", "")),
+    };
+
+    private static readonly string s_bigCell = Tc(string.Concat(Enumerable.Range(0, 12).Select(static i => PT("paragraph " + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + new string('x', 60)))));
+
+    // Tables that pass a small table buffer: row by row, a row cell block by cell block, and a layout container that is unwrapped.
+    public static TheoryData<string> OverflowFixtures() => new()
+    {
+        Table(2, Row("h1", "h2"), Row("1", "a"), Row("2", "b"), Row("3", "c"), Row("4", "d"), Row("5", "e"), Row("", "")),
+        Table(2, Tr(s_bigCell, Cell("side")), Row("tail", "end")),
+        Table(1, Tr(s_bigCell)) + PT("after"),
+        Table(1, Tr(s_bigCell), Row("second row")),
+        Table(2, Tr(Tc(PT("intro") + Table(Tr(s_bigCell, Cell("n")))), Cell("x")), Row("y", "z")),
+        Table(3, Tr(Cell("a"), s_bigCell, Cell("wide", Span(2))), Tr(Cell("m", VMergeRestart), Cell("c"), Cell("d")), Tr(Cell("n", VMergeContinue), Cell("e"), Cell("f"))),
     };
 
     private static (string Markdown, string Ordinals, string Sidecar) Run(string body, DocxLimits limits, long maxBytes = long.MaxValue)
@@ -64,6 +83,32 @@ public sealed class InvarianceTests
         foreach (int readSize in new[] { 1, 16, 64, 257 })
         {
             Assert.Equal(reference, Run(body, new DocxLimits { LexerReadSize = readSize }));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(OverflowFixtures))]
+    public void MD_ORD_03_InputChunkSizeChangesNothingWhenTablesPassTheTableBuffer(string body)
+    {
+        var small = new DocxLimits { TableBufferRows = 3, TableBufferBytes = 400 };
+        var reference = Run(body, small);
+
+        foreach (int readSize in new[] { 1, 16, 64, 257 })
+        {
+            Assert.Equal(reference, Run(body, small with { LexerReadSize = readSize }));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(OverflowFixtures))]
+    public void MD_DOC_06_OutputPumpSizeDoesNotChangeTheOutputWhenTablesPassTheTableBuffer(string body)
+    {
+        var small = new DocxLimits { TableBufferRows = 3, TableBufferBytes = 400 };
+        string reference = Run(body, small).Markdown;
+
+        foreach (int flushBytes in new[] { 1, 7, 64, 1000 })
+        {
+            Assert.Equal(reference, Pump(body, flushBytes, small).Markdown);
         }
     }
 
@@ -138,10 +183,10 @@ public sealed class InvarianceTests
         Assert.Equal(Run(body, new DocxLimits()).Markdown, Encoding.UTF8.GetString(sink.ToArray()));
     }
 
-    private static (string Markdown, List<string> Chunks) Pump(string body, int flushBytes)
+    private static (string Markdown, List<string> Chunks) Pump(string body, int flushBytes, DocxLimits? limits = null)
     {
         using var stream = new MemoryStream(Docx(body, s_styles, relationships: s_relationships));
-        using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream, new DocxLimits { OutputFlushBytes = flushBytes }), new DocxMarkdownOptions());
+        using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream, (limits ?? new DocxLimits()) with { OutputFlushBytes = flushBytes }), new DocxMarkdownOptions());
         var writer = new ArrayBufferWriter<byte>();
         var chunks = new List<string>();
         ConversionStatus status;

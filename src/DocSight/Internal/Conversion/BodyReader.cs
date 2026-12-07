@@ -3,6 +3,7 @@ using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
+using DocSight.Internal.Tables;
 using DocSight.Internal.Xml;
 
 namespace DocSight.Internal.Conversion;
@@ -15,9 +16,15 @@ namespace DocSight.Internal.Conversion;
 /// <remarks>
 /// <para>
 /// The mode of an element decides how its children are read. An element that the current slice does
-/// not render (tables, lists, notes and drawings are later slices) gets the skip mode,
-/// and the OOXML reader hides its whole subtree. The text of table cells reaches the output as ordinary
-/// paragraph text.
+/// not render (lists, notes and drawings are later slices) gets the skip mode,
+/// and the OOXML reader hides its whole subtree.
+/// </para>
+/// <para>
+/// Tables are read by role. A table, a row and a cell have a role that does not depend on their mode, because a content control or a
+/// custom XML element around a row or a cell has the mode of its parent. The reader reports each table, row and cell to the
+/// <see cref="TableWriter"/>, which decides how the table is written (MD-TBL-01 to MD-TBL-09). The paragraphs of a cell go to the
+/// table writer, and the paragraphs of the body, and of an unwrapped layout table, go to the block writer. The properties of a row
+/// and of a cell come first in their elements, so the reader makes a cell ready when its first block arrives.
 /// </para>
 /// <para>
 /// The reader resolves the paragraph style and the run properties lazily, when the first run
@@ -58,14 +65,12 @@ internal sealed partial class BodyReader : IDisposable
     private readonly byte[] _depthFlags = new byte[OoxmlReader.MaxElementDepth + 1];
     private readonly int[] _fieldIndexes = new int[OoxmlReader.MaxElementDepth + 1];
 
-    // Tables have no rendering of their own yet, so their paragraphs are written as plain paragraphs.
-    private int _tableDepth;
-
     private int _paragraphStyle = -1;
     private int _directOutlineLevel = -1;
     private bool _paragraphResolved;
     private RunToggles _paragraphBase;
     private int _headingLevel;
+    private bool _paragraphListItem;
 
     private int _characterStyle = -1;
     private DirectRunProperties _direct;
@@ -84,6 +89,7 @@ internal sealed partial class BodyReader : IDisposable
         MarkdownBlockWriter writer,
         InlineBuffer buffer,
         TextCleaner cleaner,
+        DocxLimits limits,
         DeviationRecorder? recorder)
     {
         _reader = reader;
@@ -93,6 +99,7 @@ internal sealed partial class BodyReader : IDisposable
         _buffer = buffer;
         _cleaner = cleaner;
         _recorder = recorder;
+        _tables = new TableWriter(writer, limits, recorder);
         _destination = System.Buffers.ArrayPool<byte>.Shared.Rent(InlineBuffer.MaxDestinationBytes);
         if (recorder is not null)
         {
@@ -142,11 +149,14 @@ internal sealed partial class BodyReader : IDisposable
                 OnText();
                 break;
         }
+
+        Stopped |= _tables.Stopped;
     }
 
     /// <summary>Returns the pooled arrays.</summary>
     public void Dispose()
     {
+        _tables.Dispose();
         _fields.Dispose();
         byte[] destination = _destination;
         _destination = [];
@@ -162,6 +172,7 @@ internal sealed partial class BodyReader : IDisposable
         Mode parent = depth == 0 ? Mode.Top : _modes[depth - 1];
         Mode mode = Mode.Skip;
         _depthFlags[depth] = 0;
+        _roles[depth] = 0;
         if (parent != Mode.Skip)
         {
             if (_reader.Namespace == NsClass.W)
@@ -194,18 +205,6 @@ internal sealed partial class BodyReader : IDisposable
                 _direct = default;
                 _runResolved = false;
                 break;
-            case Mode.Table:
-                FlushHeldParagraphs();
-                if (parent is Mode.Blocks)
-                {
-                    _writer.EnterTable();
-                    _tableDepth++;
-                }
-
-                break;
-            case Mode.Row:
-                _rowDepths[_rowTop++] = depth;
-                break;
             case Mode.Text or Mode.InstrText:
                 _cleaner.Reset();
                 break;
@@ -225,7 +224,12 @@ internal sealed partial class BodyReader : IDisposable
                 _legacyChecked = -1;
                 _legacyDefault = false;
                 break;
+            case Mode.Grid:
+                _gridColumns = 0;
+                break;
         }
+
+        BeginRole(depth);
     }
 
     private void OnEnd()
@@ -237,17 +241,15 @@ internal sealed partial class BodyReader : IDisposable
             EndFlaggedElement(flags);
         }
 
+        EndRole(depth, flags);
+
         switch (_modes[depth])
         {
             case Mode.Paragraph:
                 FinishParagraph();
                 break;
-            case Mode.Table when depth == 0 || _modes[depth - 1] is Mode.Blocks:
-                _writer.ExitTable();
-                _tableDepth--;
-                break;
-            case Mode.Row:
-                EndRow(depth);
+            case Mode.Grid:
+                _tables.SetGrid(_gridColumns);
                 break;
             case Mode.SimpleField:
                 EndSimpleField(depth);
@@ -301,6 +303,25 @@ internal sealed partial class BodyReader : IDisposable
         {
             case Mode.Top or Mode.Root or Mode.Blocks or Mode.Table or Mode.Row or Mode.RowProperties:
                 return ClassifyStructure(parent, local, depth);
+            case Mode.Grid:
+                if (Is(local, "gridCol"u8))
+                {
+                    _gridColumns++;
+                }
+
+                return Mode.Skip;
+            case Mode.CellProperties:
+                ApplyCellProperty(local);
+                return Mode.Skip;
+            case Mode.NumberingProperties:
+                if (Is(local, "numId"u8))
+                {
+                    // A paragraph with a numbering instance is a list item. The level and the marker come with the numbering.
+                    _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> numId);
+                    _paragraphListItem = !numId.IsEmpty && !numId.SequenceEqual("0"u8);
+                }
+
+                return Mode.Skip;
             case Mode.Paragraph or Mode.Inline or Mode.Hyperlink or Mode.SimpleField:
                 return parent == Mode.Paragraph && Is(local, "pPr"u8) ? Mode.ParagraphProperties : ClassifyInline(local, depth);
             case Mode.Run:
@@ -342,36 +363,42 @@ internal sealed partial class BodyReader : IDisposable
                 _depthFlags[depth] |= FlagContainer;
                 return Mode.Blocks;
             case Mode.Blocks:
-                if (Is(local, "p"u8))
-                {
-                    return Mode.Paragraph;
-                }
-
-                return Is(local, "tbl"u8) ? Mode.Table : Wrapper(local, Mode.Blocks, depth, allowTracked: true);
+                return ClassifyBlockChild(local, depth);
             case Mode.Table:
-                return Is(local, "tr"u8) ? Mode.Row : Wrapper(local, Mode.Table, depth, allowTracked: false);
+                return ClassifyTableChild(local, depth);
             case Mode.Row:
-                if (Is(local, "trPr"u8))
-                {
-                    return Mode.RowProperties;
-                }
-
-                if (!Is(local, "tc"u8))
-                {
-                    return Wrapper(local, Mode.Row, depth, allowTracked: false);
-                }
-
-                _depthFlags[depth] |= FlagContainer;
-                return Mode.Blocks;
+                return ClassifyRowChild(local, depth);
             default:
-                // A tracked deletion of the row. The reader skips the other row properties.
-                if (Is(local, "del"u8))
-                {
-                    MarkRowDeleted();
-                }
-
+                ApplyRowProperty(local);
                 return Mode.Skip;
         }
+    }
+
+    // A child of the body or of a cell.
+    private Mode ClassifyBlockChild(ReadOnlySpan<byte> local, int depth)
+    {
+        if (Is(local, "p"u8))
+        {
+            return CellContentSkipped() ? Mode.Skip : Mode.Paragraph;
+        }
+
+        if (Is(local, "tbl"u8))
+        {
+            if (CellContentSkipped())
+            {
+                return Mode.Skip;
+            }
+
+            _roles[depth] = RoleTable;
+            return Mode.Table;
+        }
+
+        if (Is(local, "tcPr"u8) && depth > 0 && _roles[depth - 1] == RoleCell)
+        {
+            return Mode.CellProperties;
+        }
+
+        return Wrapper(local, Mode.Blocks, depth, allowTracked: true);
     }
 
     private Mode ClassifyParagraphProperty(Mode parent, ReadOnlySpan<byte> local)
@@ -390,6 +417,11 @@ internal sealed partial class BodyReader : IDisposable
         if (Is(local, "rPr"u8))
         {
             return Mode.ParagraphMarkProperties;
+        }
+
+        if (Is(local, "numPr"u8))
+        {
+            return Mode.NumberingProperties;
         }
 
         ApplyParagraphProperty(local);
@@ -646,7 +678,7 @@ internal sealed partial class BodyReader : IDisposable
 
         _paragraphResolved = true;
         _paragraphBase = _styles.ParagraphBase(_paragraphStyle);
-        _headingLevel = _tableDepth > 0 ? 0 : _styles.HeadingLevel(_paragraphStyle, _directOutlineLevel);
+        _headingLevel = _styles.HeadingLevel(_paragraphStyle, _directOutlineLevel);
     }
 
     private void EnsureRun()
@@ -668,13 +700,13 @@ internal sealed partial class BodyReader : IDisposable
         EnsureRun();
         if (_run.IsHidden)
         {
-            _recorder?.Dropped("MD-DOC-05", text);
+            RecordDropped("MD-DOC-05", text);
             return false;
         }
 
         if (_placeholderDepth > 0)
         {
-            _recorder?.Dropped("MD-SPC-02", text);
+            RecordDropped("MD-SPC-02", text);
             return false;
         }
 
@@ -814,5 +846,8 @@ internal sealed partial class BodyReader : IDisposable
         ControlProperties,
         Checkbox14,
         DocPart,
+        Grid,
+        CellProperties,
+        NumberingProperties,
     }
 }

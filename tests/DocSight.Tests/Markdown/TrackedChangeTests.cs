@@ -102,7 +102,7 @@ public sealed partial class TrackedChangeTests
     {
         string body = "<w:tbl><w:tr><w:tc>" + PWith(DeletedMark, R("cell a")) + "</w:tc><w:tc>" + PT("cell b") + "</w:tc></w:tr></w:tbl>";
 
-        Assert.Equal("cell a\n\ncell b\n", Convert(body));
+        Assert.Equal("|  |  |\n| --- | --- |\n| cell a | cell b |\n", Convert(body));
     }
 
     [Fact]
@@ -171,12 +171,12 @@ public sealed partial class TrackedChangeTests
     }
 
     [Fact]
-    public void MD_SPC_04_TableRowWithADeletedTrackedRowWritesNoText()
+    public void MD_SPC_04_TableRowWithADeletedTrackedRowWritesNoRow()
     {
         string deleted = "<w:tr><w:trPr><w:del w:id=\"1\" w:author=\"a\"/></w:trPr><w:tc>" + PT("removed row") + "</w:tc></w:tr>";
         string kept = "<w:tr><w:tc>" + PT("kept row") + "</w:tc></w:tr>";
 
-        Assert.Equal("kept row\n", Convert("<w:tbl>" + deleted + kept + "</w:tbl>"));
+        Assert.Equal("|  |\n| --- |\n| kept row |\n", Convert("<w:tbl>" + deleted + kept + "</w:tbl>"));
     }
 
     [Fact]

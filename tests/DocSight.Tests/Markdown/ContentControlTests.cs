@@ -39,7 +39,7 @@ public sealed class ContentControlTests
     {
         string table = "<w:tbl>" + Sdt(string.Empty, "<w:tr><w:tc>" + PT("row one") + "</w:tc></w:tr><w:tr><w:tc>" + PT("row two") + "</w:tc></w:tr>") + "</w:tbl>";
 
-        Assert.Equal("row one\n\nrow two\n", Convert(table));
+        Assert.Equal("| row one |\n| --- |\n| row two |\n", Convert(table));
     }
 
     [Fact]

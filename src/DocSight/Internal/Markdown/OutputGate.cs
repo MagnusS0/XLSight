@@ -25,17 +25,23 @@ namespace DocSight.Internal.Markdown;
 /// <para>
 /// The held units never exceed the space left under the limit, and a unit is held only when it does not fit with the notice,
 /// so the held bytes stay below the size of one unit plus the notice. Held units are not part of
-/// <see cref="Committed"/>, and <see cref="Position"/> counts them. The constructs that need closing bytes
-/// at a cut (code fences, open links, table rows) do not exist yet, so the gate reserves no closing bytes.
+/// <see cref="Committed"/>, and <see cref="Position"/> counts them.
+/// </para>
+/// <para>
+/// A unit of a table row that leaves a cell open reserves the two closing bytes <c> |</c> next to the notice, and a cut writes
+/// them before the notice. Code fences and open links do not exist yet, so no other closing bytes are reserved.
 /// </para>
 /// </remarks>
 internal sealed class OutputGate : IDisposable
 {
+    private static ReadOnlySpan<byte> CellClosing => " |"u8;
+
     private readonly long _maxBytes;
     private readonly byte[] _notice;
     private readonly IBlockObserver? _observer;
     private IBufferWriter<byte>? _sink;
     private bool _midLine;
+    private bool _cellOpen;
 
     private byte[] _heldBytes = [];
     private int _heldLength;
@@ -80,18 +86,22 @@ internal sealed class OutputGate : IDisposable
     /// <param name="unit">The bytes of the unit.</param>
     /// <param name="endsLine">Whether the unit ends with a line end. A unit that does not is a piece in the middle of a paragraph.</param>
     /// <param name="block">The block that starts in this unit, or <see langword="null"/>.</param>
+    /// <param name="opensCell">
+    /// Whether a table cell and its row are still open after the unit. A cut after such a unit first writes the closing
+    /// bytes <c> |</c> (MD-DOC-06).
+    /// </param>
     /// <returns>
     /// <see langword="true"/> when the gate accepted the unit. <see langword="false"/> when the held units
     /// cannot all fit: the gate then wrote the notice (if it fits) and takes no further units.
     /// </returns>
-    public bool Submit(ReadOnlySpan<byte> unit, bool endsLine, BlockStart? block)
+    public bool Submit(ReadOnlySpan<byte> unit, bool endsLine, BlockStart? block, bool opensCell = false)
     {
         if (Truncated)
         {
             return false;
         }
 
-        Hold(unit, endsLine, block);
+        Hold(unit, endsLine, block, opensCell);
         while (_heldCount >= 2 && FitsWithNotice(_held[_heldFirst]))
         {
             CommitFirst();
@@ -107,22 +117,58 @@ internal sealed class OutputGate : IDisposable
     }
 
     /// <summary>Ends the document: commits the held units if they fit, or cuts the output.</summary>
-    public void Finish()
+    /// <param name="closeOpenConstructs">
+    /// Whether reading stopped on an error. The gate then also closes an open table cell and row (MD-LIM-05) and, to make room for the
+    /// closing bytes, drops the newest held units that leave a cell open when they do not fit with them.
+    /// </param>
+    public void Finish(bool closeOpenConstructs = false)
     {
-        if (Truncated || _heldCount == 0)
+        if (Truncated)
         {
             return;
         }
 
-        if (Committed + _heldLength > _maxBytes)
+        if (_heldCount > 0)
         {
-            Cut();
-            return;
+            if (Committed + _heldLength > _maxBytes)
+            {
+                Cut();
+                return;
+            }
+
+            if (closeOpenConstructs)
+            {
+                DropHeldUnitsThatLeaveNoRoomToClose();
+            }
+
+            while (_heldCount > 0)
+            {
+                CommitFirst();
+            }
         }
 
+        if (closeOpenConstructs && _cellOpen)
+        {
+            Write(CellClosing);
+            Write("\n"u8);
+            _cellOpen = false;
+            _midLine = false;
+        }
+    }
+
+    // The closing bytes of a cell are a space, a pipe and a line end.
+    private void DropHeldUnitsThatLeaveNoRoomToClose()
+    {
         while (_heldCount > 0)
         {
-            CommitFirst();
+            HeldUnit last = _held[_heldFirst + _heldCount - 1];
+            if (!last.OpenCell || Committed + _heldLength + CellClosing.Length + 1 <= _maxBytes)
+            {
+                return;
+            }
+
+            _heldCount--;
+            _heldLength -= last.Length;
         }
     }
 
@@ -141,9 +187,9 @@ internal sealed class OutputGate : IDisposable
 
     // True when the unit, a blank line and the notice fit after the committed bytes.
     private bool FitsWithNotice(in HeldUnit unit) =>
-        _maxBytes - Committed - unit.Length >= _notice.Length + (unit.EndsLine ? 1 : 2);
+        _maxBytes - Committed - unit.Length >= _notice.Length + (unit.EndsLine ? 1 : 2) + (unit.OpenCell ? CellClosing.Length : 0);
 
-    private void Hold(ReadOnlySpan<byte> unit, bool endsLine, BlockStart? block)
+    private void Hold(ReadOnlySpan<byte> unit, bool endsLine, BlockStart? block, bool opensCell)
     {
         if (_heldFirst + _heldCount == _held.Length)
         {
@@ -172,7 +218,7 @@ internal sealed class OutputGate : IDisposable
         }
 
         unit.CopyTo(_heldBytes.AsSpan(_heldStart + _heldLength));
-        _held[_heldFirst + _heldCount++] = new HeldUnit(unit.Length, endsLine, block);
+        _held[_heldFirst + _heldCount++] = new HeldUnit(unit.Length, endsLine, block, opensCell);
         _heldLength = needed;
     }
 
@@ -188,6 +234,7 @@ internal sealed class OutputGate : IDisposable
 
         Write(_heldBytes.AsSpan(_heldStart, unit.Length));
         _midLine = !unit.EndsLine;
+        _cellOpen = unit.OpenCell;
         _heldLength -= unit.Length;
         _heldStart += unit.Length;
         if (_heldCount == 0)
@@ -205,10 +252,17 @@ internal sealed class OutputGate : IDisposable
         _heldFirst = 0;
         _heldLength = 0;
         _heldStart = 0;
+        int closing = _cellOpen ? CellClosing.Length : 0;
         int separator = (_midLine ? 1 : 0) + (Committed > 0 ? 1 : 0);
-        if (_maxBytes - Committed < separator + _notice.Length)
+        if (_maxBytes - Committed < closing + separator + _notice.Length)
         {
             return;
+        }
+
+        if (_cellOpen)
+        {
+            Write(CellClosing);
+            _cellOpen = false;
         }
 
         for (int i = 0; i < separator; i++)
@@ -233,5 +287,5 @@ internal sealed class OutputGate : IDisposable
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct HeldUnit(int Length, bool EndsLine, BlockStart? Block);
+    private readonly record struct HeldUnit(int Length, bool EndsLine, BlockStart? Block, bool OpenCell);
 }

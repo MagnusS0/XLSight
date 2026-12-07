@@ -1,9 +1,10 @@
+using System.Globalization;
 using DocSight.Internal.Diagnostics;
 
 namespace DocSight.Internal.Markdown;
 
 /// <summary>
-/// Renders paragraphs and headings to flush units, separates the blocks, assigns block ordinals,
+/// Renders paragraphs, headings and table units to flush units, separates the blocks, assigns block ordinals,
 /// and offers each unit to the <see cref="OutputGate"/>.
 /// </summary>
 /// <remarks>
@@ -17,36 +18,55 @@ namespace DocSight.Internal.Markdown;
 /// </para>
 /// <para>
 /// The block ordinal (MD-ORD-01) is assigned when the first unit of a block is committed. A table
-/// is one block: until tables have their own rendering, the first paragraph written inside a table
-/// carries the table's ordinal and later paragraphs of that table carry none.
+/// is one block: the first unit that DocSight writes for a table carries the ordinal of the table, and the
+/// other units of the table, including the blocks of an unwrapped layout table (MD-TBL-08), carry none.
+/// </para>
+/// <para>
+/// The text of a table cell is rendered by <see cref="RenderCellPiece"/>, which returns the text for the table writer to
+/// place in a row. The table writer can also divert the units of the normal path into a <see cref="UnitLog"/> while it does not
+/// yet know whether a table is a layout container. <see cref="ReplayCapture"/> then sends the logged units to the gate.
 /// </para>
 /// </remarks>
 internal sealed class MarkdownBlockWriter : IDisposable
 {
-    // Room before the body of a unit for the blank line and the heading marker, so they are written without moving the body.
-    private const int Headroom = 8;
+    /// <summary>
+    /// Room before the body of a unit for the blank line and the heading marker, so they are written without moving the body.
+    /// A caller that builds a table unit reserves this many bytes at its start.
+    /// </summary>
+    public const int Headroom = 8;
 
     private readonly OutputGate _gate;
+    private readonly DeviationRecorder? _recorder;
     private readonly InlineRenderer _renderer = new();
     private readonly UnitBuffer _unit = new();
+    private readonly UnitBuffer _cellUnit = new();
 
     private InlineRenderer.State _state;
     private bool _blockStarted;
     private int _nextOrdinal;
     private int _tableDepth;
     private bool _tableCounted;
+    private UnitLog? _capture;
 
     /// <summary>Creates a writer.</summary>
     /// <param name="gate">The gate that receives the units.</param>
-    public MarkdownBlockWriter(OutputGate gate)
+    /// <param name="recorder">The deviation recorder, or <see langword="null"/>.</param>
+    public MarkdownBlockWriter(OutputGate gate, DeviationRecorder? recorder = null)
     {
         _gate = gate;
+        _recorder = recorder;
     }
 
     /// <summary>Gets the number of blocks written so far.</summary>
     public int BlockCount => _nextOrdinal;
 
-    /// <summary>Marks the start of a table. Blocks inside the table share the table's single ordinal.</summary>
+    /// <summary>Gets the number of bytes that the gate accepted, plus the bytes in the capture log.</summary>
+    public long Position => _gate.Position + (_capture?.Length ?? 0);
+
+    /// <summary>Gets a value indicating whether the units of the normal path go to a log instead of the gate.</summary>
+    public bool IsCapturing => _capture is not null;
+
+    /// <summary>Marks the start of a table that DocSight renders itself. Blocks inside the table share the table's single ordinal.</summary>
     public void EnterTable() => _tableDepth++;
 
     /// <summary>Marks the end of a table.</summary>
@@ -56,6 +76,83 @@ internal sealed class MarkdownBlockWriter : IDisposable
         {
             _tableCounted = false;
         }
+    }
+
+    /// <summary>Starts to divert the units of the normal path into <paramref name="log"/>.</summary>
+    /// <param name="log">An empty log. The caller keeps ownership.</param>
+    public void BeginCapture(UnitLog log)
+    {
+        _capture = log;
+    }
+
+    /// <summary>Stops the diversion and forgets the logged units. The block in progress is forgotten with them.</summary>
+    public void DiscardCapture()
+    {
+        _capture?.Clear();
+        _capture = null;
+        _state = default;
+        _blockStarted = false;
+    }
+
+    /// <summary>Stops the diversion and sends the logged units to the gate.</summary>
+    /// <returns><see langword="false"/> when the gate refused a unit.</returns>
+    public bool ReplayCapture()
+    {
+        UnitLog log = _capture!;
+        _capture = null;
+        bool accepted = true;
+        for (int i = 0; i < log.Count && accepted; i++)
+        {
+            UnitLog.Entry entry = log[i];
+            BlockStart? start = null;
+            if (entry.StartsBlock)
+            {
+                if (_tableDepth > 0 && !_tableCounted)
+                {
+                    _tableCounted = true;
+                    start = new BlockStart(_nextOrdinal, BlockKind.Table, entry.BlockOffset);
+                }
+
+                ReportUnwrappedBlock(entry.HeadingLevel);
+            }
+
+            accepted = _gate.Submit(log.BytesOf(i), entry.EndsLine, start);
+            if (accepted && start is not null)
+            {
+                _nextOrdinal++;
+            }
+        }
+
+        log.Clear();
+        return accepted;
+    }
+
+    /// <summary>Chooses the items that the next piece of an overflowed paragraph holds, and splits an item when the piece ends inside it.</summary>
+    /// <param name="buffer">The full paragraph buffer.</param>
+    /// <param name="itemCapReached">Whether the buffer is full because it holds the most items, not the most text.</param>
+    /// <returns>The number of leading items in the piece.</returns>
+    public static int ChoosePieceItems(InlineBuffer buffer, bool itemCapReached)
+    {
+        int last = buffer.ItemCount - 1;
+        if (!itemCapReached && buffer.StartOf(last) == 0)
+        {
+            // The last item is still growing and no text comes before it, so the piece ends inside that item:
+            // after its last white space, or at the end of the buffer when it has none.
+            int boundary = buffer.LastWhiteSpaceBoundary(last);
+            if (boundary > 0)
+            {
+                buffer.SplitItem(last, boundary);
+            }
+
+            return last + 1;
+        }
+
+        // The last item is still growing, so it stays in the buffer. The piece ends at the last item boundary
+        // that no link text spans. When link text spans them all, the link is split: the piece closes it and the
+        // next piece opens it again.
+        int complete = itemCapReached ? buffer.ItemCount : last;
+        int outsideLink = buffer.LastBoundaryOutsideLink(complete);
+        return outsideLink > 0 ? outsideLink : complete;
     }
 
     /// <summary>Writes the part of the buffer that is complete when the buffer is full, and removes it from the buffer.</summary>
@@ -69,32 +166,21 @@ internal sealed class MarkdownBlockWriter : IDisposable
     /// <returns><see langword="false"/> when the gate refused the piece.</returns>
     public bool WriteOverflowPiece(InlineBuffer buffer, in ParagraphInfo info, bool itemCapReached, bool endsBlock = false)
     {
-        int last = buffer.ItemCount - 1;
-        int pieceItems;
-        if (!itemCapReached && buffer.StartOf(last) == 0)
-        {
-            // The last item is still growing and no text comes before it, so the piece ends inside that item:
-            // after its last white space, or at the end of the buffer when it has none.
-            int boundary = buffer.LastWhiteSpaceBoundary(last);
-            if (boundary > 0)
-            {
-                buffer.SplitItem(last, boundary);
-            }
-
-            pieceItems = last + 1;
-        }
-        else
-        {
-            // The last item is still growing, so it stays in the buffer. The piece ends at the last item boundary
-            // that no link text spans. When link text spans them all, the link is split: the piece closes it and the
-            // next piece opens it again.
-            int complete = itemCapReached ? buffer.ItemCount : last;
-            int outsideLink = buffer.LastBoundaryOutsideLink(complete);
-            pieceItems = outsideLink > 0 ? outsideLink : complete;
-        }
-
-        bool written = WritePiece(buffer, pieceItems, info, isLast: endsBlock);
+        int pieceItems = ChoosePieceItems(buffer, itemCapReached);
+        bool written = WriteNormalPiece(buffer, pieceItems, info, endsBlock);
         buffer.RemovePrefix(pieceItems);
+        return written;
+    }
+
+    /// <summary>Writes the first <paramref name="pieceItems"/> items of the buffer as a piece. The caller removes them from the buffer.</summary>
+    /// <param name="buffer">The paragraph buffer.</param>
+    /// <param name="pieceItems">The number of items, from <see cref="ChoosePieceItems"/>.</param>
+    /// <param name="info">The paragraph.</param>
+    /// <param name="endsBlock">Whether the piece ends its block (see <see cref="WriteOverflowPiece"/>).</param>
+    /// <returns><see langword="false"/> when the gate refused the piece.</returns>
+    public bool WriteNormalPiece(InlineBuffer buffer, int pieceItems, in ParagraphInfo info, bool endsBlock = false)
+    {
+        bool written = WritePiece(buffer, pieceItems, info, isLast: endsBlock);
         if (endsBlock)
         {
             _state = default;
@@ -117,11 +203,100 @@ internal sealed class MarkdownBlockWriter : IDisposable
         return written;
     }
 
+    /// <summary>
+    /// Renders the first <paramref name="itemCount"/> items of the buffer as the text of a table cell: a single line with
+    /// <c>&lt;br&gt;</c> for hard breaks, escaped pipes and no block syntax (MD-TBL-05 to MD-TBL-07).
+    /// </summary>
+    /// <param name="buffer">The paragraph buffer. The method does not change it.</param>
+    /// <param name="itemCount">The number of items to render.</param>
+    /// <param name="isLast">Whether the piece ends the paragraph.</param>
+    /// <param name="state">The renderer state of the paragraph in the cell. The caller starts each paragraph with a default value.</param>
+    /// <param name="bold">Whether all text is bold. A heading in a cell is bold text (MD-TBL-05).</param>
+    /// <returns>The text, without edge white space. The span stays valid until the next call.</returns>
+    public ReadOnlySpan<byte> RenderCellPiece(InlineBuffer buffer, int itemCount, bool isLast, ref InlineRenderer.State state, bool bold)
+    {
+        state.BreakAsHtml = true;
+        state.ForceBold = bold;
+        _cellUnit.Clear();
+        _renderer.Render(buffer, itemCount, isLast && itemCount == buffer.ItemCount, InlineContext.Cell, ref state, _cellUnit);
+        int trimmed = _cellUnit.TrimEndWhiteSpace(0);
+        if (!isLast && trimmed > 0 && state.LineHasContent)
+        {
+            state.PendingSpace = true;
+        }
+
+        return _cellUnit.Written;
+    }
+
+    /// <summary>Writes one unit of a pipe table.</summary>
+    /// <param name="unit">
+    /// A buffer that starts with <see cref="Headroom"/> reserved bytes, followed by the bytes of the unit. The writer may use the
+    /// reserved bytes for the blank line before the table.
+    /// </param>
+    /// <param name="opensTable">Whether this is the first unit of a table. The unit then follows a blank line, and it carries the block of the table when the table is not inside another.</param>
+    /// <param name="endsLine">Whether the unit ends with a line end.</param>
+    /// <param name="opensCell">Whether a table cell and its row stay open after the unit.</param>
+    /// <returns><see langword="false"/> when the gate refused the unit.</returns>
+    public bool WriteTableUnit(UnitBuffer unit, bool opensTable, bool endsLine, bool opensCell)
+    {
+        int firstByte = Headroom;
+        long offset = Position;
+        if (opensTable && Position > 0)
+        {
+            unit.Overwrite(Headroom - 1, "\n"u8);
+            firstByte = Headroom - 1;
+            offset++;
+        }
+
+        BlockStart? start = null;
+        if (opensTable && _tableDepth > 0 && !_tableCounted)
+        {
+            _tableCounted = true;
+            start = new BlockStart(_nextOrdinal, BlockKind.Table, offset);
+        }
+
+        if (!_gate.Submit(unit.Written[firstByte..], endsLine, start, opensCell))
+        {
+            return false;
+        }
+
+        if (start is not null)
+        {
+            _nextOrdinal++;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Writes a line of text that is already Markdown as a paragraph of the normal path. The table writer uses it for a row of a nested
+    /// table that sits in a layout container (MD-TBL-08).
+    /// </summary>
+    /// <param name="markdown">The line.</param>
+    /// <returns><see langword="false"/> when the gate refused the unit.</returns>
+    public bool WriteRawParagraph(ReadOnlySpan<byte> markdown)
+    {
+        _unit.Clear();
+        _unit.Reserve(Headroom);
+        _unit.Write(markdown);
+        _unit.TrimEndWhiteSpace(Headroom);
+        if (_unit.Length == Headroom)
+        {
+            return true;
+        }
+
+        _blockStarted = false;
+        bool written = SubmitParagraphUnit(new ParagraphInfo(0), isLast: true);
+        _blockStarted = false;
+        return written;
+    }
+
     /// <summary>Releases pooled arrays.</summary>
     public void Dispose()
     {
         _renderer.Dispose();
         _unit.Dispose();
+        _cellUnit.Dispose();
     }
 
     private bool WritePiece(InlineBuffer buffer, int itemCount, in ParagraphInfo info, bool isLast)
@@ -142,12 +317,19 @@ internal sealed class MarkdownBlockWriter : IDisposable
             _state.PendingSpace = true;
         }
 
+        return SubmitParagraphUnit(info, isLast);
+    }
+
+    // Sends the unit in the unit buffer, after the headroom, with the blank line and the heading marker when it starts a block.
+    private bool SubmitParagraphUnit(in ParagraphInfo info, bool isLast)
+    {
         int firstByte = Headroom;
-        long blockOffset = _gate.Position;
-        if (!_blockStarted)
+        long blockOffset = Position;
+        bool startsBlock = !_blockStarted;
+        if (startsBlock)
         {
             firstByte = WriteHeader(info);
-            blockOffset += _gate.Position > 0 ? 1 : 0;
+            blockOffset += Position > 0 ? 1 : 0;
         }
 
         if (isLast)
@@ -156,21 +338,30 @@ internal sealed class MarkdownBlockWriter : IDisposable
         }
 
         ReadOnlySpan<byte> unit = _unit.Written[firstByte..];
-        BlockStart? start = _blockStarted ? null : NextBlock(info, blockOffset);
-        if (!_gate.Submit(unit, endsLine: isLast, start))
+        if (_capture is { } log)
         {
-            return false;
+            log.Add(unit, isLast, startsBlock, blockOffset, info.HeadingLevel);
         }
-
-        if (!_blockStarted)
+        else
         {
-            _blockStarted = true;
+            BlockStart? start = startsBlock ? NextBlock(info, blockOffset) : null;
+            if (!_gate.Submit(unit, endsLine: isLast, start))
+            {
+                return false;
+            }
+
             if (start is not null)
             {
                 _nextOrdinal++;
             }
+
+            if (startsBlock)
+            {
+                ReportUnwrappedBlock(info.HeadingLevel);
+            }
         }
 
+        _blockStarted |= startsBlock;
         return true;
     }
 
@@ -179,7 +370,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
     {
         Span<byte> header = stackalloc byte[Headroom];
         int length = 0;
-        if (_gate.Position > 0)
+        if (Position > 0)
         {
             header[length++] = (byte)'\n';
         }
@@ -213,5 +404,15 @@ internal sealed class MarkdownBlockWriter : IDisposable
         }
 
         return new BlockStart(_nextOrdinal, kind, offset);
+    }
+
+    // A block that DocSight writes inside a table is the content of an unwrapped layout table. anydoc writes it inside a cell, so the
+    // counts of the blocks differ (MD-TBL-08).
+    private void ReportUnwrappedBlock(int headingLevel)
+    {
+        if (_recorder is not null && _tableDepth > 0)
+        {
+            _recorder.Structure("MD-TBL-08", headingLevel == 0 ? "paragraphs" : string.Create(CultureInfo.InvariantCulture, $"h{Math.Min(headingLevel, 6)}"), 1);
+        }
     }
 }

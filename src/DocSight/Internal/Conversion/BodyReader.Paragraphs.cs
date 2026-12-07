@@ -34,6 +34,7 @@ internal sealed partial class BodyReader
         _paragraphStyle = -1;
         _directOutlineLevel = -1;
         _paragraphResolved = false;
+        _paragraphListItem = false;
         _paragraphVisible = false;
         _markDeleted = false;
         _tocDropped = false;
@@ -124,7 +125,15 @@ internal sealed partial class BodyReader
             return;
         }
 
-        if (!_writer.WriteParagraphEnd(_buffer, new ParagraphInfo(headingLevel)))
+        bool inCell = _tables.RoutesToCell;
+
+        if (_wrappedRows > 0 && _recorder is not null && _paragraphVisible)
+        {
+            _recorder.Added("MD-SPC-02", _buffer.Text);
+        }
+
+        var info = new ParagraphInfo(headingLevel, _paragraphListItem);
+        if (!(inCell ? _tables.WriteParagraphEnd(_buffer, info) : _writer.WriteParagraphEnd(_buffer, info)))
         {
             Stopped = true;
         }
@@ -142,7 +151,10 @@ internal sealed partial class BodyReader
             ReportMergedParagraphs(_headingLevel);
         }
 
-        if (_writer.WriteOverflowPiece(_buffer, new ParagraphInfo(_headingLevel), itemCapReached, endsBlock))
+        var info = new ParagraphInfo(_headingLevel, _paragraphListItem);
+        if (_tables.RoutesToCell
+            ? _tables.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock)
+            : _writer.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock))
         {
             return true;
         }
@@ -160,7 +172,9 @@ internal sealed partial class BodyReader
             recorder.Dropped("MD-SPC-07", Encoding.UTF8.GetBytes(_tocAnydoc!.ToString()));
         }
 
-        recorder.EndParagraph(_paragraphVisible, FeatureOf(_headingLevel));
+        // A paragraph in a table is not a paragraph in anydoc's output, so its loss does not change a block count.
+        bool inTable = _tables.Depth > 0;
+        recorder.EndParagraph(_paragraphVisible, inTable ? null : FeatureOf(_headingLevel));
         if (!_paragraphVisible)
         {
             return;
@@ -177,7 +191,7 @@ internal sealed partial class BodyReader
         }
 
         int style = _styles.EffectiveParagraphStyle(_paragraphStyle);
-        if (style >= 0 && _styles[style].HeadingFromName && _directOutlineLevel >= 0 && _directOutlineLevel != _styles[style].HeadingLevel)
+        if (!inTable && style >= 0 && _styles[style].HeadingFromName && _directOutlineLevel >= 0 && _directOutlineLevel != _styles[style].HeadingLevel)
         {
             // anydoc lets a direct outlineLvl override a built-in heading style; DocSight does not (MD-BLK-01).
             string ours = FeatureOf(_headingLevel);
@@ -199,7 +213,7 @@ internal sealed partial class BodyReader
     // anydoc writes each paragraph of a merged chain as a block. The sidecar says which blocks DocSight does not write (MD-SPC-04).
     private void RecordChainMember()
     {
-        if (_chainFeatures is not null && _paragraphVisible)
+        if (_chainFeatures is not null && _paragraphVisible && _tables.Depth == 0)
         {
             _chainFeatures.Add(FeatureOf(_headingLevel));
         }

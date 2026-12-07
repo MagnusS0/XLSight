@@ -52,13 +52,13 @@ public sealed class BlockOrdinalTests
     }
 
     [Fact]
-    public void MD_ORD_02_ParagraphsOfOneTableShareTheOrdinalOfTheTable()
+    public void MD_ORD_02_TableIsOneBlock()
     {
         string table = "<w:tbl><w:tr><w:tc>" + PT("a") + "</w:tc><w:tc>" + PT("b") + "</w:tc></w:tr><w:tr><w:tc>" + PT("c") + "</w:tc></w:tr></w:tbl>";
 
         (string markdown, BlockLog log, DocxMarkdownResult result) = Run(PT("before") + table + PT("after"));
 
-        Assert.Equal("before\n\na\n\nb\n\nc\n\nafter\n", markdown);
+        Assert.Equal("before\n\n|  |  |\n| --- | --- |\n| a | b |\n| c |  |\n\nafter\n", markdown);
         Assert.Equal(
             [(0, BlockKind.Paragraph), (1, BlockKind.Table), (2, BlockKind.Paragraph)],
             log.Blocks.Select(static b => (b.Ordinal, b.Kind)));

@@ -44,6 +44,18 @@ internal sealed record DocxLimits
     /// <summary>Gets the most bytes of text that the paragraph buffer holds before it writes the paragraph in pieces (MD-LIM-02).</summary>
     public int ParagraphBufferBytes { get; init; } = 64 * 1024;
 
+    /// <summary>
+    /// Gets the most rows that the table buffer holds before a table is written row by row (MD-LIM-03). Header detection
+    /// reads a window of 51 rows, so a value below 52 only changes tests.
+    /// </summary>
+    public int TableBufferRows { get; init; } = 256;
+
+    /// <summary>
+    /// Gets the most bytes that the table buffer holds before a table is written row by row (MD-LIM-03). The count includes
+    /// the text of the cells and a fixed charge for each buffered cell and row.
+    /// </summary>
+    public int TableBufferBytes { get; init; } = 256 * 1024;
+
     /// <summary>Gets the number of committed output bytes after which one conversion step returns to its caller.</summary>
     public int OutputFlushBytes { get; init; } = 32 * 1024;
 }

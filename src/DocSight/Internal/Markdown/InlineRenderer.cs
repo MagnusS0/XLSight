@@ -41,6 +41,9 @@ internal sealed class InlineRenderer : IDisposable
     // The index of the run that opened the link text being rendered, or -1 outside link text.
     private int _openRun = -1;
 
+    // Whether the piece that is rendered has all its text in bold.
+    private bool _forceBold;
+
     /// <summary>What the renderer remembers between the pieces of one paragraph.</summary>
     [StructLayout(LayoutKind.Auto)]
     internal struct State
@@ -53,6 +56,12 @@ internal sealed class InlineRenderer : IDisposable
 
         /// <summary>One space waits for the next content on the line.</summary>
         public bool PendingSpace;
+
+        /// <summary>All text is bold, because the paragraph is a heading in a table cell (MD-TBL-05).</summary>
+        public bool ForceBold;
+
+        /// <summary>A hard break is written as <c>&lt;br&gt;</c>, because the text is a table cell (MD-BLK-08, MD-TBL-06).</summary>
+        public bool BreakAsHtml;
     }
 
     private enum RunKind : byte
@@ -73,6 +82,7 @@ internal sealed class InlineRenderer : IDisposable
     /// <param name="unit">The unit buffer to append to.</param>
     public void Render(InlineBuffer buffer, int itemCount, bool isLastPiece, InlineContext context, ref State state, UnitBuffer unit)
     {
+        _forceBold = state.ForceBold;
         int count = Normalize(buffer, itemCount);
         var anchors = new AnchorCursor(buffer.Anchors, buffer.Aux);
         _openRun = -1;
@@ -126,7 +136,7 @@ internal sealed class InlineRenderer : IDisposable
                     return index;
                 }
 
-                if (TryWriteLinkStart(buffer, index, count, ref state, unit, out int skipTo))
+                if (TryWriteLinkStart(buffer, index, count, context, ref state, unit, out int skipTo))
                 {
                     _openRun = index;
                     return index;
@@ -228,7 +238,7 @@ internal sealed class InlineRenderer : IDisposable
 
     // Writes the opening bracket of link text, or the whole link when its text is empty. Returns
     // false when the link writes no label: skipTo is then the index of the last run that belongs to it.
-    private bool TryWriteLinkStart(InlineBuffer buffer, int index, int count, ref State state, UnitBuffer unit, out int skipTo)
+    private bool TryWriteLinkStart(InlineBuffer buffer, int index, int count, InlineContext context, ref State state, UnitBuffer unit, out int skipTo)
     {
         Run start = _runs[index];
         bool isEmpty = true;
@@ -269,7 +279,7 @@ internal sealed class InlineRenderer : IDisposable
         WriteDeferred(ref state, unit);
         unit.WriteByte((byte)'[');
         var noAnchors = new AnchorCursor(default, default);
-        MarkdownEscaper.Escape(UrlAsText(destination), InlineContext.Block, new EscapeOptions(AtLineStart: false, Styled: false, TrailingActive: true, TrailingNonSpace: false, InLabel: true), unit, ref noAnchors, 0);
+        MarkdownEscaper.Escape(UrlAsText(destination), context == InlineContext.Cell ? InlineContext.Cell : InlineContext.Block, new EscapeOptions(AtLineStart: false, Styled: false, TrailingActive: true, TrailingNonSpace: false, InLabel: true), unit, ref noAnchors, 0);
         unit.Write("]("u8);
         LinkDestination.WriteExternal(destination, unit);
         unit.WriteByte((byte)')');
@@ -355,7 +365,7 @@ internal sealed class InlineRenderer : IDisposable
     {
         if (state.PendingBreak)
         {
-            unit.Write("\\\n"u8);
+            unit.Write(state.BreakAsHtml ? "<br>"u8 : "\\\n"u8);
             state.PendingBreak = false;
             state.PendingSpace = false;
             state.LineHasContent = false;
@@ -459,7 +469,7 @@ internal sealed class InlineRenderer : IDisposable
     private void AddTextItem(ref int count, in InlineItem item, int index, ReadOnlySpan<byte> text)
     {
         bool whiteSpaceOnly = IsAllWhiteSpace(text.Slice(item.Start, item.Length));
-        RunToggles style = whiteSpaceOnly ? RunToggles.None : item.Style & EmphasisMask;
+        RunToggles style = whiteSpaceOnly ? RunToggles.None : (_forceBold ? item.Style | RunToggles.Bold : item.Style) & EmphasisMask;
         if (count > 0 && _runs[count - 1].Kind == RunKind.Text && _runs[count - 1].Style == style)
         {
             _runs[count - 1].Length += item.Length;
