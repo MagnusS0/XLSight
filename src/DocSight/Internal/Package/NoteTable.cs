@@ -21,6 +21,7 @@ internal sealed class NoteTable : IDisposable
     private readonly int _maxNotes;
     private NoteRecord[] _records;
     private int _count;
+    private int _lastNumber;
 
     /// <summary>Creates an empty table.</summary>
     /// <param name="maxNotes">The most records the table holds (<see cref="DocxLimits.MaxNotes"/>).</param>
@@ -123,6 +124,13 @@ internal sealed class NoteTable : IDisposable
         index = -1;
         return false;
     }
+
+    /// <summary>Gives out the next number of the sequence that footnotes and endnotes share (MD-NOTE-01).</summary>
+    public int IssueNumber() => ++_lastNumber;
+
+    /// <summary>Marks the definition of a note as written.</summary>
+    /// <param name="index">The index of the record.</param>
+    public void MarkWritten(int index) => this[index].Flags |= NoteFlags.Written;
 
     /// <summary>Removes the records of one kind. A part that cannot be read counts as absent.</summary>
     /// <param name="endnote"><see langword="true"/> for the endnotes.</param>

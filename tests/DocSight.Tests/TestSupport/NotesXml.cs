@@ -41,7 +41,7 @@ internal static class NotesXml
         Note("-1", "<w:p><w:r><w:separator/></w:r></w:p>", endnote, "separator") + Note("0", "<w:p><w:r><w:continuationSeparator/></w:r></w:p>", endnote, "continuationSeparator");
 
     /// <summary>The relationships of the main part: the notes parts and, optionally, the styles and the numbering.</summary>
-    private static string MainRelationships(string? footnotesTarget, string? endnotesTarget)
+    private static string MainRelationships(string? footnotesTarget, string? endnotesTarget, (string Id, string Target)[]? links)
     {
         var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
         if (footnotesTarget is not null)
@@ -54,8 +54,16 @@ internal static class NotesXml
             xml.Append(System.Globalization.CultureInfo.InvariantCulture, $"<Relationship Id=\"rIdE\" Type=\"{EndnotesType}\" Target=\"{endnotesTarget}\"/>");
         }
 
+        foreach ((string id, string target) in links ?? [])
+        {
+            xml.Append(System.Globalization.CultureInfo.InvariantCulture, $"<Relationship Id=\"{id}\" Type=\"{Md.RelationshipNamespace}/hyperlink\" Target=\"{Md.Xml(target)}\" TargetMode=\"External\"/>");
+        }
+
         return xml.Append("</Relationships>").ToString();
     }
+
+    /// <summary>The relationships part of a notes part, with one external hyperlink for each pair.</summary>
+    public static string NoteLinks(params (string Id, string Target)[] links) => Md.HyperlinkRelationships(links);
 
     /// <summary>
     /// A document with notes parts. A null part is left out of the package, together with its relationship. <paramref name="footnotesTarget"/>
@@ -68,14 +76,21 @@ internal static class NotesXml
         string? styles = null,
         string? numbering = null,
         string? footnotesTarget = null,
-        string? endnotesTarget = null)
+        string? endnotesTarget = null,
+        (string Id, string Target)[]? links = null,
+        string? footnoteRelationships = null)
     {
         DocxBuilder builder = DocxBuilder.Standard(Md.DocumentXml(body));
         string? footnotesRelationship = footnotes is null && footnotesTarget is null ? null : footnotesTarget ?? "footnotes.xml";
         string? endnotesRelationship = endnotes is null && endnotesTarget is null ? null : endnotesTarget ?? "endnotes.xml";
-        if (footnotesRelationship is not null || endnotesRelationship is not null)
+        if (footnotesRelationship is not null || endnotesRelationship is not null || links is not null)
         {
-            builder.Add("word/_rels/document.xml.rels", MainRelationships(footnotesRelationship, endnotesRelationship));
+            builder.Add("word/_rels/document.xml.rels", MainRelationships(footnotesRelationship, endnotesRelationship, links));
+        }
+
+        if (footnoteRelationships is not null)
+        {
+            builder.Add("word/_rels/footnotes.xml.rels", footnoteRelationships);
         }
 
         if (footnotes is not null)
@@ -100,6 +115,12 @@ internal static class NotesXml
 
         return builder.ToBytes();
     }
+
+    /// <summary>A run with a footnote reference.</summary>
+    public static string FootnoteRef(int id, string runProperties = "") => $"<w:r>{(runProperties.Length > 0 ? $"<w:rPr>{runProperties}</w:rPr>" : "")}<w:footnoteReference w:id=\"{id}\"/></w:r>";
+
+    /// <summary>A run with an endnote reference.</summary>
+    public static string EndnoteRef(int id, string runProperties = "") => $"<w:r>{(runProperties.Length > 0 ? $"<w:rPr>{runProperties}</w:rPr>" : "")}<w:endnoteReference w:id=\"{id}\"/></w:r>";
 
     /// <summary>The same document as <see cref="DocxWithNotes"/> without any notes part, for the comparison of two conversions.</summary>
     public static byte[] DocxWithoutNotes(string body, string? styles = null, string? numbering = null) =>

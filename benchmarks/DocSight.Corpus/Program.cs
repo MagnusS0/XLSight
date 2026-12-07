@@ -15,7 +15,8 @@
 // --max-output N         Set MaxOutputBytes to N bytes.
 // --max-output-percent P Set MaxOutputBytes to P percent of the size of the same file converted without a limit (same limits).
 //
-// The tool writes results.jsonl in the schema of the anydoc oracle: {"path","exit","ms","bytes_out","error"}, and "truncated".
+// The tool writes results.jsonl in the schema of the anydoc oracle: {"path","exit","ms","bytes_out","error"}, and "truncated" and
+// "notes_without_output" (the definitions that got the bare line of the safety net; it must be 0 on the corpus).
 // Exit 0 is a converted file, 1 a typed DocSightException, 2 any other exception (a bug).
 
 using System.Buffers;
@@ -24,6 +25,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using DocSight;
+using DocSight.Internal.Conversion;
 using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 
@@ -88,6 +90,7 @@ if (fresh && File.Exists(resultsPath))
 int converted = 0;
 int typed = 0;
 int untyped = 0;
+int totalNotesWithoutOutput = 0;
 using var results = new StreamWriter(resultsPath, append: true, new UTF8Encoding(false)) { NewLine = "\n" };
 foreach (string rel in relatives)
 {
@@ -101,6 +104,7 @@ foreach (string rel in relatives)
     int exit = 0;
     string? error = null;
     bool truncated = false;
+    int notesWithoutOutput = 0;
     var stopwatch = new Stopwatch();
     using (var sidecar = new FileStream(target + ".deviations.jsonl", FileMode.Create, FileAccess.Write))
     {
@@ -116,9 +120,15 @@ foreach (string rel in relatives)
             }
 
             stopwatch.Start();
-            DocxMarkdownResult result = DocxMarkdown.Convert(source, output, new DocxMarkdownOptions { Deviations = noRecorder ? null : recorder, Limits = limits, MaxOutputBytes = limit });
+            var options = new DocxMarkdownOptions { Deviations = noRecorder ? null : recorder, Limits = limits, MaxOutputBytes = limit };
+            using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(source, limits), options);
+            while (conversion.Pump(output) == ConversionStatus.MoreOutput)
+            {
+            }
+
             stopwatch.Stop();
-            truncated = result.IsTruncated;
+            truncated = conversion.Result.IsTruncated;
+            notesWithoutOutput = conversion.NotesWithoutOutput;
             converted++;
         }
         catch (DocSightException ex)
@@ -155,11 +165,13 @@ foreach (string rel in relatives)
         ["bytes_out"] = exit == 0 ? output.WrittenCount : 0,
         ["error"] = error,
         ["truncated"] = truncated,
+        ["notes_without_output"] = notesWithoutOutput,
     };
+    totalNotesWithoutOutput += notesWithoutOutput;
     results.WriteLine(JsonSerializer.Serialize(line));
 }
 
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Converted {converted}, typed errors {typed}, unexpected errors {untyped}. Output: {outDir}"));
+Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Converted {converted}, typed errors {typed}, unexpected errors {untyped}, notes without output {totalNotesWithoutOutput}. Output: {outDir}"));
 return untyped == 0 ? 0 : 1;
 
 static DocxLimits? ParseLimits(string? spec)

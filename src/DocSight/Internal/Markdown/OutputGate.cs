@@ -28,12 +28,21 @@ namespace DocSight.Internal.Markdown;
 /// <see cref="Committed"/>, and <see cref="Position"/> counts them.
 /// </para>
 /// <para>
+/// While a line prefix is active (<see cref="BeginLinePrefix"/>), the gate inserts it into each unit as the gate copies the unit: the first
+/// text of the first non-empty line, and indent spaces before each later non-empty line. This is how a footnote definition gets its
+/// <c>[^n]: </c> and its continuation indent without a change to the code that builds the units. Every length that the gate compares with the
+/// limit is the length after the insertion, so a cut never falls between a prefix and its text (MD-DOC-06).
+/// </para>
+/// <para>
 /// A unit of a table row that leaves a cell open reserves the two closing bytes <c> |</c> next to the notice, and a cut writes
 /// them before the notice. Code fences and open links do not exist yet, so no other closing bytes are reserved.
 /// </para>
 /// </remarks>
 internal sealed class OutputGate : IDisposable
 {
+    /// <summary>The most bytes of the text that <see cref="BeginLinePrefix"/> takes: <c>[^16384]: </c> is 10 bytes.</summary>
+    public const int MaxPrefixBytes = 16;
+
     private static ReadOnlySpan<byte> CellClosing => " |"u8;
 
     private readonly long _maxBytes;
@@ -50,6 +59,14 @@ internal sealed class OutputGate : IDisposable
     private int _heldCount;
     private int _heldFirst;
 
+    // The line prefix of the definition that is written (MD-NOTE-03). The first line gets _prefixFirst, later lines get _prefixIndent spaces.
+    private readonly byte[] _prefixFirst = new byte[MaxPrefixBytes];
+    private int _prefixFirstLength;
+    private int _prefixIndent;
+    private bool _prefixActive;
+    private bool _prefixPending;
+    private bool _prefixAtLineStart;
+
     /// <summary>Creates a gate with a byte limit.</summary>
     /// <param name="maxBytes">The most bytes of output, including the notice.</param>
     /// <param name="observer">A test observer that receives each block once its first byte is committed, or <see langword="null"/>.</param>
@@ -65,6 +82,9 @@ internal sealed class OutputGate : IDisposable
 
     /// <summary>Gets the number of bytes accepted so far: the committed bytes and the units held back.</summary>
     public long Position => Committed + _heldLength;
+
+    /// <summary>Gets the number of definitions that had no output and got the bare line <c>[^n]:</c> (the safety net of MD-NOTE-03). A non-zero value is a defect of the probe.</summary>
+    public int NotesWithoutOutput { get; private set; }
 
     /// <summary>Gets the number of blocks whose first byte is committed.</summary>
     public int CommittedBlocks { get; private set; }
@@ -84,6 +104,37 @@ internal sealed class OutputGate : IDisposable
         _sink = sink;
         CommittedSinceAttach = 0;
     }
+
+    /// <summary>Starts a line prefix: the units that follow get <paramref name="first"/> before the first byte of their first non-empty line, and <paramref name="indent"/> spaces before each later non-empty line.</summary>
+    /// <param name="first">The text of the first line, at most <see cref="MaxPrefixBytes"/> bytes.</param>
+    /// <param name="indent">The number of spaces before a later line.</param>
+    public void BeginLinePrefix(ReadOnlySpan<byte> first, int indent)
+    {
+        if (first.Length > MaxPrefixBytes)
+        {
+            throw new ArgumentException("The prefix is too long.", nameof(first));
+        }
+
+        first.CopyTo(_prefixFirst);
+        _prefixFirstLength = first.Length;
+        _prefixIndent = indent;
+        _prefixActive = true;
+        _prefixPending = true;
+        _prefixAtLineStart = true;
+    }
+
+    /// <summary>Ends the line prefix.</summary>
+    /// <returns><see langword="true"/> when no unit had a non-empty line, so the first text of the prefix was never written.</returns>
+    public bool EndLinePrefix()
+    {
+        bool pending = _prefixActive && _prefixPending;
+        _prefixActive = false;
+        _prefixPending = false;
+        return pending;
+    }
+
+    /// <summary>Counts a definition that got no output of its own.</summary>
+    public void CountNoteWithoutOutput() => NotesWithoutOutput++;
 
     /// <summary>Offers a flush unit.</summary>
     /// <param name="unit">The bytes of the unit.</param>
@@ -205,7 +256,8 @@ internal sealed class OutputGate : IDisposable
             }
         }
 
-        int needed = _heldLength + unit.Length;
+        int length = _prefixActive ? ExpandPrefix(unit, default) : unit.Length;
+        int needed = _heldLength + length;
         if (_heldStart + needed > _heldBytes.Length)
         {
             // Move the unwritten bytes to the front of an array that is large enough.
@@ -220,9 +272,73 @@ internal sealed class OutputGate : IDisposable
             _heldStart = 0;
         }
 
-        unit.CopyTo(_heldBytes.AsSpan(_heldStart + _heldLength));
-        _held[_heldFirst + _heldCount++] = new HeldUnit(unit.Length, endsLine, block, opensCell);
+        if (_prefixActive)
+        {
+            ExpandPrefix(unit, _heldBytes.AsSpan(_heldStart + _heldLength));
+        }
+        else
+        {
+            unit.CopyTo(_heldBytes.AsSpan(_heldStart + _heldLength));
+        }
+
+        _held[_heldFirst + _heldCount++] = new HeldUnit(length, endsLine, block, opensCell);
         _heldLength = needed;
+    }
+
+    // Returns the length of the unit with the line prefix. A destination that is not empty also receives the bytes and the state moves on. Without a
+    // destination the method only counts and changes nothing.
+    private int ExpandPrefix(ReadOnlySpan<byte> unit, Span<byte> destination)
+    {
+        bool write = !destination.IsEmpty;
+        bool atLineStart = _prefixAtLineStart;
+        bool pending = _prefixPending;
+        int length = 0;
+        int position = 0;
+        while (position < unit.Length)
+        {
+            int lineEnd = unit[position..].IndexOf((byte)'\n');
+            int segment = lineEnd < 0 ? unit.Length - position : lineEnd + 1;
+            bool blank = lineEnd == 0;
+            if (atLineStart && !blank)
+            {
+                if (pending)
+                {
+                    if (write)
+                    {
+                        _prefixFirst.AsSpan(0, _prefixFirstLength).CopyTo(destination[length..]);
+                    }
+
+                    length += _prefixFirstLength;
+                    pending = false;
+                }
+                else
+                {
+                    if (write)
+                    {
+                        destination.Slice(length, _prefixIndent).Fill((byte)' ');
+                    }
+
+                    length += _prefixIndent;
+                }
+            }
+
+            if (write)
+            {
+                unit.Slice(position, segment).CopyTo(destination[length..]);
+            }
+
+            length += segment;
+            position += segment;
+            atLineStart = lineEnd >= 0;
+        }
+
+        if (write)
+        {
+            _prefixAtLineStart = atLineStart;
+            _prefixPending = pending;
+        }
+
+        return length;
     }
 
     private void CommitFirst()

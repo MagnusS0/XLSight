@@ -20,6 +20,13 @@ public sealed class EmphasisFlankingTests
     }
 
     [Fact]
+    public void MD_INL_10_ClosingMarkersDirectlyBeforeAnOpeningMarkerAreOneDelimiterRunWithIt()
+    {
+        // "*a.k.ə***,** s." does not parse as two emphases: the opening ** follows a letter and precedes a comma, whatever closed just before it.
+        Assert.Equal("*a.k.ə*, s. 35\n", Convert(P(R("a.k.ə", Italic), R(",", Bold), R(" s. 35"))));
+    }
+
+    [Fact]
     public void MD_INL_10_LeadingPunctuationMovesOutsideTheOpeningMarkerWhenAWordCharacterPrecedesIt()
     {
         Assert.Equal("x(**bar**)baz\n", Convert(P(R("x"), R("(bar)", Bold), R("baz"))));

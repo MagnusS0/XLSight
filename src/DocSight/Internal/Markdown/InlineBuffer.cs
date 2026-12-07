@@ -216,6 +216,21 @@ internal sealed class InlineBuffer : IDisposable
     /// <returns><see langword="false"/> when the item cap is reached.</returns>
     public bool AppendCheckbox(bool isChecked) => TryAddMarker(InlineKind.Checkbox, isChecked ? InlineFlags.Checked : InlineFlags.None);
 
+    /// <summary>Appends a footnote or endnote reference (MD-NOTE-01). Inside link text the renderer writes it after the link.</summary>
+    /// <param name="number">The number of the note in the output, at least 1.</param>
+    /// <returns><see langword="false"/> when the item cap is reached.</returns>
+    public bool AppendNoteRef(int number)
+    {
+        if (_itemCount == _maxItems)
+        {
+            return false;
+        }
+
+        AddItem(new InlineItem { Start = TextLength, Kind = InlineKind.NoteRef, AuxStart = number });
+        _totalItemAppends++;
+        return true;
+    }
+
     /// <summary>Opens link text. The caller opens no link while one is open.</summary>
     /// <param name="destination">The destination. At most <see cref="MaxDestinationBytes"/> bytes.</param>
     /// <param name="flags">The link properties.</param>
@@ -434,13 +449,13 @@ internal sealed class InlineBuffer : IDisposable
         return best;
     }
 
-    /// <summary>Tests whether the paragraph has content that is not white space: text, or a check box.</summary>
+    /// <summary>Tests whether the paragraph has content that is not white space: text, a check box or a note reference.</summary>
     public bool HasVisibleContent()
     {
         for (int i = 0; i < _itemCount; i++)
         {
             InlineItem item = _items[i];
-            if (item.Kind == InlineKind.Checkbox)
+            if (item.Kind is InlineKind.Checkbox or InlineKind.NoteRef)
             {
                 return true;
             }

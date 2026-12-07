@@ -104,17 +104,16 @@ public sealed class NotePhaseTests
 
         Assert.Equal(ConversionStatus.Completed, conversion.Pump(writer));
         Assert.Equal(ConversionPhase.Done, conversion.Phase);
-        Assert.Equal("body\n", s_strictUtf8.GetString(writer.WrittenSpan));
+        Assert.Equal("body\n\n[^1]: f\n", s_strictUtf8.GetString(writer.WrittenSpan));
     }
 
     [Fact]
-    public void MD_DOC_06_DocumentWithNoteReferencesAndNoteDefinitionsWritesOnlyTheBody()
+    public void MD_DOC_06_DocumentWithNoteReferencesAndNoteDefinitionsWritesTheReferenceAndTheDefinition()
     {
-        // The references are still dropped in this slice, so the output has no [^1].
         string body = P(R("text"), "<w:r><w:footnoteReference w:id=\"1\"/></w:r>", R(" more"));
         byte[] docx = DocxWithNotes(body, NotesXml.Footnotes(Separators() + TextNote(1, "the note")));
 
-        Assert.Equal("text more\n", Convert(docx));
+        Assert.Equal("text[^1] more\n\n[^1]: the note\n", Convert(docx));
     }
 
     // ---- Limit errors of the probe are deferred (S1) ----
@@ -140,7 +139,7 @@ public sealed class NotePhaseTests
     {
         (string markdown, DocSightException? error) = Run(DocxWithNotes(PT("body") + PT("second"), ThirdNoteTooDeep()));
 
-        Assert.Equal("body\n\nsecond\n", markdown);
+        Assert.Equal("body\n\nsecond\n\n[^1]: one\n\n[^2]: two\n\n[^3]: three\n", markdown);
         Assert.NotNull(error);
         Assert.Equal(DocSightErrorKind.LimitExceeded, error.Kind);
     }
@@ -184,7 +183,7 @@ public sealed class NotePhaseTests
         string body = string.Concat(Enumerable.Repeat(PT(new string('x', 200)), 300));
         (string markdown, DocSightException? error) = Run(DocxWithNotes(body, ThirdNoteTooDeep()), new DocxLimits { OutputFlushBytes = 256 });
 
-        Assert.Equal(string.Join("\n\n", Enumerable.Repeat(new string('x', 200), 300)) + "\n", markdown);
+        Assert.Equal(string.Join("\n\n", Enumerable.Repeat(new string('x', 200), 300)) + "\n\n[^1]: one\n\n[^2]: two\n\n[^3]: three\n", markdown);
         Assert.Equal(DocSightErrorKind.LimitExceeded, error?.Kind);
     }
 

@@ -160,9 +160,10 @@ internal sealed partial class BodyReader : IDisposable
         _relationships = relationships;
         _root = root;
         _probe = probe;
+        _probePass = probe;
         _recorder = probe ? null : _outputRecorder;
         _probeContent = false;
-        _noteOpen = false;
+        _noteRole = NoteRole.None;
         _noteOrdinal = 0;
         _buffer.Clear();
         Ended = false;
@@ -195,7 +196,7 @@ internal sealed partial class BodyReader : IDisposable
     /// </summary>
     public void AbandonProbe()
     {
-        if (_probe && _noteOpen)
+        if (_noteRole == NoteRole.Classify)
         {
             AddProbedNote();
         }
@@ -684,6 +685,15 @@ internal sealed partial class BodyReader : IDisposable
                 _sawTextBox &= ~(1 << _storyTop);
                 return Mode.Drawing;
             default:
+                if (Is(local, "footnoteReference"u8))
+                {
+                    ApplyNoteReference(endnote: false);
+                }
+                else if (Is(local, "endnoteReference"u8))
+                {
+                    ApplyNoteReference(endnote: true);
+                }
+
                 return Mode.Skip;
         }
     }
@@ -853,7 +863,7 @@ internal sealed partial class BodyReader : IDisposable
 
         if (_deletedRows > 0)
         {
-            _recorder?.Dropped("MD-SPC-04", text);
+            DroppedSink?.Dropped("MD-SPC-04", text);
             return false;
         }
 
@@ -882,8 +892,7 @@ internal sealed partial class BodyReader : IDisposable
 
         if (_probe)
         {
-            // The text is shown, which is all that the probe asks. Nothing reaches the paragraph buffer.
-            _probeContent |= HasNonWhiteSpace(text);
+            ProbeShownText(text);
             return false;
         }
 

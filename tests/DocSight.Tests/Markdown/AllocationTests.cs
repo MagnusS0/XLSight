@@ -359,6 +359,31 @@ public sealed class AllocationTests
         Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
     }
 
+    private static byte[] ReferencedNotesDocument(int notes)
+    {
+        // One reference for each note, in text, and notes that hold two paragraphs and a link: references and definitions are both written.
+        string body = string.Concat(Enumerable.Range(1, notes).Select(static i => P(R("text " + i.ToString(CultureInfo.InvariantCulture)), NotesXml.FootnoteRef(i), R("(end)"))));
+        string footnotes = NotesXml.Footnotes(NotesXml.Separators() + string.Concat(Enumerable.Range(1, notes).Select(static i => NotesXml.Note(i.ToString(CultureInfo.InvariantCulture), PT("note text " + i.ToString(CultureInfo.InvariantCulture)) + PT("second paragraph")))));
+        return NotesXml.DocxWithNotes(body, footnotes);
+    }
+
+    [Fact]
+    public void MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfReferencedNotesAfterWarmUp()
+    {
+        byte[] small = ReferencedNotesDocument(20);
+        byte[] large = ReferencedNotesDocument(5_000);
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(small);
+            _ = Allocated(large);
+        }
+
+        long smallBytes = Allocated(small);
+        long largeBytes = Allocated(large);
+
+        Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
+    }
+
     [Fact]
     public void MD_LIM_01_StylesAndNumberingPartsAddNoReaderOfTheirOwn()
     {

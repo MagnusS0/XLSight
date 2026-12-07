@@ -1,3 +1,4 @@
+using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Tables;
 using DocSight.Internal.Xml;
 
@@ -44,10 +45,14 @@ internal sealed partial class BodyReader
 
     // Reports text that DocSight drops. anydoc writes it, so a cell that holds only dropped text is not empty in anydoc, and that moves the
     // trailing blank rows and columns of the table (MD-TBL-04).
+    // The recorder that receives dropped text. A note that is read only for the report is the one case where _recorder is null and text is still reported.
+    private DeviationRecorder? DroppedSink => _noteRole == NoteRole.Report ? _outputRecorder : _recorder;
+
     private void RecordDropped(string rule, ReadOnlySpan<byte> text)
     {
         if (_recorder is null)
         {
+            DroppedSink?.Dropped(rule, text);
             return;
         }
 

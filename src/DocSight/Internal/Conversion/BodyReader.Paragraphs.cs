@@ -193,8 +193,8 @@ internal sealed partial class BodyReader
             recorder.Dropped("MD-SPC-07", Encoding.UTF8.GetBytes(_tocAnydoc!.ToString()));
         }
 
-        // A paragraph in a table is not a paragraph in anydoc's output, so its loss does not change a block count.
-        bool inTable = _tables.Depth > 0;
+        // A paragraph in a table or in a note is not a block of anydoc's output, so its loss does not change a block count.
+        bool inTable = _tables.Depth > 0 || _root != StoryRoot.Document;
         recorder.EndParagraph(_para.Visible, inTable ? null : FeatureOf(_para.HeadingLevel));
         ReportMarkerDeviation();
         if (!_para.Visible)
@@ -266,7 +266,7 @@ internal sealed partial class BodyReader
     // anydoc writes each paragraph of a merged chain as a block. The sidecar says which blocks DocSight does not write (MD-SPC-04).
     private void RecordChainMember()
     {
-        if (_chainFeatures is not null && _recorder is not null && _para.Visible && _tables.Depth == 0)
+        if (_chainFeatures is not null && _recorder is not null && _para.Visible && _tables.Depth == 0 && _root == StoryRoot.Document)
         {
             _chainFeatures.Add(FeatureOf(_para.HeadingLevel));
         }

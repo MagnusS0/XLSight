@@ -429,7 +429,7 @@ public sealed class NoteTableTests
 
         Assert.Equal([new Entry(true, 1, 0)], records);
         Assert.False(footnotesStopped);
-        Assert.Equal("body\n", Convert(docx));
+        Assert.Equal("body\n\n[^1]: e\n", Convert(docx));
     }
 
     [Fact]
@@ -469,8 +469,10 @@ public sealed class NoteTableTests
         byte[] withNotes = DocxWithNotes(body, NotesXml.Footnotes(numbered), NotesXml.Endnotes(numbered.Replace("footnote", "endnote", StringComparison.Ordinal)), numbering: s_numbering);
         byte[] without = DocxWithoutNotes(body, numbering: s_numbering);
 
+        // The probe steps no counter, so the body is the same. The definitions then count on from the body: the counters are shared (MD-LST-02).
         Assert.Equal("1. one\n2. two\n", Convert(without));
-        Assert.Equal(Convert(without), Convert(withNotes));
+        Assert.StartsWith(Convert(without), Convert(withNotes), StringComparison.Ordinal);
+        Assert.Contains("[^1]: 3. note item\n    4. another\n", Convert(withNotes), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -480,7 +482,9 @@ public sealed class NoteTableTests
         string styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1"));
         string notes = NotesXml.Footnotes(Separators() + TextNote(1, "note one") + BlankNote(2) + Note("3", Table(Row("cell"))));
 
-        Assert.Equal(Convert(DocxWithoutNotes(body, styles)), Convert(DocxWithNotes(body, notes, NotesXml.Endnotes(TextNote(1, "end", endnote: true)), styles)));
+        string withoutNotes = Convert(DocxWithoutNotes(body, styles));
+
+        Assert.StartsWith(withoutNotes, Convert(DocxWithNotes(body, notes, NotesXml.Endnotes(TextNote(1, "end", endnote: true)), styles)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -493,8 +497,9 @@ public sealed class NoteTableTests
         string expected = Sidecar(DocxWithoutNotes(body, numbering: s_numbering));
         string actual = Sidecar(DocxWithNotes(body, notes, NotesXml.Endnotes(TextNote(1, "end", endnote: true)), numbering: s_numbering));
 
+        // The body reports the same entries. The entries of the notes come after them, from the second pass, and not from the probe.
         Assert.NotEmpty(expected);
-        Assert.Equal(expected, actual);
+        Assert.StartsWith(expected, actual, StringComparison.Ordinal);
     }
 
     private static string Sidecar(byte[] docx)

@@ -84,6 +84,10 @@ internal static class MarkdownEscaper
         {
             case '\\' or '`' or '[':
                 return ToAction(escape: true);
+            case '(' when index == 0 && options.AfterReference:
+                return ToAction(escape: true);
+            case ':' when index == 0 && options.AfterLeadingReference:
+                return ToAction(escape: true);
             case ']':
                 return ToAction(options.InLabel);
             case '$':

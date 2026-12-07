@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Text;
 using System.Runtime.InteropServices;
 using System.Text;
 using DocSight.Internal.Styles;
@@ -30,6 +31,11 @@ namespace DocSight.Internal.Markdown;
 /// A link whose text is empty or only white space writes the destination as its text, unless it is an
 /// internal link or comes from a field, which write nothing (MD-LNK-03, MD-LNK-07).
 /// </para>
+/// <para>
+/// A note reference writes <c>[^n]</c>. A reference inside link text goes after the <c>](destination)</c> that closes the link, or the piece of the
+/// link, because renderers disagree on a reference inside link text (MD-NOTE-01). The first character of text after a reference is escaped when it
+/// could turn the reference into a link or the line into a definition (MD-ESC-07).
+/// </para>
 /// </remarks>
 internal sealed class InlineRenderer : IDisposable
 {
@@ -58,6 +64,12 @@ internal sealed class InlineRenderer : IDisposable
     // text that this piece cannot see.
     private bool _isLastPiece = true;
 
+    // The length of the unit right after the note reference that was written last, or -1 when none is waiting. Text that starts there follows the reference directly.
+    private int _refEnd = -1;
+
+    // Whether the reference at _refEnd was the first thing on its output line.
+    private bool _refLeading;
+
     /// <summary>What the renderer remembers between the pieces of one paragraph.</summary>
     [StructLayout(LayoutKind.Auto)]
     internal struct State
@@ -79,6 +91,12 @@ internal sealed class InlineRenderer : IDisposable
 
         /// <summary>The number of spaces that start each line after a hard break, so that the line stays in its list item (MD-LST-05).</summary>
         public int ContinuationIndent;
+
+        /// <summary>The piece ended directly after a note reference, so the next piece starts right after it (MD-ESC-07).</summary>
+        public bool AfterReference;
+
+        /// <summary>The reference was also the first thing on its output line.</summary>
+        public bool AfterLeadingReference;
     }
 
     private enum RunKind : byte
@@ -88,6 +106,7 @@ internal sealed class InlineRenderer : IDisposable
         LinkStart,
         LinkEnd,
         Checkbox,
+        NoteRef,
     }
 
     /// <summary>Appends the Markdown of the first <paramref name="itemCount"/> items of <paramref name="buffer"/> to <paramref name="unit"/>.</summary>
@@ -103,6 +122,8 @@ internal sealed class InlineRenderer : IDisposable
         _isLastPiece = isLastPiece;
         _pieceStart = unit.Length;
         _stackCount = 0;
+        _refEnd = state.AfterReference ? unit.Length : -1;
+        _refLeading = state.AfterLeadingReference;
         int count = Normalize(buffer, itemCount);
         var anchors = new AnchorCursor(buffer.Anchors, buffer.Aux);
         _openRun = -1;
@@ -114,7 +135,7 @@ internal sealed class InlineRenderer : IDisposable
 
         if (_openRun >= 0)
         {
-            WriteLinkTail(buffer, _runs[_openRun], unit);
+            WriteLinkTail(buffer, _openRun, count, unit);
         }
 
         CloseStack(0, unit);
@@ -126,6 +147,9 @@ internal sealed class InlineRenderer : IDisposable
         {
             anchors.WriteBeforeItem(itemCount - 1, unit);
         }
+
+        state.AfterReference = _refEnd >= 0 && unit.Length == _refEnd;
+        state.AfterLeadingReference = state.AfterReference && _refLeading;
     }
 
     // Renders the run at index. Returns the index of the last run that it consumed, which is later than index when a link without text is skipped.
@@ -151,6 +175,13 @@ internal sealed class InlineRenderer : IDisposable
             case RunKind.Checkbox:
                 WriteCheckbox(index, count, buffer.Text, ref state, unit);
                 return index;
+            case RunKind.NoteRef:
+                if (_openRun < 0)
+                {
+                    WriteNoteRef(run.AuxStart, ref state, unit);
+                }
+
+                return index;
             case RunKind.LinkStart:
                 if (_openRun >= 0)
                 {
@@ -167,7 +198,7 @@ internal sealed class InlineRenderer : IDisposable
             case RunKind.LinkEnd:
                 if (_openRun >= 0)
                 {
-                    WriteLinkTail(buffer, _runs[_openRun], unit);
+                    WriteLinkTail(buffer, _openRun, index, unit);
                     _openRun = -1;
                 }
 
@@ -183,7 +214,7 @@ internal sealed class InlineRenderer : IDisposable
         Run run = _runs[index];
         RunKind next = index + 1 < count ? _runs[index + 1].Kind : RunKind.Text;
         bool hasNext = index + 1 < count;
-        bool nextIsStyled = hasNext && (next == RunKind.LinkStart || (next == RunKind.Text && _runs[index + 1].Style != RunToggles.None));
+        bool nextIsStyled = hasNext && (next == RunKind.LinkStart || next == RunKind.NoteRef || (next == RunKind.Text && _runs[index + 1].Style != RunToggles.None));
         bool nextIsBreak = hasNext && next == RunKind.Break && context != InlineContext.Heading;
         bool nextIsMarkup = hasNext && (next == RunKind.Checkbox || (_openRun >= 0 && next == RunKind.LinkEnd));
         anchors.SetRunEnd(run.EndItem);
@@ -263,7 +294,16 @@ internal sealed class InlineRenderer : IDisposable
         if (run.Style == RunToggles.None)
         {
             bool hasContent = !IsAllWhiteSpace(text);
-            var options = new EscapeOptions(AtLineStart: !state.LineHasContent, Styled: false, TrailingActive: trailing.Active, TrailingNonSpace: trailing.NonSpace, InLabel: inLabel, TextContinues: trailing.TextContinues);
+            bool afterReference = unit.Length == _refEnd;
+            var options = new EscapeOptions(
+                AtLineStart: !state.LineHasContent,
+                Styled: false,
+                TrailingActive: trailing.Active,
+                TrailingNonSpace: trailing.NonSpace,
+                InLabel: inLabel,
+                TextContinues: trailing.TextContinues,
+                AfterReference: afterReference,
+                AfterLeadingReference: afterReference && _refLeading);
             MarkdownEscaper.Escape(text, context, options, unit, ref anchors, offset);
             state.LineHasContent |= hasContent;
             return;
@@ -305,7 +345,7 @@ internal sealed class InlineRenderer : IDisposable
         Span<RunToggles> toOpen = stackalloc RunToggles[3];
         int opened = CollectOpenings(style, toOpen);
 
-        bool prevBoundary = coreStart > 0 || (unit.Length > _pieceStart ? EndsWithBoundary(unit.Written) : atLineStart);
+        bool prevBoundary = coreStart > 0 || (unit.Length > _pieceStart ? PreviousIsBoundary(unit) : atLineStart);
         int startWidth = opened > 0 && !prevBoundary ? PunctuationWidthAtStart(core) : 0;
         ReadOnlySpan<byte> peeledStart = core[..startWidth];
         core = core[startWidth..];
@@ -445,6 +485,20 @@ internal sealed class InlineRenderer : IDisposable
 
     private static bool IsPunctuation(Rune rune) => Rune.IsPunctuation(rune) || Rune.IsSymbol(rune);
 
+    // Whether the character before the markers that this run opens is white space or punctuation. Emphasis markers that an earlier run
+    // closed directly before are one delimiter run with them, so the flanking rules look at the character before that run (MD-INL-10).
+    private bool PreviousIsBoundary(UnitBuffer unit)
+    {
+        ReadOnlySpan<byte> written = unit.Written[_pieceStart..];
+        int end = written.Length;
+        while (end > 0 && written[end - 1] is (byte)'*' or (byte)'~')
+        {
+            end--;
+        }
+
+        return EndsWithBoundary(end == 0 ? unit.Written : written[..end]);
+    }
+
     private static bool EndsWithBoundary(ReadOnlySpan<byte> written)
     {
         Rune.DecodeLastFromUtf8(written, out Rune last, out _);
@@ -496,7 +550,8 @@ internal sealed class InlineRenderer : IDisposable
                 break;
             }
 
-            if (!(next.Kind == RunKind.Break || (next.Kind == RunKind.Text && next.WhiteSpaceOnly)))
+            // A note reference is not link text: it goes after the link, so it cannot make the link non-empty.
+            if (!(next.Kind is RunKind.Break or RunKind.NoteRef || (next.Kind == RunKind.Text && next.WhiteSpaceOnly)))
             {
                 isEmpty = false;
                 break;
@@ -523,6 +578,7 @@ internal sealed class InlineRenderer : IDisposable
                 state.PendingSpace = true;
             }
 
+            WriteNoteRefs(index + 1, skipTo + 1, ref state, unit);
             return false;
         }
 
@@ -536,11 +592,14 @@ internal sealed class InlineRenderer : IDisposable
         LinkDestination.WriteExternal(destination, unit);
         unit.WriteByte((byte)')');
         state.LineHasContent = true;
+        WriteNoteRefs(index + 1, skipTo + 1, ref state, unit);
         return false;
     }
 
-    private static void WriteLinkTail(InlineBuffer buffer, in Run start, UnitBuffer unit)
+    // Closes the link text that the run at startIndex opened. The note references between the start and endIndex (exclusive) follow the link (MD-NOTE-01).
+    private void WriteLinkTail(InlineBuffer buffer, int startIndex, int endIndex, UnitBuffer unit)
     {
+        Run start = _runs[startIndex];
         ReadOnlySpan<byte> destination = start.Continued ? buffer.ContinuedDestination : buffer.Aux.Slice(start.AuxStart, start.AuxLength);
         unit.Write("]("u8);
         if ((start.Flags & InlineFlags.InternalLink) != InlineFlags.None)
@@ -553,6 +612,43 @@ internal sealed class InlineRenderer : IDisposable
         }
 
         unit.WriteByte((byte)')');
+        for (int i = startIndex + 1; i < endIndex; i++)
+        {
+            if (_runs[i].Kind == RunKind.NoteRef)
+            {
+                AppendNoteRef(_runs[i].AuxStart, unit);
+            }
+        }
+    }
+
+    private void WriteNoteRef(int number, ref State state, UnitBuffer unit)
+    {
+        WriteDeferred(ref state, unit);
+        _refLeading = !state.LineHasContent;
+        AppendNoteRef(number, unit);
+        state.LineHasContent = true;
+    }
+
+    // The references in runs [from, to), for a link that writes no text of its own.
+    private void WriteNoteRefs(int from, int to, ref State state, UnitBuffer unit)
+    {
+        for (int i = from; i < to; i++)
+        {
+            if (_runs[i].Kind == RunKind.NoteRef)
+            {
+                WriteNoteRef(_runs[i].AuxStart, ref state, unit);
+            }
+        }
+    }
+
+    private void AppendNoteRef(int number, UnitBuffer unit)
+    {
+        Span<byte> digits = stackalloc byte[16];
+        Utf8Formatter.TryFormat(number, digits, out int written);
+        unit.Write("[^"u8);
+        unit.Write(digits[..written]);
+        unit.WriteByte((byte)']');
+        _refEnd = unit.Length;
     }
 
     private void WriteCheckbox(int index, int count, ReadOnlySpan<byte> text, ref State state, UnitBuffer unit)
@@ -674,6 +770,7 @@ internal sealed class InlineRenderer : IDisposable
             InlineKind.HardBreak => RunKind.Break,
             InlineKind.LinkStart => RunKind.LinkStart,
             InlineKind.LinkEnd => RunKind.LinkEnd,
+            InlineKind.NoteRef => RunKind.NoteRef,
             _ => RunKind.Checkbox,
         },
         FirstItem = index,

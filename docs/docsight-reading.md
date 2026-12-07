@@ -9,9 +9,13 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > escaping, links and bookmark anchors, field results, check boxes, lists (bullets, numbers, and roman,
 > alphabetic and composite markers), tables (as pipe tables) and the accepted view of tracked changes.
 > It writes the content of text boxes in drawings, at the position of the drawing
-> ([MD-SPC-01](docsight-markdown.md#md-spc-01)). It drops hidden text and the placeholder text of content
-> controls. It does not yet write footnotes, images, charts or math. Other drawings and note references
-> give nothing. A text box nested deeper than eight levels is a `LimitExceeded` error.
+> ([MD-SPC-01](docsight-markdown.md#md-spc-01)). It writes footnotes and endnotes: a `[^n]` reference in
+> the text and a definition after the body ([MD-NOTE-01](docsight-markdown.md#md-note-01) to
+> [MD-NOTE-03](docsight-markdown.md#md-note-03)). It drops hidden text and the placeholder text of content
+> controls. It does not yet write images, charts or math. Other drawings give nothing. A text box nested
+> deeper than eight levels is a `LimitExceeded` error. A limit error in a footnotes or endnotes part comes
+> after the body: the output before the error is valid Markdown and holds the body and the definitions that
+> were written.
 >
 > This version does not implement block quotes ([MD-BLK-11](docsight-markdown.md#md-blk-11)) or code
 > blocks ([MD-BLK-12](docsight-markdown.md#md-blk-12)). A paragraph in a quote or code style is written
@@ -85,7 +89,8 @@ this notice as the final block, so the output stays valid Markdown and never exc
 ```
 
 If the notice does not fit either, the output is empty. A document that fits the limit is never truncated,
-even when it fits by less than the length of the notice.
+even when it fits by less than the length of the notice. DocSight writes the definitions of footnotes and
+endnotes after the body, so a cut in the body leaves out all definitions ([MD-NOTE-03](docsight-markdown.md#md-note-03)).
 
 Set `MaxOutputBytes` when you convert input that you do not trust. A small file can expand to a very large
 Markdown output, and without a limit the converter writes all of it.

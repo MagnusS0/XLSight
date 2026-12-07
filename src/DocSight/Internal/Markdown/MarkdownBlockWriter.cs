@@ -70,6 +70,11 @@ internal sealed class MarkdownBlockWriter : IDisposable
     private int _headroom = Headroom;
     private UnitLog? _capture;
 
+    // A footnote or endnote definition is open (MD-NOTE-03). Its first unit carries one block of the kind NoteDefinition, and the blocks inside it carry none.
+    private bool _noteOpen;
+    private bool _noteCounted;
+    private int _noteNumber;
+
     // Where the next list item goes, decided before its text is rendered and applied when its first unit is accepted.
     [StructLayout(LayoutKind.Auto)]
     private struct ItemPlan
@@ -102,8 +107,96 @@ internal sealed class MarkdownBlockWriter : IDisposable
     /// <summary>Gets the number of bytes that the gate accepted, plus the bytes in the capture log.</summary>
     public long Position => _gate.Position + (_capture?.Length ?? 0);
 
+    /// <summary>Gets a value indicating whether a note definition is open.</summary>
+    public bool NoteOpen => _noteOpen;
+
     /// <summary>Gets a value indicating whether the units of the normal path go to a log instead of the gate.</summary>
     public bool IsCapturing => _capture is not null;
+
+    /// <summary>
+    /// Starts the definition of a note. Its first line begins with <c>[^n]: </c> and each later line with four spaces (MD-NOTE-03). The list
+    /// that is open ends here, so the lists of a definition do not continue the lists of the text around it (MD-LST-08).
+    /// </summary>
+    /// <param name="number">The number of the note, at least 1.</param>
+    public void BeginNote(int number)
+    {
+        BreakList();
+        _state = default;
+        _blockStarted = false;
+        Span<byte> prefix = stackalloc byte[OutputGate.MaxPrefixBytes];
+        "[^"u8.CopyTo(prefix);
+        int length = 2;
+        Utf8Formatter.TryFormat(number, prefix[length..], out int digits);
+        length += digits;
+        "]: "u8.CopyTo(prefix[length..]);
+        length += 3;
+        _gate.BeginLinePrefix(prefix[..length], indent: 4);
+        _noteOpen = true;
+        _noteCounted = false;
+        _noteNumber = number;
+    }
+
+    /// <summary>
+    /// Ends the definition of a note. A definition that wrote nothing gets the bare line <c>[^n]:</c>, so that every reference has a definition
+    /// (the safety net of MD-NOTE-03).
+    /// </summary>
+    /// <returns><see langword="false"/> when the gate refused the line.</returns>
+    public bool EndNote()
+    {
+        BreakList();
+        _state = default;
+        _blockStarted = false;
+        bool accepted = true;
+        if (_gate.EndLinePrefix())
+        {
+            _gate.CountNoteWithoutOutput();
+            accepted = WriteBareDefinition();
+        }
+
+        _noteOpen = false;
+        _noteCounted = false;
+        return accepted;
+    }
+
+    private bool WriteBareDefinition()
+    {
+        Span<byte> line = stackalloc byte[OutputGate.MaxPrefixBytes + 2];
+        int length = 0;
+        bool blankLine = Position > 0;
+        long offset = Position + (blankLine ? 1 : 0);
+        if (blankLine)
+        {
+            line[length++] = (byte)'\n';
+        }
+
+        line[length++] = (byte)'[';
+        line[length++] = (byte)'^';
+        Utf8Formatter.TryFormat(_noteNumber, line[length..], out int digits);
+        length += digits;
+        line[length++] = (byte)']';
+        line[length++] = (byte)':';
+        line[length++] = (byte)'\n';
+        BlockStart start = new(_nextOrdinal, BlockKind.NoteDefinition, offset);
+        if (!_gate.Submit(line[..length], endsLine: true, start))
+        {
+            return false;
+        }
+
+        _nextOrdinal++;
+        return true;
+    }
+
+    // The block that starts in a note takes the ordinal of the definition, once. Returns null for a block that belongs to a block before it.
+    private BlockStart? ClaimNoteBlock(long offset)
+    {
+        if (_noteCounted)
+        {
+            return null;
+        }
+
+        _noteCounted = true;
+        return new BlockStart(_nextOrdinal, BlockKind.NoteDefinition, offset);
+    }
 
     /// <summary>Marks the start of a table that DocSight renders itself. Blocks inside the table share the table's single ordinal.</summary>
     public void EnterTable()
@@ -152,7 +245,11 @@ internal sealed class MarkdownBlockWriter : IDisposable
             BlockStart? start = null;
             if (entry.StartsBlock)
             {
-                if (_tableDepth > 0 && !_tableCounted)
+                if (_noteOpen)
+                {
+                    start = ClaimNoteBlock(entry.BlockOffset);
+                }
+                else if (_tableDepth > 0 && !_tableCounted)
                 {
                     _tableCounted = true;
                     start = new BlockStart(_nextOrdinal, BlockKind.Table, entry.BlockOffset);
@@ -300,7 +397,11 @@ internal sealed class MarkdownBlockWriter : IDisposable
         }
 
         BlockStart? start = null;
-        if (opensTable && _tableDepth > 0 && !_tableCounted)
+        if (_noteOpen)
+        {
+            start = opensTable ? ClaimNoteBlock(offset) : null;
+        }
+        else if (opensTable && _tableDepth > 0 && !_tableCounted)
         {
             _tableCounted = true;
             start = new BlockStart(_nextOrdinal, BlockKind.Table, offset);
@@ -666,6 +767,11 @@ internal sealed class MarkdownBlockWriter : IDisposable
     // Describes the block that starts here, or returns null for a paragraph inside a table that already has the table's ordinal.
     private BlockStart? NextBlock(in ParagraphInfo info, long offset)
     {
+        if (_noteOpen)
+        {
+            return ClaimNoteBlock(offset);
+        }
+
         BlockKind kind = info.IsListItem ? BlockKind.ListItem : info.HeadingLevel > 0 ? BlockKind.Heading : BlockKind.Paragraph;
         if (_tableDepth > 0)
         {

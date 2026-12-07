@@ -3,7 +3,7 @@ using DocSight.Internal.Styles;
 
 namespace DocSight.Internal.Markdown;
 
-/// <summary>One item of a paragraph: a run of text, a break, a link boundary or a check box.</summary>
+/// <summary>One item of a paragraph: a run of text, a break, a link boundary, a check box or a note reference.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct InlineItem
 {
@@ -13,7 +13,7 @@ internal struct InlineItem
     /// <summary>The length of the text in bytes. Zero for an item that is not text.</summary>
     public int Length;
 
-    /// <summary>For a link start: the offset of its destination in the auxiliary area of the buffer.</summary>
+    /// <summary>For a link start: the offset of its destination in the auxiliary area of the buffer. For a note reference: the number of the note.</summary>
     public int AuxStart;
 
     /// <summary>For a link start: the length of its destination in bytes.</summary>

@@ -22,7 +22,8 @@ namespace DocSight.Internal.Conversion;
 /// </para>
 /// <para>
 /// The document is read in phases: the body, the footnotes part, the endnotes part. The conversion ends at the end of the last phase. A notes part
-/// is read twice. The probe in <see cref="Open"/> finds the notes that show something. The phase of the part, after the body, writes them.
+/// is read twice. The probe in <see cref="Open"/> finds the notes that show something. The phase of the part, after the body, writes them as
+/// definitions in file order (MD-NOTE-03). The number of a note comes from its first reference in the body (MD-NOTE-01).
 /// A limit error in the probe does not fail <see cref="Open"/>: the phase meets the same limit after the body is written.
 /// </para>
 /// <para>The conversion is not thread safe. The conversion disposes the package it was given.</para>
@@ -36,6 +37,12 @@ internal sealed class DocxConversion : IDisposable
 
     // Whether a limit error stopped the probe of the footnotes part (index 0) or of the endnotes part (index 1).
     private readonly bool[] _probeStopped = new bool[2];
+
+    // Whether the probe found the footnotes part (index 0) or the endnotes part (index 1) damaged, so that it counts as absent.
+    private readonly bool[] _probeDamaged = new bool[2];
+
+    // A recorder is attached. A notes part that has no note that shows something is still read then, to report the text that DocSight drops.
+    private readonly bool _reports;
 
     // The part that the conversion reads now: the main part, or a notes part. It is null between phases.
     private XmlPart? _part;
@@ -58,6 +65,7 @@ internal sealed class DocxConversion : IDisposable
         _relationships = relationships;
         _limits = package.Limits;
         _notes = new NoteTable(_limits.MaxNotes);
+        _reports = options.Deviations is not null;
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver);
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, options.Deviations);
@@ -79,6 +87,12 @@ internal sealed class DocxConversion : IDisposable
     /// <summary>Tests whether a limit error stopped the probe of a notes part, so that the phase of the part meets the error again.</summary>
     /// <param name="endnotes"><see langword="true"/> for the endnotes part.</param>
     internal bool ProbeStopped(bool endnotes) => _probeStopped[endnotes ? 1 : 0];
+
+    /// <summary>
+    /// Gets the number of definitions that had no output and got the bare line <c>[^n]:</c> (MD-NOTE-03). A conversion of the corpus must report 0: a
+    /// non-zero value means that the probe found content where the writer found none.
+    /// </summary>
+    internal int NotesWithoutOutput => _gate.NotesWithoutOutput;
 
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
     public DocxMarkdownResult Result => new(_gate.Committed, _gate.CommittedBlocks, _gate.Truncated);
@@ -156,6 +170,7 @@ internal sealed class DocxConversion : IDisposable
         {
             // A notes part that cannot be read counts as absent, so every reference to it is dropped (MD-LIM-06).
             _notes.RemoveKind(endnotes);
+            _probeDamaged[endnotes ? 1 : 0] = true;
         }
         finally
         {
@@ -180,15 +195,19 @@ internal sealed class DocxConversion : IDisposable
         {
             _phase++;
             bool endnotes = _phase == ConversionPhase.Endnotes;
-            if (!_notes.HasKind(endnotes) && !ProbeStopped(endnotes))
+            bool needed = _notes.HasKind(endnotes) || ProbeStopped(endnotes);
+            if (!needed && (!_reports || _probeDamaged[endnotes ? 1 : 0]))
             {
                 continue;
             }
 
-            PhaseStarted?.Invoke(_phase);
+            if (needed)
+            {
+                PhaseStarted?.Invoke(_phase);
+            }
 
-            // The phase writes no definition yet, so it reads its part only when the probe stopped: the same limit error is due now, after the body.
-            if (ProbeStopped(endnotes) && OpenNotesPhase(endnotes))
+            // A part without a note that shows something is read only for the sidecar. It writes nothing, so the output is the same with and without a recorder.
+            if (OpenNotesPhase(endnotes))
             {
                 return true;
             }
@@ -277,6 +296,12 @@ internal sealed class DocxConversion : IDisposable
     {
         try
         {
+            if (_writer.NoteOpen)
+            {
+                // A reference names this definition, so it gets at least the bare line (MD-NOTE-03).
+                _writer.EndNote();
+            }
+
             _gate.Finish(closeOpenConstructs: true);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

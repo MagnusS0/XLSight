@@ -36,6 +36,7 @@ Terms:
 - one piece of link text, when a single link is larger than the paragraph buffer. DocSight writes the piece as a complete link, `[piece](destination)`. The next piece opens the same destination again ([MD-LIM-02](#md-lim-02));
 - one piece of a single run that is larger than the paragraph buffer. DocSight ends the piece at the last whitespace in the run, or at a code point boundary if the run has none ([MD-LIM-02](#md-lim-02));
 - one other piece of a paragraph that overflowed the paragraph buffer. DocSight ends such a piece only at a run boundary outside link text, with all emphasis markers closed ([MD-LIM-02](#md-lim-02)).
+- one block of a footnote or endnote definition, with the `[^n]: ` prefix or the four-space indent that belongs to its first line, or to each of its later lines ([MD-NOTE-03](#md-note-03)). A cut can therefore fall between two definitions and between two blocks of one definition, and never between a prefix and its text.
 
 Before DocSight writes a unit that another unit follows, it checks that the unit, the closing bytes below, a blank line, and the notice below all fit. The last unit of the document needs to fit only itself, so a document that fits `MaxOutputBytes` is never truncated. DocSight never cuts inside a flush unit. A cut can therefore fall between two items of a list, between two paragraphs of a quote, between two rows or cell blocks of an overflowed table, or between two pieces of an overflowed paragraph.
 
@@ -45,7 +46,7 @@ When DocSight cuts the output, and when it stops on a limit error ([MD-LIM-05](#
 > **[DocSight: output truncated at 1048576 bytes]**
 ```
 
-The total output, notice included, never exceeds `MaxOutputBytes`. When truncation occurs, DocSight omits the footnote definitions ([MD-NOTE-03](#md-note-03)). If even the notice does not fit, the output is empty.
+The total output, notice included, never exceeds `MaxOutputBytes`. DocSight writes the definitions of notes after the body, so a cut in the body leaves out every definition, and the `[^n]` references in the body have no definition ([MD-NOTE-03](#md-note-03)). DocSight reserves no room for them, because a reserve would cut a body that fits. A document that fits `MaxOutputBytes` with its definitions is never truncated. If even the notice does not fit, the output is empty.
 
 **Deviation from anydoc:** anydoc has no output limit and cannot truncate. The notice, the flush-unit rule, and the closing bytes are DocSight additions.
 
@@ -158,6 +159,7 @@ Word **bold** next      (not: Word **bold **next)
 - When the last character of a run is punctuation and a letter or digit comes after the closing marker, that character moves outside the marker. Bold `Note:` then `Text` is `**Note**:Text`.
 - A run that has only punctuation and cannot flank loses its emphasis: the text `3`, bold `:`, ` 22` is `3: 22`.
 - The character that moves out is escaped as plain text, and as if text follows it, so it cannot start a tag, a reference or an image with its new neighbour ([MD-ESC-01](#md-esc-01)).
+- Closing markers of an earlier run, directly before the opening marker, are one delimiter run with it. The character before the opening marker is then the character before those closing markers. Italic `a.k.ə` then bold `,` is `*a.k.ə*, s.`, not `*a.k.ə***,** s.`.
 - Where DocSight cannot see the character before the opening marker, because it is in the previous piece of a long paragraph, it treats it as a letter ([MD-LIM-02](#md-lim-02)).
 
 The rule changes the text only by the emphasis of punctuation characters. The words and the order of the characters stay the same.
@@ -231,6 +233,20 @@ Inside emphasis markers, DocSight escapes `*`, `_`, `~`, and `` ` `` uncondition
 
 **Deviation from anydoc:** anydoc escapes a backtick only when a partner exists, so a line that is exactly ` ``` ` starts a code fence in its output. DocSight escapes line-start fence runs unconditionally.
 
+<a id="md-esc-07"></a>**MD-ESC-07 Note references.** A note reference `[^n]` must stay one reference, and text must never turn into one. GitHub-flavored renderers disagree on some of these cases, so DocSight writes the safe form in every case:
+
+| Case | Problem | Rule |
+|---|---|---|
+| `[^n]` directly followed by `(` or `[` | `Year[^1](2009)` and `Year[^1][x]` become a link with the text `^1`, and the reference is lost | DocSight writes the first character of the text after a reference as `\(` or `\[`: `Year[^1]\(2009)` |
+| `[^n]` first on its output line, directly followed by `:` | `[^1]: text` is a definition | DocSight writes `\:`: `[^1]\: text` |
+| `[` before `^` in text, in any context | `[^1]` in text is a reference, and a paragraph that starts with `[^1]:` is read as a definition | `[` before `^` is always escaped, also in a definition and after a hard break in a definition (`\[^1]`). The escaper escapes every `[` today ([MD-ESC-03](#md-esc-03)), and an escaper that applies the partner search must keep this case |
+| A reference in link text | `[see[^1]](url)` keeps the link in one renderer and loses it in another | DocSight writes the reference after the link: `[see](url)[^1]`. A link that is written in pieces ([MD-LIM-02](#md-lim-02)) has the references of each piece after that piece. A link with no text other than references writes its destination as the text ([MD-LNK-03](#md-lnk-03)) and the references after it |
+| `!` before a reference | none: `Wow![^1]` is a reference in both renderers | DocSight escapes the `!` as anydoc does (`Wow\![^1]`), because the reference is markup that follows the text ([MD-ESC-05](#md-esc-05)) |
+
+The rule for `(` and `:` also holds when the reference ends one piece of a long paragraph and the text starts the next piece ([MD-LIM-02](#md-lim-02)). Escaping happens before the output gate adds the prefix of a definition, so every rule above holds on the continuation lines of a definition too.
+
+**Deviation from anydoc:** anydoc writes `Year[^1](2009)`, `[^1]: text` for a reference at the start of a line, and a reference inside link text. Those forms change the parse in at least one renderer. The added backslashes and the position of a reference in link text do not change the words of the output.
+
 ### Links and images
 
 <a id="md-lnk-01"></a>**MD-LNK-01 External links.** `w:hyperlink` with an external relationship, and `HYPERLINK "url"` fields, render as `[link text](url)`. The link text is the formatted inline content. DocSight keeps relative targets as written. A target that is not an absolute URI is a relative link.
@@ -270,9 +286,21 @@ Alt text comes from `wp:docPr@descr`. DocSight trims it and escapes it as in [MD
 
 ### Footnotes and endnotes
 
-<a id="md-note-01"></a>**MD-NOTE-01 Reference.** A footnote or endnote reference renders `[^n]` with no surrounding space. Footnotes and endnotes share one numbering sequence. DocSight assigns `n` in order of first reference in the output, starting at 1, not the source id. A note that no reference points to gets its number when DocSight writes its definition ([MD-NOTE-03](#md-note-03)). A note keeps the number it first received.
+<a id="md-note-01"></a>**MD-NOTE-01 Reference.** A footnote or endnote reference renders `[^n]` with no surrounding space. Footnotes and endnotes share one numbering sequence. DocSight assigns `n` in order of first reference in the document as it reads it, starting at 1, not the source id. The number does not depend on buffer sizes or on `MaxOutputBytes`. A note that no reference points to gets its number when DocSight writes its definition ([MD-NOTE-03](#md-note-03)). A note keeps the number it first received. A reference in a note gives the note it names a number when DocSight writes the definition that holds the reference.
 
-<a id="md-note-02"></a>**MD-NOTE-02 Skipped notes.** DocSight ignores notes of type `separator`, `continuationSeparator`, or `continuationNotice`. It drops a note whose content is blank, and its references. A pre-pass over the notes parts finds the blank notes before the body is read, so DocSight knows at each reference whether to drop it. The first definition wins for a duplicate id.
+A reference is dropped, and writes nothing, in these cases:
+- The note has no definition that shows something: it is blank, missing, or of a skipped type, or it is above the limit of [MD-LIM-04](#md-lim-04) ([MD-NOTE-02](#md-note-02)). The reference has no `w:id`, or its id is not a 32-bit integer.
+- The text that holds the reference is not shown: a hidden run, a placeholder, a deleted table row, a text box that is not shown, as for any other content ([MD-DOC-05](#md-doc-05), [MD-SPC-02](#md-spc-02), [MD-SPC-04](#md-spc-04)).
+
+A reference in a table cell, a heading, a list item, a text box ([MD-SPC-01](#md-spc-01)) or a note counts. A reference in link text is written after the link ([MD-ESC-07](#md-esc-07)). `w:customMarkFollows` is ignored: the custom mark that follows is ordinary text.
+
+**Deviation from anydoc:** anydoc numbers a note in a note at the reference that names it, depth first, and DocSight numbers it when it writes the host definition. anydoc writes a reference in hidden or deleted-row text, and DocSight drops it. anydoc writes a reference inside link text in the label, and DocSight writes it after the link.
+
+<a id="md-note-02"></a>**MD-NOTE-02 Skipped notes.** DocSight ignores notes of type `separator`, `continuationSeparator`, or `continuationNotice`, and notes with no usable `w:id`. A note is blank when it has no visible content: no text that is shown, no check box, and no table cell with such content. DocSight drops a blank note and its references. A pre-pass over the notes parts finds the blank notes before the body is read, so DocSight knows at each reference whether to drop it. The pre-pass records only notes that are not blank, so a part of blank notes cannot use up the limit of [MD-LIM-04](#md-lim-04). For a duplicate id, the first definition that is not blank wins.
+
+A note that every reference to it dropped, because its text is not shown, is dropped with its references. It is part of the hidden content ([MD-DOC-05](#md-doc-05)). A note that never had a reference in the source is still written ([MD-NOTE-03](#md-note-03)).
+
+**Deviation from anydoc:** anydoc treats a note as blank only when every block is an empty paragraph, so it writes a note that holds only hidden text or a placeholder, and the references to it. DocSight drops them. The deviation sidecar reports the words, the references and the definition.
 
 <a id="md-note-03"></a>**MD-NOTE-03 Definitions.** DocSight appends definitions at the end of the document, in the file order of the notes parts (`footnotes.xml`, then `endnotes.xml`). Each definition is its own block and carries the number from [MD-NOTE-01](#md-note-01). The numbers can therefore appear out of order. Here the first note in the file was referenced second:
 
@@ -288,9 +316,13 @@ Text[^1] and more[^2].
 
 **Deviation from anydoc:** anydoc writes definitions in number order, which needs every note held until the end of the body. DocSight writes them in file order, and GitHub renders both the same.
 
-Between definitions the separator is one blank line, as in [MD-DOC-01](#md-doc-01). A multi-line body indents continuation lines by four spaces. Blank lines stay blank. A note referenced from inside another note takes the next number unless it already has one. DocSight writes a note that no reference points to at its file position, with the next free number, unless the note is blank.
+Between definitions the separator is one blank line, as in [MD-DOC-01](#md-doc-01). The first line of the first block of a definition starts with `[^n]: `, and each later non-empty line of the definition starts with four spaces. Blank lines stay blank. A hard break, a list and a table in the definition continue on indented lines. A note referenced from inside another note takes the next number unless it already has one. DocSight writes a note that no reference points to at its file position, with the next free number, unless the note is blank.
+
+A definition whose blocks write nothing still gets the line `[^n]:`, so that every reference in the output has a definition. This happens when the pre-pass finds visible content that the writer then does not write, for example text in a table cell that a vertical merge covers. The conversion counts these definitions, and the count is 0 for every document in the test corpus.
 
 Notes referenced inside table cells render `[^n]` in the cell. DocSight still places the definition at the end.
+
+The definitions are written after the body, so the body is complete before the first note is read. A limit error in a notes part ([MD-LIM-05](#md-lim-05)) therefore comes after the body and the notes before it are written, and the output before the error is valid Markdown. When the output is truncated in the body, no definition is written ([MD-DOC-06](#md-doc-06)).
 
 ## 4. Lists
 
@@ -691,9 +723,9 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 
 **Deviation from anydoc:** anydoc sees the whole table before it decides the header and the columns. DocSight decides on the buffered prefix and keeps the decision. The deviation sidecar reports the cells of the trailing blank rows that anydoc trims and DocSight has already written.
 
-<a id="md-lim-04"></a>**MD-LIM-04 Notes table.** The notes pre-pass records the id of each blank note and the id of each note it keeps. If the notes parts hold more notes than the limit, DocSight drops the notes beyond the limit and their references, as for a blank note ([MD-NOTE-02](#md-note-02)).
+<a id="md-lim-04"></a>**MD-LIM-04 Notes table.** The notes pre-pass records the id and the position of each note that is not blank (12 bytes each, at most 16,384 notes, 192 KiB). Blank notes take no record. If the notes parts hold more notes than the limit, DocSight drops the notes beyond the limit and their references, as for a blank note ([MD-NOTE-02](#md-note-02)).
 
-<a id="md-lim-05"></a>**MD-LIM-05 Reading limits.** DocSight stops reading and reports a limit error (see [DocSight reading](docsight-reading.md)) when an element nests deeper than the context-stack cap, the frame-stack cap, or the field-stack cap, or when text boxes nest deeper than eight levels ([MD-SPC-01](#md-spc-01)), or when a part exceeds the part-size or inflate-ratio limit. DocSight checks the shape of the package first, before it reads any part: it rejects a zip archive with more than 4096 entries or a central directory larger than 1 MiB, and `ConvertAsync` rejects a stream that cannot seek and is larger than 64 MiB. A real Word document has fewer than 200 entries, so the limits do not touch a normal file. The check reads the end record of the archive and builds no entry, so the memory that a package costs does not depend on its entry count.
+<a id="md-lim-05"></a>**MD-LIM-05 Reading limits.** DocSight stops reading and reports a limit error (see [DocSight reading](docsight-reading.md)) when an element nests deeper than the context-stack cap, the frame-stack cap, or the field-stack cap, or when text boxes nest deeper than eight levels ([MD-SPC-01](#md-spc-01)), or when a part exceeds the part-size or inflate-ratio limit. DocSight checks the shape of the package first, before it reads any part: it rejects a zip archive with more than 4096 entries or a central directory larger than 1 MiB, and `ConvertAsync` rejects a stream that cannot seek and is larger than 64 MiB. A real Word document has fewer than 200 entries, so the limits do not touch a normal file. A limit error in a notes part (a size, a ratio or a nesting limit) does not reject the document when DocSight opens it: the body and the notes before the failing note are written first, and the error follows ([MD-NOTE-03](#md-note-03)). The check reads the end record of the archive and builds no entry, so the memory that a package costs does not depend on its entry count.
 
 The field-stack cap counts the open fields of the body and of every open text box together, so a text box cannot add fields beyond the cap.
 

@@ -17,4 +17,7 @@ internal enum InlineKind : byte
 
     /// <summary>A checked or unchecked check box (MD-SPC-03).</summary>
     Checkbox,
+
+    /// <summary>A footnote or endnote reference. The number of the note is in <see cref="InlineItem.AuxStart"/> (MD-NOTE-01).</summary>
+    NoteRef,
 }

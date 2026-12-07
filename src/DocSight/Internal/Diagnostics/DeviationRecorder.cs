@@ -24,6 +24,7 @@ internal sealed class DeviationRecorder : IDisposable
     private readonly Utf8JsonWriter _writer;
     private readonly StringBuilder _pending = new();
     private string? _pendingRule;
+    private bool _noteDropped;
 
     /// <summary>Creates a recorder that writes JSON lines to <paramref name="output"/>.</summary>
     /// <param name="output">The sidecar stream. The caller keeps ownership.</param>
@@ -50,12 +51,47 @@ internal sealed class DeviationRecorder : IDisposable
         }
 
         _pendingRule = rule;
+        _noteDropped = true;
         if (_pending.Length > 0)
         {
             _pending.Append(' ');
         }
 
         _pending.Append(words);
+    }
+
+    /// <summary>Starts to read a note that DocSight does not write, to report the words in it that anydoc writes.</summary>
+    public void BeginNote()
+    {
+        FlushPending(feature: null, delta: 0);
+        _noteDropped = false;
+    }
+
+    /// <summary>
+    /// Ends the read of a note that DocSight does not write. When the read reported words, anydoc writes the note and DocSight does not, so the
+    /// last entry also carries <c>footnote_defs -1</c>.
+    /// </summary>
+    /// <param name="rule">The contract rule that drops the note.</param>
+    /// <returns><see langword="true"/> when the note had words that were reported.</returns>
+    public bool EndDroppedNote(string rule)
+    {
+        if (!_noteDropped)
+        {
+            FlushPending(feature: null, delta: 0);
+            return false;
+        }
+
+        _noteDropped = false;
+        if (_pendingRule is not null)
+        {
+            FlushPending("footnote_defs", -1);
+        }
+        else
+        {
+            Structure(rule, "footnote_defs", -1);
+        }
+
+        return true;
     }
 
     /// <summary>Reports that DocSight appended visible text, which ends the joining of dropped spans.</summary>
