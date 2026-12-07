@@ -46,7 +46,7 @@ for (int i = 0; i < args.Length; i++)
 }
 
 IEnumerable<string> relatives = sample is null
-    ? Directory.EnumerateFiles(corpus, "*.docx", SearchOption.AllDirectories)
+    ? Directory.EnumerateFiles(corpus, "*.docx", new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive })
         .Select(path => Path.GetRelativePath(corpus, path))
         .OrderBy(path => path, StringComparer.Ordinal)
     : File.ReadLines(sample).Select(line => line.Trim()).Where(line => line.Length > 0);
@@ -110,7 +110,7 @@ foreach (string rel in relatives)
         File.Delete(target + ".deviations.jsonl");
     }
 
-    var line = new Dictionary<string, object?>
+    var line = new Dictionary<string, object?>(StringComparer.Ordinal)
     {
         ["path"] = rel,
         ["exit"] = exit,

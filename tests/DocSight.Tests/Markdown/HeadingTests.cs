@@ -247,4 +247,105 @@ public sealed class HeadingTests
             ["""{"rule":"MD-BLK-13","kind":"structure","feature":"h2","delta":1}""", """{"rule":"MD-BLK-13","kind":"structure","feature":"paragraphs","delta":-1}"""],
             deviations);
     }
+
+    // The LibreOffice shape: `toc 1` is based on a custom `Heading 11` style whose outlineLvl is 0.
+    private static string TocStyles(string tocName = "toc 1", string tocParagraphProperties = "") => Styles(
+        StyleXml.Style("Heading11", name: "Heading 11", paragraphProperties: "<w:outlineLvl w:val=\"0\"/>"),
+        StyleXml.Style("TOC1", name: tocName, basedOn: "Heading11", paragraphProperties: tocParagraphProperties));
+
+    [Theory]
+    [InlineData("toc 1")]
+    [InlineData("TOC 1")]
+    [InlineData("Toc 9")]
+    public void MD_BLK_01_TocEntryStyleThatInheritsAnOutlineLevelIsAnOrdinaryParagraph(string name)
+    {
+        string markdown = Convert(PWith("<w:pStyle w:val=\"TOC1\"/>", R("Intro")), TocStyles(name));
+
+        Assert.Equal("Intro\n", markdown);
+    }
+
+    [Fact]
+    public void MD_BLK_01_TocEntryStyleIgnoresItsOwnOutlineLevel()
+    {
+        string markdown = Convert(
+            PWith("<w:pStyle w:val=\"TOC1\"/>", R("Intro")),
+            TocStyles(tocParagraphProperties: "<w:outlineLvl w:val=\"1\"/>"));
+
+        Assert.Equal("Intro\n", markdown);
+    }
+
+    [Fact]
+    public void MD_BLK_01_TocEntryStyleIgnoresADirectOutlineLevel()
+    {
+        string markdown = Convert(PWith("<w:pStyle w:val=\"TOC1\"/><w:outlineLvl w:val=\"2\"/>", R("Intro")), TocStyles());
+
+        Assert.Equal("Intro\n", markdown);
+    }
+
+    [Fact]
+    public void MD_BLK_01_TocEntryStyleIsFoundByNameAndNotByStyleId()
+    {
+        string styles = Styles(
+            StyleXml.Style("Verzeichnis1", name: "toc 1", paragraphProperties: "<w:outlineLvl w:val=\"0\"/>"),
+            StyleXml.Style("TOC1", name: "Index entry", paragraphProperties: "<w:outlineLvl w:val=\"0\"/>"));
+
+        Assert.Equal("A\n", Convert(PWith("<w:pStyle w:val=\"Verzeichnis1\"/>", R("A")), styles));
+        Assert.Equal("# B\n", Convert(PWith("<w:pStyle w:val=\"TOC1\"/>", R("B")), styles));
+    }
+
+    [Theory]
+    [InlineData("toc 0")]
+    [InlineData("toc 10")]
+    [InlineData("toc")]
+    [InlineData("toc 1 para")]
+    public void MD_BLK_01_StyleNamesThatAreNotBuiltInTocEntriesKeepTheirInheritedLevel(string name)
+    {
+        string markdown = Convert(PWith("<w:pStyle w:val=\"TOC1\"/>", R("Intro")), TocStyles(name));
+
+        Assert.Equal("# Intro\n", markdown);
+    }
+
+    [Fact]
+    public void MD_BLK_01_TocHeadingStyleFollowsTheOrdinaryChainRules()
+    {
+        string withBodyOutline = Styles(
+            Heading(1),
+            StyleXml.Style("TOCHeading", name: "TOC Heading", basedOn: "Heading1", paragraphProperties: "<w:outlineLvl w:val=\"9\"/>"));
+        string inheriting = Styles(
+            Heading(1),
+            StyleXml.Style("TOCHeading", name: "TOC Heading", basedOn: "Heading1"));
+
+        Assert.Equal("Contents\n", Convert(PWith("<w:pStyle w:val=\"TOCHeading\"/>", R("Contents")), withBodyOutline));
+        Assert.Equal("# Contents\n", Convert(PWith("<w:pStyle w:val=\"TOCHeading\"/>", R("Contents")), inheriting));
+    }
+
+    [Fact]
+    public void MD_BLK_01_TocEntryInATableCellStaysAnOrdinaryParagraph()
+    {
+        string table = "<w:tbl><w:tr><w:tc>" + PWith("<w:pStyle w:val=\"TOC1\"/>", R("Cell")) + "</w:tc></w:tr></w:tbl>";
+
+        Assert.DoesNotContain('#', Convert(table, TocStyles()));
+    }
+
+    [Fact]
+    public void MD_BLK_01_TocEntryIsReportedAsAParagraphWhereAnydocWritesAClampedHeading()
+    {
+        (string markdown, string[] deviations) = ConvertWithDeviations(PWith("<w:pStyle w:val=\"TOC1\"/>", R("Intro")), TocStyles());
+
+        Assert.Equal("Intro\n", markdown);
+        Assert.Equal(
+            ["""{"rule":"MD-BLK-01","kind":"structure","feature":"paragraphs","delta":1}""", """{"rule":"MD-BLK-01","kind":"structure","feature":"h6","delta":-1}"""],
+            deviations);
+    }
+
+    [Fact]
+    public void MD_BLK_01_TocEntryWithoutAnInheritedLevelReportsNoDeviation()
+    {
+        string styles = Styles(StyleXml.Style("TOC1", name: "toc 1"));
+
+        (string markdown, string[] deviations) = ConvertWithDeviations(PWith("<w:pStyle w:val=\"TOC1\"/>", R("Intro")), styles);
+
+        Assert.Equal("Intro\n", markdown);
+        Assert.Empty(deviations);
+    }
 }

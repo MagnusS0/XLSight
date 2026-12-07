@@ -323,4 +323,32 @@ public sealed class StyleLinkTests
         Assert.True(table[0].IsChainCut);
         Assert.False(table[table.Count - 1].IsChainCut);
     }
+
+    [Fact]
+    public void MD_BLK_01_TocEntryStyleIsResolvedOnceAsNoHeadingWithTheAnydocLevelKept()
+    {
+        StyleTable table = ReadStyles(
+            Style("Heading11", name: "Heading 11", paragraphProperties: "<w:outlineLvl w:val=\"0\"/>")
+            + Style("TOC1", name: "toc 1", basedOn: "Heading11")
+            + Style("Child", name: "Contents Child", basedOn: "TOC1"));
+
+        ref readonly StyleRecord toc = ref table[table.Find("TOC1")];
+        Assert.True(toc.IsTocEntry);
+        Assert.Equal(0, toc.HeadingLevel);
+        Assert.False(toc.HeadingFromName);
+        Assert.Equal(StyleClass.TocEntry, toc.Class);
+        Assert.Equal(11, toc.AnydocHeadingLevel);
+        Assert.Equal(0, table.HeadingLevel(table.Find("TOC1"), directHeadingLevel: 3));
+    }
+
+    [Fact]
+    public void MD_BLK_01_StyleBasedOnATocEntryStyleIsNotItselfATocEntry()
+    {
+        StyleTable table = ReadStyles(
+            Style("TOC1", name: "toc 1", paragraphProperties: "<w:outlineLvl w:val=\"0\"/>")
+            + Style("Child", name: "Contents Child", basedOn: "TOC1"));
+
+        Assert.False(table[table.Find("Child")].IsTocEntry);
+        Assert.Equal(1, table[table.Find("Child")].HeadingLevel);
+    }
 }

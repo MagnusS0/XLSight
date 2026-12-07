@@ -228,10 +228,28 @@ internal sealed partial class BodyReader
             }
         }
 
+        RecordTocEntryHeading(recorder, inTable, style);
+
         if (_tocDropped)
         {
             // The page number of a table of contents entry is words that anydoc writes (MD-SPC-07).
             recorder.Replaced("MD-SPC-07", _tocAnydoc!.ToString().Trim(), _tocOurs!.ToString().Trim());
+        }
+    }
+
+    // anydoc reads the heading level of a table of contents entry from its style chain or a direct outlineLvl. DocSight writes body text (MD-BLK-01).
+    private void RecordTocEntryHeading(DeviationRecorder recorder, bool inTable, int style)
+    {
+        if (inTable || style < 0 || !_styles[style].IsTocEntry)
+        {
+            return;
+        }
+
+        int anydocLevel = _directOutlineLevel >= 0 ? _directOutlineLevel : _styles[style].AnydocHeadingLevel;
+        if (anydocLevel > 0)
+        {
+            recorder.Structure("MD-BLK-01", "paragraphs", 1);
+            recorder.Structure("MD-BLK-01", FeatureOf(anydocLevel), -1);
         }
     }
 

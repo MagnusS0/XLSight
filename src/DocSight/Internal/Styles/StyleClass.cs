@@ -17,4 +17,7 @@ internal enum StyleClass : byte
 
     /// <summary>A preformatted or source code style (MD-BLK-12).</summary>
     Code,
+
+    /// <summary>A built-in table of contents entry style, <c>toc 1</c> to <c>toc 9</c>. It is never a heading (MD-BLK-01).</summary>
+    TocEntry,
 }

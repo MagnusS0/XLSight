@@ -154,11 +154,17 @@ internal sealed class StyleTable
     /// </param>
     /// <returns>
     /// The style's level, unless the paragraph has a direct level and the style does not take its level from a
-    /// name. A paragraph in <c>heading N</c> or <c>Title</c> ignores a direct level.
+    /// name. A paragraph in <c>heading N</c> or <c>Title</c> ignores a direct level. A paragraph in a built-in
+    /// table of contents entry style (<c>toc 1</c> to <c>toc 9</c>) is body text, whatever level it inherits or sets.
     /// </returns>
     public int HeadingLevel(int paragraphStyle, int directHeadingLevel)
     {
         int style = EffectiveParagraphStyle(paragraphStyle);
+        if (style >= 0 && _records[style].IsTocEntry)
+        {
+            return 0;
+        }
+
         if (style >= 0 && _records[style].HeadingFromName)
         {
             return _records[style].HeadingLevel;
@@ -342,12 +348,24 @@ internal sealed class StyleTable
 
         ref StyleRecord result = ref _records[start];
         result.Parity = fold.Parity;
+        result.IsChainCut = cut;
+        result.NumId = fold.NumId;
+        result.Ilvl = fold.Ilvl;
+        if (result.OwnNameClass == StyleClass.TocEntry)
+        {
+            // A table of contents entry style inherits an outline level from styles such as `Heading 11` in files that
+            // LibreOffice writes. The entry is still not a heading (MD-BLK-01).
+            result.IsTocEntry = true;
+            result.AnydocHeadingLevel = fold.AnydocLevel;
+            result.HeadingLevel = 0;
+            result.HeadingFromName = false;
+            result.Class = StyleClass.TocEntry;
+            return;
+        }
+
         result.HeadingLevel = (byte)fold.Level;
         result.HeadingFromName = fold.FromName;
         result.Class = fold.Level > 0 ? (fold.IsTitle ? StyleClass.Title : StyleClass.Heading) : fold.Block;
-        result.NumId = fold.NumId;
-        result.Ilvl = fold.Ilvl;
-        result.IsChainCut = cut;
         if (fold.Level > 0)
         {
             HeadingStyleCount++;
@@ -362,6 +380,7 @@ internal sealed class StyleTable
     private struct ChainFold
     {
         private bool _headingKnown;
+        private bool _anydocKnown;
 
         public ChainFold()
         {
@@ -372,6 +391,8 @@ internal sealed class StyleTable
         public RunToggles Parity { get; private set; }
 
         public int Level { get; private set; }
+
+        public byte AnydocLevel { get; private set; }
 
         public bool FromName { get; private set; }
 
@@ -386,6 +407,20 @@ internal sealed class StyleTable
         public void Add(in StyleRecord style)
         {
             Parity ^= style.OwnToggles;
+            if (!_anydocKnown)
+            {
+                if (style.OwnAnydocNameLevel > 0)
+                {
+                    AnydocLevel = style.OwnAnydocNameLevel;
+                    _anydocKnown = true;
+                }
+                else if (style.OwnOutline != 0)
+                {
+                    AnydocLevel = style.OwnOutline > 0 ? (byte)style.OwnOutline : (byte)0;
+                    _anydocKnown = true;
+                }
+            }
+
             if (!_headingKnown)
             {
                 if (style.OwnNameClass is StyleClass.Heading or StyleClass.Title)

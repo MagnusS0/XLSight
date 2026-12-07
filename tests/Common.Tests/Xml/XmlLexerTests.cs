@@ -360,7 +360,7 @@ public sealed class XmlLexerTests
             foreach (int readSize in new[] { 1, 7, 64, 4096 })
             {
                 List<string> actual = Tokens(xml, readSize, SmallTagLimit, detailed: true);
-                Assert.True(expected.SequenceEqual(actual), $"Case {i}, read size {readSize}: {xml[..Math.Min(xml.Length, 200)]}");
+                Assert.True(expected.SequenceEqual(actual, StringComparer.Ordinal), $"Case {i}, read size {readSize}: {xml[..Math.Min(xml.Length, 200)]}");
             }
         }
     }
@@ -376,7 +376,7 @@ public sealed class XmlLexerTests
             foreach (int readSize in new[] { 3, 4096 })
             {
                 List<string> actual = Tokens(xml, readSize);
-                Assert.True(expected.SequenceEqual(actual), $"Case {i}, read size {readSize}: {xml}");
+                Assert.True(expected.SequenceEqual(actual, StringComparer.Ordinal), $"Case {i}, read size {readSize}: {xml}");
             }
         }
     }
