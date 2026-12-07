@@ -25,14 +25,20 @@ Terms:
 
 **Deviation from anydoc:** anydoc ignores `w:vanish` and writes hidden text. DocSight drops it because Word does not display it, and hidden text can carry instructions that a person never sees but an AI agent reads. anydoc takes field results from the runs between `separate` and `end` and does not need hidden text to recover a visible result, so DocSight makes no exception.
 
-<a id="md-doc-06"></a>**MD-DOC-06 Truncation.** When output reaches `MaxOutputBytes` (see [Reading](reading.md)), DocSight stops after the last complete *flush unit* that fits. A flush unit is the smallest piece of output that DocSight cannot withdraw once it writes it. The flush units are:
-- a top-level block (including a block quote, a code block, and a table that fits the table buffer);
+<a id="md-doc-06"></a>**MD-DOC-06 Truncation.** When output reaches `MaxOutputBytes` (see [DocSight reading](docsight-reading.md)), DocSight stops after the last complete *flush unit* that fits. A flush unit is the smallest piece of output that DocSight cannot withdraw once it writes it. The flush units are:
+- a top-level block (including a code block and a table that fits the table buffer). A block quote of one paragraph is a top-level block;
+- one paragraph of a merged block quote ([MD-BLK-11](#md-blk-11)). DocSight writes the paragraph with its `> ` prefixes and the `>` separator line before it. A cut between two paragraphs leaves a shorter, valid quote;
 - one list item, without its nested items (each nested item is a unit of its own);
 - one row of a table that overflowed the table buffer ([MD-LIM-03](#md-lim-03));
+- one flattened block of one cell, when a single row is larger than the table buffer. DocSight writes the block with the opening `| ` of the cell if it is the first one, and joins it to the previous block with `<br>`. The closing ` |` of the cell and the row come with the closing bytes below ([MD-LIM-03](#md-lim-03));
 - one source paragraph of a code block written in indented form ([MD-BLK-12](#md-blk-12));
-- one piece of a paragraph that overflowed the paragraph buffer. DocSight ends such a piece only at a run boundary outside link text, with all emphasis markers closed ([MD-LIM-02](#md-lim-02)).
+- one piece of link text, when a single link is larger than the paragraph buffer. DocSight writes the piece as a complete link, `[piece](destination)`. The next piece opens the same destination again ([MD-LIM-02](#md-lim-02));
+- one piece of a single run that is larger than the paragraph buffer. DocSight ends the piece at the last whitespace in the run, or at a code point boundary if the run has none ([MD-LIM-02](#md-lim-02));
+- one other piece of a paragraph that overflowed the paragraph buffer. DocSight ends such a piece only at a run boundary outside link text, with all emphasis markers closed ([MD-LIM-02](#md-lim-02)).
 
-Before DocSight writes a unit, it checks that the unit, a blank line, and the notice below all fit. DocSight never cuts inside a flush unit. A cut can therefore fall between two items of a list, between two rows of an overflowed table, or between two pieces of an overflowed paragraph. The output before the cut stays well formed. DocSight then writes a blank line and this notice as the final block:
+Before DocSight writes a unit, it checks that the unit, the closing bytes below, a blank line, and the notice below all fit. DocSight never cuts inside a flush unit. A cut can therefore fall between two items of a list, between two paragraphs of a quote, between two rows or cell blocks of an overflowed table, or between two pieces of an overflowed paragraph.
+
+When DocSight cuts the output, and when it stops on a limit error ([MD-LIM-05](#md-lim-05)), it first writes the closing bytes of every construct that is still open: the closing emphasis markers, the `](destination)` of an open link, the closing fence of a fenced code block, and the closing ` |` of an open cell and row. The output before the cut is therefore valid Markdown. DocSight then writes a blank line and this notice as the final block:
 
 ```markdown
 > **[DocSight: output truncated at 1048576 bytes]**
@@ -40,7 +46,7 @@ Before DocSight writes a unit, it checks that the unit, a blank line, and the no
 
 The total output, notice included, never exceeds `MaxOutputBytes`. When truncation occurs, DocSight omits the footnote definitions ([MD-NOTE-03](#md-note-03)). If even the notice does not fit, the output is empty.
 
-**Deviation from anydoc:** anydoc has no output limit and cannot truncate. The notice and the flush-unit rule are DocSight additions.
+**Deviation from anydoc:** anydoc has no output limit and cannot truncate. The notice, the flush-unit rule, and the closing bytes are DocSight additions.
 
 <a id="md-doc-07"></a>**MD-DOC-07 Strict namespaces.** DocSight reads ISO Strict and Transitional markup alike. The same content produces the same output.
 
@@ -52,7 +58,7 @@ The total output, notice included, never exceeds `MaxOutputBytes`. When truncati
 1. A style `w:name` equal to `heading N` (case-insensitive, N = 1..9) gives level N. `title` gives level 1.
 2. Otherwise the style's `outlineLvl` 0..8 gives level + 1. `outlineLvl` 9 means body text and stops inheritance.
 
-A direct `outlineLvl` on the paragraph overrides the style result. A paragraph in a built-in `heading N` style (step 1) ignores a direct `outlineLvl`. Matching uses the style *name*, not the style id.
+A direct `outlineLvl` on the paragraph overrides the style result. A paragraph in a built-in `heading N` style (step 1) ignores a direct `outlineLvl`. Matching uses the style *name*, not the style id. A paragraph without `w:pStyle` uses the default paragraph style ([MD-BLK-13](#md-blk-13)).
 
 **Deviation from anydoc:** anydoc lets a direct `outlineLvl` override a built-in `heading N` style. DocSight ignores it, as Word does ([MS-OI29500](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/d102191b-957b-471a-b062-7af071ec8e52) section 17.3.1.20).
 
@@ -103,6 +109,10 @@ line two
 DocSight must know the longest backtick run before it writes the opening fence, so it holds the merged block in the paragraph buffer. If the block overflows the buffer before DocSight knows the run length, it writes the block as an indented code block instead. Each content line then gets four spaces of indent (added to the marker width inside a list item), a blank line stays empty, and no fence is written. If the previous block is a list, DocSight writes the line `<!-- -->` and a blank line first, so that the list does not absorb the code.
 
 **Deviation from anydoc:** anydoc always writes a fence because it holds the whole document in memory. DocSight writes an indented block only for a code block larger than the paragraph buffer.
+
+<a id="md-blk-13"></a>**MD-BLK-13 Default paragraph style.** A paragraph with no `w:pStyle` has the default paragraph style: the `w:style` with `w:type="paragraph"` and `w:default="1"`. If several styles claim to be the default, the first in the file wins. Everything that depends on the paragraph style then uses this style and its `basedOn` chain: heading level ([MD-BLK-01](#md-blk-01)), block quote and code detection ([MD-BLK-11](#md-blk-11), [MD-BLK-12](#md-blk-12)), toggle properties ([MD-INL-01](#md-inl-01)), hidden text ([MD-DOC-05](#md-doc-05)), and numbering from the style ([MD-LST-13](#md-lst-13)). A document with no default paragraph style behaves as if the paragraph had no style.
+
+**Deviation from anydoc:** anydoc applies no style to a paragraph without `w:pStyle`. DocSight applies the default style because Word does, so a document whose default style is, for example, `Quote` or has `w:vanish` reads the same as in Word.
 
 ## 3. Inline content
 
@@ -260,6 +270,7 @@ Notes referenced inside table cells render `[^n]` in the cell. DocSight still pl
 
 <a id="md-lst-02"></a>**MD-LST-02 Counters and start numbers.** DocSight numbers list items as Word does:
 - Counters belong to the abstract numbering definition (`w:abstractNum`). All `w:num` elements that point to the same definition share one set of counters. A list that continues after an interruption keeps counting.
+- Counters are document-wide. The body, text boxes, footnotes, and endnotes all use the same counters, in the order in which DocSight writes the paragraphs. A text box steps the counters at its position in the body. The paragraphs of a note step them when DocSight writes the definition ([MD-NOTE-03](#md-note-03)), after the body. A note that DocSight drops does not step them.
 - A `startOverride` in a `w:lvlOverride` applies at the first paragraph that uses that `w:num` at that level. Later paragraphs continue from it.
 - When a paragraph uses level L, deeper levels restart. `lvlRestart` controls this. If it is absent, a level restarts when any higher level is used. `0` means never restart. A value N restarts the level when level N or any higher level is used. N counts from 1.
 - `numId` 0 suppresses numbering.
@@ -281,6 +292,15 @@ Interrupting paragraph.
 
 <a id="md-lst-05"></a>**MD-LST-05 Nesting and indent.** A nested list sits inside its parent item. Continuation lines are indented by the width of the parent marker: 2 for `- `, 3 for `1. `, 4 for `10. `, 6 for `- ii) `.
 
+Nesting is relative to the first item of a list run. That item is a root item, at indent 0, whatever its `ilvl`. A later item with a higher level than its predecessor nests in the predecessor. A later item with a level lower than the first item is written at the level of the first item.
+
+```markdown
+- First item (ilvl 2)
+- Later item (ilvl 0), written as a sibling
+```
+
+**Deviation from anydoc:** anydoc takes the lowest level of the whole list run as the root level and puts earlier, deeper items in an empty item. That needs the entire run before the first item. DocSight writes each item as it reads it and takes the first item as the root.
+
 ```markdown
 1. One
    - Child
@@ -288,13 +308,13 @@ Interrupting paragraph.
 2. Two
 ```
 
-<a id="md-lst-06"></a>**MD-LST-06 Continuation paragraphs.** Further paragraphs in the same item (same `numPr` continuation or unnumbered paragraph with a list indent) become additional blocks in the item. A blank line separates them, and the marker width indents them.
+<a id="md-lst-06"></a>**MD-LST-06 Further blocks in an item.** A `.docx` paragraph with numbering is one item, and the next numbered paragraph is the next item. An unnumbered paragraph does not continue an item, even if it has an indent: it ends the list ([MD-LST-08](#md-lst-08)). An item gets further blocks only from block content inside its paragraph: a text box ([MD-SPC-01](#md-spc-01)), a chart ([MD-SPC-08](#md-spc-08)), or SmartArt ([MD-SPC-09](#md-spc-09)). These blocks follow the item text. A blank line separates them, and the marker width indents them.
 
-<a id="md-lst-07"></a>**MD-LST-07 Tight and loose.** DocSight decides the separator for each pair of neighboring items, not for the whole list. An item has several blocks if it contains more than one paragraph, a table, or a code block; a nested list does not count. A blank line separates item k from item k+1 when item k or item k+1 has several blocks or contains a blank line. Otherwise `\n` separates them.
+<a id="md-lst-07"></a>**MD-LST-07 Tight and loose.** DocSight decides the separator for each pair of neighboring items, not for the whole list. An item has several blocks if its paragraph produced further blocks ([MD-LST-06](#md-lst-06)); a nested list does not count. A blank line separates item k from item k+1 when item k or item k+1 has several blocks or contains a blank line. Otherwise `\n` separates them.
 
 **Deviation from anydoc:** anydoc makes every separator in a list loose as soon as one item has several blocks. DocSight decides per pair of items because it cannot see later items before it writes the separator, and a CommonMark renderer may wrap only some items in paragraphs.
 
-**Deviation from anydoc:** anydoc counts a nested list as a second block, which makes the whole parent list loose. DocSight keeps nested lists tight when the item contains only one paragraph and one list. Only multiple paragraphs, tables, or code blocks make an item count as several blocks.
+**Deviation from anydoc:** anydoc counts a nested list as a second block, which makes the whole parent list loose. DocSight keeps nested lists tight when the item contains only one paragraph and one list. Only further blocks from the item paragraph make an item count as several blocks.
 
 <a id="md-lst-08"></a>**MD-LST-08 Lists after other blocks.** Any non-list block ends the list. A list that follows resumes the counter ([MD-LST-02](#md-lst-02)) but starts a new Markdown list.
 
@@ -312,7 +332,7 @@ Interrupting paragraph.
 
 <a id="md-lst-11"></a>**MD-LST-11 Large numbers.** An ordered start above 999999999 renders as `- <number>. text` ([MD-LST-03](#md-lst-03)) because CommonMark limits list numbers to nine digits.
 
-<a id="md-lst-12"></a>**MD-LST-12 Tables in list items.** A table inside a list item renders as a pipe table indented by the marker width, after a blank line. The item has several blocks, so blank lines separate it from its neighbors ([MD-LST-07](#md-lst-07)).
+<a id="md-lst-12"></a>**MD-LST-12 Tables in list items.** Removed. In a `.docx` file a table is never a numbered paragraph, and any table ends the list ([MD-LST-08](#md-lst-08)). A table inside a text box in an item is a further block of that item ([MD-LST-06](#md-lst-06)).
 
 <a id="md-lst-13"></a>**MD-LST-13 Numbering from paragraph styles.** A paragraph style can carry `numPr`. The rules are:
 - A direct `numPr` on the paragraph merges with the style's `numPr` property by property.
@@ -377,7 +397,7 @@ DocSight joins the flattened lines of a cell with `<br>`. It trims whitespace at
 
 <a id="md-tbl-07"></a>**MD-TBL-07 Pipes in cells.** `|` in text is `\|`. In code spans, `\|` is also used, and DocSight doubles a backslash run before the pipe so that the escape holds. Link destinations encode `|` as `%7C` ([MD-LNK-02](#md-lnk-02)).
 
-<a id="md-tbl-08"></a>**MD-TBL-08 Layout tables.** A table with exactly one row and one column, and no span, is a layout container. DocSight writes its content as normal blocks and no pipe table. Tables with more than one cell always render as data tables. If the only cell overflows the table buffer ([MD-LIM-03](#md-lim-03)) before the table ends, DocSight cannot yet know that the table has one cell. It then renders the table as a normal pipe table, and the cell content follows [MD-TBL-05](#md-tbl-05).
+<a id="md-tbl-08"></a>**MD-TBL-08 Layout tables.** A table with exactly one row and one column, and no span, is a layout container. DocSight writes its content as normal blocks and no pipe table. Tables with more than one cell always render as data tables. If the first cell overflows the table buffer ([MD-LIM-03](#md-lim-03)) and the table grid has one column, DocSight unwraps the table and writes the cell content as normal blocks as it reads them. If the grid has more than one column, or no grid, DocSight renders a normal pipe table, and the cell content follows [MD-TBL-05](#md-tbl-05).
 
 **Deviation from anydoc:** anydoc declares this behavior but never marks `.docx` tables as layout. A one-cell table stays a one-column table with an empty header. DocSight unwraps it so the content reads as normal blocks.
 
@@ -415,6 +435,13 @@ A `w:sdt` that wraps `w:tr` elements is also transparent. DocSight renders the r
 - A `PAGEREF` result (a page number) stays as text, except inside a table of contents ([MD-SPC-07](#md-spc-07)).
 - A field with no `separate` and no result produces nothing, and its instruction text never appears.
 - Nested fields use a stack.
+
+Field state across paragraphs:
+- The state *result* persists across paragraphs. The result of a `TOC` field covers many paragraphs ([MD-SPC-07](#md-spc-07)), and DocSight keeps applying the field to all of them until its `end`. A link cannot span blocks: DocSight closes a `HYPERLINK` link at the end of the paragraph where its `separate` occurs. Later paragraphs of the same result are plain text.
+- The state *instruction* ends with its paragraph. DocSight drops the text of an instruction and of any field result nested in it.
+- A field that is still in the instruction state at the end of its paragraph (it has a `begin` and no `separate` in that paragraph) is *abandoned*. DocSight drops it. It holds nothing: it neither hides the paragraphs after it nor counts against the field-stack cap ([MD-LIM-05](#md-lim-05)). A later `separate` or `end` that belongs to the abandoned field is ignored.
+
+**Deviation from anydoc:** anydoc keeps field state per paragraph, so a field result ends at the end of its paragraph and a `TOC` result is split. DocSight lets a result continue across paragraphs, as Word does. It drops an abandoned field so that a missing `separate` cannot hide the rest of the document.
 
 <a id="md-spc-06"></a>**MD-SPC-06 Transparent wrappers and ruby text.** `w:smartTag`, `w:customXml`, `w:bdo`, and `w:dir` are transparent. For `w:ruby`, DocSight renders only the base text (`rubyBase`) and drops the guide text.
 
@@ -513,7 +540,7 @@ An `m:oMathPara` with several `m:oMath` children produces one `$$` block per equ
 <a id="md-ord-02"></a>**MD-ORD-02 What counts.** These count as one block each:
 - a paragraph, a heading, a block quote, and a code block (after the merges in [MD-BLK-11](#md-blk-11) and [MD-BLK-12](#md-blk-12));
 - a display math block ([MD-MTH-01](#md-mth-01));
-- a list item at any depth, in document order. A list is not a block, and a nested item counts as an item of its own. The further blocks inside an item ([MD-LST-06](#md-lst-06), [MD-LST-12](#md-lst-12)) belong to that item;
+- a list item at any depth, in document order. A list is not a block, and a nested item counts as an item of its own. The further blocks inside an item ([MD-LST-06](#md-lst-06)) belong to that item;
 - a table, including a one-cell layout table ([MD-TBL-08](#md-tbl-08)). The blocks inside a table, and the blocks that DocSight writes for an unwrapped layout table, do not count;
 - a block from a text box ([MD-SPC-01](#md-spc-01)) or from a chart ([MD-SPC-08](#md-spc-08)), when DocSight writes it at the top level;
 - a footnote definition ([MD-NOTE-03](#md-note-03)), in output order after all body blocks.
@@ -533,7 +560,7 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 | Limit | What it bounds | Effect on output | Rules |
 |---|---|---|---|
 | Paragraph buffer | Bytes of one paragraph, code block, or paragraph-merge chain | Conservative escaping, pieces, indented code, split merge chain | [MD-LIM-02](#md-lim-02), [MD-ESC-03](#md-esc-03), [MD-BLK-12](#md-blk-12), [MD-SPC-04](#md-spc-04) |
-| Table buffer | Rows and bytes of one table | Row streaming with fixed decisions | [MD-LIM-03](#md-lim-03), [MD-TBL-02](#md-tbl-02), [MD-TBL-04](#md-tbl-04), [MD-TBL-08](#md-tbl-08) |
+| Table buffer | Rows and bytes of one table | Row streaming with fixed decisions, cell-by-cell streaming of a row that is too large | [MD-LIM-03](#md-lim-03), [MD-TBL-02](#md-tbl-02), [MD-TBL-04](#md-tbl-04), [MD-TBL-08](#md-tbl-08) |
 | `MaxOutputBytes` | Total output bytes | Truncation at a flush unit, then a notice | [MD-DOC-06](#md-doc-06) |
 | Notes table | Notes recorded by the notes pre-pass | A note beyond the limit is dropped with its references | [MD-LIM-04](#md-lim-04), [MD-NOTE-02](#md-note-02) |
 | Nesting caps | Depth of the element context, frame, and field stacks | Reading stops with a limit error | [MD-LIM-05](#md-lim-05) |
@@ -541,6 +568,8 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 
 <a id="md-lim-02"></a>**MD-LIM-02 Paragraph buffer.** When one paragraph does not fit the paragraph buffer, DocSight does this:
 - It writes the paragraph in pieces. A piece ends at a run boundary outside link text, with all emphasis markers closed. The pieces form one paragraph with no blank line between them.
+- If a single link is larger than the buffer, DocSight writes its link text in pieces. Each piece is a complete link, closed with `](destination)`. The next piece opens the same destination again, so one source link becomes several adjacent links.
+- If a single run is larger than the buffer, DocSight ends a piece at the last whitespace in the run, or at a code point boundary if the run has none. DocSight closes the emphasis markers of the run at the end of each piece and opens them again in the next.
 - If the partner search of [MD-ESC-03](#md-esc-03) reaches the end of the buffer without a partner, DocSight escapes the delimiter. All other escaping rules are local and stay the same.
 - A code block that overflows is written in indented form ([MD-BLK-12](#md-blk-12)).
 - A chain of paragraphs with deleted marks splits at a block boundary ([MD-SPC-04](#md-spc-04)).
@@ -551,15 +580,22 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 - The header is decided on the buffered rows ([MD-TBL-02](#md-tbl-02)). DocSight does not read the 50-row window past the buffer.
 - DocSight does not trim trailing blank rows or columns ([MD-TBL-04](#md-tbl-04)), and it writes the table even if it has no content so far.
 - The column count is the width of the table grid, or the widest buffered row if the table has no grid. A later row with more cells folds the extra cells into the last column, separated by `<br>`. A row with fewer cells gets empty cells.
-- A one-cell table that overflows is a normal table ([MD-TBL-08](#md-tbl-08)).
+- A single row that is larger than the table buffer is written cell by cell. Each flattened block of a cell is a flush unit ([MD-DOC-06](#md-doc-06)), and DocSight keeps the closing bytes of the cell and the row in reserve. This happens, for example, when a whole document sits in one layout cell.
+- A one-column table whose first cell overflows is unwrapped to blocks ([MD-TBL-08](#md-tbl-08)). A table with more than one column that overflows is a normal pipe table.
 
 **Deviation from anydoc:** anydoc sees the whole table before it decides the header and the columns. DocSight decides on the buffered prefix and keeps the decision.
 
 <a id="md-lim-04"></a>**MD-LIM-04 Notes table.** The notes pre-pass records the id of each blank note and the id of each note it keeps. If the notes parts hold more notes than the limit, DocSight drops the notes beyond the limit and their references, as for a blank note ([MD-NOTE-02](#md-note-02)).
 
-<a id="md-lim-05"></a>**MD-LIM-05 Reading limits.** DocSight stops reading and reports a limit error (see [Reading](reading.md)) when an element nests deeper than the context-stack cap, the frame-stack cap, or the field-stack cap, or when a part exceeds the part-size or inflate-ratio limit.
+<a id="md-lim-05"></a>**MD-LIM-05 Reading limits.** DocSight stops reading and reports a limit error (see [DocSight reading](docsight-reading.md)) when an element nests deeper than the context-stack cap, the frame-stack cap, or the field-stack cap, or when a part exceeds the part-size or inflate-ratio limit.
 
-Output that DocSight wrote before the limit error is valid Markdown that ends at a flush unit ([MD-DOC-06](#md-doc-06)). DocSight writes no truncation notice in this case. The caller decides from the limit error whether to keep that output or discard it.
+Output that DocSight wrote before the limit error is valid Markdown that ends at a flush unit ([MD-DOC-06](#md-doc-06)). DocSight first writes the closing bytes of every open construct, as for a cut. It writes no truncation notice in this case. The caller decides from the limit error whether to keep that output or discard it.
+
+<a id="md-lim-06"></a>**MD-LIM-06 Rejected input.** DocSight rejects a file before it writes output, with a typed error (see [DocSight reading](docsight-reading.md)), in these cases:
+- The file is an encrypted Office file (a compound file that holds an encrypted package). DocSight detects this from the first bytes of the input. The error says that the file is encrypted. It is not a general malformed-file error.
+- An XML part has an XML declaration whose `encoding` names anything other than UTF-8, or UTF-16 with a byte order mark. DocSight does not transcode. A part without a declaration is UTF-8.
+
+**Deviation from anydoc:** anydoc reports an untyped parse error for these inputs, or reads the bytes as UTF-8. DocSight reports a typed error so that a caller can tell the cause.
 
 ## 10. Tests
 
@@ -567,4 +603,4 @@ Each rule id appears in the name of the test that covers it, for example `MD_ESC
 
 ## See also
 
-- [Reading](reading.md) for the reading API and options such as `MaxOutputBytes`.
+- [DocSight reading](docsight-reading.md) for the reading API and options such as `MaxOutputBytes`.
