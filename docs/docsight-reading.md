@@ -13,7 +13,9 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > the text and a definition after the body ([MD-NOTE-01](docsight-markdown.md#md-note-01) to
 > [MD-NOTE-03](docsight-markdown.md#md-note-03)). It drops hidden text and the placeholder text of content
 > controls. It does not yet write images, charts or math. Other drawings give nothing. A text box nested
-> deeper than eight levels is a `LimitExceeded` error. A limit error in a footnotes or endnotes part comes
+> deeper than eight levels is a `LimitExceeded` error. A document with more than 16,384 notes that show
+> something keeps the first 16,384 and drops the rest with their references ([MD-LIM-04](docsight-markdown.md#md-lim-04)).
+> A note that holds only an image or a chart is dropped until DocSight writes images and charts. A limit error in a footnotes or endnotes part comes
 > after the body: the output before the error is valid Markdown and holds the body and the definitions that
 > were written.
 >

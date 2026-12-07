@@ -2,7 +2,7 @@
 
 Measured on 2026-12-07 on an Intel Core i9-14900K (32 logical cores, 64 GB) running Linux, using
 Release builds with .NET 10.0.15 (SDK 10.0.115) and BenchmarkDotNet 0.15.8. The measured tree is
-`0b24046` plus the M1 work in progress. Peak RSS (resident set size) is the most physical memory
+`0b24046` plus the M1 work in progress (the sections up to the stream kinds; the section on text boxes and notes names its own tree). Peak RSS (resident set size) is the most physical memory
 the process held at one time. The other benchmarks in the repository measure XLSight; see
 [Performance](performance.md) for that methodology.
 
@@ -95,6 +95,57 @@ The abuse fixtures are `imagebomb` (a 192 MB PNG in `word/media`), `zipbomb` (a 
 conversions in the abuse run). `imagebomb` converts without error, because DocSight never
 inflates a media part, and it adds no memory. Peak RSS stays within 139 MB in every run.
 
+## Text boxes and notes (M2a)
+
+M2a adds the content of text boxes and footnotes and endnotes to the output. The measured tree is
+`585386d`. The baseline is `47ae781`, the commit before any M2a feature, which writes neither. The
+build of the baseline came from a separate `git worktree` that was removed afterwards. Both builds
+ran the same console harness (a reference to each `DocSight.dll`, `DocxMarkdown.Convert` from a
+`MemoryStream` into a discarding writer, 3 warmup conversions, then 40 timed ones, 150 for the two
+text box files). Each fixture ran in ABAB order, four runs per build. The table gives the median of
+the run medians. Allocated is `GC.GetAllocatedBytesForCurrentThread()` over the last conversion.
+The spread of the four A runs is under 4% for every fixture (under 1.5% for all but the footnotes file), so a difference above that is real.
+
+| Fixture | Part sizes | Baseline | M2a | Change | Allocated, baseline | Allocated, M2a |
+|---|---|---:|---:|---:|---:|---:|
+| Text boxes, 500 markers (voa.va.gov form) | 2.9 MB body | 8.86 ms | 9.84 ms | +11% | 277 KB | 253 KB |
+| Text boxes, 310 markers (`CEAS_2025_Melone`) | 0.9 MB body | 1.39 ms | 1.65 ms | +19% | 159 KB | 132 KB |
+| Footnotes, 584 KB notes part (AJIL article) | 1.2 MB body, 584 KB notes | 5.09 ms | 11.50 ms | +126% | 193 KB | 167 KB |
+| Endnotes, 504 KB notes part, 38 boxes | 9.2 MB body, 504 KB notes | 30.0 ms | 34.0 ms | +13% | 265 KB | 244 KB |
+| Plain prose (GOV.UK minutes) | 9.4 MB body | 22.57 ms | 22.91 ms | +1.5% | 579 KB | 549 KB |
+
+- The baseline does less work: it leaves out the text in the boxes and every note, so the time is
+  not the cost of a regression but the cost of the new content. A document without boxes or notes
+  is within 2% of the baseline.
+- A notes part is read twice, once to find the notes that show something (MD-NOTE-02) and once to
+  write the definitions. The 584 KB footnotes file therefore reads 2.3 MB of XML instead of 1.2 MB
+  and writes the notes as well, and its time goes up by more than twice. Per byte of XML read, the
+  speed is 203 MB/s against 231 MB/s for the baseline. A note-heavy document is the worst case. All notes parts of the corpus together are 1.3% of all
+  main parts together.
+- Reading the probe at the byte level and skipping to the end of a note after its first visible text
+  would remove part of that cost. It is on the list after M2a and is not in the figures.
+- The allocation is lower than the baseline in every row, because the probe and the writer share one
+  reader. Peak RSS of the process, measured as `VmHWM` of the harness, is the same as the baseline within
+  3%: 61 MB (boxes), 70 to 72 MB (footnotes), 91 to 93 MB (endnotes and boxes), 93 MB (plain).
+
+The warm allocation of a conversion with notes does not grow with the notes. Two unit tests check
+this on every run: `MD_LIM_01_NotesPartsAddLessThan32KiBToAWarmConversion` (20 footnotes and 20
+endnotes add less than 32 KiB over the same document without notes parts) and
+`MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfNotesAfterWarmUp` (5,000 notes against 20 differ by
+less than 16 KiB), with the note and text box abuse tests for a 10 MiB note and 10,000 boxes in one
+paragraph.
+
+Peak RSS under 64 concurrent conversions was measured again at `585386d`, with the command of the
+section above, inside a cgroup of 256 MB without swap (640 conversions, 0 unexpected failures):
+
+| Set | Peak RSS | Throughput |
+|---|---:|---|
+| the five largest real documents (172 MB of XML per round) | 124 MB | 135 conversions/s, 5.1 GB/s of XML |
+| text box and note heavy: two form files, the AJIL article, the endnotes article, a 7.9 MB book | 117 MB | 143 conversions/s |
+
+The earlier run of the same first set gave 129 MB, so the notes and text boxes add nothing to the
+peak.
+
 ## Input stream kind: `MemoryStream` and `FileStream`
 
 64 concurrent conversions on the thread pool of one real document (`Task.Run` per conversion),
@@ -137,3 +188,9 @@ dotnet bin/Release/net10.0/DocSight.Benchmarks.dll --filter "*ConcurrentInputBen
 when `DOCSIGHT_BENCH_DOCX` is unset. `AllocationBenchmarks` builds its documents in memory and needs no variable. Run the
 BenchmarkDotNet commands from the project directory: BenchmarkDotNet looks for the project file
 under the working directory.
+
+To compare two commits, as in the section on text boxes and notes, build `src/DocSight` in Release in a
+`git worktree` of each commit and reference each `DocSight.dll` from the same small harness. Run the two
+builds in the order ABAB, four runs each, and compare the medians. A difference inside the spread of the
+A runs is no change. Do not reuse one `obj` directory for both builds: an incremental build then keeps
+the first `DocSight.dll`.

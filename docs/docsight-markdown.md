@@ -290,7 +290,7 @@ Alt text comes from `wp:docPr@descr`. DocSight trims it and escapes it as in [MD
 
 A reference is dropped, and writes nothing, in these cases:
 - The note has no definition that shows something: it is blank, missing, or of a skipped type, or it is above the limit of [MD-LIM-04](#md-lim-04) ([MD-NOTE-02](#md-note-02)). The reference has no `w:id`, or its id is not a 32-bit integer.
-- The text that holds the reference is not shown: a hidden run, a placeholder, a deleted table row, a text box that is not shown, as for any other content ([MD-DOC-05](#md-doc-05), [MD-SPC-02](#md-spc-02), [MD-SPC-04](#md-spc-04)).
+- The text that holds the reference is not shown: a hidden run, a placeholder, a deleted table row, a text box that is not shown, as for any other content ([MD-DOC-05](#md-doc-05), [MD-SPC-02](#md-spc-02), [MD-SPC-04](#md-spc-04)). A reference in the instruction of a field is dropped too ([MD-SPC-05](#md-spc-05)), because the instruction is not shown.
 
 A reference in a table cell, a heading, a list item, a text box ([MD-SPC-01](#md-spc-01)) or a note counts. A reference in link text is written after the link ([MD-ESC-07](#md-esc-07)). `w:customMarkFollows` is ignored: the custom mark that follows is ordinary text.
 
@@ -298,9 +298,13 @@ A reference in a table cell, a heading, a list item, a text box ([MD-SPC-01](#md
 
 <a id="md-note-02"></a>**MD-NOTE-02 Skipped notes.** DocSight ignores notes of type `separator`, `continuationSeparator`, or `continuationNotice`, and notes with no usable `w:id`. A note is blank when it has no visible content: no text that is shown, no check box, and no table cell with such content. DocSight drops a blank note and its references. A pre-pass over the notes parts finds the blank notes before the body is read, so DocSight knows at each reference whether to drop it. The pre-pass records only notes that are not blank, so a part of blank notes cannot use up the limit of [MD-LIM-04](#md-lim-04). For a duplicate id, the first definition that is not blank wins.
 
-A note that every reference to it dropped, because its text is not shown, is dropped with its references. It is part of the hidden content ([MD-DOC-05](#md-doc-05)). DocSight decides this when it reaches the note in its part. A reference that a later note shows, to a note that DocSight dropped before, is dropped too, because the definition cannot be written after its turn has passed. A note that never had a reference in the source is still written ([MD-NOTE-03](#md-note-03)).
+A note that every reference to it dropped, because its text is not shown, is dropped with its references. It is part of the hidden content ([MD-DOC-05](#md-doc-05)). DocSight decides this when it reaches the note in its part. A reference that a later note shows, to a note that DocSight dropped before, is dropped too, because the definition cannot be written after its turn has passed. A reference in the instruction of a field does not show, so it counts as a dropped reference here. A note that never had a reference in the source is still written ([MD-NOTE-03](#md-note-03)).
 
 **Deviation from anydoc:** anydoc treats a note as blank only when every block is an empty paragraph, so it writes a note that holds only hidden text or a placeholder, and the references to it. DocSight drops them. The deviation sidecar reports the words, the references and the definition.
+
+**Known residuals.** Two kinds of note differ from anydoc in a way that the sidecar does not report:
+- A note whose only content is a symbol (`w:sym`, for example `tdf121441.docx`). anydoc drops the symbol ([MD-INL-08](#md-inl-08)), so it finds the note blank and drops the note and its reference. DocSight keeps the symbol, so the note shows something and is written: `[^1]♣` with the definition `[^1]: ♣`. The symbol is a deviation of [MD-INL-08](#md-inl-08), and the note follows from it.
+- A note whose only content is an image or a chart. DocSight writes no image or chart yet (a later milestone adds them, [MD-SPC-08](#md-spc-08)), so the pre-pass finds no visible content and the note is blank: DocSight drops it and its references. anydoc writes the image or chart. A note that holds text as well as a chart is written with its text, without the chart (`tdf115557.docx`). The difference goes when images and charts are written.
 
 <a id="md-note-03"></a>**MD-NOTE-03 Definitions.** DocSight appends definitions at the end of the document, in the file order of the notes parts (`footnotes.xml`, then `endnotes.xml`). Each definition is its own block and carries the number from [MD-NOTE-01](#md-note-01). The numbers can therefore appear out of order. Here the first note in the file was referenced second:
 
@@ -316,9 +320,11 @@ Text[^1] and more[^2].
 
 **Deviation from anydoc:** anydoc writes definitions in number order, which needs every note held until the end of the body. DocSight writes them in file order, and GitHub renders both the same.
 
-Between definitions the separator is one blank line, as in [MD-DOC-01](#md-doc-01). The first line of the first block of a definition starts with `[^n]: `, and each later non-empty line of the definition starts with four spaces. Blank lines stay blank. A hard break, a list and a table in the definition continue on indented lines. A note referenced from inside another note takes the next number unless it already has one. DocSight writes a note that no reference points to at its file position, with the next free number, unless the note is blank.
+Between definitions the separator is one blank line, as in [MD-DOC-01](#md-doc-01). The first line of the first block of a definition starts with `[^n]: `, and each later non-empty line of the definition starts with four spaces. A heading is a block like any other, and a heading that comes first is written on the first line: `[^1]: # Head`, as anydoc does. The next block is indented by four spaces. A heading that is not the first block is indented ([MD-BLK-03](#md-blk-03)). Blank lines stay blank. A hard break, a list and a table in the definition continue on indented lines. A note referenced from inside another note takes the next number unless it already has one. DocSight writes a note that no reference points to at its file position, with the next free number, unless the note is blank.
 
 A definition whose blocks write nothing still gets the line `[^n]:`, so that every reference in the output has a definition. This happens when the pre-pass finds visible content that the writer then does not write, for example text in a table cell that a vertical merge covers. The conversion counts these definitions, and the count is 0 for every document in the test corpus.
+
+A list in a note uses the list counters of the body, and goes on counting where the body left them ([MD-LST-02](#md-lst-02)). A note that is written before another one steps the counters first.
 
 Notes referenced inside table cells render `[^n]` in the cell. DocSight still places the definition at the end.
 
@@ -414,7 +420,7 @@ One more blank line is needed for the first item of a nested list. That item dir
 
 <a id="md-lst-11"></a>**MD-LST-11 Large numbers.** An ordered number above 999999999 renders as `- <number>. text` ([MD-LST-03](#md-lst-03)) because CommonMark limits list numbers to nine digits. The marker is escaped like any literal marker, so the output is `- 1000000000\. text`: without the backslash, a parser would read `1000000000. text` as a nested list. Every item whose number is above 999999999 takes this form, whatever the number of the item before it.
 
-<a id="md-lst-12"></a>**MD-LST-12 Tables in list items.** Removed. In a `.docx` file a table is never a numbered paragraph, and any table ends the list ([MD-LST-08](#md-lst-08)). A table inside a text box in an item is a further block of that item ([MD-LST-06](#md-lst-06)).
+<a id="md-lst-12"></a>**MD-LST-12 Tables in list items.** Removed. In a `.docx` file a table is never a numbered paragraph, and any table ends the list ([MD-LST-08](#md-lst-08)). A table inside a text box in an item is an ordinary block of the container, not a block of the item ([MD-LST-06](#md-lst-06)).
 
 <a id="md-lst-13"></a>**MD-LST-13 Numbering from paragraph styles.** A paragraph style can carry `numPr`. The rules are:
 - A direct `numPr` on the paragraph merges with the style's `numPr` property by property.
@@ -565,6 +571,7 @@ A `w:sdt` that wraps `w:tr` elements is also transparent. DocSight renders the r
 - A `PAGEREF` result (a page number) stays as text, except inside a table of contents ([MD-SPC-07](#md-spc-07)).
 - A field with no `separate` and no result produces nothing, and its instruction text never appears.
 - Nested fields use a stack.
+- A note reference in the instruction state of a field is dropped, and so is the note that only such references point to ([MD-NOTE-01](#md-note-01), [MD-NOTE-02](#md-note-02)). A reference in the result is written.
 
 Field state across paragraphs:
 - The state *result* persists across paragraphs. The result of a `TOC` field covers many paragraphs ([MD-SPC-07](#md-spc-07)), and DocSight keeps applying the field to all of them until its `end`. A link cannot span blocks: DocSight closes a `HYPERLINK` link at the end of the paragraph where its `separate` occurs. Later paragraphs of the same result are plain text.
