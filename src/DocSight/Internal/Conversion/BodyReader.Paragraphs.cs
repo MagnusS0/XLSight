@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
+using DocSight.Internal.Numbering;
+using DocSight.Internal.Styles;
 
 namespace DocSight.Internal.Conversion;
 
@@ -137,6 +139,7 @@ internal sealed partial class BodyReader
         // An empty list item keeps its marker (MD-LST-10). A cell writes no marker for it.
         if (_buffer.ItemCount == 0 && (ParagraphMarker is null || inCell))
         {
+            EndQuoteAtEmptyParagraph();
             return;
         }
 
@@ -145,16 +148,74 @@ internal sealed partial class BodyReader
         {
             EnsureAnchorsWritten();
         }
+        else
+        {
+            EndQuoteAtEmptyParagraph();
+        }
 
         if (_wrappedRows > 0 && _recorder is not null && _para.Visible)
         {
             _recorder.Added("MD-SPC-02", _buffer.Text);
         }
 
-        ParagraphInfo info = _para.KindSpent ? new ParagraphInfo(0) : new ParagraphInfo(headingLevel, ParagraphMarker, NotAnydocItem: IsDefaultStyleItem);
+        ParagraphInfo info = InfoOf(in _para);
         if (!(inCell ? _tables.WriteParagraphEnd(_buffer, info) : _writer.WriteParagraphEnd(_buffer, info)))
         {
             Stopped = true;
+        }
+    }
+
+    // What the writer needs to know about the paragraph that it is about to write. A paragraph that a story split writes its later pieces
+    // as a plain paragraph, except that the block style stays (MD-BLK-11).
+    private ParagraphInfo InfoOf(in ParagraphContext paragraph)
+    {
+        BlockStyle block = BlockStyleOf(in paragraph);
+        bool notAnydocBlock = block != BlockStyle.None && _recorder is not null && paragraph.Style < 0;
+        if (paragraph.KindSpent)
+        {
+            return new ParagraphInfo(0, Block: block, NotAnydocBlock: notAnydocBlock);
+        }
+
+        ListItemMarker? marker = paragraph.MarkerSlot < 0 ? null : _markers![paragraph.MarkerSlot];
+        return new ParagraphInfo(
+            paragraph.HeadingLevel,
+            marker,
+            NotAnydocItem: marker is not null && _recorder is not null && !paragraph.AnydocItem,
+            Block: block,
+            NotAnydocBlock: notAnydocBlock);
+    }
+
+    // The heading level and the numbering come before the style name: a heading is a heading, and a list item is a list item (MD-BLK-11).
+    private BlockStyle BlockStyleOf(in ParagraphContext paragraph)
+    {
+        if (paragraph.HeadingLevel > 0 || paragraph.MarkerSlot >= 0)
+        {
+            return BlockStyle.None;
+        }
+
+        return _styles.BlockClass(paragraph.Style) switch
+        {
+            StyleClass.Quote => BlockStyle.Quote,
+            _ => BlockStyle.None,
+        };
+    }
+
+    // A paragraph with no output ends the quote unless it is a quote paragraph itself. anydoc reads a paragraph that only the default style makes a quote as plain.
+    // The paragraph of a text box that has not written its anchor yet is no break in the quote of the anchor paragraph: anydoc reads the box as a container of its own.
+    private void EndQuoteAtEmptyParagraph()
+    {
+        if (_storyTop > 0 && !_stories![_storyTop - 1].SplitDone)
+        {
+            return;
+        }
+
+        if (BlockStyleOf(in _para) != BlockStyle.Quote)
+        {
+            _writer.EndStyledRun();
+        }
+        else if (_recorder is not null && _para.Style < 0)
+        {
+            _writer.NoteAnydocQuoteBreak();
         }
     }
 
@@ -177,7 +238,7 @@ internal sealed partial class BodyReader
             ReportMergedParagraphs(_para.HeadingLevel);
         }
 
-        ParagraphInfo info = _para.KindSpent ? new ParagraphInfo(0) : new ParagraphInfo(_para.HeadingLevel, ParagraphMarker, NotAnydocItem: IsDefaultStyleItem);
+        ParagraphInfo info = InfoOf(in _para);
         if (_tables.RoutesToCell
             ? _tables.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock)
             : _writer.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock))

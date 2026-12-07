@@ -74,6 +74,14 @@ internal sealed class MarkdownBlockWriter : IDisposable
     private int _headroom = Headroom;
     private UnitLog? _capture;
 
+    // A block quote is open (MD-BLK-11). Its next paragraph starts with the line ">" and has no blank line before it.
+    private bool _quoteOpen;
+    // Recorder only: the paragraphs of the open quote that anydoc reads as a quote, in runs. Paragraphs that only the default style makes quotes
+    // are plain there (MD-BLK-13), so a quote of mixed paragraphs is more than one quote in anydoc.
+    private bool _quoteHasDefault;
+    private bool _quoteLastIsAnydoc;
+    private int _quoteAnydocRuns;
+
     // A footnote or endnote definition is open (MD-NOTE-03). Its first unit carries one block of the kind NoteDefinition, and the blocks inside it carry none.
     private bool _noteOpen;
     private bool _noteCounted;
@@ -135,6 +143,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
     public void BeginNote(int number)
     {
         BreakList();
+        EndStyledRun();
         _state = default;
         _blockStarted = false;
         Span<byte> prefix = stackalloc byte[OutputGate.MaxPrefixBytes];
@@ -158,6 +167,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
     public bool EndNote()
     {
         BreakList();
+        EndStyledRun();
         _state = default;
         _blockStarted = false;
         bool accepted = true;
@@ -217,12 +227,14 @@ internal sealed class MarkdownBlockWriter : IDisposable
     {
         _tableDepth++;
         BreakList();
+        EndStyledRun();
     }
 
     /// <summary>Marks the end of a table.</summary>
     public void ExitTable()
     {
         BreakList();
+        EndStyledRun();
         if (_tableDepth > 0 && --_tableDepth == 0)
         {
             _tableCounted = false;
@@ -246,6 +258,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
         _state = default;
         _blockStarted = false;
         BreakList();
+        ResetQuote();
     }
 
     /// <summary>Stops the diversion and sends the logged units to the gate.</summary>
@@ -272,7 +285,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
                     start = new BlockStart(_nextOrdinal, BlockKind.Table, entry.BlockOffset);
                 }
 
-                ReportUnwrappedBlock(entry.HeadingLevel, entry.ListKind);
+                ReportUnwrappedBlock(entry.HeadingLevel, entry.ListKind, entry.Style);
             }
 
             accepted = _gate.Submit(log.BytesOf(i), entry.EndsLine, start);
@@ -656,11 +669,53 @@ internal sealed class MarkdownBlockWriter : IDisposable
 
         _listOpen = false;
         _shape?.EndRun(_recorder!);
+        EndStyledRun();
+    }
+
+    /// <summary>
+    /// Ends the block quote that is open, so that the next quote paragraph starts a quote of its own (MD-BLK-11). The reader calls this for
+    /// a paragraph of another kind that writes nothing, and at the start of a table, a note and a story. The writer ends the quote by itself
+    /// when a block of another kind starts.
+    /// </summary>
+    public void EndStyledRun()
+    {
+        if (!_quoteOpen)
+        {
+            return;
+        }
+
+        if (_quoteHasDefault && _recorder is not null && _capture is null && _quoteAnydocRuns != 1)
+        {
+            // anydoc counts one quote for each run of paragraphs that it reads as quotes. This writer counts one for the whole quote.
+            _recorder.Structure("MD-BLK-13", "blockquotes", 1 - _quoteAnydocRuns);
+        }
+
+        ResetQuote();
+    }
+
+    /// <summary>Recorder only: an empty paragraph that only the default paragraph style makes a quote paragraph. anydoc reads it as a plain paragraph, which ends its quote.</summary>
+    public void NoteAnydocQuoteBreak()
+    {
+        if (_quoteOpen)
+        {
+            _quoteHasDefault = true;
+            _quoteLastIsAnydoc = false;
+        }
+    }
+
+    private void ResetQuote()
+    {
+        _quoteOpen = false;
+        _quoteHasDefault = false;
+        _quoteLastIsAnydoc = false;
+        _quoteAnydocRuns = 0;
     }
 
     private bool WritePiece(InlineBuffer buffer, int itemCount, in ParagraphInfo info, bool isLast)
     {
         InlineContext context = info.HeadingLevel > 0 ? InlineContext.Heading : InlineContext.Block;
+        bool quote = info.Block == BlockStyle.Quote;
+        _state.QuoteLines = quote;
         bool startsItem = info.IsListItem && !_blockStarted;
         int reserve = Headroom;
         if (startsItem)
@@ -701,6 +756,8 @@ internal sealed class MarkdownBlockWriter : IDisposable
         long blockOffset = Position;
         bool startsBlock = !_blockStarted;
         bool startsItem = startsBlock && info.IsListItem;
+        bool quote = info.Block == BlockStyle.Quote;
+        bool continuesQuote = startsBlock && quote && _quoteOpen;
         if (startsBlock)
         {
             // A nested list that a paragraph of its parent item directly precedes needs a blank line when its first item
@@ -708,8 +765,8 @@ internal sealed class MarkdownBlockWriter : IDisposable
             bool emptyItem = startsItem && _unit.Length == _headroom;
             bool blankLine = startsItem
                 ? _plan.BlankLine || (_plan.InterruptsParagraph && (_plan.CannotInterruptWhenOrdered || emptyItem))
-                : Position > 0;
-            firstByte = WriteHeader(info, blankLine);
+                : Position > 0 && !continuesQuote;
+            firstByte = WriteHeader(info, blankLine, continuesQuote);
             blockOffset += blankLine ? 1 : 0;
         }
 
@@ -724,33 +781,15 @@ internal sealed class MarkdownBlockWriter : IDisposable
             _unit.WriteByte((byte)'\n');
         }
 
-        ReadOnlySpan<byte> unit = _unit.Written[firstByte..];
-        if (_capture is { } log)
+        BlockStyle startedStyle = quote && !continuesQuote ? BlockStyle.Quote : BlockStyle.None;
+        if (!SendUnit(_unit.Written[firstByte..], info, isLast, startsBlock ? new UnitStart(blockOffset, continuesQuote, startedStyle) : null))
         {
-            log.Add(unit, isLast, startsBlock, blockOffset, info.HeadingLevel, info.ListItem?.Kind);
-        }
-        else
-        {
-            BlockStart? start = startsBlock ? NextBlock(info, blockOffset) : null;
-            if (!_gate.Submit(unit, endsLine: isLast, start))
-            {
-                return false;
-            }
-
-            if (start is not null)
-            {
-                _nextOrdinal++;
-            }
-
-            if (startsBlock)
-            {
-                ReportUnwrappedBlock(info.HeadingLevel, info.ListItem?.Kind);
-            }
+            return false;
         }
 
         if (startsBlock)
         {
-            CommitBlockStart(info);
+            CommitBlockStart(info, continuesQuote);
         }
 
         _blockStarted |= startsBlock;
@@ -758,14 +797,56 @@ internal sealed class MarkdownBlockWriter : IDisposable
     }
 
 
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct UnitStart(long Offset, bool ContinuesQuote, BlockStyle Style);
+
+    // Logs the unit while the table writer captures, and offers it to the gate otherwise.
+    private bool SendUnit(ReadOnlySpan<byte> unit, in ParagraphInfo info, bool isLast, UnitStart? starts)
+    {
+        if (_capture is { } log)
+        {
+            log.Add(unit, isLast, starts is not null, starts?.Offset ?? 0, info.HeadingLevel, info.ListItem?.Kind, starts?.Style ?? BlockStyle.None);
+            return true;
+        }
+
+        BlockStart? start = starts is null ? null : NextBlock(info, starts.Value.Offset, starts.Value.ContinuesQuote);
+        if (!_gate.Submit(unit, endsLine: isLast, start))
+        {
+            return false;
+        }
+
+        if (start is not null)
+        {
+            _nextOrdinal++;
+        }
+
+        if (starts is not null)
+        {
+            ReportUnwrappedBlock(info.HeadingLevel, info.ListItem?.Kind, starts.Value.Style);
+        }
+
+        return true;
+    }
+
     // Records where the block that the gate accepted ends up: a list item opens or extends the list, any other block closes it (MD-LST-08).
-    private void CommitBlockStart(in ParagraphInfo info)
+    private void CommitBlockStart(in ParagraphInfo info, bool continuesQuote)
     {
         if (info.ListItem is not { } marker)
         {
             BreakList();
+            if (info.Block == BlockStyle.Quote)
+            {
+                NoteQuoteParagraph(info, continuesQuote);
+            }
+            else
+            {
+                EndStyledRun();
+            }
+
             return;
         }
+
+        EndStyledRun();
 
         int depth = _plan.Depth;
         _listOpen = true;
@@ -789,14 +870,56 @@ internal sealed class MarkdownBlockWriter : IDisposable
         }
     }
 
-    // Writes the blank line, the heading marker and the item marker in the headroom before the body. Returns the offset of the first byte.
-    private int WriteHeader(in ParagraphInfo info, bool blankLine)
+    // The quote is open from its first paragraph on. The recorder follows the runs that anydoc reads as quotes.
+    private void NoteQuoteParagraph(in ParagraphInfo info, bool continuesQuote)
+    {
+        if (!continuesQuote)
+        {
+            ResetQuote();
+            _quoteOpen = true;
+        }
+
+        if (_recorder is null)
+        {
+            return;
+        }
+
+        if (info.NotAnydocBlock)
+        {
+            _quoteHasDefault = true;
+            _quoteLastIsAnydoc = false;
+        }
+        else
+        {
+            if (!_quoteLastIsAnydoc)
+            {
+                _quoteAnydocRuns++;
+            }
+
+            _quoteLastIsAnydoc = true;
+        }
+    }
+
+    // Writes the blank line, the quote prefix, the heading marker and the item marker in the headroom before the body. Returns the offset of the first byte.
+    private int WriteHeader(in ParagraphInfo info, bool blankLine, bool continuesQuote)
     {
         Span<byte> header = stackalloc byte[Headroom];
         int length = 0;
         if (blankLine)
         {
             header[length++] = (byte)'\n';
+        }
+
+        if (info.Block == BlockStyle.Quote)
+        {
+            if (continuesQuote)
+            {
+                header[length++] = (byte)'>';
+                header[length++] = (byte)'\n';
+            }
+
+            header[length++] = (byte)'>';
+            header[length++] = (byte)' ';
         }
 
         if (info.HeadingLevel > 0)
@@ -819,14 +942,20 @@ internal sealed class MarkdownBlockWriter : IDisposable
     }
 
     // Describes the block that starts here, or returns null for a paragraph inside a table that already has the table's ordinal.
-    private BlockStart? NextBlock(in ParagraphInfo info, long offset)
+    private BlockStart? NextBlock(in ParagraphInfo info, long offset, bool continuesQuote)
     {
         if (_noteOpen)
         {
             return ClaimNoteBlock(offset);
         }
 
-        BlockKind kind = info.IsListItem ? BlockKind.ListItem : info.HeadingLevel > 0 ? BlockKind.Heading : BlockKind.Paragraph;
+        if (continuesQuote && _tableDepth == 0)
+        {
+            // A later paragraph of a quote belongs to the block of its first paragraph.
+            return null;
+        }
+
+        BlockKind kind = info.IsListItem ? BlockKind.ListItem : info.HeadingLevel > 0 ? BlockKind.Heading : info.Block == BlockStyle.Quote ? BlockKind.Quote : BlockKind.Paragraph;
         if (_tableDepth > 0)
         {
             if (_tableCounted)
@@ -843,7 +972,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
 
     // A block that DocSight writes inside a table is the content of an unwrapped layout table. anydoc writes it inside a cell, so the
     // counts of the blocks differ (MD-TBL-08).
-    private void ReportUnwrappedBlock(int headingLevel, MarkerKind? listKind)
+    private void ReportUnwrappedBlock(int headingLevel, MarkerKind? listKind, BlockStyle style = BlockStyle.None)
     {
         if (_recorder is null || _tableDepth == 0)
         {
@@ -857,5 +986,10 @@ internal sealed class MarkdownBlockWriter : IDisposable
             _ => headingLevel == 0 ? "paragraphs" : string.Create(CultureInfo.InvariantCulture, $"h{Math.Min(headingLevel, 6)}"),
         };
         _recorder.Structure("MD-TBL-08", feature, 1);
+        if (style == BlockStyle.Quote)
+        {
+            // anydoc flattens a quote in a cell to plain text.
+            _recorder.Structure("MD-TBL-08", "blockquotes", 1);
+        }
     }
 }

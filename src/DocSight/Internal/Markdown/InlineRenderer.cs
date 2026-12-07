@@ -92,6 +92,9 @@ internal sealed class InlineRenderer : IDisposable
         /// <summary>The number of spaces that start each line after a hard break, so that the line stays in its list item (MD-LST-05).</summary>
         public int ContinuationIndent;
 
+        /// <summary>Each line after a hard break starts with <c>&gt; </c>, because the paragraph is in a block quote (MD-BLK-11).</summary>
+        public bool QuoteLines;
+
         /// <summary>The piece ended directly after a note reference, so the next piece starts right after it (MD-ESC-07).</summary>
         public bool AfterReference;
 
@@ -745,6 +748,10 @@ internal sealed class InlineRenderer : IDisposable
             if (!state.BreakAsHtml)
             {
                 unit.WriteSpaces(state.ContinuationIndent);
+                if (state.QuoteLines)
+                {
+                    unit.Write("> "u8);
+                }
             }
 
             state.PendingBreak = false;

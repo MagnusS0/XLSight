@@ -313,7 +313,7 @@ internal sealed partial class BodyReader
         frame.SplitDone = true;
         frame.Paragraph.SplitDone = true;
         bool fromBuffer = ReferenceEquals(source, _buffer);
-        ParagraphInfo info = KindOf(in frame.Paragraph);
+        ParagraphInfo info = InfoOf(in frame.Paragraph);
         if (fromBuffer && _mergesEarlierParagraphs)
         {
             _mergesEarlierParagraphs = false;
@@ -364,10 +364,4 @@ internal sealed partial class BodyReader
 
         _recorder?.EndSpan();
     }
-
-    // The kind that the next block of a paragraph has: its own when it has not started a block, and a plain paragraph after that.
-    private ParagraphInfo KindOf(in ParagraphContext paragraph) =>
-        paragraph.KindSpent
-            ? new ParagraphInfo(0)
-            : new ParagraphInfo(paragraph.HeadingLevel, paragraph.MarkerSlot < 0 ? null : _markers![paragraph.MarkerSlot], NotAnydocItem: paragraph.MarkerSlot >= 0 && _recorder is not null && !paragraph.AnydocItem);
 }

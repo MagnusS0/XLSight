@@ -15,7 +15,8 @@ public sealed class InvarianceTests
     private static readonly string s_styles = StyleXml.StylesPart(
         StyleXml.Style("Heading1", name: "heading 1", runProperties: "<w:b/>")
         + StyleXml.Style("Heading2", name: "heading 2", paragraphProperties: NumberingXml.NumPr(2))
-        + StyleXml.Style("Hid", type: "character", name: "Hid", runProperties: "<w:vanish/>"));
+        + StyleXml.Style("Hid", type: "character", name: "Hid", runProperties: "<w:vanish/>")
+        + StyleXml.Style("Quote", name: "Quote"));
 
     private static readonly string s_relationships = HyperlinkRelationships(("rId1", "https://example.com/a b(c)"), ("rId2", "docs/read me.docx"));
 
@@ -64,6 +65,8 @@ public sealed class InvarianceTests
         P(R(string.Join(' ', Enumerable.Repeat("long anchor text", 400))), StoryHarness.Box("<w:p/>"), R("tail")),
         P(R(string.Join(' ', Enumerable.Repeat("long anchor text", 400))), StoryHarness.Box(PT("inside")), R("tail")),
         P(R("one"), StoryHarness.Box(PT("x")), R("two"), StoryHarness.Box(PT("y")), R("three")) + Item(2, 0, "after"),
+        QuoteTests.Q("first") + PWith(QuoteTests.UseQuote, R("before "), StoryHarness.Box(PT("boxed") + QuoteTests.Q("quoted in box") + QuoteTests.Q("more")), R("after")) + QuoteTests.Q("last"),
+        QuoteTests.Q("a") + PWith(QuoteTests.UseQuote, R("b "), StoryHarness.Box("<w:p/>")) + QuoteTests.Q("c"),
     ];
 
     public static TheoryData<string> Fixtures()
@@ -92,6 +95,9 @@ public sealed class InvarianceTests
         P(R("a "), Sdt("<w:showingPlcHdr/>", R("placeholder")), R("b")) + P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☒")), R(" agreed")),
         PWith(DeletedMark, R("merged ")) + PWith(DeletedMark, R("chain ")) + PT("end") + P(R("kept "), "<w:ins w:id=\"1\" w:author=\"a\">" + R("inserted ") + "</w:ins>", "<w:del w:id=\"2\" w:author=\"a\"><w:r><w:delText>deleted</w:delText></w:r></w:del>"),
         PT("plain") + PT("second"),
+        QuoteTests.MixedBody(),
+        QuoteTests.Q("a") + PWith(QuoteTests.UseQuote + DeletedMark, R("held ")) + QuoteTests.Q("kept") + PWith(DeletedMark, R("plain held ")) + PT("end"),
+        Table(Tr(Tc(QuoteTests.Q("layout a") + QuoteTests.Q("layout b")))) + QuoteTests.Q(new string('q', 100) + " " + new string('r', 100)),
         PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head"), R(" ing", "<w:i/>")) + PT("after"),
         P(R("a &amp; b &lt;c&gt; &#x1F600; café ☃ \U0001F600"), "<w:r><w:t>line\r\nend&#13;&#10;more</w:t></w:r>"),
         P("<w:r><w:t><![CDATA[cdata <text> & stuff]]></w:t></w:r>", R("tail")),

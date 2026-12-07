@@ -291,6 +291,7 @@ internal sealed class DocxConversion : IDisposable
 
                 if (_body.Ended)
                 {
+                    _writer.EndStyledRun();
                     _writer.ReportListShape();
                     _gate.Finish();
                     return _status = _gate.Truncated ? ConversionStatus.Truncated : ConversionStatus.Completed;

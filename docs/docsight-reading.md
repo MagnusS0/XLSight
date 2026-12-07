@@ -21,10 +21,10 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > after the body: the output before the error is valid Markdown and holds the body and the definitions that
 > were written.
 >
-> This version does not implement block quotes ([MD-BLK-11](docsight-markdown.md#md-blk-11)) or code
-> blocks ([MD-BLK-12](docsight-markdown.md#md-blk-12)). A paragraph in a quote or code style is written
-> as an ordinary paragraph, so the line breaks and the indentation of code are not kept. The contract
-> page lists what the finished converter writes.
+> A paragraph in a quote style is written as a block quote ([MD-BLK-11](docsight-markdown.md#md-blk-11)).
+> This version does not implement code blocks ([MD-BLK-12](docsight-markdown.md#md-blk-12)). A paragraph
+> in a code style is written as an ordinary paragraph, so the line breaks and the indentation of code are
+> not kept. The contract page lists what the finished converter writes.
 
 ## Images and alt text
 

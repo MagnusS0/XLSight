@@ -116,7 +116,22 @@ line two
 
 <a id="md-blk-10"></a>**MD-BLK-10 Horizontal rule.** DocSight does not emit `---` for `.docx` input. A paragraph border does not count as a rule.
 
-<a id="md-blk-11"></a>**MD-BLK-11 Block quote.** Paragraphs whose style name is `quote`, `intense quote`, `block text`, or `quotations` render as a quote. DocSight merges adjacent such paragraphs into one block, separated by a `>` line. Each output line starts with `> `.
+<a id="md-blk-11"></a>**MD-BLK-11 Block quote.** A paragraph whose style name, or the name of a style in its `basedOn` chain, is `quote`, `intense quote`, `block text` or `quotations` (case-insensitive, edge white space ignored) is a quote paragraph. The kind of a paragraph is decided in this order: a heading ([MD-BLK-01](#md-blk-01)), then a list item ([MD-LST-01](#md-lst-01)), then a quote or code style. A numbered quote paragraph is therefore a list item, and a quote style that carries a heading level is a heading.
+
+Adjacent quote paragraphs form one block quote, one block in the count of [MD-ORD-02](#md-ord-02). DocSight writes each paragraph as one flush unit. The first paragraph starts the block, after a blank line. Each later paragraph of the same quote starts with the line `>` and has no blank line before it. Each output line starts with `> `, also the lines after a hard break (`\` at the end of the line, then `> `), so the text of a paragraph is escaped as the start of a line ([MD-ESC-03](#md-esc-03)):
+
+```markdown
+> first paragraph
+>
+> second paragraph\
+> after a break
+```
+
+A quote ends at a paragraph of any other kind, **also one that writes nothing** (an empty paragraph, or one of white space only), at a table, at the start and the end of a text box ([MD-SPC-01](#md-spc-01)), a note ([MD-NOTE-03](#md-note-03)) and a layout container, and at the end of the document. A quote paragraph that writes nothing does not end the quote. A block-level content control (`w:sdt`) and a block-level `w:customXml` are not a container in this sense: a quote continues through their start and their end. A text box in a quote paragraph splits it: the text before the box is a quote paragraph, the quote ends, the blocks of the box follow, and the text after the box starts a quote again. A text box that writes nothing does not end the quote around it.
+
+The prefix of a quote and the prefix of a note definition do not know of each other: the block writer writes `> ` inside the unit, and the output gate adds `[^n]: ` and the four spaces outside it ([MD-NOTE-03](#md-note-03)). A quote in a note is `[^1]: > a`, then `    >` and `    > b`. A table cell flattens a quote to plain text ([MD-TBL-05](#md-tbl-05)). A layout container writes its quotes as the body does ([MD-TBL-08](#md-tbl-08)).
+
+**Deviation from anydoc:** a paragraph with no `w:pStyle` has no block style in anydoc and takes the default paragraph style here ([MD-BLK-13](#md-blk-13)). The deviation sidecar reports `blockquotes` with the rule `MD-BLK-13` for each quote that exists, or is not split, only because of the default style, and `blockquotes +1` with the rule `MD-TBL-08` for each quote that a layout container writes where anydoc flattens it.
 
 <a id="md-blk-12"></a>**MD-BLK-12 Code block.** Paragraphs whose style name is `source code`, `preformatted text`, or `html preformatted` render as a fenced block. DocSight merges adjacent paragraphs. The fence is at least three backticks and longer than the longest backtick run in the content. DocSight removes trailing newlines from the content and writes no language tag. Run formatting inside the block is dropped.
 
@@ -125,6 +140,8 @@ DocSight must know the longest backtick run before it writes the opening fence, 
 **Deviation from anydoc:** anydoc always writes a fence because it holds the whole document in memory. DocSight writes an indented block only for a code block larger than the paragraph buffer.
 
 <a id="md-blk-13"></a>**MD-BLK-13 Default paragraph style.** A paragraph with no `w:pStyle` has the default paragraph style: the `w:style` with `w:type="paragraph"` and `w:default="1"`. If several styles claim to be the default, the first in the file wins. Everything that depends on the paragraph style then uses this style and its `basedOn` chain: heading level ([MD-BLK-01](#md-blk-01)), block quote and code detection ([MD-BLK-11](#md-blk-11), [MD-BLK-12](#md-blk-12)), toggle properties ([MD-INL-01](#md-inl-01)), hidden text ([MD-DOC-05](#md-doc-05)), and numbering from the style ([MD-LST-13](#md-lst-13)). A document with no default paragraph style behaves as if the paragraph had no style.
+
+**Deviation from anydoc:** anydoc applies no default style. A document whose default paragraph style is a quote or code style is written as a quote or as code here, and as plain paragraphs there. The deviation sidecar reports the blocks that this adds or removes ([MD-BLK-11](#md-blk-11), [MD-BLK-12](#md-blk-12)).
 
 In the same way, a run with no `w:rStyle` has the default character style (`w:type="character"` and `w:default="1"`), and its toggle properties apply to the run.
 

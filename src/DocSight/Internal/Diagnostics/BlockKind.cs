@@ -15,6 +15,12 @@ internal enum BlockKind : byte
     /// <summary>A table. The first unit that DocSight writes for a table carries the block. An unwrapped layout table (MD-TBL-08) is one block too.</summary>
     Table,
 
+    /// <summary>A block quote, with all its paragraphs (MD-BLK-11).</summary>
+    Quote,
+
+    /// <summary>A code block (MD-BLK-12).</summary>
+    Code,
+
     /// <summary>A footnote or endnote definition (MD-NOTE-03). The first unit of the definition carries the block, whatever blocks the definition holds.</summary>
     NoteDefinition,
 }

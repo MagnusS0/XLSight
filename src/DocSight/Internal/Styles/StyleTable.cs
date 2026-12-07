@@ -150,6 +150,18 @@ internal sealed class StyleTable
         (uint)paragraphStyle < (uint)_records.Length ? paragraphStyle : DefaultParagraphStyle;
 
     /// <summary>
+    /// Gets what the style name of a paragraph says about quote and code, through the <c>basedOn</c> chain (MD-BLK-11, MD-BLK-12). A paragraph with
+    /// no style uses the default paragraph style (MD-BLK-13). The caller decides whether a heading or a list item takes precedence.
+    /// </summary>
+    /// <param name="paragraphStyle">The index of the <c>w:pStyle</c> style, or -1.</param>
+    /// <returns><see cref="StyleClass.Quote"/>, <see cref="StyleClass.Code"/> or <see cref="StyleClass.None"/>.</returns>
+    public StyleClass BlockClass(int paragraphStyle)
+    {
+        int style = EffectiveParagraphStyle(paragraphStyle);
+        return style >= 0 && _records[style].Class is StyleClass.Quote or StyleClass.Code ? _records[style].Class : StyleClass.None;
+    }
+
+    /// <summary>
     /// Gets the heading level of a paragraph, 0 for body text (MD-BLK-01, MD-BLK-13).
     /// </summary>
     /// <param name="paragraphStyle">The index of the <c>w:pStyle</c> style, or -1.</param>
