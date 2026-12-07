@@ -186,7 +186,8 @@ Some serials have no calendar date. These cells read as `CellType.Number` with t
 
 - Negative serials, NaN, and infinity.
 - Serials after 9999-12-31.
-- Serial 60 in the 1900 system. Excel shows this value as 29 February 1900, which does not exist.
+- Serials from 60 up to 61 in the 1900 system. Excel shows these values as 29 February 1900,
+  which does not exist.
 
 ## Exceptions
 

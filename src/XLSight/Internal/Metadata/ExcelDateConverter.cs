@@ -6,8 +6,9 @@ internal static class ExcelDateConverter
     private static readonly DateTime s_base1900AfterLeapBug = new(1899, 12, 30);
     private static readonly DateTime s_base1904 = new(1904, 1, 1);
 
-    // Days from each origin to 10000-01-01. AddDays truncates the fraction, so any smaller
-    // serial stays within DateTime (Excel's last date is 9999-12-31 as well).
+    // Days from each origin to 10000-01-01. AddDays truncates the fractional day to whole
+    // ticks, so any serial below this limit maps to a time before 10000-01-01. Excel's last
+    // date is 9999-12-31 as well.
     private static readonly double s_limit1900 = DaysToEndOfRange(s_base1900AfterLeapBug);
     private static readonly double s_limit1904 = DaysToEndOfRange(s_base1904);
 
@@ -18,7 +19,7 @@ internal static class ExcelDateConverter
     /// </summary>
     internal static DateTime? FromSerial(double serial, bool isDate1904)
     {
-        if (!(serial >= 0) || serial >= (isDate1904 ? s_limit1904 : s_limit1900))
+        if (double.IsNaN(serial) || serial < 0 || serial >= (isDate1904 ? s_limit1904 : s_limit1900))
         {
             return null;
         }

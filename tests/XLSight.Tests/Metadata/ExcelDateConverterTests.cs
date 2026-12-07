@@ -116,6 +116,7 @@ public sealed class ExcelDateConverterTests
     [InlineData(123456789, false)]
     [InlineData(2958466, false)]
     [InlineData(123456789, true)]
+    [InlineData(2957004, true)]
     [InlineData(double.PositiveInfinity, false)]
     [InlineData(double.NaN, false)]
     [InlineData(double.NaN, true)]
