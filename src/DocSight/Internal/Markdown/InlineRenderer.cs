@@ -311,7 +311,6 @@ internal sealed class InlineRenderer : IDisposable
         core = core[startWidth..];
         coreOffset += startWidth;
 
-        // The markers that stay open for the next run: the outer markers that the next run shares.
         opened = core.IsEmpty ? 0 : opened;
         int total = carriedIn + opened;
         int keep = trailing.Joins && tail.IsEmpty ? CountKept(trailing.NextStyle, total, carriedIn, toOpen) : 0;
@@ -319,9 +318,10 @@ internal sealed class InlineRenderer : IDisposable
         int peeledEndOffset = 0;
         if (total > keep && tail.IsEmpty && !EndFlanks(trailing, keep, total, carriedIn, toOpen) && !core.IsEmpty && EndsWithPunctuation(core, out int endWidth))
         {
-            peeledEnd = core[^endWidth..];
-            peeledEndOffset = coreOffset + core.Length - endWidth;
-            core = core[..^endWidth];
+            int keptLength = LastIndexOfNonWhiteSpaceEnd(core[..^endWidth]);
+            peeledEnd = core[keptLength..];
+            peeledEndOffset = coreOffset + keptLength;
+            core = core[..keptLength];
         }
 
         if (!peeledStart.IsEmpty)
@@ -451,7 +451,8 @@ internal sealed class InlineRenderer : IDisposable
         return IsBoundary(last);
     }
 
-    // The width of the first character when it is punctuation, otherwise 0.
+    // The width of the first character and the white space after it when the character is punctuation, otherwise 0.
+    // The white space leaves the markers too, because an opening marker cannot be followed by white space.
     private static int PunctuationWidthAtStart(ReadOnlySpan<byte> text)
     {
         if (text.IsEmpty)
@@ -460,7 +461,7 @@ internal sealed class InlineRenderer : IDisposable
         }
 
         Rune.DecodeFromUtf8(text, out Rune first, out int width);
-        return IsPunctuation(first) ? width : 0;
+        return IsPunctuation(first) ? width + IndexOfNonWhiteSpace(text[width..]) : 0;
     }
 
     private void OpenMarkers(ReadOnlySpan<RunToggles> toOpen, UnitBuffer unit)

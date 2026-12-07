@@ -41,6 +41,20 @@ public sealed class EmphasisFlankingTests
     }
 
     [Fact]
+    public void MD_INL_10_SpaceBeforeTheMovedPunctuationLeavesTheMarkersToo()
+    {
+        // The bold run is "3-4 pictures (": the closing marker cannot follow the space, so the space and the bracket both move out.
+        Assert.Equal("requires **3-4 pictures** (not official\n", Convert(P(R("requires "), R("3-4", Bold), R(" "), R("pictures", Bold), R(" (", Bold), R("not official"))));
+    }
+
+    [Fact]
+    public void MD_INL_10_SpaceAfterTheMovedPunctuationLeavesTheMarkersToo()
+    {
+        // The bold run is ") word": the opening marker cannot precede the space, so the bracket and the space both move out.
+        Assert.Equal("x) **word**\n", Convert(P(R("x"), R(") word", Bold))));
+    }
+
+    [Fact]
     public void MD_INL_10_PunctuationOnlyItalicRunBetweenLettersIsPlainText()
     {
         Assert.Equal("a-b\n", Convert(P(R("a"), R("-", Italic), R("b"))));
