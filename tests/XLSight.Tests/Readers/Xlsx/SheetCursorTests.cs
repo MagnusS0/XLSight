@@ -406,12 +406,12 @@ public sealed class SheetCursorTests
 
     // A sheet part can end inside a tag. The cursor must return the complete rows and
     // then stop, on both the synchronous and the no-I/O async path.
-    public static TheoryData<string> TruncatedTails => new()
+    public static TheoryData<string, int[]> TruncatedTails => new()
     {
-        """<row r="2" """,
-        """<row r="2"><c r="A2" """,
-        """<row r="2"><c r="A2"><v>2</v></c></ro""",
-        "</sheetDa",
+        { """<row r="2" """, [1] },
+        { """<row r="2"><c r="A2" """, [1] },
+        { """<row r="2"><c r="A2"><v>2</v></c></ro""", [1, 2] },
+        { "</sheetDa", [1] },
     };
 
     private static string TruncatedSheet(string tail) =>
@@ -419,7 +419,7 @@ public sealed class SheetCursorTests
 
     [Theory]
     [MemberData(nameof(TruncatedTails))]
-    public async Task MoveNext_SheetTruncatedInsideTag_StopsAfterCompleteRows(string tail)
+    public async Task MoveNext_SheetTruncatedInsideTag_StopsAfterCompleteRows(string tail, int[] expectedRows)
     {
         List<int> rows = await Task.Run(() =>
         {
@@ -429,12 +429,12 @@ public sealed class SheetCursorTests
             return seen;
         }).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Assert.Equal(1, rows[0]);
+        Assert.Equal(expectedRows, rows);
     }
 
     [Theory]
     [MemberData(nameof(TruncatedTails))]
-    public async Task TryParseNext_SheetTruncatedInsideTag_Terminates(string tail)
+    public async Task TryParseNext_SheetTruncatedInsideTag_Terminates(string tail, int[] expectedRows)
     {
         using var cursor = OpenCursor(TruncatedSheet(tail));
         var rows = new List<int>();
@@ -452,7 +452,7 @@ public sealed class SheetCursorTests
         }
 
         Assert.True(attempts < 1000, "TryParseNext/RefillAsync loop did not terminate.");
-        Assert.Equal(1, rows[0]);
+        Assert.Equal(expectedRows, rows);
     }
 
     [Fact]

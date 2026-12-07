@@ -430,21 +430,26 @@ public sealed class ScanBufferTests
     }
 
     [Fact]
-    public void Refill_StreamExhaustedWithNothingConsumed_ReturnsFalse()
+    public void Refill_StreamExhaustedWithNothingConsumed_ReportsEndOnceThenReturnsFalse()
     {
         using var stream = MakeStream("<row r=\"2\"");
         using var buf = new ScanBuffer(stream);
-        // The constructor already buffered every byte; a refill that consumes nothing and
-        // reads nothing cannot change what a retrying parser sees.
+        // The constructor already buffered every byte. The first refill finds the end of the
+        // stream, which changes how the remaining bytes parse. A later refill that consumes
+        // nothing and reads nothing cannot change what a retrying parser sees.
+        Assert.True(buf.Refill());
+        Assert.False(buf.CanReadMore);
         Assert.False(buf.Refill());
         Assert.Equal(10, buf.Span.Length);
     }
 
     [Fact]
-    public async Task RefillAsync_StreamExhaustedWithNothingConsumed_ReturnsFalse()
+    public async Task RefillAsync_StreamExhaustedWithNothingConsumed_ReportsEndOnceThenReturnsFalse()
     {
         using var stream = MakeStream("<row r=\"2\"");
         using var buf = new ScanBuffer(stream);
+        Assert.True(await buf.RefillAsync(TestContext.Current.CancellationToken));
+        Assert.False(buf.CanReadMore);
         Assert.False(await buf.RefillAsync(TestContext.Current.CancellationToken));
         Assert.Equal(10, buf.Span.Length);
     }

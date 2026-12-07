@@ -78,17 +78,19 @@ internal sealed class ScanBuffer : IDisposable
     /// that retries the same parse would loop forever (a part truncated mid-tag).
     /// <para>
     /// When inside a <see cref="TryWithoutIO"/> call this method is a no-op: it skips
-    /// both compaction and the stream read, sets the skipped flag, and returns
-    /// <see langword="false"/> so the outer async loop can do a real refill.
+    /// both compaction and the stream read and returns <see langword="false"/>. If the
+    /// stream has not ended, it also sets the skipped flag so the outer async loop can do
+    /// a real refill. If the stream has ended, the parse ends the same way as a sync parse.
     /// </para>
     /// </summary>
     internal bool Refill()
     {
         // In no-I/O mode skip everything so the buffer layout is unchanged and the
-        // caller can roll back cheaply before doing a true async refill.
+        // caller can roll back cheaply before doing a true async refill. After the stream
+        // has ended, no refill can add data, so the parse continues as the sync path does.
         if (_noIO)
         {
-            _ioSkipped = true;
+            _ioSkipped = !_streamDone;
             return false;
         }
 
@@ -123,7 +125,10 @@ internal sealed class ScanBuffer : IDisposable
                 int bytesRead = _source.Read(_buf, _end, space);
                 if (bytesRead == 0)
                 {
+                    // The end of the stream changes how the remaining bytes parse, so it
+                    // counts as progress once.
                     _streamDone = true;
+                    progressed |= remaining > 0;
                 }
                 else
                 {
@@ -180,7 +185,10 @@ internal sealed class ScanBuffer : IDisposable
                 int bytesRead = await _source.ReadAsync(_buf.AsMemory(_end, space), ct).ConfigureAwait(false);
                 if (bytesRead == 0)
                 {
+                    // The end of the stream changes how the remaining bytes parse, so it
+                    // counts as progress once.
                     _streamDone = true;
+                    progressed |= remaining > 0;
                     break;
                 }
                 _end += bytesRead;
