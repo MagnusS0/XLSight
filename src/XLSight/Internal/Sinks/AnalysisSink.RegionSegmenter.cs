@@ -46,8 +46,13 @@ internal partial struct AnalysisSink
 
     private void AddRowCellCore(int column, CellType type, bool isFormula)
     {
-        // Runs per cell in Full only. Text cells are recorded in _pendingRowTexts in column
+        // Runs per cell in Full only. Text cells are recorded in _pendingRowTexts in arrival
         // order, so each span's text cells form one contiguous slice of that list.
+        if (_pendingRowSpans.Count > 0 && column <= _pendingRowSpans[^1].EndCol)
+        {
+            MergeSpansForOutOfOrderCell(column, type);
+        }
+
         bool startsSpan = _pendingRowSpans.Count == 0 || column > _pendingRowSpans[^1].EndCol + 1;
         if (startsSpan)
         {
@@ -60,13 +65,45 @@ internal partial struct AnalysisSink
         }
 
         ref RowSpanState current = ref CollectionsMarshal.AsSpan(_pendingRowSpans)[^1];
-        current.EndCol = column;
+        current.EndCol = Math.Max(current.EndCol, column);
 
         current.CellCount++;
         if (isFormula) { current.FormulaCount++; }
         if (type == CellType.Text) { current.TextCount++; }
         if (type is CellType.Number or CellType.Date or CellType.Boolean) { current.NumericCount++; }
         if (type is CellType.Number or CellType.Date) { current.NumberOrDateCount++; }
+    }
+
+    /// <summary>
+    /// Prepares the span list for a cell that arrives left of the last span's end, which only
+    /// a malformed sheet does. The spans that the cell reaches merge into one last span, and
+    /// the cell then extends that span. A merge keeps each span's text cells contiguous in
+    /// <c>_pendingRowTexts</c>. A cell in a gap joins the span to its right.
+    /// </summary>
+    private void MergeSpansForOutOfOrderCell(int column, CellType type)
+    {
+        Span<RowSpanState> spans = CollectionsMarshal.AsSpan(_pendingRowSpans);
+        int first = 0;
+        while (spans[first].EndCol + 1 < column) { first++; }
+
+        ref RowSpanState merged = ref spans[first];
+        for (int i = first + 1; i < spans.Length; i++)
+        {
+            merged.EndCol = spans[i].EndCol;
+            merged.CellCount += spans[i].CellCount;
+            merged.TextCount += spans[i].TextCount;
+            merged.NumericCount += spans[i].NumericCount;
+            merged.FormulaCount += spans[i].FormulaCount;
+            merged.NumberOrDateCount += spans[i].NumberOrDateCount;
+        }
+
+        if (column < merged.StartCol)
+        {
+            merged.StartCol = column;
+            merged.FirstCellType = type == CellType.Text ? 1 : 2;
+        }
+
+        _pendingRowSpans.RemoveRange(first + 1, _pendingRowSpans.Count - first - 1);
     }
 
     /// <summary>

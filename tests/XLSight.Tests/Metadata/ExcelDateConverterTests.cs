@@ -109,4 +109,33 @@ public sealed class ExcelDateConverterTests
         var expected = new DateTime(1904, 1, 1).AddDays(365);
         Assert.Equal(expected, ExcelDateConverter.FromSerial(365, isDate1904: true));
     }
+
+    // ── Serials outside DateTime's range ───────────────────────────────────
+
+    [Theory]
+    [InlineData(123456789, false)]
+    [InlineData(2958466, false)]
+    [InlineData(123456789, true)]
+    [InlineData(2957004, true)]
+    [InlineData(double.PositiveInfinity, false)]
+    [InlineData(double.NaN, false)]
+    [InlineData(double.NaN, true)]
+    public void FromSerial_SerialOutsideDateRange_ReturnsNull(double serial, bool isDate1904)
+    {
+        Assert.Null(ExcelDateConverter.FromSerial(serial, isDate1904));
+    }
+
+    [Fact]
+    public void FromSerial_LastSerialOfYear9999_ReturnsDec31_9999()
+    {
+        DateTime? result = ExcelDateConverter.FromSerial(2958465.999999, isDate1904: false);
+        Assert.Equal(new DateTime(9999, 12, 31), result?.Date);
+    }
+
+    [Fact]
+    public void FromSerial_1904_LastSerialOfYear9999_ReturnsDec31_9999()
+    {
+        DateTime? result = ExcelDateConverter.FromSerial(2957003.5, isDate1904: true);
+        Assert.Equal(new DateTime(9999, 12, 31, 12, 0, 0), result);
+    }
 }

@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using XLSight.Internal.Parsing;
@@ -55,8 +54,7 @@ internal sealed class SharedStringTable : ISharedStringSource, IDisposable
     private SharedStringsByteParser.ParseState? _parseState;
     private Stream? _sstStream;
     private ScanBuffer? _sstBuffer;
-    private byte[]? _stagingBuf;
-    private ExceptionDispatchInfo? _startFailure;
+    private ExceptionDispatchInfo? _parseFailure;
     private readonly Lock _pumpLock = new();
 
     // Publication protocol: the pump writes an entry's arena bytes and info slot (and any List
@@ -219,23 +217,35 @@ internal sealed class SharedStringTable : ISharedStringSource, IDisposable
             {
                 // Once the declared uniqueCount is reached, probe once more: on a well-formed SST
                 // this hits </sst>, completes the table and releases the stream, the 64 KB scan
-                // window and the 256 KB staging buffer instead of holding them until Dispose.
+                // window and the staging buffer instead of holding them until Dispose.
                 if (!_isComplete && _sstBuffer is null)
                 {
                     StartParserLocked();
                 }
 
                 int parsed = _parsedCount;
-                while (!_isComplete && (parsed <= targetIndex || parsed == _declaredUniqueCount))
+                try
                 {
-                    if (!SharedStringsByteParser.FindNextSiCandidate(_sstBuffer!))
+                    while (!_isComplete && (parsed <= targetIndex || parsed == _declaredUniqueCount))
                     {
-                        Volatile.Write(ref _isComplete, true);
-                        CleanupParserResources();
-                        break;
+                        if (!SharedStringsByteParser.FindNextSiCandidate(_sstBuffer!))
+                        {
+                            Volatile.Write(ref _isComplete, true);
+                            CleanupParserResources();
+                            break;
+                        }
+                        SharedStringsByteParser.DispatchSiElement(_sstBuffer!, _parseState!);
+                        Volatile.Write(ref _parsedCount, ++parsed);
                     }
-                    SharedStringsByteParser.DispatchSiElement(_sstBuffer!, _parseState!);
-                    Volatile.Write(ref _parsedCount, ++parsed);
+                }
+                catch (Exception ex)
+                {
+                    // The scan position is now inside the failed entry. A resumed scan would
+                    // store the next entry under the failed index, so every later lookup past
+                    // the parsed entries rethrows this failure.
+                    _parseFailure = ExceptionDispatchInfo.Capture(ex);
+                    CleanupParserResources();
+                    throw;
                 }
             }
         }
@@ -262,24 +272,22 @@ internal sealed class SharedStringTable : ISharedStringSource, IDisposable
     /// </summary>
     private void StartParserLocked()
     {
-        _startFailure?.Throw();
+        _parseFailure?.Throw();
         SharedStringsByteParser.ParseState state;
         ScanBuffer buffer;
-        byte[] stagingBuf;
         int declaredUniqueCount;
         try
         {
             state = SharedStringsByteParser.StartParser(
-                _sstStream!, out buffer, out stagingBuf, out declaredUniqueCount);
+                _sstStream!, out buffer, out declaredUniqueCount);
         }
         catch (Exception ex)
         {
-            _startFailure = ExceptionDispatchInfo.Capture(ex);
+            _parseFailure = ExceptionDispatchInfo.Capture(ex);
             throw;
         }
 
         _sstBuffer  = buffer;
-        _stagingBuf = stagingBuf;
         _arena      = state.ArenaChunks;
         _info       = state.InfoChunks;
         _declaredUniqueCount = declaredUniqueCount;
@@ -295,10 +303,9 @@ internal sealed class SharedStringTable : ISharedStringSource, IDisposable
         // ScanBuffer does not own its source; release the zip entry (inflater) stream here.
         _sstStream?.Dispose();
         _sstStream = null;
-        if (_stagingBuf is not null)
+        if (_parseState is not null)
         {
-            ArrayPool<byte>.Shared.Return(_stagingBuf, clearArray: false);
-            _stagingBuf = null;
+            _parseState.ReturnStagingBuffer();
         }
         _parseState = null;
     }

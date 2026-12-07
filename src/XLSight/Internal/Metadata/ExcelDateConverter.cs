@@ -6,13 +6,20 @@ internal static class ExcelDateConverter
     private static readonly DateTime s_base1900AfterLeapBug = new(1899, 12, 30);
     private static readonly DateTime s_base1904 = new(1904, 1, 1);
 
+    // Days from each origin to 10000-01-01. AddDays truncates the fractional day to whole
+    // ticks, so any serial below this limit maps to a time before 10000-01-01. Excel's last
+    // date is 9999-12-31 as well.
+    private static readonly double s_limit1900 = DaysToEndOfRange(s_base1900AfterLeapBug);
+    private static readonly double s_limit1904 = DaysToEndOfRange(s_base1904);
+
     /// <summary>
     /// Converts an Excel serial date number to a <see cref="DateTime"/>.
-    /// Returns <see langword="null"/> for invalid serials (negative values or the phantom Feb 29, 1900).
+    /// Returns <see langword="null"/> for invalid serials: negative, NaN, past 9999-12-31,
+    /// or the phantom Feb 29, 1900.
     /// </summary>
     internal static DateTime? FromSerial(double serial, bool isDate1904)
     {
-        if (serial < 0)
+        if (double.IsNaN(serial) || serial < 0 || serial >= (isDate1904 ? s_limit1904 : s_limit1900))
         {
             return null;
         }
@@ -49,4 +56,7 @@ internal static class ExcelDateConverter
         // 1899-12-30 + 61 = Mar 1, 1900 ✓
         return s_base1900AfterLeapBug.AddDays(serial);
     }
+
+    private static double DaysToEndOfRange(DateTime origin) =>
+        (DateTime.MaxValue - origin).Days + 1;
 }

@@ -73,24 +73,29 @@ internal sealed class ScanBuffer : IDisposable
 
     /// <summary>
     /// Shifts unconsumed bytes to the front of the buffer and reads more from the stream.
-    /// Returns <see langword="false"/> when the stream is exhausted and no bytes remain.
+    /// Returns <see langword="false"/> when no bytes remain, or when the call neither
+    /// reclaimed consumed bytes nor read new ones: the window is unchanged, so a caller
+    /// that retries the same parse would loop forever (a part truncated mid-tag).
     /// <para>
     /// When inside a <see cref="TryWithoutIO"/> call this method is a no-op: it skips
-    /// both compaction and the stream read, sets the skipped flag, and returns
-    /// <see langword="false"/> so the outer async loop can do a real refill.
+    /// both compaction and the stream read and returns <see langword="false"/>. If the
+    /// stream has not ended, it also sets the skipped flag so the outer async loop can do
+    /// a real refill. If the stream has ended, the parse ends the same way as a sync parse.
     /// </para>
     /// </summary>
     internal bool Refill()
     {
         // In no-I/O mode skip everything so the buffer layout is unchanged and the
-        // caller can roll back cheaply before doing a true async refill.
+        // caller can roll back cheaply before doing a true async refill. After the stream
+        // has ended, no refill can add data, so the parse continues as the sync path does.
         if (_noIO)
         {
-            _ioSkipped = true;
+            _ioSkipped = !_streamDone;
             return false;
         }
 
         // Shift unconsumed bytes to the front.
+        bool progressed = _start > 0;
         int remaining = _end - _start;
         if (_start > 0)
         {
@@ -120,22 +125,26 @@ internal sealed class ScanBuffer : IDisposable
                 int bytesRead = _source.Read(_buf, _end, space);
                 if (bytesRead == 0)
                 {
+                    // The end of the stream changes how the remaining bytes parse, so it
+                    // counts as progress once.
                     _streamDone = true;
+                    progressed |= remaining > 0;
                 }
                 else
                 {
                     _end += bytesRead;
+                    progressed = true;
                 }
             }
         }
 
-        return _end > 0;
+        return _end > 0 && progressed;
     }
 
     /// <summary>
     /// Compacts unconsumed bytes to the front of the buffer, then reads more data from the
-    /// stream asynchronously.  Returns <see langword="false"/> when the stream is exhausted
-    /// and no bytes remain in the buffer.
+    /// stream asynchronously.  Returns <see langword="false"/> when no bytes remain, or when
+    /// the call neither reclaimed consumed bytes nor read new ones (see <see cref="Refill"/>).
     /// </summary>
     /// <remarks>
     /// Because <see cref="TryWithoutIO"/> skips compaction, the buffer start pointer is
@@ -153,6 +162,7 @@ internal sealed class ScanBuffer : IDisposable
         _ioSkipped = false;
 
         // Compact unconsumed bytes to the front.
+        bool progressed = _start > 0;
         int remaining = _end - _start;
         if (_start > 0 && remaining > 0)
         {
@@ -175,15 +185,19 @@ internal sealed class ScanBuffer : IDisposable
                 int bytesRead = await _source.ReadAsync(_buf.AsMemory(_end, space), ct).ConfigureAwait(false);
                 if (bytesRead == 0)
                 {
+                    // The end of the stream changes how the remaining bytes parse, so it
+                    // counts as progress once.
                     _streamDone = true;
+                    progressed |= remaining > 0;
                     break;
                 }
                 _end += bytesRead;
                 space -= bytesRead;
+                progressed = true;
             }
         }
 
-        return _end > _start;
+        return _end > _start && progressed;
     }
 
     /// <summary>

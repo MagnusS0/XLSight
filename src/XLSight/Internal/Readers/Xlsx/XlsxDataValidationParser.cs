@@ -22,10 +22,12 @@ internal static class XlsxDataValidationParser
             int eqPos = remaining.IndexOf((byte)'=');
             if (eqPos < 0) { break; }
 
+            // A malformed run can have no name before '=': nameEnd is then -1 and the
+            // name empty, which matches no attribute.
             ReadOnlySpan<byte> namePart = remaining[..eqPos];
             int nameEnd = namePart.Length - 1;
             while (nameEnd >= 0 && IsXmlWhitespace(namePart[nameEnd])) { nameEnd--; }
-            int nameStart = nameEnd;
+            int nameStart = Math.Max(nameEnd, 0);
             while (nameStart > 0 && !IsXmlWhitespace(namePart[nameStart - 1])) { nameStart--; }
             ReadOnlySpan<byte> name = namePart[nameStart..(nameEnd + 1)];
 
@@ -109,7 +111,8 @@ internal static class XlsxDataValidationParser
 
     internal static DataValidationInfo? Complete(DataValidationBuilder builder, ReadOnlySpan<byte> body)
     {
-        string sequenceOfReferences = builder.SequenceOfReferences.Trim();
+        // Null when the start tag has no sqref attribute; fall back to an <sqref> element.
+        string sequenceOfReferences = builder.SequenceOfReferences?.Trim() ?? string.Empty;
         if (sequenceOfReferences.Length == 0)
         {
             sequenceOfReferences = Decode(ReadElementText(body, TagSequenceOfReferences)).Trim();
@@ -234,7 +237,7 @@ internal static class XlsxDataValidationParser
     internal struct DataValidationBuilder
     {
         internal DataValidationType Type;
-        internal string SequenceOfReferences;
+        internal string? SequenceOfReferences;
         internal DataValidationOperator? Operator;
         internal bool AllowBlank;
         internal bool ShowDropDown;

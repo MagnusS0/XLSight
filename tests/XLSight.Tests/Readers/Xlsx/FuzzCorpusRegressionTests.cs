@@ -52,11 +52,8 @@ public sealed class FuzzCorpusRegressionTests
         }
     }
 
+    // Malformed input must surface as one of the documented exceptions. Other types, such
+    // as ArgumentException from an out-of-range slice, indicate a parser bug.
     private static bool IsExpectedInputException(Exception ex) =>
-        ex is InvalidDataException
-            or MalformedWorkbookException
-            or FormatException
-            or OverflowException
-            or ArgumentException
-            or System.Text.DecoderFallbackException;
+        ex is InvalidDataException or MalformedWorkbookException;
 }

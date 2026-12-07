@@ -244,8 +244,9 @@ internal static class XlsbCellDecoder
         var classification = styles.GetClassification(styleIndex);
         if (classification is FormatClass.Date or FormatClass.DateTime or FormatClass.Time)
         {
+            // A serial with no calendar date stays a number, so the stored value is not lost.
             DateTime? date = ExcelDateConverter.FromSerial(number, isDate1904);
-            return date.HasValue ? ExcelCellValue.FromDate(date.Value) : ExcelCellValue.Empty;
+            return date.HasValue ? ExcelCellValue.FromDate(date.Value) : ExcelCellValue.FromNumber(number);
         }
 
         return ExcelCellValue.FromNumber(number);

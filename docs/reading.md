@@ -176,6 +176,19 @@ if (v.TryGetText(out string? t))  { /* ... */ }
 if (v.TryGetSharedStringId(out int id)) { /* deduplicate by id */ }
 ```
 
+### Date cells
+
+A number with a date or time format reads as `CellType.Date`. The workbook's date system
+(`IsDate1904`) sets the origin. A value below 1 in the 1900 system is a time of day on
+`DateTime.MinValue`. For example, `0.5` reads as 12:00 on 0001-01-01.
+
+Some serials have no calendar date. These cells read as `CellType.Number` with the stored serial:
+
+- Negative serials, NaN, and infinity.
+- Serials after 9999-12-31.
+- Serials from 60 up to 61 in the 1900 system. Excel shows these values as 29 February 1900,
+  which does not exist.
+
 ## Exceptions
 
 All XLSight exceptions derive from `ExcelException`.

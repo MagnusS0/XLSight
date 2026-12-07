@@ -306,6 +306,7 @@ internal static partial class XlsxSheetScanner
             if (skipValue && !isEmpty) { SkipPastEndTag(buf, TagCell); }
 
             if (firstCol == 0) { firstCol = currentCol; }
+            else if (currentCol < firstCol) { ShiftRowWindow(ref cellBuf, ref firstCol, lastCol, currentCol); }
 
             int cellOffset = currentCol - firstCol;
             if (cellOffset >= cellBuf.Length)
@@ -327,6 +328,22 @@ internal static partial class XlsxSheetScanner
         startCol = firstCol;
         width = lastCol - firstCol + 1;
         return true;
+    }
+
+    // Cells should arrive in ascending column order, but malformed sheets can list a column
+    // left of the row's first cell. Move the cells read so far right so the row starts there.
+    private static void ShiftRowWindow(ref ExcelCellValue[] cellBuf, ref int firstCol, int lastCol, int newFirstCol)
+    {
+        int shift = firstCol - newFirstCol;
+        int used = lastCol - firstCol + 1;
+        if (used + shift > cellBuf.Length)
+        {
+            GrowCellBuffer(ref cellBuf, used + shift);
+        }
+
+        cellBuf.AsSpan(0, used).CopyTo(cellBuf.AsSpan(shift));
+        cellBuf.AsSpan(0, shift).Clear();
+        firstCol = newFirstCol;
     }
 
     private static void GrowCellBuffer(ref ExcelCellValue[] cellBuf, int requiredCapacity)

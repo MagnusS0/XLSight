@@ -471,4 +471,104 @@ public sealed class SharedStringsByteParserTests
         Assert.Equal(1, result.Count);
         Assert.Equal("", result.GetString(0)); // No <t> content found
     }
+
+    // Excel caps a cell at 32 767 characters, but other writers do not. An entry larger
+    // than the initial 256 KB staging buffer must still parse.
+    [Fact]
+    public void Parse_StringLargerThanInitialStagingBuffer_CapturedCorrectly()
+    {
+        string longText = new string('x', 1024 * 1024) + "&end";
+        using var stream = Utf8($"<sst><si><t>{longText.Replace("&", "&amp;")}</t></si><si><t>next</t></si></sst>");
+        SharedStringTable result = SharedStringsByteParser.Parse(stream);
+        Assert.Equal(2, result.Count);
+        Assert.Equal(longText, result.GetString(0));
+        Assert.Equal("next", result.GetString(1));
+    }
+
+    [Fact]
+    public void Parse_StringLargerThanMaximumStagingSize_ThrowsMalformedWorkbook()
+    {
+        string longText = new string('x', 17 * 1024 * 1024);
+        using var stream = Utf8($"<sst><si><t>{longText}</t></si></sst>");
+        SharedStringTable result = SharedStringsByteParser.Parse(stream);
+        Assert.Throws<MalformedWorkbookException>(() => result.GetString(0));
+    }
+
+    [Theory]
+    [InlineData("&amp;")]
+    [InlineData("&#65;")]
+    [InlineData("&#xE9;")]
+    [InlineData("&unknown;")]
+    [InlineData("&")]
+    public void Parse_EntryDecodingToMaximumStagingSize_KeepsEntry(string entity)
+    {
+        // The entity decodes to the last bytes of a maximum-size entry.
+        const int maxSize = 16 * 1024 * 1024;
+        string decoded = entity switch
+        {
+            "&amp;" => "&",
+            "&#65;" => "A",
+            "&#xE9;" => "\u00E9",
+            _ => entity,
+        };
+        int padding = maxSize - Encoding.UTF8.GetByteCount(decoded);
+        using var stream = Utf8($"<sst><si><t>{new string('x', padding)}{entity}</t></si></sst>");
+        SharedStringTable result = SharedStringsByteParser.Parse(stream);
+
+        string text = result.GetString(0);
+
+        Assert.Equal(maxSize, Encoding.UTF8.GetByteCount(text));
+        Assert.EndsWith(decoded, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetString_AfterOversizedEntryFailed_RethrowsForLaterIndexes()
+    {
+        string longText = new string('x', 17 * 1024 * 1024);
+        using var stream = Utf8($"<sst><si><t>first</t></si><si><t>{longText}</t></si><si><t>next</t></si></sst>");
+        SharedStringTable result = SharedStringsByteParser.Parse(stream);
+
+        Assert.Equal("first", result.GetString(0));
+        Assert.Throws<MalformedWorkbookException>(() => result.GetString(1));
+        Assert.Throws<MalformedWorkbookException>(() => result.GetString(1));
+        Assert.Throws<MalformedWorkbookException>(() => result.GetString(2));
+        Assert.Equal("first", result.GetString(0));
+    }
+
+    [Fact]
+    public void DispatchSiElement_AfterOversizedEntry_ReleasesGrownStagingBuffer()
+    {
+        string longText = new string('x', 1024 * 1024);
+        using var stream = Utf8($"<sst><si><t>{longText}</t></si><si><t>next</t></si></sst>");
+        var state = SharedStringsByteParser.StartParser(stream, out var buffer, out _);
+        using (buffer)
+        {
+            Assert.True(SharedStringsByteParser.FindNextSiCandidate(buffer));
+            SharedStringsByteParser.DispatchSiElement(buffer, state);
+
+            Assert.Equal(256 * 1024, state.StagingBuf.Length);
+            state.ReturnStagingBuffer();
+        }
+    }
+
+    // A part can end inside a tag. The parser must keep the complete entries and stop,
+    // because more data cannot arrive to complete the tag.
+    [Theory]
+    // An <si> that opened before the part ended counts as an entry.
+    [InlineData("<si", 1)]
+    [InlineData("<si><t>x</t><", 2)]
+    [InlineData("<si><t", 2)]
+    [InlineData("<x:si", 1)]
+    public async Task Parse_PartTruncatedInsideTag_KeepsCompleteEntries(string tail, int expectedCount)
+    {
+        int count = await Task.Run(() =>
+        {
+            using var stream = Utf8($"<sst><si><t>first</t></si>{tail}");
+            SharedStringTable result = SharedStringsByteParser.Parse(stream);
+            Assert.Equal("first", result.GetString(0));
+            return result.Count;
+        }).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedCount, count);
+    }
 }

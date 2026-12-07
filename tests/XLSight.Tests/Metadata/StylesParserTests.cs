@@ -154,4 +154,12 @@ public sealed class StylesParserTests
 
         Assert.Equal(FormatClass.General, table.GetClassification(0));
     }
+
+    [Fact]
+    public void Parse_MalformedXml_ThrowsMalformedWorkbookException()
+    {
+        using var stream = ToStream("""<styleSheet><cellXfs count="1"><xf numFmtId=></cellXfs></styleSheet>""");
+        var ex = Assert.Throws<MalformedWorkbookException>(() => StylesParser.Parse(stream));
+        Assert.IsType<System.Xml.XmlException>(ex.InnerException);
+    }
 }
