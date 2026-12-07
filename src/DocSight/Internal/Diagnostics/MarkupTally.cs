@@ -46,6 +46,9 @@ internal sealed class MarkupTally
         /// <summary>Links, images and code spans written.</summary>
         public int Links, Images, CodeSpans;
 
+        /// <summary>Runs that lost all their emphasis because their markers could not pair as written (MD-INL-10). Informational: the parity check does not compare it.</summary>
+        public int EmphasisDropped;
+
         /// <summary>Literal <c>*</c>, <c>_</c>, <c>~</c>, <c>`</c>, <c>[</c> and <c>$</c> written as text, escaped or not.</summary>
         public int Star, Underscore, Tilde, Backtick, Bracket, Dollar;
 
@@ -58,6 +61,7 @@ internal sealed class MarkupTally
             Links += other.Links;
             Images += other.Images;
             CodeSpans += other.CodeSpans;
+            EmphasisDropped += other.EmphasisDropped;
             Star += other.Star;
             Underscore += other.Underscore;
             Tilde += other.Tilde;
@@ -151,6 +155,10 @@ internal sealed class MarkupTally
         }
     }
 
+    /// <summary>Counts the runs that lost all their emphasis to a repair.</summary>
+    /// <param name="runs">The number of runs.</param>
+    public void EmphasisDropped(int runs) => Target.EmphasisDropped += runs;
+
     /// <summary>Counts a link.</summary>
     public void Link() => Target.Links++;
 
@@ -201,6 +209,7 @@ internal sealed class MarkupTally
         writer.WriteNumber("links", c.Links);
         writer.WriteNumber("images", c.Images);
         writer.WriteNumber("code_spans", c.CodeSpans);
+        writer.WriteNumber("emphasis_dropped", c.EmphasisDropped);
         writer.WriteStartObject("literals");
         writer.WriteNumber("*", c.Star);
         writer.WriteNumber("_", c.Underscore);

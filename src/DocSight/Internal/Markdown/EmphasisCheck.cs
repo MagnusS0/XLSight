@@ -19,9 +19,6 @@ internal static class EmphasisCheck
 {
     private static readonly PunctuationReading[] s_readings = [PunctuationReading.Narrow, PunctuationReading.NarrowWithTilde, PunctuationReading.Wide, PunctuationReading.WideTildeIsOrdinary];
 
-    // A piece with more marker runs than this is only tested for flanking. The pairing is quadratic in the number of runs.
-    private const int MaxPairedRuns = 512;
-
     [StructLayout(LayoutKind.Auto)]
     private struct Delimiter
     {
@@ -30,11 +27,20 @@ internal static class EmphasisCheck
         public int Remaining;
         public bool CanOpen;
         public bool CanClose;
-        public bool Dead;
         public int FirstMarker;
         public int MarkerCount;
         public int Start;
         public int End;
+
+        // The delimiter stack of the pairing: the nearest earlier and later delimiter that is still on it.
+        public int Previous;
+        public int Next;
+
+        // The elements that the pairing made from this run, by the side of the run that it used and the width of the element.
+        public int OpenedStrong;
+        public int OpenedSingle;
+        public int ClosedStrong;
+        public int ClosedSingle;
     }
 
     /// <summary>Tests the markers of one rendered piece and sets <see cref="EmphasisMarker.Failed"/> on those that cannot work.</summary>
@@ -43,8 +49,12 @@ internal static class EmphasisCheck
     /// <param name="before">What precedes the piece on its line.</param>
     /// <param name="after">What follows the piece on its line.</param>
     /// <param name="markers">The markers, in the order they were written.</param>
+    /// <param name="markerBefore">
+    /// The marker character (<c>*</c> or <c>~</c>) that the previous piece ended with, or 0. A run of markers that starts this piece with the same character joins
+    /// it into one delimiter run, which no longer pairs as written, so those markers fail.
+    /// </param>
     /// <returns><see langword="true"/> when every marker works.</returns>
-    public static bool Check(ReadOnlySpan<byte> written, int pieceStart, Neighbour before, Neighbour after, Span<EmphasisMarker> markers)
+    public static bool Check(ReadOnlySpan<byte> written, int pieceStart, Neighbour before, Neighbour after, Span<EmphasisMarker> markers, byte markerBefore = 0)
     {
         if (markers.IsEmpty)
         {
@@ -58,7 +68,7 @@ internal static class EmphasisCheck
             bool ok = true;
             foreach (PunctuationReading reading in s_readings)
             {
-                ok &= CheckUnder(written, pieceStart, before, after, markers, delimiters.AsSpan(0, count), reading);
+                ok &= CheckUnder(written, pieceStart, before, after, markerBefore, markers, delimiters.AsSpan(0, count), reading);
             }
 
             return ok;
@@ -129,7 +139,7 @@ internal static class EmphasisCheck
         return count;
     }
 
-    private static bool CheckUnder(ReadOnlySpan<byte> written, int pieceStart, Neighbour before, Neighbour after, Span<EmphasisMarker> markers, Span<Delimiter> delimiters, PunctuationReading reading)
+    private static bool CheckUnder(ReadOnlySpan<byte> written, int pieceStart, Neighbour before, Neighbour after, byte markerBefore, Span<EmphasisMarker> markers, Span<Delimiter> delimiters, PunctuationReading reading)
     {
         bool flankFailed = false;
         foreach (ref Delimiter d in delimiters)
@@ -141,7 +151,13 @@ internal static class EmphasisCheck
             d.CanOpen = leftFlanking;
             d.CanClose = rightFlanking;
             d.Remaining = d.Length;
-            d.Dead = false;
+            bool joinsPreviousPiece = d.Start <= pieceStart && d.Character == markerBefore;
+            if (joinsPreviousPiece)
+            {
+                FailMarkers(markers, d);
+                flankFailed = true;
+            }
+
             for (int m = d.FirstMarker; m < d.FirstMarker + d.MarkerCount; m++)
             {
                 // cmark-gfm does not pair a strike that could open and close, with punctuation on both sides, next to the markers of other emphasis.
@@ -159,11 +175,6 @@ internal static class EmphasisCheck
             return false;
         }
 
-        if (delimiters.Length > MaxPairedRuns)
-        {
-            return true;
-        }
-
         // The renderers disagree on which lengths the rule of three uses: markdown-it and the specification use the lengths of the runs as they were scanned,
         // cmark-gfm the lengths that are left. The markers must pair as written under both.
         bool ok = true;
@@ -175,133 +186,162 @@ internal static class EmphasisCheck
         return ok;
     }
 
-    // Pairs the runs and compares the pairs with the markers: every character is used, and as many strong, em and strike elements come out as markers were opened.
+    // Pairs the runs and compares the result with the markers. A run with characters left over fails its own markers. When every character pairs but a run
+    // makes other elements than it was written for (the rule of three can hand a marker to another partner), the runs that differ fail their own markers. The runs that
+    // pair as written keep their emphasis.
     private static bool PairsAsWritten(Span<EmphasisMarker> markers, Span<Delimiter> delimiters, bool oddMatchUsesRemaining)
     {
-        foreach (ref Delimiter d in delimiters)
+        for (int i = 0; i < delimiters.Length; i++)
         {
+            ref Delimiter d = ref delimiters[i];
             d.Remaining = d.Length;
-            d.Dead = false;
+            d.Previous = i - 1;
+            d.Next = i + 1;
+            d.OpenedStrong = 0;
+            d.OpenedSingle = 0;
+            d.ClosedStrong = 0;
+            d.ClosedSingle = 0;
         }
 
-        Pairs pairs = Pair(delimiters, oddMatchUsesRemaining);
+        Pair(delimiters, oddMatchUsesRemaining);
         bool ok = true;
         foreach (ref readonly Delimiter d in delimiters)
         {
-            if (d.Remaining == 0)
+            if (d.Remaining != 0)
             {
-                continue;
-            }
-
-            ok = false;
-            for (int m = d.FirstMarker; m < d.FirstMarker + d.MarkerCount; m++)
-            {
-                markers[m].Failed = true;
+                ok = false;
+                FailMarkers(markers, d);
             }
         }
 
-        if (ok && pairs != Written(markers))
+        if (!ok)
         {
-            // Every character pairs, but not into the elements that were written: the markers of the whole piece take the next repair.
-            foreach (ref EmphasisMarker marker in markers)
-            {
-                marker.Failed = true;
-            }
+            return false;
+        }
 
-            ok = false;
+        foreach (ref readonly Delimiter d in delimiters)
+        {
+            if (!PairedAsWritten(markers, d))
+            {
+                ok = false;
+                FailMarkers(markers, d);
+            }
         }
 
         return ok;
     }
 
-    [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Pairs(int Strong, int Emphasis, int Strike);
-
-    private static Pairs Written(ReadOnlySpan<EmphasisMarker> markers)
+    private static void FailMarkers(Span<EmphasisMarker> markers, in Delimiter d)
     {
-        int strong = 0;
-        int emphasis = 0;
-        int strike = 0;
-        foreach (EmphasisMarker marker in markers)
+        for (int m = d.FirstMarker; m < d.FirstMarker + d.MarkerCount; m++)
         {
+            markers[m].Failed = true;
+        }
+    }
+
+    private static bool PairedAsWritten(ReadOnlySpan<EmphasisMarker> markers, in Delimiter d)
+    {
+        int openedStrong = 0;
+        int openedSingle = 0;
+        int closedStrong = 0;
+        int closedSingle = 0;
+        for (int m = d.FirstMarker; m < d.FirstMarker + d.MarkerCount; m++)
+        {
+            ref readonly EmphasisMarker marker = ref markers[m];
             if (marker.Closing)
             {
-                continue;
-            }
-
-            if (marker.Character == (byte)'~')
-            {
-                strike++;
-            }
-            else if (marker.Width == 2)
-            {
-                strong++;
+                _ = marker.Width == 2 ? closedStrong++ : closedSingle++;
             }
             else
             {
-                emphasis++;
+                _ = marker.Width == 2 ? openedStrong++ : openedSingle++;
             }
         }
 
-        return new Pairs(strong, emphasis, strike);
+        return openedStrong == d.OpenedStrong && openedSingle == d.OpenedSingle && closedStrong == d.ClosedStrong && closedSingle == d.ClosedSingle;
     }
 
-    // The delimiter algorithm of CommonMark ("process emphasis"), for runs of * and, with the same rules for equal lengths, ~~. Returns the elements that it makes.
-    private static Pairs Pair(Span<Delimiter> delimiters, bool oddMatchUsesRemaining)
+    // The delimiter algorithm of CommonMark ("process emphasis"), for runs of * and, with the same rules for equal lengths, ~~. Like the specification, it keeps
+    // the delimiters on a linked stack and, for each kind of closer, the lowest stack position that is still worth searching (openers_bottom), so the time is
+    // linear in the number of runs.
+    private static void Pair(Span<Delimiter> delimiters, bool oddMatchUsesRemaining)
     {
-        int strong = 0;
-        int emphasis = 0;
-        int strike = 0;
+        // The bottom for each character, whether the closer can open, and the length of the closer modulo 3 (for ~: whether it has two left).
+        Span<int> bottoms = stackalloc int[12];
+        bottoms.Fill(-1);
         for (int closer = 0; closer < delimiters.Length; closer++)
         {
             ref Delimiter c = ref delimiters[closer];
-            if (!c.CanClose || c.Dead)
+            if (!c.CanClose)
             {
                 continue;
             }
 
             while (c.Remaining > 0)
             {
-                int opener = FindOpener(delimiters, closer, oddMatchUsesRemaining);
+                int kind = c.Character == (byte)'~' ? (c.Remaining == 2 ? 0 : 1) : (oddMatchUsesRemaining ? c.Remaining : c.Length) % 3;
+                ref int bottom = ref bottoms[(((c.Character == (byte)'~' ? 1 : 0) * 2) + (c.CanOpen ? 1 : 0)) * 3 + kind];
+                int opener = FindOpener(delimiters, closer, bottom, oddMatchUsesRemaining);
                 if (opener < 0)
                 {
+                    bottom = c.Previous;
                     break;
                 }
 
                 ref Delimiter o = ref delimiters[opener];
                 int use = c.Character == (byte)'~' ? 2 : (c.Remaining >= 2 && o.Remaining >= 2 ? 2 : 1);
-                if (c.Character == (byte)'~')
+                if (use == 2)
                 {
-                    strike++;
-                }
-                else if (use == 2)
-                {
-                    strong++;
+                    o.OpenedStrong++;
+                    c.ClosedStrong++;
                 }
                 else
                 {
-                    emphasis++;
+                    o.OpenedSingle++;
+                    c.ClosedSingle++;
                 }
 
                 o.Remaining -= use;
                 c.Remaining -= use;
-                for (int between = opener + 1; between < closer; between++)
+
+                // The delimiters between the two cannot pair any more.
+                o.Next = closer;
+                c.Previous = opener;
+                if (o.Remaining == 0)
                 {
-                    delimiters[between].Dead = true;
+                    Unlink(delimiters, opener);
                 }
             }
-        }
 
-        return new Pairs(strong, emphasis, strike);
+            if (c.Remaining == 0 || !c.CanOpen)
+            {
+                Unlink(delimiters, closer);
+            }
+        }
     }
 
-    private static int FindOpener(ReadOnlySpan<Delimiter> delimiters, int closer, bool oddMatchUsesRemaining)
+    private static void Unlink(Span<Delimiter> delimiters, int index)
     {
-        Delimiter c = delimiters[closer];
-        for (int opener = closer - 1; opener >= 0; opener--)
+        int previous = delimiters[index].Previous;
+        int next = delimiters[index].Next;
+        if (previous >= 0)
         {
-            Delimiter o = delimiters[opener];
-            if (o.Dead || o.Character != c.Character || !o.CanOpen || o.Remaining == 0)
+            delimiters[previous].Next = next;
+        }
+
+        if (next < delimiters.Length)
+        {
+            delimiters[next].Previous = previous;
+        }
+    }
+
+    private static int FindOpener(ReadOnlySpan<Delimiter> delimiters, int closer, int bottom, bool oddMatchUsesRemaining)
+    {
+        ref readonly Delimiter c = ref delimiters[closer];
+        for (int opener = c.Previous; opener > bottom; opener = delimiters[opener].Previous)
+        {
+            ref readonly Delimiter o = ref delimiters[opener];
+            if (o.Character != c.Character || !o.CanOpen || o.Remaining == 0)
             {
                 continue;
             }

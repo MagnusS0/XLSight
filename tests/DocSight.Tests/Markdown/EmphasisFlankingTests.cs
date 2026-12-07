@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
@@ -104,6 +105,43 @@ public sealed class EmphasisFlankingTests
         // "***A*B*C***" does not parse (markdown-it and cmark-gfm give nested em and a literal "**"): the star before C pairs with the opener that the
         // closing "***" needs. The check on the written bytes finds the leftover, and the last run loses its emphasis.
         Assert.Equal("***A*B**C\n", Convert(P(R("A", BoldItalic), R("B", Bold), R("C", BoldItalic))));
+    }
+
+    private static string Chain(int repeats) => P([.. Enumerable.Range(0, repeats).SelectMany(static _ => new[] { R("A", BoldItalic), R("B", Bold), R("C", BoldItalic), R(" ") })]);
+
+    private static int EmphasisDropped(string[] sidecar)
+    {
+        using JsonDocument stats = JsonDocument.Parse(sidecar[^1]);
+        return stats.RootElement.GetProperty("emphasis_dropped").GetInt32();
+    }
+
+    [Fact]
+    public void MD_INL_10_RepeatedChainKeepsTheEmphasisOfTheRunsThatStillPair()
+    {
+        // One chain of runs: every repeat that needs a repair loses the emphasis of its last runs, and the first repeat, which pairs, keeps it. The loss is reported.
+        (string markdown, string[] sidecar) = ConvertWithStats(Chain(10));
+
+        Assert.Equal("***A*B**C " + string.Concat(Enumerable.Repeat("ABC ", 9)).TrimEnd() + "\n", markdown);
+        Assert.True(EmphasisDropped(sidecar) > 0);
+    }
+
+    [Fact]
+    public void MD_INL_10_ChainOfFourHundredRepeatsWritesNoMarkerThatDoesNotPair()
+    {
+        // Above 512 runs of markers the check used to test flanking only, and the paragraph kept stars that no renderer pairs.
+        (string markdown, string[] sidecar) = ConvertWithStats(Chain(400));
+
+        Assert.DoesNotContain('*', markdown);
+        Assert.Equal(string.Concat(Enumerable.Repeat("ABC ", 399)) + "ABC\n", markdown);
+        Assert.True(EmphasisDropped(sidecar) > 0);
+    }
+
+    [Fact]
+    public void MD_INL_10_ParagraphWithoutRepairsReportsNoDroppedEmphasis()
+    {
+        (_, string[] sidecar) = ConvertWithStats(P(R("a", Bold), R(" b", Italic)));
+
+        Assert.Equal(0, EmphasisDropped(sidecar));
     }
 
     // ---- MD-INL-10: the markers that are written are tested on the bytes that are written ----
@@ -241,5 +279,22 @@ public sealed class EmphasisFlankingTests
         string markdown = Convert(Docx(P(R(text, Bold), R(".", Bold), R("tail"))), options: Options(limits));
 
         Assert.DoesNotContain("***", markdown, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<w:i/>", '*')]
+    [InlineData(Strike, '~')]
+    public void MD_INL_10_PieceThatStartsWithTheMarkerOfTheCharacterTheLastPieceClosedWithWritesNoJoinedRun(string style, char marker)
+    {
+        // The piece break falls inside a word of one styled run. The closing marker of the first piece and the opening marker of the second would touch and
+        // make one delimiter run that pairs with neither, so the second piece writes its text without the marker.
+        var limits = new DocSight.Internal.Package.DocxLimits { ParagraphBufferBytes = 64 };
+        string word = new('w', 150);
+
+        string markdown = Convert(Docx(P(R("start ") + R(word, style) + R(" end"))), options: Options(limits));
+
+        Assert.DoesNotContain(marker == '~' ? "~~~~" : "**", markdown.Replace("\\*", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(150, markdown.Count(static c => c == 'w'));
+        Assert.StartsWith("start " + (marker == '~' ? "~~" : "*") + "www", markdown, StringComparison.Ordinal);
     }
 }

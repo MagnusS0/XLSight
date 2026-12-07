@@ -33,6 +33,15 @@ public sealed class ImageTests
     }
 
     [Fact]
+    public void MD_LNK_05_EmbeddedImageWithAltTextOfWhiteSpaceOnlyAddsNoSpace()
+    {
+        // The alt text is trimmed to nothing, so the image leaves only the spaces of the text around it.
+        Assert.Equal("m z\n", Out(P(R("m "), PicRun("   "), R("z"))));
+        Assert.Equal("m z\n", Out(P(R("m"), PicRun("\u00A0 "), R(" z"))));
+        Assert.Equal("mz\n", Out(P(R("m"), PicRun(" \t "), R("z"))));
+    }
+
+    [Fact]
     public void MD_LNK_05_AltTextIsNotEmphasisedInABoldRun()
     {
         Assert.Equal("The dot\n", Out(P(PicRun("The dot", runProperties: Bold))));

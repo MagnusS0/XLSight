@@ -11,7 +11,7 @@ namespace DocSight.Internal.Diagnostics;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The format is described in <c>.local/parity/sidecar-schema.md</c>. Consecutive dropped spans of
+/// Each line is a JSON object with the rule, the kind of deviation and the text it concerns. Consecutive dropped spans of
 /// one rule join into one entry until <see cref="VisibleText"/> or <see cref="EndParagraph"/>.
 /// An entry holds at most <see cref="MaxEntryTextBytes"/> bytes of text, so a longer span becomes
 /// several entries. A span joins its fragments as they are, so two runs that the document splits inside a word give one word, and a

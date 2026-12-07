@@ -202,8 +202,26 @@ unexpected failures):
   for the article with 27. The link target table of a conversion grows with the number of names, in rented
   arrays ([MD-LNK-04](docsight-markdown.md#md-lnk-04)), and 64 conversions hold 64 tables. One conversion of the book
   allocates the same bytes as at the baseline (2.2 MB) and its single-thread peak RSS is 1.4 MB higher.
-  This explanation fits the numbers and was not isolated by an experiment. The largest peak, 137 MB, is
-  within the 256 MB budget.
+  The largest peak, 137 MB, is within the 256 MB budget.
+
+The cause was isolated afterwards. The table is the source of the rise: synthetic documents with 2,743 bookmarks and links peak at
+about 8 to 10 MB more than the same text without a table (110 against 97 MB in a first series, 102 to 111 against 91 to 93 MB in a second one), whether the
+bookmarks get an anchor, the links name no bookmark, or the links come after the bookmarks. The live table is at most 144 KiB for
+2,743 names, 4.7 MB for 64 conversions, so the table itself does not explain the whole rise. The hash arrays of the table came from
+`ArrayPool<ulong>.Shared`, which keeps every outgrown array of the chain from 2 KiB to 64 KiB in per-thread caches, and nothing else rents
+that type, so the arrays were never reused. They are now ordinary arrays. The same 64-way command at the tree of this change and at
+`b25e794` (three runs each, alternating):
+
+| Set | `b25e794` | Without the rented hash arrays |
+|---|---:|---:|
+| text box and note heavy: the voa form, `CEAS_2025_Melone`, the AJIL article, the endnotes article, the 7.9 MB book | 131, 131, 135 MB | 124, 125, 123 MB |
+| the 7.9 MB book alone (2,743 bookmarks) | 138, 138, 138 MB | 136, 136, 141 MB |
+| synthetic, 2,743 bookmarks and links | 103, 101, 102 MB | 111, 103, 102 MB |
+| synthetic, the same text without bookmarks or links | 91, 92, 92 MB | 93, 92, 92 MB |
+
+The set of five files drops by about 8 MB, so the retained arrays are a verified part of the rise. The book alone and the synthetic document do not change within the spread
+of the runs (the sets differ by 1 to 5 MB between runs), so the retained arrays are not the whole cause, and the rest of the rise
+(the table and the other state that a conversion with many bookmarks holds) was not isolated. The first row of the left column agrees with the 129 to 131 MB that the table above gives for the tree before this change. The rise of the set of five files over the baseline of the exit of M2a (115 to 118 MB) is therefore about 6 MB smaller now, and is still above it. The price is that a conversion with many bookmarks now allocates its hash arrays on the heap: at most 256 KiB in all for a table that grows to the cap of 8,192 names, once per conversion, and none for a document without internal links.
 
 ## Input stream kind: `MemoryStream` and `FileStream`
 

@@ -435,9 +435,9 @@ public sealed class NoteStructureTests
     // ---- Notes that show only a picture ----
 
     [Fact]
-    public void MD_NOTE_02_NoteThatHoldsOnlyAPictureIsBlankUntilImagesAreWritten()
+    public void MD_NOTE_02_NoteThatHoldsOnlyAPictureWithoutAltTextOrSourceIsBlank()
     {
-        // A picture is not written yet (M2b), so the note shows nothing and is dropped with its references. The corpus has no such note.
+        // The picture has no description and no image source, so it writes nothing: the note shows nothing and is dropped with its references.
         string picture = "<w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>";
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", P(picture))));
 

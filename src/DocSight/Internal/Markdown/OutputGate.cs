@@ -382,8 +382,9 @@ internal sealed class OutputGate : IDisposable
         return length;
     }
 
-    // The bytes that the line prefix puts before a line that starts here: the indent of a definition, or its first text when no line has been written yet.
-    private int ClosingIndent() => !_prefixActive ? 0 : _prefixPending ? _prefixFirstLength : _prefixIndent;
+    // The spaces that start the line of a closing sequence: the indent of the definition that is open. The unit before the closing has written the first
+    // text of the definition, so the closing line never gets it.
+    private int ClosingIndent() => _prefixActive ? _prefixIndent : 0;
 
     // Writes the closing sequence of the unit that was committed last: a line end when its line is open, the indent of the definition, the sequence.
     private void WriteClosing()
@@ -395,7 +396,7 @@ internal sealed class OutputGate : IDisposable
         }
 
         Span<byte> line = stackalloc byte[MaxClosingBytes + MaxPrefixBytes + 1];
-        int indent = _prefixActive ? _prefixIndent : 0;
+        int indent = ClosingIndent();
         line[..indent].Fill((byte)' ');
         closing.CopyTo(line[indent..]);
         Write(line[..(indent + closing.Length)]);
@@ -434,7 +435,7 @@ internal sealed class OutputGate : IDisposable
         _heldLength = 0;
         _heldStart = 0;
         int closing = _cellOpen ? CellClosing.Length : 0;
-        int fence = _committedClosing is null ? 0 : (_midLine ? 1 : 0) + (_prefixActive ? _prefixIndent : 0) + _committedClosing.Length;
+        int fence = _committedClosing is null ? 0 : (_midLine ? 1 : 0) + ClosingIndent() + _committedClosing.Length;
         int separator = (_midLine && _committedClosing is null ? 1 : 0) + (Committed > 0 ? 1 : 0);
         if (_maxBytes - Committed < closing + fence + separator + _notice.Length)
         {

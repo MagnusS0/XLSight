@@ -140,18 +140,9 @@ internal static class PartnerSearch
         }
     }
 
-    /// <summary>Returns whether the run of delimiter characters that contains <paramref name="index"/> can be a partner.</summary>
-    public static bool RunAtCanPartner(ReadOnlySpan<byte> text, int index, ReadOnlySpan<int> anchors, byte before)
-    {
-        byte c = text[index];
-        int start = index;
-        while (start > 0 && text[start - 1] == c)
-        {
-            start--;
-        }
-
-        return CanPartner(text, start, RunEnd(text, index), anchors, before);
-    }
+    /// <summary>Returns whether the run of delimiter characters at <paramref name="start"/> to <paramref name="end"/> can be a partner.</summary>
+    public static bool RunCanPartner(ReadOnlySpan<byte> text, int start, int end, ReadOnlySpan<int> anchors, byte before) =>
+        CanPartner(text, start, end, anchors, before);
 
     /// <summary>Returns the set that holds the delimiter character, or <see cref="Delims.None"/>.</summary>
     public static Delims SlotOf(byte c) => c switch

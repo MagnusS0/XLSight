@@ -18,12 +18,15 @@ public sealed class AllocationTests
             string n = i.ToString(CultureInfo.InvariantCulture);
             if (i % 7 == 3)
             {
-                // Links, anchors, fields, a check box, a placeholder, and a chain of paragraphs with deleted marks.
+                // Links, anchors, fields, a check box, a placeholder, and a chain of paragraphs with deleted marks. The bookmark names repeat every
+                // 200 paragraphs, so that a long document holds as many distinct names as a short one: the table of link targets grows with the number
+                // of names (at most 8,192), which is a cost of its own and not a cost of each paragraph.
+                string name = "bm" + (i % 200).ToString(CultureInfo.InvariantCulture);
                 body.Append(P(
-                    "<w:bookmarkStart w:id=\"" + n + "\" w:name=\"bm" + n + "\"/>",
+                    "<w:bookmarkStart w:id=\"" + n + "\" w:name=\"" + name + "\"/>",
                     R("Link: "),
                     Link("rId1", R("label " + n + " [x]", "<w:b/>")),
-                    BookmarkLink("bm" + n, R(" internal")),
+                    BookmarkLink(name, R(" internal")),
                     Field("HYPERLINK \"https://example.com/" + n + "\"", R(" field")),
                     Field("PAGE", R(" 7")),
                     Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☒")),

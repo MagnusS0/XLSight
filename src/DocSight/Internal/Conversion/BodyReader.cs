@@ -151,7 +151,7 @@ internal sealed partial class BodyReader : IDisposable
     /// <param name="root">The kind of part. A notes part has the root element <c>w:footnotes</c> or <c>w:endnotes</c>.</param>
     /// <param name="probe">
     /// <see langword="true"/> to find out which notes have visible content: the reader writes no output, steps no counter, reports nothing
-    /// to the recorder and adds a record to the note table for each note that shows something (D8). Only a notes part can be probed.
+    /// to the recorder and adds a record to the note table for each note that shows something. Only a notes part can be probed.
     /// </param>
     public void Bind(OoxmlReader reader, RelationshipTable relationships, StoryRoot root, bool probe)
     {
@@ -198,8 +198,8 @@ internal sealed partial class BodyReader : IDisposable
     }
 
     /// <summary>
-    /// Ends a probe that a limit error stopped. The note that was open has an unfinished classification, so it counts as having content
-    /// (D6): its record exists, and pass 2 meets the same limit at the same place.
+    /// Ends a probe that a limit error stopped. The note that was open has an unfinished classification, so it counts as having content:
+    /// its record exists, and pass 2 meets the same limit at the same place.
     /// </summary>
     public void AbandonProbe()
     {

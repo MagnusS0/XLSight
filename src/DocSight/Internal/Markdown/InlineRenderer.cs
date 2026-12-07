@@ -155,6 +155,7 @@ internal sealed class InlineRenderer : IDisposable
         int count = Normalize(buffer, itemCount);
         State initial = state;
         int start = unit.Length;
+        _emphasisDropped = 0;
         MarkupTally.Counts? tally = unit.Tally?.Snapshot();
         Neighbour before = initial.LineHasContent
             ? (initial.AfterReference ? Neighbour.Punctuation : Neighbour.Word)
@@ -167,9 +168,14 @@ internal sealed class InlineRenderer : IDisposable
         {
             RenderPass(buffer, itemCount, count, isLastPiece, context, ref state, unit);
             bool vanished = DropEmphasisThatVanished(count);
-            bool markersWork = _markerCount == 0 || EmphasisCheck.Check(unit.Written, start, before, after, _markers.AsSpan(0, _markerCount));
+            bool markersWork = _markerCount == 0 || EmphasisCheck.Check(unit.Written, start, before, after, _markers.AsSpan(0, _markerCount), initial.AfterMarker);
             if (!vanished && markersWork)
             {
+                if (_emphasisDropped > 0)
+                {
+                    unit.Tally?.EmphasisDropped(_emphasisDropped);
+                }
+
                 return;
             }
 
@@ -211,7 +217,12 @@ internal sealed class InlineRenderer : IDisposable
             }
 
             run.Failed = false;
+            RunToggles before = run.Style;
             repaired |= NextRepair(ref run, text);
+            if (run.Style == RunToggles.None && HasEmphasis(before))
+            {
+                _emphasisDropped++;
+            }
         }
 
         return repaired;
@@ -302,13 +313,23 @@ internal sealed class InlineRenderer : IDisposable
     {
         for (int i = 0; i < count; i++)
         {
+            if (HasEmphasis(_runs[i].Style))
+            {
+                _emphasisDropped++;
+            }
+
             _runs[i].Style = RunToggles.None;
             _runs[i].Repair = 3;
         }
     }
 
+    private static bool HasEmphasis(RunToggles style) => (style & (RunToggles.Bold | RunToggles.Italic | RunToggles.Strike)) != RunToggles.None;
+
+    // The runs that lost all their emphasis to a repair while the current piece was rendered (MD-INL-10).
+    private int _emphasisDropped;
+
     // The most times that a piece is written again for the repair of its emphasis, before every run in it loses its emphasis.
-    private const int MaxRepairPasses = 6;
+    private const int MaxRepairPasses = 32;
 
     private void RenderPass(InlineBuffer buffer, int itemCount, int count, bool isLastPiece, InlineContext context, ref State state, UnitBuffer unit)
     {

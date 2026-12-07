@@ -3,7 +3,7 @@ using System.Buffers;
 namespace DocSight.Internal.Package;
 
 /// <summary>
-/// The footnotes and endnotes of a document that have visible content, sorted by kind and id (D5). A blank note takes no record, so blank
+/// The footnotes and endnotes of a document that have visible content, sorted by kind and id. A blank note takes no record, so blank
 /// notes cannot use up the cap, and the first non-blank definition of an id wins.
 /// </summary>
 /// <remarks>

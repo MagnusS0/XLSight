@@ -92,7 +92,7 @@ internal static class MarkdownEscaper
             Neighbours around = Look(text, index, previous, previousEscaped, !lineHasContent, options, anchors, baseOffset, out Rune current, out int nextIndex);
             lineHasContent |= !Rune.IsWhiteSpace(current);
 
-            EscapeAction action = Decide(current, text, index, around, options, context, search, carriedIn, out int digitsEnd);
+            EscapeAction action = Decide(current, text, index, around, options, context, ref search, carriedIn, out int digitsEnd);
             if (action == EscapeAction.NumberMarker)
             {
                 WriteNumberMarker(text, index, digitsEnd, destination);
@@ -181,7 +181,7 @@ internal static class MarkdownEscaper
         in Neighbours around,
         in EscapeOptions options,
         InlineContext context,
-        in Search search,
+        ref Search search,
         Delims carry,
         out int digitsEnd)
     {
@@ -202,7 +202,7 @@ internal static class MarkdownEscaper
             case '\\':
                 return ToAction(escape: true);
             case '`':
-                return ToAction(options.Styled || Paired(Delims.Backtick, options, search, index) || FenceAtLineStart(text, index, options, context) || EveryBacktickIsEscaped(context));
+                return ToAction(options.Styled || Paired(Delims.Backtick, options, search, index) || FenceAtLineStart(text, index, options, context, ref search) || EveryBacktickIsEscaped(context));
             case '[':
                 return ToAction(options.InLabel || Paired(Delims.CloseBracket, options, search, index) || BracketStartsSyntax(index, around, options));
             case '(' when index == 0 && options.AfterReference:
@@ -214,12 +214,12 @@ internal static class MarkdownEscaper
             case ']':
                 return ToAction(options.InLabel || ((carry & Delims.OpenBracket) != Delims.None && ClosingBracketMayContinue(around)));
             case '$':
-                return ToAction((around.NextNonSpace && Paired(Delims.Dollar, options, search, index)) || ClosesCarried(Delims.Dollar, carry, text, index, search) || RunMateEscaped(around, current));
+                return ToAction((around.NextNonSpace && Paired(Delims.Dollar, options, search, index)) || ClosesCarried(Delims.Dollar, carry, text, index, ref search) || RunMateEscaped(around, current));
             case '_' when around.StartOfLine && !options.Styled && ThematicBreak(text[index..], (byte)'_'):
                 // Only this character needs the backslash: the rest of the run keeps the neighbours that the search saw.
                 return EscapeAction.BreakGuard;
             case '~' or '*' or '_':
-                return ToAction(DelimiterEscapes((char)current.Value, text, index, around, options, context, search, carry) || RunMateEscaped(around, current));
+                return ToAction(DelimiterEscapes((char)current.Value, text, index, around, options, context, ref search, carry) || RunMateEscaped(around, current));
             case '<':
                 return ToAction((!around.HasNext && options.TextContinues)
                     || (around.HasNext && around.Next.Value < 0x80 && (char.IsAsciiLetter((char)around.Next.Value) || around.Next.Value is '/' or '!' or '?')));
@@ -240,7 +240,7 @@ internal static class MarkdownEscaper
 
     // Whether a '~', '*' or '_' is escaped: inside emphasis, when a partner could pair with it, next to a written marker,
     // or when it could close an opener that an earlier block of the cell left.
-    private static bool DelimiterEscapes(char c, ReadOnlySpan<byte> text, int index, in Neighbours around, in EscapeOptions options, InlineContext context, in Search search, Delims carry)
+    private static bool DelimiterEscapes(char c, ReadOnlySpan<byte> text, int index, in Neighbours around, in EscapeOptions options, InlineContext context, ref Search search, Delims carry)
     {
         if (options.Styled)
         {
@@ -250,18 +250,18 @@ internal static class MarkdownEscaper
         switch (c)
         {
             case '~':
-                return (around.NextNonSpace && PairedLater(Delims.Tilde, options, search, text, index))
+                return (around.NextNonSpace && PairedLater(Delims.Tilde, options, ref search, text, index))
                     || (index == 0 && options.AfterMarker == (byte)'~')
-                    || FenceAtLineStart(text, index, options, context)
-                    || ClosesCarried(Delims.Tilde, carry, text, index, search);
+                    || FenceAtLineStart(text, index, options, context, ref search)
+                    || ClosesCarried(Delims.Tilde, carry, text, index, ref search);
             case '*':
                 return around.StartOfLine
-                    || (around.NextNonSpace && PairedLater(Delims.Star, options, search, text, index))
+                    || (around.NextNonSpace && PairedLater(Delims.Star, options, ref search, text, index))
                     || (index == 0 && options.AfterMarker == (byte)'*')
-                    || ClosesCarried(Delims.Star, carry, text, index, search);
+                    || ClosesCarried(Delims.Star, carry, text, index, ref search);
             default:
-                return (around.NextNonSpace && !Intraword(around) && PairedLater(Delims.Underscore, options, search, text, index))
-                    || ClosesCarried(Delims.Underscore, carry, text, index, search);
+                return (around.NextNonSpace && !Intraword(around) && PairedLater(Delims.Underscore, options, ref search, text, index))
+                    || ClosesCarried(Delims.Underscore, carry, text, index, ref search);
         }
     }
 
@@ -289,7 +289,7 @@ internal static class MarkdownEscaper
 
     // Like Paired for a character that pairs by flanking. A run of identical delimiters is one delimiter run, which cannot pair with itself, so only a partner run
     // after the one that holds the character counts (a deliberate narrowing of the anydoc rule, which counts the last character of the own run).
-    private static bool PairedLater(Delims slot, in EscapeOptions options, in Search search, ReadOnlySpan<byte> text, int index)
+    private static bool PairedLater(Delims slot, in EscapeOptions options, ref Search search, ReadOnlySpan<byte> text, int index)
     {
         if (options.TrailingActive || (options.Ahead & slot) != Delims.None)
         {
@@ -323,7 +323,7 @@ internal static class MarkdownEscaper
         PartnerSearch.IsAlphanumeric(around.Previous) && around.HasNext && PartnerSearch.IsAlphanumeric(around.Next);
 
     // A character that could close an opener that an earlier block of the cell left (MD-ESC-03).
-    private static bool ClosesCarried(Delims slot, Delims carry, ReadOnlySpan<byte> text, int index, in Search search) =>
+    private static bool ClosesCarried(Delims slot, Delims carry, ReadOnlySpan<byte> text, int index, ref Search search) =>
         (carry & slot) != Delims.None && search.RunCanPartner(text, index);
 
     // The openers that an unescaped character leaves in a table cell. The end of a block counts as a non-space: a <br> follows when
@@ -354,28 +354,8 @@ internal static class MarkdownEscaper
     }
 
     // A run of three or more backticks or tildes at the start of a line opens a code fence (MD-ESC-06).
-    private static bool FenceAtLineStart(ReadOnlySpan<byte> text, int index, in EscapeOptions options, InlineContext context)
-    {
-        byte c = text[index];
-        int start = index;
-        while (start > 0 && text[start - 1] == c)
-        {
-            start--;
-        }
-
-        if (!(options.AtLineStart && context == InlineContext.Block) || !IsAllWhiteSpace(text[..start]))
-        {
-            return false;
-        }
-
-        int end = index;
-        while (end < text.Length && text[end] == c)
-        {
-            end++;
-        }
-
-        return end - start >= 3;
-    }
+    private static bool FenceAtLineStart(ReadOnlySpan<byte> text, int index, in EscapeOptions options, InlineContext context, ref Search search) =>
+        options.AtLineStart && context == InlineContext.Block && search.RunOpensFence(text, index);
 
     // A '#' at the end of a heading that starts the text or follows a space is a closing sequence, which CommonMark drops. Only the first '#' of a run
     // needs the backslash: the others follow a '#' and are no closing sequence then.
@@ -548,37 +528,92 @@ internal static class MarkdownEscaper
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Neighbours(Rune Previous, Rune Next, bool HasNext, bool StartOfLine, bool NextNonSpace, bool PreviousEscaped);
 
-    // The partner positions of the text, and the anchors that are written into it.
+    // The partner positions of the text, and the anchors that are written into it. The facts about a delimiter run are found once, when the
+    // first character of the run is decided, and every later character of the run reuses them, so a long run costs a linear scan.
     [StructLayout(LayoutKind.Auto)]
-    private readonly ref struct Search(ReadOnlySpan<int> last, ReadOnlySpan<int> anchors, byte before)
+    private ref struct Search(ReadOnlySpan<int> last, ReadOnlySpan<int> anchors, byte before)
     {
         private readonly ReadOnlySpan<int> _last = last;
         private readonly ReadOnlySpan<int> _anchors = anchors;
         private readonly byte _before = before;
+        private int _runStart;
+        private int _runEnd;
+        private Fact _canPartner;
+        private Fact _opensFence;
+
+        private enum Fact : byte
+        {
+            Unknown,
+            No,
+            Yes,
+        }
 
         // The index of the last byte of the last partner run of the delimiter, or -1.
-        public int Last(Delims slot) => _last[System.Numerics.BitOperations.TrailingZeroCount((int)slot)];
+        public readonly int Last(Delims slot) => _last[System.Numerics.BitOperations.TrailingZeroCount((int)slot)];
 
         // The end of the delimiter run that starts at index. An anchor between two identical delimiters ends the first run: the second is a run of its own (MD-LNK-04).
         public int RunEnd(ReadOnlySpan<byte> text, int index)
         {
-            int end = index + 1;
-            while (end < text.Length && text[end] == text[index])
-            {
-                end++;
-            }
-
+            Enter(text, index);
             foreach (int offset in _anchors)
             {
-                if (offset > index && offset < end)
+                if (offset > index && offset < _runEnd)
                 {
                     return offset;
                 }
             }
 
-            return end;
+            return _runEnd;
         }
 
-        public bool RunCanPartner(ReadOnlySpan<byte> text, int index) => PartnerSearch.RunAtCanPartner(text, index, _anchors, _before);
+        public bool RunCanPartner(ReadOnlySpan<byte> text, int index)
+        {
+            Enter(text, index);
+            if (_canPartner == Fact.Unknown)
+            {
+                _canPartner = PartnerSearch.RunCanPartner(text, _runStart, _runEnd, _anchors, _before) ? Fact.Yes : Fact.No;
+            }
+
+            return _canPartner == Fact.Yes;
+        }
+
+        // Whether the run that holds index has three or more characters and only white space before it.
+        public bool RunOpensFence(ReadOnlySpan<byte> text, int index)
+        {
+            Enter(text, index);
+            if (_opensFence == Fact.Unknown)
+            {
+                _opensFence = _runEnd - _runStart >= 3 && IsAllWhiteSpace(text[.._runStart]) ? Fact.Yes : Fact.No;
+            }
+
+            return _opensFence == Fact.Yes;
+        }
+
+        // Makes the run of identical characters that holds index the current run.
+        private void Enter(ReadOnlySpan<byte> text, int index)
+        {
+            if (index >= _runStart && index < _runEnd)
+            {
+                return;
+            }
+
+            byte c = text[index];
+            int start = index;
+            while (start > 0 && text[start - 1] == c)
+            {
+                start--;
+            }
+
+            int end = index + 1;
+            while (end < text.Length && text[end] == c)
+            {
+                end++;
+            }
+
+            _runStart = start;
+            _runEnd = end;
+            _canPartner = Fact.Unknown;
+            _opensFence = Fact.Unknown;
+        }
     }
 }

@@ -32,7 +32,7 @@ internal sealed partial class BodyReader
     // The recorder scratch of each story, created on first use. Only a conversion with a recorder has it.
     private RecorderScratch?[]? _scratches;
 
-    // One bit for each story: the drawing that is open in that story holds a text box. A drawing clears its bit when it starts. M2b reads it
+    // One bit for each story: the drawing that is open in that story holds a text box. A drawing clears its bit when it starts. The reader checks it
     // when the drawing ends, to leave out the picture of a drawing that holds a text box (MD-SPC-11).
     private int _sawTextBox;
 

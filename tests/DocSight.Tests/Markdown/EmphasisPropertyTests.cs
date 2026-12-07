@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
@@ -39,12 +40,20 @@ public sealed partial class EmphasisPropertyTests
     [GeneratedRegex(@"\s+", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex WhiteSpace();
 
-    private sealed record Case(string Container, string Body, string Expected, bool HasAnchor);
+    private sealed record Case(string Container, string Body, string Expected, bool HasAnchor, List<(string Text, string Style)> Runs);
+
+    private static readonly char[] s_runCharacters = ['*', '_', '~', '`', '$'];
 
     private static string Token(Random random)
     {
         int pick = random.Next(100);
-        if (pick < 40)
+        if (pick < 6)
+        {
+            // A long run of one delimiter, which a small paragraph buffer splits across pieces.
+            return new string(s_runCharacters[random.Next(s_runCharacters.Length)], random.Next(3, 301));
+        }
+
+        if (pick < 42)
         {
             return s_words[random.Next(s_words.Length)];
         }
@@ -78,7 +87,7 @@ public sealed partial class EmphasisPropertyTests
     private static Case MakeCase(Random random)
     {
         var body = new StringBuilder();
-        var expected = new StringBuilder();
+        var written = new List<(string Text, string Style)>();
         int runs = random.Next(1, 7);
         bool anchor = false;
         int linkLeft = 0;
@@ -88,7 +97,7 @@ public sealed partial class EmphasisPropertyTests
             {
                 case < 8:
                     body.Append(Break);
-                    expected.Append(' ');
+                    written.Add((" ", ""));
                     break;
                 case < 16:
                     body.Append(BookmarkStart("x"));
@@ -99,7 +108,7 @@ public sealed partial class EmphasisPropertyTests
                     break;
                 case < 26:
                     body.Append(Sdt("<w14:checkbox><w14:checked w14:val=\"0\"/></w14:checkbox>", R("☐")));
-                    expected.Append("[ ]");
+                    written.Add(("[ ]", ""));
                     break;
                 default:
                     break;
@@ -118,8 +127,9 @@ public sealed partial class EmphasisPropertyTests
                 text += "a";
             }
 
-            body.Append(R(text, s_styles[random.Next(s_styles.Length)]));
-            expected.Append(text);
+            string style = s_styles[random.Next(s_styles.Length)];
+            body.Append(R(text, style));
+            written.Add((text, style));
             if (linkLeft > 0 && --linkLeft == 0)
             {
                 body.Append("</w:hyperlink>");
@@ -133,10 +143,11 @@ public sealed partial class EmphasisPropertyTests
 
         bool heading = random.Next(5) == 0;
         string paragraph = heading ? PWith(Heading, body.ToString()) : P(body.ToString());
-        return new Case(heading ? "heading" : "paragraph", paragraph, expected.ToString(), anchor);
+        return new Case(heading ? "heading" : "paragraph", paragraph, string.Concat(written.Select(static w => w.Text)), anchor, written);
     }
 
-    private static (string Markdown, JsonElement Stats) Render(Case made)
+    // Every fourth case runs with a paragraph buffer of 160 bytes, which ends a piece inside a long run of delimiters.
+    private static (string Markdown, JsonElement Stats) Render(Case made, DocxLimits? limits = null)
     {
         string body = (made.HasAnchor ? P(BookmarkLink("x", R("ref"))) : "") + made.Body;
         byte[] docx = DocxWithNotes(
@@ -144,7 +155,7 @@ public sealed partial class EmphasisPropertyTests
             footnotes: NotesXml.Footnotes(Separators() + TextNote(1, "n")),
             styles: s_styleDefinitions,
             links: [("rId1", "http://x/")]);
-        (string markdown, string[] sidecar) = ConvertWithStats(docx);
+        (string markdown, string[] sidecar) = ConvertWithStats(docx, limits);
         JsonElement stats = default;
         foreach (string line in sidecar)
         {
@@ -217,7 +228,7 @@ public sealed partial class EmphasisPropertyTests
         {
             var random = new Random(seed);
             Case made = MakeCase(random);
-            (string markdown, JsonElement stats) = Render(made);
+            (string markdown, JsonElement stats) = Render(made, seed % 4 == 0 ? new DocxLimits { ParagraphBufferBytes = 160 } : null);
             string paragraph = Paragraph(markdown, made.HasAnchor);
             string actual = Words(paragraph.StartsWith("# ", StringComparison.Ordinal) ? paragraph[2..] : paragraph);
             string want = WhiteSpace().Replace(made.Expected, " ").Trim();
@@ -242,6 +253,8 @@ public sealed partial class EmphasisPropertyTests
                     strong = stats.GetProperty("strong").GetInt32(),
                     em = stats.GetProperty("em").GetInt32(),
                     strike = stats.GetProperty("strike").GetInt32(),
+                    dropped = stats.GetProperty("emphasis_dropped").GetInt32(),
+                    runs = made.Runs.Select(static r => new { text = r.Text, bold = r.Style.Contains("<w:b/>", StringComparison.Ordinal), italic = r.Style.Contains("<w:i/>", StringComparison.Ordinal), strike = r.Style.Contains("<w:strike/>", StringComparison.Ordinal) }),
                 }));
             }
         }

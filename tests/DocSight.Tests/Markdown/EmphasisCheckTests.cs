@@ -131,4 +131,36 @@ public sealed class EmphasisCheckTests
         // cmark-gfm does not close "*a\~*b", but it closes "*a~*b".
         Assert.False(Works("*a\\~*b"));
     }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(400)]
+    public void MD_INL_10_ChainThatLeavesAMarkerUnpairedFailsAtAnyNumberOfRuns(int repeats)
+    {
+        // Above 512 runs the check once trusted flanking alone, and this chain pairs as ***A*B*C with three literal stars left over.
+        string markdown = "***A" + string.Concat(Enumerable.Repeat("*B*C A", repeats - 1)) + "*B*C***";
+
+        Assert.False(Works(markdown));
+    }
+
+    [Fact]
+    public void MD_INL_10_ManyRunsThatPairAsWrittenPassInLinearTime()
+    {
+        string markdown = string.Concat(Enumerable.Repeat("**a** *b* ~~c~~ ", 5000));
+
+        Assert.True(Works(markdown));
+    }
+
+    [Fact]
+    public void MD_INL_10_OnlyTheMarkersThatDidNotPairAreFlagged()
+    {
+        const string markdown = "**x** y ***A*B*C***";
+        EmphasisMarker[] markers = Markers(markdown);
+
+        EmphasisCheck.Check(Encoding.UTF8.GetBytes(markdown), 0, Neighbour.Space, Neighbour.Space, markers);
+
+        Assert.False(markers[0].Failed);
+        Assert.False(markers[1].Failed);
+        Assert.Contains(markers, static m => m.Failed);
+    }
 }

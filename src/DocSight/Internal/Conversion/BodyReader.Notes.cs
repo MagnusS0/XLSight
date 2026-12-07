@@ -3,7 +3,7 @@ using DocSight.Internal.Xml;
 
 namespace DocSight.Internal.Conversion;
 
-// Footnotes and endnotes. A notes part is read twice: a probe finds the notes that show something (D5, D8), and a second pass writes them.
+// Footnotes and endnotes. A notes part is read twice: a probe finds the notes that show something, and a second pass writes them.
 // The reference in the body gives a note its number. The second pass writes the definition of each note that has a record, in file order.
 internal sealed partial class BodyReader
 {
@@ -42,7 +42,7 @@ internal sealed partial class BodyReader
     private int _noteId;
     private uint _noteStart;
 
-    // The rule under which a note that is read for the report is dropped: its text is words that anydoc writes (MD-NOTE-02, D4).
+    // The rule under which a note that is read for the report is dropped: its text is words that anydoc writes (MD-NOTE-02).
     private string _reportRule = "MD-NOTE-02";
 
     // Whether the references that were dropped for the note are also words that anydoc writes: the note has no record.
@@ -114,7 +114,7 @@ internal sealed partial class BodyReader
 
             if ((record.Flags & (NoteFlags.RefShown | NoteFlags.RefSuppressed)) == NoteFlags.RefSuppressed)
             {
-                // Every reference is in content that is not shown, so the note is part of that content (D4). A reference that a later note
+                // Every reference is in content that is not shown, so the note is part of that content. A reference that a later note
                 // shows finds the flag and is dropped, because the definition cannot be written after its turn has passed.
                 record.Flags |= NoteFlags.Dropped;
                 return BeginReportNote(depth, "MD-DOC-05");
@@ -278,7 +278,7 @@ internal sealed partial class BodyReader
         ref NoteRecord record = ref _notes[index];
         if ((record.Flags & NoteFlags.Dropped) != NoteFlags.None)
         {
-            // The note was dropped earlier in its part (D4): no definition will follow, so no reference is written.
+            // The note was dropped earlier in its part: no definition will follow, so no reference is written.
             _recorder?.Structure("MD-DOC-05", "footnote_refs", -1);
             return;
         }

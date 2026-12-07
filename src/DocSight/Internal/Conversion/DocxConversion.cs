@@ -171,7 +171,7 @@ internal sealed class DocxConversion : IDisposable
         }
     }
 
-    // The probe of D8: one pass over each notes part, before the body, to find the notes that show something.
+    // The probe: one pass over each notes part, before the body, to find the notes that show something.
     private void ProbeNotes()
     {
         ProbeNotesPart(endnotes: false);
@@ -199,7 +199,7 @@ internal sealed class DocxConversion : IDisposable
         }
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.LimitExceeded)
         {
-            // The body can still be fine. The phase of this part meets the same limit after the body is written (D6).
+            // The body can still be fine. The phase of this part meets the same limit after the body is written.
             _body.AbandonProbe();
             _probeStopped[endnotes ? 1 : 0] = true;
         }

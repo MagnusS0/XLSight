@@ -412,13 +412,19 @@ public sealed class PairedEscapingTests
         "a", "b", "x1", "word", "_", "__", "*", "**", "~", "~~", "`", "``", "[", "]", "(", ")", "$", "$5", "!", "#", "|", "-", ":", ".", "<", ">", "&", "\\", "^", "1.", "+", "=", "€", "©", "→", "“", "”",
     ];
 
+    private static readonly char[] s_runCharacters = ['*', '_', '~', '`', '$', '[', ']', '#', '-'];
+
+    // One token in twelve is a run of 3 to 300 identical delimiters, so the generated text holds long runs as well as the two-character tokens.
+    private static string Token(Random random) =>
+        random.Next(12) == 0 ? new string(s_runCharacters[random.Next(s_runCharacters.Length)], random.Next(3, 301)) : s_tokens[random.Next(s_tokens.Length)];
+
     private static string RandomText(Random random)
     {
         var text = new StringBuilder();
         int count = random.Next(1, 14);
         for (int i = 0; i < count; i++)
         {
-            text.Append(s_tokens[random.Next(s_tokens.Length)]);
+            text.Append(Token(random));
             if (random.Next(3) == 0)
             {
                 text.Append(' ');
@@ -476,6 +482,21 @@ public sealed class PairedEscapingTests
         Dump(seed, "break", [a, b], withBreak);
         Dump(seed, "heading", [a], heading);
         Dump(seed, "cell", [a, b, c], cell);
+    }
+
+    // A paragraph buffer of 128 bytes ends a piece inside most long runs, so the escaper meets the second piece of a run that the first piece started.
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void MD_ESC_01_GeneratedTextWithLongRunsKeepsEveryCharacterAcrossPieces(int seed)
+    {
+        var random = new Random(seed + 9000);
+        string a = RandomText(random) + " " + new string(s_runCharacters[random.Next(s_runCharacters.Length)], random.Next(100, 400)) + RandomText(random);
+        var small = new DocxLimits { ParagraphBufferBytes = 128 };
+
+        string paragraph = Md.Convert(Docx(P(R(a)), s_styles), Options(small));
+
+        Assert.Equal(a, Unescape(paragraph).TrimEnd('\n'));
+        Dump(seed, "paragraph", [a], paragraph);
     }
 
     private static readonly string[] s_styles2 = [Bold, "<w:i/>", Strike, Bold + "<w:i/>"];

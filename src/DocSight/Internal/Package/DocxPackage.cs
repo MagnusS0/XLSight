@@ -253,7 +253,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>Opens the footnotes or endnotes part for reading as XML, with the main part-size limit (D6).</summary>
+    /// <summary>Opens the footnotes or endnotes part for reading as XML, with the main part-size limit.</summary>
     /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
     /// <param name="kind"><see cref="RelationshipKind.Footnotes"/> or <see cref="RelationshipKind.Endnotes"/>.</param>
     /// <returns>

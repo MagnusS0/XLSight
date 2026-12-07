@@ -8,8 +8,9 @@ namespace DocSight.Internal.Markdown;
 /// </summary>
 /// <remarks>
 /// The table is open addressing over 64-bit hashes of the name bytes, with one flag byte for each slot. It starts with 256 slots and doubles up to
-/// twice the capacity rounded up to a power of two (16,384 slots for the default of 8,192 names), so it is never more than half full. Both arrays
-/// come from the pool. A full table records no new name: <see cref="Dropped"/> counts the calls that it refused. A link to a name that the table
+/// twice the capacity rounded up to a power of two (16,384 slots for the default of 8,192 names), so it is never more than half full. The flag array
+/// comes from the pool. The hash arrays are ordinary arrays: no other code rents <see cref="ulong"/> arrays, so a pool would only keep the outgrown
+/// ones, a chain of 2 to 64 KiB for each conversion on each thread, for the process to hold. A full table records no new name: <see cref="Dropped"/> counts the calls that it refused. A link to a name that the table
 /// does not hold gets no anchor later, and a bookmark whose name the table does not hold gets no anchor, so later links to it stay links.
 /// The hash is not cryptographic and the table does not compare names: two names with one hash are one name, which can write one anchor
 /// that nothing targets or turn one link into text. An attacker gains nothing by it.
@@ -65,7 +66,6 @@ internal sealed class LinkTargetTable : IDisposable
     {
         if (_slots > 0)
         {
-            ArrayPool<ulong>.Shared.Return(_hashes);
             ArrayPool<byte>.Shared.Return(_flags);
         }
 
@@ -133,7 +133,7 @@ internal sealed class LinkTargetTable : IDisposable
 
     private void Allocate(int slots)
     {
-        _hashes = ArrayPool<ulong>.Shared.Rent(slots);
+        _hashes = new ulong[slots];
         _flags = ArrayPool<byte>.Shared.Rent(slots);
         _flags.AsSpan(0, slots).Clear();
         _slots = slots;
@@ -155,7 +155,6 @@ internal sealed class LinkTargetTable : IDisposable
             }
         }
 
-        ArrayPool<ulong>.Shared.Return(oldHashes);
         ArrayPool<byte>.Shared.Return(oldFlags);
     }
 
