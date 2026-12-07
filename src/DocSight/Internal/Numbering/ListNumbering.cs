@@ -83,7 +83,7 @@ internal sealed class ListNumbering
             return null;
         }
 
-        int level = directLevel >= 0 ? Math.Min(directLevel, NumberingTable.LevelCount - 1) : Math.Max(_table.LevelOfStyle(numIndex, paragraphStyle), 0);
+        int level = directLevel >= 0 ? Math.Min(directLevel, NumberingTable.LevelCount - 1) : Math.Max(LevelOfStyleChain(numIndex, paragraphStyle), 0);
         int source = _table.SourceOf(numIndex);
         int value = Step(numIndex, source, level);
         ref readonly LevelRecord definition = ref _table.Level(numIndex, level, out _);
@@ -95,6 +95,23 @@ internal sealed class ListNumbering
         marker ??= new ListItemMarker();
         Fill(marker, in definition, numIndex, source, level, value, numId);
         return marker;
+    }
+
+    // A style that is based on a level's bound style inherits that level. The nearest bound style wins.
+    private int LevelOfStyleChain(int numIndex, int style)
+    {
+        for (int depth = 0; style >= 0 && depth < StyleTable.MaxChainDepth; depth++)
+        {
+            int level = _table.LevelOfStyle(numIndex, style);
+            if (level >= 0)
+            {
+                return level;
+            }
+
+            style = _styles[style].BasedOn;
+        }
+
+        return -1;
     }
 
     internal static int WriteOrdinal(NumberFormat format, int value, Span<byte> destination)

@@ -457,6 +457,21 @@ public sealed class ListTests
     }
 
     [Fact]
+    public void MD_LST_13_StyleBasedOnABoundStyleKeepsItsLevel()
+    {
+        string styles = StyleXml.StylesPart(
+            StyleXml.Style("Normal", isDefault: true, name: "Normal")
+            + StyleXml.Style("ListA", name: "List A", paragraphProperties: NumPr(1))
+            + StyleXml.Style("ListChild", name: "List Child", basedOn: "ListA")
+            + StyleXml.Style("ListChildBold", name: "List Child Bold", basedOn: "ListChild"));
+        string numbering = One(Level(0) + Level(1, "bullet", pStyle: "ListChild"));
+
+        string markdown = Convert(StyledItem("ListA", "a") + StyledItem("ListChildBold", "child") + StyledItem("ListA", "b"), numbering, styles);
+
+        Assert.Equal("1. a\n   - child\n2. b\n", markdown);
+    }
+
+    [Fact]
     public void MD_LST_13_DirectNumPrMergesWithTheStyleProperty()
     {
         // A direct ilvl keeps the style's numId. A direct numId replaces it and the level comes from the style binding or 0.
