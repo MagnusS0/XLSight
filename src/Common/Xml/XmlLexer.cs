@@ -192,8 +192,66 @@ internal sealed class XmlLexer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets the raw bytes of the attribute region of the current start tag: everything between
+    /// the name and the closing <c>&gt;</c> or <c>/&gt;</c>. The span is empty when
+    /// <see cref="AttributesAvailable"/> is <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// Use it for a cheap test of the whole tag, such as
+    /// <c>AttributeBytes.IndexOf("xmlns"u8) &gt;= 0</c>, before the attributes are enumerated. The span
+    /// stays valid only until the next call to <see cref="Read"/> or <see cref="SkipElement"/>.
+    /// </remarks>
+    public ReadOnlySpan<byte> AttributeBytes
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return AttributesAvailable ? _buffer.AsSpan(_attributesStart, _attributesLength) : default;
+        }
+    }
+
     /// <summary>Gets the capacity of the internal buffer, for tests of the memory bound.</summary>
     internal int BufferCapacity => _buffer.Length;
+
+    /// <summary>
+    /// Determines whether the current start or end tag has the given prefix and local name.
+    /// The comparison is exact and does not resolve namespaces.
+    /// </summary>
+    /// <param name="prefix">The expected prefix. An empty span matches only an unprefixed name.</param>
+    /// <param name="localName">The expected local name.</param>
+    /// <returns>
+    /// <see langword="false"/> when the current token is not a start or end tag, or when the
+    /// name differs.
+    /// </returns>
+    public bool NameIs(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> localName) =>
+        Kind is XmlTokenKind.StartElement or XmlTokenKind.EndElement
+        && Prefix.SequenceEqual(prefix)
+        && LocalName.SequenceEqual(localName);
+
+    /// <summary>
+    /// Finds an attribute by prefix and local name and returns its raw value. When the tag
+    /// repeats the attribute, the first occurrence wins. The comparison does not resolve namespaces.
+    /// </summary>
+    /// <param name="prefix">The expected prefix. An empty span matches only an unprefixed attribute.</param>
+    /// <param name="localName">The expected local name.</param>
+    /// <param name="rawValue">The raw value, valid until the next call to <see cref="Read"/>.</param>
+    /// <returns><see langword="false"/> when the attribute is absent or attributes are unavailable.</returns>
+    public bool TryGetAttribute(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> localName, out ReadOnlySpan<byte> rawValue)
+    {
+        XmlAttributeReader reader = Attributes;
+        while (reader.MoveNext())
+        {
+            if (reader.Prefix.SequenceEqual(prefix) && reader.LocalName.SequenceEqual(localName))
+            {
+                rawValue = reader.RawValue;
+                return true;
+            }
+        }
+
+        rawValue = default;
+        return false;
+    }
 
     /// <summary>
     /// Finds an attribute by its exact qualified name and returns its raw value. When the tag

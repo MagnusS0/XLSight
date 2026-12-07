@@ -326,6 +326,125 @@ public sealed class XmlLexerTests
         }
     }
 
+    private const string HelperSample =
+        """<w:p w:val="a" val="b" w:val="c" xmlns:w="urn:w"><w:r/>text</w:r><p/></w:p>""";
+
+    [Theory]
+    [MemberData(nameof(ReadSizes))]
+    public void NameIs_MatchesPrefixAndLocalNameOfStartAndEndTags(int readSize)
+    {
+        using XmlLexer lexer = Create(HelperSample, readSize);
+        var matches = new List<string>();
+        while (lexer.Read())
+        {
+            matches.Add(
+                $"{lexer.Kind}:{lexer.NameIs("w"u8, "p"u8)}:{lexer.NameIs("w"u8, "r"u8)}:{lexer.NameIs(""u8, "p"u8)}");
+        }
+
+        Assert.Equal(
+            [
+                "StartElement:True:False:False",
+                "StartElement:False:True:False",
+                "Text:False:False:False",
+                "EndElement:False:True:False",
+                "StartElement:False:False:True",
+                "EndElement:True:False:False",
+            ],
+            matches);
+    }
+
+    [Fact]
+    public void NameIs_RejectsPartialPrefixAndLocalNameMatches()
+    {
+        using XmlLexer lexer = Create("<w:para/>", XmlLexer.DefaultReadSize);
+        Assert.True(lexer.Read());
+
+        Assert.False(lexer.NameIs("w"u8, "p"u8));
+        Assert.False(lexer.NameIs("w"u8, "para2"u8));
+        Assert.False(lexer.NameIs("x"u8, "para"u8));
+        Assert.False(lexer.NameIs(""u8, "w:para"u8));
+        Assert.True(lexer.NameIs("w"u8, "para"u8));
+    }
+
+    [Theory]
+    [MemberData(nameof(ReadSizes))]
+    public void TryGetAttribute_ByPrefixAndLocalNameReturnsFirstOccurrence(int readSize)
+    {
+        using XmlLexer lexer = Create(HelperSample, readSize);
+        Assert.True(lexer.Read());
+
+        Assert.True(lexer.TryGetAttribute("w"u8, "val"u8, out ReadOnlySpan<byte> prefixed));
+        Assert.Equal("a", Decode(prefixed));
+        Assert.True(lexer.TryGetAttribute(""u8, "val"u8, out ReadOnlySpan<byte> unprefixed));
+        Assert.Equal("b", Decode(unprefixed));
+        Assert.True(lexer.TryGetAttribute("xmlns"u8, "w"u8, out ReadOnlySpan<byte> declaration));
+        Assert.Equal("urn:w", Decode(declaration));
+        Assert.False(lexer.TryGetAttribute("x"u8, "val"u8, out ReadOnlySpan<byte> absent));
+        Assert.True(absent.IsEmpty);
+    }
+
+    [Fact]
+    public void TryGetAttribute_ByPrefixAndLocalNameIsFalseWhenAttributesAreUnavailable()
+    {
+        string xml = $"""<big w:val="{new string('B', 5000)}"/>""";
+        using XmlLexer lexer = Create(xml, XmlLexer.DefaultReadSize, SmallTagLimit);
+        Assert.True(lexer.Read());
+
+        Assert.False(lexer.AttributesAvailable);
+        Assert.False(lexer.TryGetAttribute("w"u8, "val"u8, out _));
+    }
+
+    [Theory]
+    [MemberData(nameof(ReadSizes))]
+    public void AttributeBytes_CoversTheRegionBetweenNameAndClosingBracket(int readSize)
+    {
+        const string xml = """<a x="1" y='>'/><b/><c  z="2" ></c>text""";
+        using XmlLexer lexer = Create(xml, readSize);
+        var regions = new List<string>();
+        while (lexer.Read())
+        {
+            regions.Add($"{lexer.Kind}:{Decode(lexer.AttributeBytes)}");
+        }
+
+        Assert.Equal(
+            [
+                """StartElement: x="1" y='>'""",
+                "StartElement:",
+                "StartElement:  z=\"2\" ",
+                "EndElement:",
+                "Text:",
+            ],
+            regions);
+    }
+
+    [Fact]
+    public void AttributeBytes_IsEmptyWhenAttributesAreUnavailable()
+    {
+        string xml = $"""<big data="{new string('B', 5000)}"/>""";
+        using XmlLexer lexer = Create(xml, XmlLexer.DefaultReadSize, SmallTagLimit);
+        Assert.True(lexer.Read());
+
+        Assert.False(lexer.AttributesAvailable);
+        Assert.True(lexer.AttributeBytes.IsEmpty);
+    }
+
+    [Fact]
+    public void NameIsTryGetAttributeAndAttributeBytes_DoNotAllocate()
+    {
+        using XmlLexer lexer = Create(HelperSample, XmlLexer.DefaultReadSize);
+        Assert.True(lexer.Read());
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        bool all = lexer.NameIs("w"u8, "p"u8)
+            && lexer.TryGetAttribute("w"u8, "val"u8, out _)
+            && lexer.TryGetAttribute(""u8, "val"u8, out _)
+            && lexer.AttributeBytes.IndexOf("xmlns"u8) >= 0;
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.True(all);
+        Assert.Equal(0, after - before);
+    }
+
     private static XmlLexer Create(string xml, int readSize, int maxTagBytes = XmlLexer.DefaultMaxTagBytes) =>
         new(new MemoryStream(Encoding.UTF8.GetBytes(xml)), readSize, maxTagBytes);
 
