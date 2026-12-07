@@ -12,14 +12,14 @@ public sealed class TruncationTests
 {
     private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    private static string Notice(long limit) => string.Create(CultureInfo.InvariantCulture, $"> **[DocSight: output truncated at {limit} bytes]**\n");
+    internal static string Notice(long limit) => string.Create(CultureInfo.InvariantCulture, $"> **[DocSight: output truncated at {limit} bytes]**\n");
 
     private static byte[] Fixture(string? body = null) => Docx(
         body ?? PT("First block of text") + PWith("<w:pStyle w:val=\"Heading1\"/>", R("A heading")) + P(R("line"), "<w:r><w:br/></w:r>", R("two ", "<w:b/>"), R("café ☃ \U0001F600"))
             + PT("Third block") + PT("Fourth block, a little longer than the rest of them"),
         StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")));
 
-    private static (byte[] Bytes, DocxMarkdownResult Result) Run(byte[] docx, long limit, DocxLimits? limits = null)
+    internal static (byte[] Bytes, DocxMarkdownResult Result) Run(byte[] docx, long limit, DocxLimits? limits = null)
     {
         var writer = new ArrayBufferWriter<byte>();
         using var stream = new MemoryStream(docx);
@@ -28,7 +28,7 @@ public sealed class TruncationTests
     }
 
     // Checks the contract of one limit against the unlimited output of the same document.
-    private static void AssertCutAtFlushUnit(string full, long limit, byte[] bytes, DocxMarkdownResult result)
+    internal static void AssertCutAtFlushUnit(string full, long limit, byte[] bytes, DocxMarkdownResult result)
     {
         Assert.True(bytes.Length <= limit, $"limit {limit}: wrote {bytes.Length} bytes");
         string text = s_strictUtf8.GetString(bytes);

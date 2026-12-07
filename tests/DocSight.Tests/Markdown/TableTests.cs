@@ -526,6 +526,15 @@ public sealed class TableTests
     }
 
     [Fact]
+    public void MD_LST_10_EmptyItemInALayoutTableWritesNoMarkerAsInACell()
+    {
+        // The item with only white space has no marker in a cell, and a layout container keeps what its cell writes.
+        string cell = Tc(PWith(NumberingXml.NumPr(1, 0), R("W")) + PWith(NumberingXml.NumPr(1, 0), R(" ")));
+
+        Assert.Equal("- W\n", Md.Convert(Table(Tr(cell)), numbering: NumberingXml.BulletAndDecimal()));
+    }
+
+    [Fact]
     public void MD_TBL_08_LayoutTableThatHoldsATableWritesTheRowsOfTheInnerTableAsLines()
     {
         string inner = Table(Row("a", "b"), Row("c", "d"));

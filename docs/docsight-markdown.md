@@ -376,7 +376,7 @@ One more blank line is needed for the first item of a nested list. That item dir
 
 **Deviation from anydoc:** anydoc writes both lists with `N.`. CommonMark merges them into one list, so the second start number is lost.
 
-<a id="md-lst-10"></a>**MD-LST-10 Empty items.** An empty item keeps its marker and its number (`-` alone, `3.` alone). An item is empty when its paragraph has no text, or only white space, or only text that DocSight drops ([MD-DOC-05](#md-doc-05)). It is a block ([MD-ORD-02](#md-ord-02)). A list item in a table cell has no marker when it is empty ([MD-TBL-05](#md-tbl-05)). A numbered paragraph that a text box splits and that has no text of its own, once the box has written a block, is not an empty item: it writes no item and steps its counter ([MD-SPC-01](#md-spc-01)).
+<a id="md-lst-10"></a>**MD-LST-10 Empty items.** An empty item keeps its marker and its number (`-` alone, `3.` alone). An item is empty when its paragraph has no text, or only white space, or only text that DocSight drops ([MD-DOC-05](#md-doc-05)). It is a block ([MD-ORD-02](#md-ord-02)). A list item in a table cell has no marker when it is empty ([MD-TBL-05](#md-tbl-05)), and so has one in a layout container ([MD-TBL-08](#md-tbl-08)), whose content comes from its cell. A numbered paragraph that a text box splits and that has no text of its own, once the box has written a block, is not an empty item: it writes no item and steps its counter ([MD-SPC-01](#md-spc-01)).
 
 **Deviation from anydoc:** anydoc writes an item that holds the blocks of the text box, so its list has one item more.
 
@@ -502,7 +502,7 @@ The anchor paragraph above holds "Before the box", a text box with one paragraph
 
 **Deviation from anydoc:** anydoc follows the same split, so an empty text box does not split a paragraph in either. These differences remain:
 - A paragraph with more than 4096 bytes of text, 128 items or 8192 bytes of link destinations before the box is written before DocSight knows whether the box has content, so that DocSight holds no more than a fixed amount of anchor text. An empty box then splits such a paragraph in DocSight and not in anydoc. The limits count what the document holds and do not depend on buffer sizes ([MD-ORD-03](#md-ord-03)).
-- anydoc puts the blocks of a text box in a list item inside that item. DocSight writes them as ordinary blocks after the item ([MD-LST-06](#md-lst-06)).
+- anydoc puts the blocks of a text box in a list item inside that item. DocSight writes them as ordinary blocks after the item ([MD-LST-06](#md-lst-06)). The structure counts of such a document then differ: anydoc has a loose list around the item and a list of the box nested in it, so it counts more paragraphs and a deeper list. The sidecar does not report this difference.
 - anydoc writes the blocks of a text box in a link or a field result after the whole link or result. DocSight ends the link at the box, so the words after the box are not link text.
 - anydoc writes text in a hidden run and in a text box with a hidden anchor. DocSight drops both ([MD-DOC-05](#md-doc-05)).
 - anydoc has no depth limit for nested text boxes. DocSight stops with a limit error at the ninth level.

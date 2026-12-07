@@ -26,9 +26,10 @@ internal sealed partial class TableWriter
         EnsureCellReady(index);
         bool dual = IsDual(index);
         bool ok = AppendCellPiece(index, buffer, buffer.ItemCount, info, isLast: true);
-        if (ok && dual && IsDualOrUnwrapped(index))
+        if (ok && dual && IsDualOrUnwrapped(index) && !(info.IsListItem && !buffer.HasVisibleContent()))
         {
             // The normal form of the paragraph: it goes to the log while the table may still be a layout container, and to the gate once it is one.
+            // An empty list item has no normal form: its cell form writes nothing, and a layout container keeps that (MD-LST-10).
             ok = _writer.WriteParagraphEnd(buffer, info) && (_frames[index].State == RealState.Unwrapped || AccountCapture(index));
         }
         else
