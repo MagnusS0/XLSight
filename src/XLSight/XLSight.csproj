@@ -29,6 +29,6 @@
 
   <!-- Internal source shared with the other Sight packages; see src/Common/README.md -->
   <ItemGroup>
-    <Compile Include="..\Common\**\*.cs" LinkBase="Common" />
+    <Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs" LinkBase="Common" />
   </ItemGroup>
 </Project>

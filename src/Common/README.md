@@ -2,9 +2,14 @@
 
 Internal source shared by the Sight packages (XLSight, DocSight). This folder is **not a project
 and not a package**: each consuming project compiles these files into its own assembly as
-`internal` types:
+`internal` types. A consumer links only the areas it uses, so a change in one area does not
+change the other packages:
 
 ```xml
+<!-- XLSight: packaging only; it keeps its own worksheet scanner. -->
+<Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs" LinkBase="Common" />
+
+<!-- DocSight: packaging and the XML lexer. -->
 <Compile Include="..\Common\**\*.cs" LinkBase="Common" />
 ```
 
