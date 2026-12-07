@@ -8,8 +8,9 @@ namespace Sight.Common.Xml;
 /// <remarks>
 /// <para>
 /// The lexer reports start tags, end tags and character data. It skips comments, processing
-/// instructions and DOCTYPE declarations. It does not resolve namespaces, decode entities, read
-/// the XML declaration or check that end tags match start tags. Callers interpret names, decode
+/// instructions and DOCTYPE declarations. It does not resolve namespaces, decode entities or check
+/// that end tags match start tags. It reports the encoding named in the XML declaration (see
+/// <see cref="DeclaredEncoding"/>) but does not act on it. Callers interpret names, decode
 /// text with <see cref="Utf8XmlText"/>, and reject damage such as a DOCTYPE (see
 /// <see cref="HasDocumentTypeDeclaration"/>) or an encoding other than UTF-8.
 /// </para>
@@ -54,6 +55,10 @@ internal sealed class XmlLexer : IDisposable
 
     private const int MinBufferSize = 4096;
 
+    // An XML declaration is a few dozen bytes. A longer one is treated as absent, so the lexer
+    // never buffers more than this to read it.
+    private const int MaxDeclarationBytes = 512;
+
     private static readonly SearchValues<byte> s_tagEndOrQuote = SearchValues.Create(">\"'"u8);
     private static readonly SearchValues<byte> s_nameEnd = SearchValues.Create(" \t\r\n/>"u8);
 
@@ -72,6 +77,8 @@ internal sealed class XmlLexer : IDisposable
     private bool _eof;
     private bool _disposed;
     private bool _inCData;
+    private bool _declarationRead;
+    private byte[]? _declaredEncoding;
 
     // Start-tag scan state. It survives Fill, which moves the unconsumed bytes to the start of
     // the buffer, because offsets are relative to _pos.
@@ -147,6 +154,20 @@ internal sealed class XmlLexer : IDisposable
     /// must not contain one, so callers can treat it as damage.
     /// </summary>
     public bool HasDocumentTypeDeclaration { get; private set; }
+
+    /// <summary>
+    /// Gets the value of the <c>encoding</c> pseudo-attribute of the XML declaration, exactly as
+    /// written (for example <c>UTF-8</c> or <c>utf-8</c>), or an empty span when the input has no
+    /// declaration or the declaration has no <c>encoding</c>.
+    /// </summary>
+    /// <remarks>
+    /// The lexer reads the declaration while it looks for the first token, so the value is
+    /// available after the first successful call to <see cref="Read"/>. The lexer does not act on
+    /// the value: it reads UTF-8 whatever the declaration says, so callers reject encodings they
+    /// cannot supply. A declaration longer than 512 bytes, or one that is not the first thing in
+    /// the input, is ignored.
+    /// </remarks>
+    public ReadOnlySpan<byte> DeclaredEncoding => _declaredEncoding;
 
     /// <summary>
     /// Gets the byte offset of the first byte of the current token in the stream given to the
@@ -387,12 +408,64 @@ internal sealed class XmlLexer : IDisposable
             case (byte)'/':
                 return ReadEndTag();
             case (byte)'?':
+                if (!_declarationRead && Kind == XmlTokenKind.None && _tokenPosition <= 3)
+                {
+                    ReadXmlDeclaration();
+                }
+
                 SkipThrough("?>"u8, offset: 2);
                 return false;
             case (byte)'!':
                 return ReadBangConstruct();
             default:
                 return ReadStartTag();
+        }
+    }
+
+    // Records the encoding pseudo-attribute of an XML declaration at _pos without consuming it.
+    // Only the first processing instruction of the input can be a declaration.
+    private void ReadXmlDeclaration()
+    {
+        _declarationRead = true;
+        while (true)
+        {
+            ReadOnlySpan<byte> available = _buffer.AsSpan(_pos, _end - _pos);
+            int close = available.IndexOf("?>"u8);
+            if (close >= 0)
+            {
+                if (close <= MaxDeclarationBytes)
+                {
+                    ParseXmlDeclaration(available[..close]);
+                }
+
+                return;
+            }
+
+            if (available.Length >= MaxDeclarationBytes || !Fill())
+            {
+                return;
+            }
+        }
+    }
+
+    private void ParseXmlDeclaration(ReadOnlySpan<byte> declaration)
+    {
+        // The target must be exactly "xml": "<?xml-stylesheet" is a different instruction.
+        if (!declaration.StartsWith("<?xml"u8)
+            || declaration.Length == 5
+            || declaration[5] is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+        {
+            return;
+        }
+
+        var attributes = new XmlAttributeReader(declaration[5..]);
+        while (attributes.MoveNext())
+        {
+            if (attributes.Name.SequenceEqual("encoding"u8))
+            {
+                _declaredEncoding = attributes.RawValue.ToArray();
+                return;
+            }
         }
     }
 

@@ -288,6 +288,61 @@ public sealed class XmlLexerTests
         Assert.Equal(["S1 a [b=ü]", "T 中", "E0 a"], Dump(lexer));
     }
 
+    [Theory]
+    [InlineData("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><a/>", "UTF-8")]
+    [InlineData("<?xml version='1.0' encoding = 'windows-1252'?>\n<a/>", "windows-1252")]
+    [InlineData("<?xml encoding=\"utf-16\" version=\"1.0\"?><a/>", "utf-16")]
+    [InlineData("﻿<?xml version=\"1.0\" encoding=\"UTF-8\"?><a/>", "UTF-8")]
+    [InlineData("<?xml version=\"1.0\"?><a/>", "")]
+    [InlineData("<a/>", "")]
+    [InlineData("<?xml-stylesheet encoding=\"x\"?><a/>", "")]
+    [InlineData("<?pi?><?xml encoding=\"UTF-8\"?><a/>", "")]
+    [InlineData("<!-- c --><?xml encoding=\"UTF-8\"?><a/>", "")]
+    [InlineData("<a><?xml encoding=\"UTF-8\"?></a>", "")]
+    public void DeclaredEncoding_ReportsTheEncodingOfALeadingDeclarationForEveryReadSize(string xml, string expected)
+    {
+        foreach (int readSize in s_readSizes)
+        {
+            using var lexer = Create(xml, readSize);
+
+            Assert.True(lexer.Read());
+            Assert.Equal(expected, Encoding.UTF8.GetString(lexer.DeclaredEncoding));
+            while (lexer.Kind != XmlTokenKind.StartElement)
+            {
+                Assert.True(lexer.Read());
+            }
+
+            Assert.Equal("a", Encoding.UTF8.GetString(lexer.Name));
+            Assert.Equal(expected, Encoding.UTF8.GetString(lexer.DeclaredEncoding));
+        }
+    }
+
+    [Fact]
+    public void DeclaredEncoding_IgnoresADeclarationLongerThanTheDeclarationLimit()
+    {
+        string xml = $"<?xml version=\"1.0\" comment=\"{new string('x', 600)}\" encoding=\"UTF-8\"?><a/>";
+
+        foreach (int readSize in s_readSizes)
+        {
+            using var lexer = Create(xml, readSize);
+
+            Assert.True(lexer.Read());
+            Assert.Equal(0, lexer.DeclaredEncoding.Length);
+            Assert.Equal("a", Encoding.UTF8.GetString(lexer.Name));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReadSizes))]
+    public void DeclaredEncoding_DoesNotChangeTheTokensOfTheDocument(int readSize)
+    {
+        Assert.Equal(Tokens(Sample, XmlLexer.DefaultReadSize), Tokens(Sample, readSize));
+
+        using var lexer = Create(Sample, readSize);
+        Assert.True(lexer.Read());
+        Assert.Equal("UTF-8", Encoding.UTF8.GetString(lexer.DeclaredEncoding));
+    }
+
     [Fact]
     public void Constructor_RejectsATagLimitThatCannotHoldAName()
     {
