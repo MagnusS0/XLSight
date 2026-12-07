@@ -48,19 +48,17 @@ internal static class LinkDestination
                 case '|':
                     unit.Write("%7C"u8);
                     break;
+                case '\\':
+                    // A backslash before ')' or '>' would escape it, and a destination that ends in one is no link (MD-LNK-02).
+                    unit.Write("%5C"u8);
+                    break;
+                case '&' when MarkdownEscaper.EntityAhead(destination[position..], textContinues: false):
+                    // A renderer decodes a character reference before it reads the scheme, so "javascript&#58;" would be a script
+                    // URL. "&amp;" is decoded once, to the "&" that the document has, so the URL is unchanged (MD-LNK-02).
+                    unit.Write("&amp;"u8);
+                    break;
                 default:
-                    if (Rune.IsControl(rune))
-                    {
-                        for (int i = 0; i < consumed; i++)
-                        {
-                            WritePercent(destination[position + i], unit);
-                        }
-                    }
-                    else
-                    {
-                        unit.Write(destination.Slice(position, consumed));
-                    }
-
+                    WriteCharacter(destination.Slice(position, consumed), rune, unit);
                     break;
             }
 
@@ -71,6 +69,80 @@ internal static class LinkDestination
         {
             unit.WriteByte((byte)'>');
         }
+    }
+
+    // A character with no special meaning stays; a control character becomes %XX for each of its bytes.
+    private static void WriteCharacter(ReadOnlySpan<byte> bytes, Rune rune, UnitBuffer unit)
+    {
+        if (!Rune.IsControl(rune))
+        {
+            unit.Write(bytes);
+            return;
+        }
+
+        foreach (byte b in bytes)
+        {
+            WritePercent(b, unit);
+        }
+    }
+
+    /// <summary>
+    /// Tests whether a destination may be written (MD-LNK-03). A destination whose scheme is <c>javascript</c>, <c>vbscript</c> or
+    /// <c>data</c> may not, and an image destination may not have the scheme <c>file</c> either (MD-LNK-05). The scheme is read as a
+    /// browser reads it: ASCII case-insensitive, after leading white space and control characters, and with tab and line-end
+    /// characters inside it ignored. A character reference such as <c>javascript&amp;#58;</c> has no scheme, because <c>&amp;</c>
+    /// is not a scheme character and <see cref="WriteExternal"/> writes it as <c>&amp;amp;</c>.
+    /// </summary>
+    /// <param name="destination">The destination as UTF-8.</param>
+    /// <param name="isImage">Whether the destination is the source of an image.</param>
+    /// <returns><see langword="false"/> when the destination has a scheme that DocSight does not write.</returns>
+    public static bool IsUsable(ReadOnlySpan<byte> destination, bool isImage)
+    {
+        int position = 0;
+        while (position < destination.Length && destination[position] <= (byte)' ')
+        {
+            position++;
+        }
+
+        Span<byte> scheme = stackalloc byte[16];
+        int length = 0;
+        bool first = true;
+        for (; position < destination.Length; position++)
+        {
+            byte b = destination[position];
+            if (b is (byte)'\t' or (byte)'\n' or (byte)'\r')
+            {
+                continue;
+            }
+
+            if (b == (byte)':')
+            {
+                break;
+            }
+
+            bool schemeCharacter = char.IsAsciiLetter((char)b) || (!first && (char.IsAsciiDigit((char)b) || b is (byte)'+' or (byte)'-' or (byte)'.'));
+            if (!schemeCharacter)
+            {
+                return true;
+            }
+
+            first = false;
+            if (length == scheme.Length)
+            {
+                // No unusable scheme is this long.
+                return true;
+            }
+
+            scheme[length++] = (byte)(b | 0x20);
+        }
+
+        if (position == destination.Length)
+        {
+            return true;
+        }
+
+        ReadOnlySpan<byte> name = scheme[..length];
+        return !(name.SequenceEqual("javascript"u8) || name.SequenceEqual("vbscript"u8) || name.SequenceEqual("data"u8) || (isImage && name.SequenceEqual("file"u8)));
     }
 
     /// <summary>Writes <c>#</c> and a bookmark name. Only ASCII letters, digits and <c>-._~</c> stay as they are; every other byte becomes <c>%XX</c>.</summary>

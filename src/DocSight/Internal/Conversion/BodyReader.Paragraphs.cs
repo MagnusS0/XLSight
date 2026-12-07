@@ -27,6 +27,11 @@ internal sealed partial class BodyReader
 
     private void BeginParagraph()
     {
+        if (_recorder is not null)
+        {
+            FlushGlue();
+        }
+
         _para.Begin(++_serialCounter);
         _tocOurs?.Clear();
         _tocAnydoc?.Clear();
@@ -190,6 +195,7 @@ internal sealed partial class BodyReader
     private void RecordParagraphDeviations()
     {
         DeviationRecorder recorder = _recorder!;
+        FlushGlue();
         if (!_para.Visible && _para.TocDropped)
         {
             // An entry that is only a page number vanishes, with the paragraph that anydoc writes for it (MD-SPC-07).

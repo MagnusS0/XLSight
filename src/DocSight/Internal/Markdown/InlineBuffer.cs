@@ -66,6 +66,13 @@ internal sealed class InlineBuffer : IDisposable
     // After an anchor, the next text starts a new item, so that the anchor sits between two items.
     private bool _startNewItem;
 
+    // The text before the end of the items ends with a letter or digit, with no other item after it. Alt text puts a space between two such
+    // words (MD-LNK-05). The state follows the end of the items, so it survives a piece that removes the items before it.
+    private bool _endsWord;
+
+    // The last item is alt text that ends with a letter or digit, so a word that comes next is separated from it.
+    private bool _afterAltWord;
+
     private int _totalItemAppends;
     private int _totalAuxBytes;
 
@@ -131,6 +138,15 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Gets the flags of the link that continues from an earlier piece.</summary>
     public InlineFlags ContinuedFlags => _continuedFlags;
 
+    /// <summary>Gets a value indicating whether the last item is text that ends with a letter or digit, with nothing after it, not even an anchor.</summary>
+    public bool EndsWithWordCharacter => _endsWord;
+
+    /// <summary>Gets a value indicating whether the last item is alt text that ends with a letter or digit, with nothing after it (MD-LNK-05).</summary>
+    public bool AfterAltWord => _afterAltWord;
+
+    /// <summary>Marks the text that was appended last as alt text that ends with a letter or digit.</summary>
+    public void MarkAltWordEnd() => _afterAltWord = _endsWord;
+
     private int AuxLength { get; set; }
 
     /// <summary>Removes all items, text, anchors and link state, and sets the cumulative counts to zero.</summary>
@@ -147,6 +163,8 @@ internal sealed class InlineBuffer : IDisposable
         _openLinkItem = -1;
         _hasContinuedLink = false;
         _startNewItem = false;
+        _endsWord = false;
+        _afterAltWord = false;
     }
 
     /// <summary>Appends text with a style. The text must be valid UTF-8.</summary>
@@ -204,6 +222,9 @@ internal sealed class InlineBuffer : IDisposable
 
         TextLength += count;
         TotalTextBytes += count;
+        Rune.DecodeLastFromUtf8(_text.AsSpan(TextLength - count, count), out Rune last, out _);
+        _endsWord = Rune.IsLetterOrDigit(last);
+        _afterAltWord = false;
         return count;
     }
 
@@ -227,7 +248,29 @@ internal sealed class InlineBuffer : IDisposable
         }
 
         AddItem(new InlineItem { Start = TextLength, Kind = InlineKind.NoteRef, AuxStart = number });
+        _endsWord = false;
+        _afterAltWord = false;
         _totalItemAppends++;
+        return true;
+    }
+
+    /// <summary>Appends an image with an external source (MD-LNK-05). Inside link text it is part of the link text.</summary>
+    /// <param name="altText">The alt text. At most <see cref="MaxDestinationBytes"/> bytes.</param>
+    /// <param name="target">The target. At most <see cref="MaxDestinationBytes"/> bytes.</param>
+    /// <returns><see langword="false"/> when the item cap or the auxiliary area is full. The caller writes a piece and tries again.</returns>
+    public bool AppendImage(ReadOnlySpan<byte> altText, ReadOnlySpan<byte> target)
+    {
+        if (_itemCount == _maxItems || AuxLength + altText.Length + target.Length > AuxCapacity)
+        {
+            return false;
+        }
+
+        int auxStart = AppendAux(altText);
+        AppendAux(target);
+        AddItem(new InlineItem { Start = TextLength, Length = target.Length, Kind = InlineKind.Image, AuxStart = auxStart, AuxLength = altText.Length });
+        _totalItemAppends++;
+        _endsWord = false;
+        _afterAltWord = false;
         return true;
     }
 
@@ -247,6 +290,8 @@ internal sealed class InlineBuffer : IDisposable
         _totalItemAppends++;
         _linkOpen = true;
         _openLinkItem = _itemCount - 1;
+        _endsWord = false;
+        _afterAltWord = false;
         return true;
     }
 
@@ -294,6 +339,8 @@ internal sealed class InlineBuffer : IDisposable
             _startNewItem = true;
         }
 
+        _endsWord = false;
+        _afterAltWord = false;
         int auxStart = AppendAux(name);
         int position = _anchorCount;
         while (position > 0 && _anchors[position - 1].ItemIndex > itemIndex)
@@ -455,7 +502,7 @@ internal sealed class InlineBuffer : IDisposable
         for (int i = 0; i < _itemCount; i++)
         {
             InlineItem item = _items[i];
-            if (item.Kind is InlineKind.Checkbox or InlineKind.NoteRef)
+            if (item.Kind is InlineKind.Checkbox or InlineKind.NoteRef or InlineKind.Image)
             {
                 return true;
             }
@@ -508,6 +555,8 @@ internal sealed class InlineBuffer : IDisposable
         destination._linkOpen = _linkOpen;
         destination._openLinkItem = _openLinkItem;
         destination._startNewItem = _startNewItem;
+        destination._endsWord = _endsWord;
+        destination._afterAltWord = _afterAltWord;
         destination._hasContinuedLink = _hasContinuedLink;
         if (_hasContinuedLink)
         {
@@ -598,6 +647,8 @@ internal sealed class InlineBuffer : IDisposable
 
         AddItem(new InlineItem { Start = TextLength, Kind = kind, Flags = flags });
         _totalItemAppends++;
+        _endsWord = false;
+        _afterAltWord = false;
         return true;
     }
 
@@ -667,7 +718,7 @@ internal sealed class InlineBuffer : IDisposable
         int lowest = int.MaxValue;
         for (int i = 0; i < _itemCount; i++)
         {
-            if (_items[i].Kind == InlineKind.LinkStart)
+            if (_items[i].Kind is InlineKind.LinkStart or InlineKind.Image)
             {
                 lowest = Math.Min(lowest, _items[i].AuxStart);
             }
@@ -693,7 +744,7 @@ internal sealed class InlineBuffer : IDisposable
         AuxLength -= lowest;
         for (int i = 0; i < _itemCount; i++)
         {
-            if (_items[i].Kind == InlineKind.LinkStart)
+            if (_items[i].Kind is InlineKind.LinkStart or InlineKind.Image)
             {
                 _items[i].AuxStart -= lowest;
             }

@@ -27,7 +27,7 @@ internal static class NotesXml
     public static string Part(bool endnote, params string[] notes)
     {
         string root = endnote ? "endnotes" : "footnotes";
-        return $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{root} xmlns:w="{DocxBuilder.TransitionalWordNamespace}" xmlns:r="{Md.RelationshipNamespace}" xmlns:w14="{Md.Word2010Namespace}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">{string.Concat(notes)}</w:{root}>""";
+        return $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{root} xmlns:w="{DocxBuilder.TransitionalWordNamespace}" xmlns:r="{Md.RelationshipNamespace}" xmlns:w14="{Md.Word2010Namespace}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">{string.Concat(notes)}</w:{root}>""";
     }
 
     /// <summary>The footnotes part for the given notes.</summary>

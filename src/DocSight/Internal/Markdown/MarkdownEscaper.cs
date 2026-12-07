@@ -183,7 +183,7 @@ internal static class MarkdownEscaper
 
     // The text starts with '&'. True when it begins a character or entity reference. When the text continues in the next piece,
     // a name that reaches the end of the text can still get its ';' there, and so can a lone '&'.
-    private static bool EntityAhead(ReadOnlySpan<byte> text, bool textContinues)
+    internal static bool EntityAhead(ReadOnlySpan<byte> text, bool textContinues)
     {
         if (text.Length > 1 && text[1] == (byte)'#')
         {

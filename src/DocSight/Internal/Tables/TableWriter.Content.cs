@@ -242,6 +242,10 @@ internal sealed partial class TableWriter
             {
                 AppendPlain(text.Slice(items[i].Start, items[i].Length));
             }
+            else if (items[i].Kind == InlineKind.Image)
+            {
+                AppendPlain(buffer.Aux.Slice(items[i].AuxStart, items[i].AuxLength));
+            }
             else if (items[i].Kind == InlineKind.HardBreak)
             {
                 AppendPlain("\n"u8);

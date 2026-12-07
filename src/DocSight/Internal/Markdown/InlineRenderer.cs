@@ -107,6 +107,7 @@ internal sealed class InlineRenderer : IDisposable
         LinkEnd,
         Checkbox,
         NoteRef,
+        Image,
     }
 
     /// <summary>Appends the Markdown of the first <paramref name="itemCount"/> items of <paramref name="buffer"/> to <paramref name="unit"/>.</summary>
@@ -175,6 +176,9 @@ internal sealed class InlineRenderer : IDisposable
             case RunKind.Checkbox:
                 WriteCheckbox(index, count, buffer.Text, ref state, unit);
                 return index;
+            case RunKind.Image:
+                WriteImage(run, buffer, context, ref state, unit);
+                return index;
             case RunKind.NoteRef:
                 if (_openRun < 0)
                 {
@@ -214,9 +218,9 @@ internal sealed class InlineRenderer : IDisposable
         Run run = _runs[index];
         RunKind next = index + 1 < count ? _runs[index + 1].Kind : RunKind.Text;
         bool hasNext = index + 1 < count;
-        bool nextIsStyled = hasNext && (next == RunKind.LinkStart || next == RunKind.NoteRef || (next == RunKind.Text && _runs[index + 1].Style != RunToggles.None));
+        bool nextIsStyled = hasNext && (next == RunKind.LinkStart || next == RunKind.NoteRef || next == RunKind.Image || (next == RunKind.Text && _runs[index + 1].Style != RunToggles.None));
         bool nextIsBreak = hasNext && next == RunKind.Break && context != InlineContext.Heading;
-        bool nextIsMarkup = hasNext && (next == RunKind.Checkbox || (_openRun >= 0 && next == RunKind.LinkEnd));
+        bool nextIsMarkup = hasNext && (next == RunKind.Checkbox || next == RunKind.Image || (_openRun >= 0 && next == RunKind.LinkEnd));
         anchors.SetRunEnd(run.EndItem);
 
         // The next piece starts right after this run. Its first item may be a link or text, so the end of this run
@@ -654,6 +658,26 @@ internal sealed class InlineRenderer : IDisposable
         _refEnd = unit.Length;
     }
 
+    // An image with an external source: ![alt](target). The alt text is escaped as link text (MD-ESC-05), the target as a destination (MD-LNK-02).
+    private static void WriteImage(in Run run, InlineBuffer buffer, InlineContext context, ref State state, UnitBuffer unit)
+    {
+        WriteDeferred(ref state, unit);
+        unit.Write("!["u8);
+        if (run.AuxLength > 0)
+        {
+            var noAnchors = new AnchorCursor(default, default);
+            ReadOnlySpan<byte> alt = buffer.Aux.Slice(run.AuxStart, run.AuxLength);
+            var options = new EscapeOptions(AtLineStart: false, Styled: false, TrailingActive: true, TrailingNonSpace: false, InLabel: true);
+            MarkdownEscaper.Escape(alt, context == InlineContext.Cell ? InlineContext.Cell : InlineContext.Block, options, unit, ref noAnchors, 0);
+        }
+
+        unit.Write("]("u8);
+        LinkDestination.WriteExternal(buffer.Aux.Slice(run.AuxStart + run.AuxLength, run.TargetLength), unit);
+        unit.WriteByte((byte)')');
+        unit.Tally?.Image();
+        state.LineHasContent = true;
+    }
+
     private void WriteCheckbox(int index, int count, ReadOnlySpan<byte> text, ref State state, UnitBuffer unit)
     {
         WriteDeferred(ref state, unit);
@@ -775,12 +799,14 @@ internal sealed class InlineRenderer : IDisposable
             InlineKind.LinkStart => RunKind.LinkStart,
             InlineKind.LinkEnd => RunKind.LinkEnd,
             InlineKind.NoteRef => RunKind.NoteRef,
+            InlineKind.Image => RunKind.Image,
             _ => RunKind.Checkbox,
         },
         FirstItem = index,
         EndItem = index + 1,
         AuxStart = item.AuxStart,
         AuxLength = item.AuxLength,
+        TargetLength = item.Kind == InlineKind.Image ? item.Length : 0,
         Flags = item.Flags,
     };
 
@@ -875,6 +901,7 @@ internal sealed class InlineRenderer : IDisposable
         public int EndItem;
         public int AuxStart;
         public int AuxLength;
+        public int TargetLength;
         public InlineFlags Flags;
         public bool Continued;
     }

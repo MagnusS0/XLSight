@@ -20,4 +20,7 @@ internal enum InlineKind : byte
 
     /// <summary>A footnote or endnote reference. The number of the note is in <see cref="InlineItem.AuxStart"/> (MD-NOTE-01).</summary>
     NoteRef,
+
+    /// <summary>An image with an external source (MD-LNK-05). The alt text and the target are in the auxiliary area.</summary>
+    Image,
 }

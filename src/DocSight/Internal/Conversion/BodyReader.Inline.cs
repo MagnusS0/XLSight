@@ -41,7 +41,7 @@ internal sealed partial class BodyReader
 
     private void BeginHyperlink(int depth)
     {
-        if (_probe || !LinkAllowed() || !TryBuildHyperlinkDestination(out int length, out InlineFlags flags))
+        if (_probe || !LinkAllowed() || !TryBuildHyperlinkDestination(out int length, out InlineFlags flags) || !IsUsableDestination(length, flags))
         {
             return;
         }
@@ -98,6 +98,25 @@ internal sealed partial class BodyReader
         }
 
         return true;
+    }
+
+    // A destination with the scheme javascript, vbscript or data is not a link: the link text stays as text (MD-LNK-03).
+    private bool IsUsableDestination(int length, InlineFlags flags)
+    {
+        if ((flags & InlineFlags.InternalLink) != InlineFlags.None)
+        {
+            return true;
+        }
+
+        if (LinkDestination.IsUsable(_destination.AsSpan(0, length), isImage: false))
+        {
+            ReportFileDestination(_destination.AsSpan(0, length));
+            return true;
+        }
+
+        // The parity parser does not parse a link with these schemes, so the oracle's destination is text there: words that DocSight does not write.
+        _recorder?.Dropped("MD-LNK-03", _destination.AsSpan(0, length));
+        return false;
     }
 
     private bool OpenLink(ReadOnlySpan<byte> destination, InlineFlags flags)
@@ -177,6 +196,11 @@ internal sealed partial class BodyReader
         }
 
         InlineFlags flags = InlineFlags.FromField | (isInternal ? InlineFlags.InternalLink : InlineFlags.None);
+        if (!IsUsableDestination(length, flags))
+        {
+            return;
+        }
+
         if (OpenLink(_destination.AsSpan(0, length), flags))
         {
             _fields.MarkLinkOpened();

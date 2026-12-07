@@ -12,10 +12,12 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > ([MD-SPC-01](docsight-markdown.md#md-spc-01)). It writes footnotes and endnotes: a `[^n]` reference in
 > the text and a definition after the body ([MD-NOTE-01](docsight-markdown.md#md-note-01) to
 > [MD-NOTE-03](docsight-markdown.md#md-note-03)). It drops hidden text and the placeholder text of content
-> controls. It does not yet write images, charts or math. Other drawings give nothing. A text box nested
+> controls. It writes images ([MD-LNK-05](docsight-markdown.md#md-lnk-05)) and the line for an embedded
+> object ([MD-SPC-10](docsight-markdown.md#md-spc-10)); it does not yet write charts, SmartArt or math, and a
+> drawing that holds one gives nothing. A text box nested
 > deeper than eight levels is a `LimitExceeded` error. A document with more than 16,384 notes that show
 > something keeps the first 16,384 and drops the rest with their references ([MD-LIM-04](docsight-markdown.md#md-lim-04)).
-> A note that holds only an image or a chart is dropped until DocSight writes images and charts. A limit error in a footnotes or endnotes part comes
+> A note that holds only a chart, or only an image with no alt text, is dropped ([MD-NOTE-02](docsight-markdown.md#md-note-02)). A limit error in a footnotes or endnotes part comes
 > after the body: the output before the error is valid Markdown and holds the body and the definitions that
 > were written.
 >
@@ -23,6 +25,17 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > blocks ([MD-BLK-12](docsight-markdown.md#md-blk-12)). A paragraph in a quote or code style is written
 > as an ordinary paragraph, so the line breaks and the indentation of code are not kept. The contract
 > page lists what the finished converter writes.
+
+## Images and alt text
+
+DocSight never opens a picture. It writes the alt text of an image (the `descr` of the drawing) as plain text
+at the position of the image, with one space between the alt text and a letter or digit next to it. An image
+that links to a web address or a relative path (`a:blip r:link`) is written as `![alt](url)`. A target with the
+scheme `file`, `javascript`, `vbscript` or `data` is not written: the image is its alt text. The text of a
+link whose target has one of the last three schemes stays as text. Alt text is document content that Word does
+not show on the page, so it can hold anything that the author typed, such as a file name, a path with a user
+directory, or text for a reader that the page hides. Treat it like any other text of the document. See
+[MD-LNK-05](docsight-markdown.md#md-lnk-05).
 
 ## Convert a file
 

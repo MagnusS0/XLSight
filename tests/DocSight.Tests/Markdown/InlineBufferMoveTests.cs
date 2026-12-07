@@ -24,7 +24,7 @@ public sealed class InlineBufferMoveTests
         int operations = random.Next(1, 45);
         for (int i = 0; i < operations; i++)
         {
-            switch (random.Next(9))
+            switch (random.Next(10))
             {
                 case 0 or 1 or 2:
                     string text = s_words[random.Next(s_words.Length)] + (random.Next(3) == 0 ? "" : " ");
@@ -45,6 +45,9 @@ public sealed class InlineBufferMoveTests
                     break;
                 case 7:
                     buffer.AppendCheckbox(random.Next(2) == 0);
+                    break;
+                case 9:
+                    buffer.AppendImage(Encoding.UTF8.GetBytes(random.Next(2) == 0 ? "alt [" + random.Next(100).ToString(CultureInfo.InvariantCulture) + "]" : ""), Encoding.UTF8.GetBytes("https://example.com/i" + random.Next(100).ToString(CultureInfo.InvariantCulture) + ".png"));
                     break;
                 case 8 when buffer.ItemCount > 3 && random.Next(3) == 0:
                     int piece = MarkdownBlockWriter.ChoosePieceItems(buffer, itemCapReached: false);

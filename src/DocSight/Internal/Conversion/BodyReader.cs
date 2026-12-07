@@ -183,6 +183,7 @@ internal sealed partial class BodyReader : IDisposable
         _rubyBaseDepth = 0;
         _wrappedRows = 0;
         _deletedRows = 0;
+        _drawing = DrawingState.Closed;
         _fieldLinkOpen = false;
         _fields.Reset();
         _para.Reset();
@@ -256,6 +257,12 @@ internal sealed partial class BodyReader : IDisposable
         _tables.Dispose();
         _fields.Dispose();
         DisposeStashes();
+        if (_drawingText is not null)
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(_drawingText);
+            _drawingText = null;
+        }
+
         byte[] destination = _destination;
         _destination = [];
         if (destination.Length > 0)
@@ -372,6 +379,9 @@ internal sealed partial class BodyReader : IDisposable
                 break;
             case Mode.CheckBox:
                 EmitLegacyCheckbox();
+                break;
+            case Mode.Drawing when depth == _drawing.RootDepth:
+                EndDrawing();
                 break;
             case Mode.Inline when depth > 0 && _modes[depth - 1] == Mode.Ruby:
                 _rubyBaseDepth--;
@@ -683,6 +693,7 @@ internal sealed partial class BodyReader : IDisposable
             case 4 when Is(local, "pict"u8):
             case 6 when Is(local, "object"u8):
                 _sawTextBox &= ~(1 << _storyTop);
+                BeginDrawing();
                 return Mode.Drawing;
             default:
                 if (Is(local, "footnoteReference"u8))
@@ -699,8 +710,8 @@ internal sealed partial class BodyReader : IDisposable
     }
 
     // A drawing is read down to the text boxes in it. Every element that the reader reports is a step on the way (DrawingML shapes and
-    // groups, VML shapes and text boxes), and a text box content element starts a story. Anything else in a drawing, such as a picture or a
-    // chart, writes nothing yet.
+    // groups, VML shapes and text boxes), and a text box content element starts a story. A few elements say what the drawing is: the
+    // alt text, the picture, a chart, an object (BodyReader.Drawings.cs). The drawing writes when it ends.
     private Mode ClassifyDrawingChild(int depth)
     {
         if (_reader.Namespace == NsClass.W && Is(_reader.LocalName, "txbxContent"u8))
@@ -708,6 +719,11 @@ internal sealed partial class BodyReader : IDisposable
             // Mark the drawing, so that a picture that sits beside a text box can be left out of the output (MD-SPC-11).
             _sawTextBox |= 1 << _storyTop;
             return EnterStory();
+        }
+
+        if (_drawing.RootDepth >= 0 && !SawTextBox)
+        {
+            ReadDrawingElement();
         }
 
         return Mode.Drawing;
@@ -841,6 +857,23 @@ internal sealed partial class BodyReader : IDisposable
     // words that are dropped, or empty for content that has no words. This is the only gate between run content and the paragraph buffer.
     private bool Accepts(ReadOnlySpan<byte> text)
     {
+        if (!IsShown(text))
+        {
+            return false;
+        }
+
+        if (_probe)
+        {
+            ProbeShownText(text);
+            return false;
+        }
+
+        return true;
+    }
+
+    // Tests whether content of the current run is shown, and reports the reason when it is not. A probe reads the same rules.
+    private bool IsShown(ReadOnlySpan<byte> text)
+    {
         EnsureRun();
         if (_hiddenStories > 0)
         {
@@ -890,12 +923,6 @@ internal sealed partial class BodyReader : IDisposable
             return false;
         }
 
-        if (_probe)
-        {
-            ProbeShownText(text);
-            return false;
-        }
-
         return true;
     }
 
@@ -907,8 +934,8 @@ internal sealed partial class BodyReader : IDisposable
         }
     }
 
-    // The only path that adds text to the paragraph buffer. The caller has checked that the run is shown.
-    private void AppendVisible(ReadOnlySpan<byte> cleaned, bool addedByDocSight = false)
+    // The only path that adds text to the paragraph buffer. The caller has checked that the run is shown. Alt text has no emphasis (D2).
+    private void AppendVisible(ReadOnlySpan<byte> cleaned, bool addedByDocSight = false, AltKind alt = AltKind.None)
     {
         if (_para.MarkerReport is not null)
         {
@@ -920,7 +947,7 @@ internal sealed partial class BodyReader : IDisposable
             AppendHeadingLabel();
         }
 
-        RunToggles style = (_para.HeadingLevel > 0 ? _run.Value.BeyondParagraphStyle : _run.Value.Effective) & EmphasisMask;
+        RunToggles style = alt != AltKind.None ? RunToggles.None : (_para.HeadingLevel > 0 ? _run.Value.BeyondParagraphStyle : _run.Value.Effective) & EmphasisMask;
         if (_recorder is not null && HasNonWhiteSpace(cleaned))
         {
             _para.Visible = true;
@@ -957,6 +984,7 @@ internal sealed partial class BodyReader : IDisposable
             _insertions?.Add(_buffer.TextLength, cleaned.Length, "MD-SPC-06");
         }
 
+        SeparateAltText(cleaned, alt, addedByDocSight);
         while (!cleaned.IsEmpty)
         {
             int stored = _buffer.AppendText(cleaned, style, out bool itemCapReached);

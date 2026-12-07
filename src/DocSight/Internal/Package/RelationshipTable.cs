@@ -120,6 +120,22 @@ internal sealed class RelationshipTable
     /// <returns><see langword="true"/> when the table has a relationship with this id.</returns>
     public bool TryGet(ReadOnlySpan<byte> id, out Relationship relationship)
     {
+        if (TryFind(id, out int record))
+        {
+            relationship = At(record);
+            return true;
+        }
+
+        relationship = default;
+        return false;
+    }
+
+    /// <summary>Looks up a relationship by id and returns its position in the table, which <see cref="At"/> turns into the relationship again.</summary>
+    /// <param name="id">The relationship id as UTF-8.</param>
+    /// <param name="record">The position of the relationship, from 0 to <see cref="Count"/> - 1, when found.</param>
+    /// <returns><see langword="true"/> when the table has a relationship with this id.</returns>
+    public bool TryFind(ReadOnlySpan<byte> id, out int record)
+    {
         if (_records.Length > 0)
         {
             int mask = _index.Length - 1;
@@ -131,17 +147,26 @@ internal sealed class RelationshipTable
                     break;
                 }
 
-                ref readonly Record record = ref _records[entry - 1];
-                if (_arena.AsSpan(record.IdStart, record.IdLength).SequenceEqual(id))
+                ref readonly Record candidate = ref _records[entry - 1];
+                if (_arena.AsSpan(candidate.IdStart, candidate.IdLength).SequenceEqual(id))
                 {
-                    relationship = new Relationship(record.Kind, record.IsExternal, _arena.AsSpan(record.TargetStart, record.TargetLength));
+                    record = entry - 1;
                     return true;
                 }
             }
         }
 
-        relationship = default;
+        record = -1;
         return false;
+    }
+
+    /// <summary>Gets the relationship at a position that <see cref="TryFind"/> returned.</summary>
+    /// <param name="record">The position.</param>
+    /// <returns>The relationship. Its target stays valid as long as the table.</returns>
+    public Relationship At(int record)
+    {
+        ref readonly Record entry = ref _records[record];
+        return new Relationship(entry.Kind, entry.IsExternal, _arena.AsSpan(entry.TargetStart, entry.TargetLength));
     }
 
     /// <summary>Finds the first relationship of a kind.</summary>

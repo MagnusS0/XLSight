@@ -10,13 +10,13 @@ internal struct InlineItem
     /// <summary>The offset of the text in the buffer. For an item without text, the offset where it occurred.</summary>
     public int Start;
 
-    /// <summary>The length of the text in bytes. Zero for an item that is not text.</summary>
+    /// <summary>The length of the text in bytes. Zero for an item that is not text, except an image: the length of its target in bytes.</summary>
     public int Length;
 
-    /// <summary>For a link start: the offset of its destination in the auxiliary area of the buffer. For a note reference: the number of the note.</summary>
+    /// <summary>For a link start: the offset of its destination in the auxiliary area of the buffer. For an image: the offset of its alt text, which its target follows. For a note reference: the number of the note.</summary>
     public int AuxStart;
 
-    /// <summary>For a link start: the length of its destination in bytes.</summary>
+    /// <summary>For a link start: the length of its destination in bytes. For an image: the length of its alt text.</summary>
     public int AuxLength;
 
     /// <summary>The kind of the item.</summary>

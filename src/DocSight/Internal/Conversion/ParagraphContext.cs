@@ -68,6 +68,15 @@ internal struct ParagraphContext
     /// <summary>Recorder state: hard breaks since the last text, whether text came before them, and the splits they cause in anydoc.</summary>
     public int BreakRun, BreakSplits;
 
+    /// <summary>Recorder state: the letters and digits at the end of the alt text that was written last, for the entry about the space that follows it (MD-LNK-05).</summary>
+    public string? AltTail;
+
+    /// <summary>Recorder state: the word of anydoc that ends at the end of the buffer, and the words that DocSight writes instead, while the word holds a space (MD-LNK-05).</summary>
+    public string? GlueGlued, GlueSpaced;
+
+    /// <summary>Recorder state: the text at the end of the buffer was added by DocSight in place of text that anydoc drops, so it does not end the word of anydoc.</summary>
+    public bool GlueAddedAtEnd;
+
     /// <summary>Recorder state: whether text came before the hard breaks.</summary>
     public bool TextBeforeBreaks;
 
@@ -112,6 +121,10 @@ internal struct ParagraphContext
         BreakRun = 0;
         TextBeforeBreaks = false;
         BreakSplits = 0;
+        AltTail = null;
+        GlueGlued = null;
+        GlueSpaced = null;
+        GlueAddedAtEnd = false;
     }
 }
 

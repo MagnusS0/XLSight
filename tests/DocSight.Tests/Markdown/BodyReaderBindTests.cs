@@ -138,6 +138,8 @@ public sealed class BodyReaderBindTests
         ["_stashes"] = "document (the anchor text of each open story, created on first use)",
         ["_sawTextBox"] = "story (one bit for each story: the open drawing holds a text box)",
         ["_chainFeatures"] = "story (recorder, merge chain)",
+        ["_drawing"] = "story (the outermost drawing of the run; a drawing in a text box replaces it, and an outer drawing that holds a box writes nothing)",
+        ["_drawingText"] = "document (scratch: the alt text and the ProgID of the open drawing)",
 
         // Part-level: reset by Bind.
         ["_reader"] = "part",
