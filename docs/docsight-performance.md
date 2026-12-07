@@ -1,0 +1,139 @@
+# DocSight performance
+
+Measured on 2026-12-07 on an Intel Core i9-14900K (32 logical cores, 64 GB) running Linux, using
+Release builds with .NET 10.0.15 (SDK 10.0.115) and BenchmarkDotNet 0.15.8. The measured tree is
+`0b24046` plus the M1 work in progress. Peak RSS (resident set size) is the most physical memory
+the process held at one time. The other benchmarks in the repository measure XLSight; see
+[Performance](performance.md) for that methodology.
+
+The real documents come from the local corpus, not from the repository: the five documents with
+the largest `word/document.xml` parts from Zenodo and GOV.UK. Three of the Zenodo files are
+HBM4EU questionnaires (70, 55 and 22 MB of XML); the fourth is a 24 MB thesis with little
+redundancy; the GOV.UK file is 9 MB of collated minutes. All numbers keep the package in memory
+(or in the page cache for files), so they show CPU cost, not disk speed.
+
+## Lex and drive versus inflate
+
+Each document is converted three ways: inflate the part and discard it (the floor), inflate and
+run `XmlLexer` over it, and run `DocxMarkdown.Convert` into a discarding `IBufferWriter<byte>`.
+"XML MB/s" is the uncompressed size of `word/document.xml` divided by the mean time. The ratio is
+to inflate. Allocated includes the `ZipArchive` that every run opens.
+
+| Document (XML size) | Level | Mean | XML MB/s | Ratio | Allocated |
+|---|---|---:|---:|---:|---:|
+| HBM4EU (70 MB) | inflate | 38.9 ms | 1798 | 1.00 | 86.8 KB |
+| | lex | 69.5 ms | 1005 | 1.79 | 22.9 KB |
+| | convert | 118.9 ms | 588 | 3.06 | 220 KB |
+| HBM4EU (55 MB) | inflate | 32.5 ms | 1701 | 1.00 | 87.9 KB |
+| | lex | 57.6 ms | 960 | 1.77 | 24.0 KB |
+| | convert | 99.1 ms | 558 | 3.05 | 197 KB |
+| HBM4EU (22 MB) | inflate | 12.4 ms | 1765 | 1.00 | 87.4 KB |
+| | lex | 21.4 ms | 1020 | 1.73 | 23.5 KB |
+| | convert | 36.9 ms | 592 | 2.98 | 191 KB |
+| Thesis (24 MB) | inflate | 63.1 ms | 376 | 1.00 | 91.6 KB |
+| | lex | 63.7 ms | 373 | 1.01 | 28.8 KB |
+| | convert | 64.5 ms | 368 | 1.02 | 116 KB |
+| GOV.UK minutes (9 MB) | inflate | 2.0 ms | 4652 | 1.00 | 85.0 KB |
+| | lex | 8.9 ms | 1060 | 4.39 | 21.2 KB |
+| | convert | 22.4 ms | 422 | 11.03 | 502 KB |
+
+- On typical documents the lexer costs about 0.8 times inflate on top of inflate, and the full
+  conversion about 2 times inflate on top of it. Conversion runs at 420 to 590 MB/s of XML.
+- The thesis XML compresses only 1.5 to 1 (inflate runs at 376 MB/s), so every level is bound by
+  inflate. The GOV.UK XML compresses about 34 to 1, which makes inflate nearly free and
+  exposes the cost of lexing and conversion; its ratio is the worst case, not the typical one.
+- Convert allocates 0.1 to 0.5 MB per document of any size, against 5 to 70 MB of lexed XML.
+
+## Allocation per warm conversion
+
+One synthetic document grown by 5,000 times: 100, 10,000 and 500,000 two-run paragraphs, with a
+small table every 500 paragraphs. The source is 17 KB, 1.7 MB and 85 MB of XML. The benchmark
+converts from a `MemoryStream` into a discarding writer after three warmup iterations.
+
+| Body | Mean | Allocated |
+|---|---:|---:|
+| 100 paragraphs | 101 μs | 36.15 KB |
+| 10 k paragraphs | 9.27 ms | 36.15 KB |
+| 500 k paragraphs | 470 ms | 36.15 KB |
+
+Allocated is the same to the hundredth of a kilobyte. Buffers come from the pool, and nothing
+scales with the body. The 36 KB is the fixed cost of opening the package.
+
+## Peak RSS under 64 concurrent conversions
+
+`--rss` mode of the benchmark program starts 64 dedicated threads, releases them together from a
+barrier, and has each convert large files from disk with `DocxMarkdown.Convert(path, writer)`.
+Worker `i` converts file `(i + round) % n`, for 10 rounds: 640 conversions. The output goes to a
+discarding writer. A sampler thread records `VmRSS` every 20 ms, and the report prints `VmHWM`
+from `/proc/self/status`, which is the kernel's peak RSS.
+
+The runs happened inside a cgroup scope with a hard limit and no swap, so exceeding the limit
+would have killed the process:
+
+```bash
+export DOCSIGHT_BENCH_DOCX="/path/a.docx:/path/b.docx"          # real documents
+export DOCSIGHT_BENCH_ABUSE="/path/imagebomb.docx:/path/zipbomb.docx:/path/deepxml.docx"
+systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
+  --setenv=DOCSIGHT_BENCH_DOCX="$DOCSIGHT_BENCH_DOCX" \
+  --setenv=DOCSIGHT_BENCH_ABUSE="$DOCSIGHT_BENCH_ABUSE" \
+  dotnet benchmarks/DocSight.Benchmarks/bin/Release/net10.0/DocSight.Benchmarks.dll \
+  --rss --set real --parallel 64 --rounds 10
+```
+
+| Set | Limits | Peak RSS | Conversions | Unexpected failures | Throughput |
+|---|---|---:|---:|---:|---|
+| real, 5 files (172 MB of XML per round) | cgroup 256 MB | 129 MB | 640 | 0 | 119 conversions/s, 4.3 GB/s of XML |
+| real | cgroup 256 MB and `GCHeapHardLimit` 256 MB | 128 MB | 640 | 0 | 131 conversions/s, 4.7 GB/s |
+| real | `GCHeapHardLimit` 256 MB only | 122 MB | 640 | 0 | 152 conversions/s, 5.5 GB/s |
+| real | none | 110 MB (3 rounds) | 192 | 0 | 74 conversions/s |
+| abuse, 3 fixtures | cgroup 256 MB and `GCHeapHardLimit` 256 MB | 127 MB | 640 | 0 | 65 conversions/s |
+| real and abuse mixed | cgroup 256 MB and `GCHeapHardLimit` 256 MB | 139 MB | 640 | 0 | 77 conversions/s |
+
+The abuse fixtures are `imagebomb` (a 192 MB PNG in `word/media`), `zipbomb` (a 201 MB
+`document.xml` that compresses 1000 to 1) and `deepxml` (280 KB of deeply nested elements).
+`zipbomb` and `deepxml` fail with `DocSightException` of kind `LimitExceeded` (426 of 640
+conversions in the abuse run). `imagebomb` converts without error, because DocSight never
+inflates a media part, and it adds no memory. Peak RSS stays within 139 MB in every run.
+
+## Input stream kind: `MemoryStream` and `FileStream`
+
+64 concurrent conversions on the thread pool of one real document (`Task.Run` per conversion),
+output to `Stream.Null`, five iterations. "Async" is `ConvertAsync`. The package overloads read
+their input synchronously: `ConvertAsync` is asynchronous only for opening the package and
+for writing the output. `AsyncFileStream` opens the file with `FileOptions.Asynchronous`.
+
+| Method | 55 MB XML | 70 MB XML | Allocated (70 MB) |
+|---|---:|---:|---:|
+| `Convert` from `MemoryStream` (baseline) | 504 ms | 525 ms | 13.8 MB |
+| `Convert` from `FileStream` | 516 ms | 528 ms | 14.1 MB |
+| `ConvertAsync` from `MemoryStream` | 490 ms | 567 ms | 13.8 MB |
+| `ConvertAsync` from `FileStream` | 501 ms | 662 ms | 14.2 MB |
+| `ConvertAsync(path, ...)` | 466 ms | 572 ms | 14.2 MB |
+
+The differences are inside the noise (the error bars reach 100 to 460 ms on a shared machine).
+The aggregate is 64 documents in about 0.5 s, 8.5 GB/s of XML on 32 logical cores. Each
+conversion allocates about 215 KB. The numbers show three things:
+
+- A `FileStream` costs the same as a `MemoryStream` when the file is in the page cache, and it
+  does not hold the package in memory. Use it, or the path overloads, for large files.
+- `ConvertAsync` gives no throughput gain because its read path is synchronous by design. It
+  frees the calling thread only while the output stream is slow. It does not help against slow
+  input.
+- Every run here reads from the page cache. A cold disk or a network stream would read
+  synchronously on a pool thread in all five methods.
+
+## Reproduce
+
+```bash
+dotnet build benchmarks/DocSight.Benchmarks -c Release
+export DOCSIGHT_BENCH_DOCX="/path/a.docx:/path/b.docx"
+cd benchmarks/DocSight.Benchmarks
+dotnet bin/Release/net10.0/DocSight.Benchmarks.dll --filter "*LexerBenchmarks*"
+dotnet bin/Release/net10.0/DocSight.Benchmarks.dll --filter "*AllocationBenchmarks*"
+dotnet bin/Release/net10.0/DocSight.Benchmarks.dll --filter "*ConcurrentInputBenchmarks*"
+```
+
+`LexerBenchmarks` and `ConcurrentInputBenchmarks` have no cases, and BenchmarkDotNet skips them,
+when `DOCSIGHT_BENCH_DOCX` is unset. `AllocationBenchmarks` builds its documents in memory and needs no variable. Run the
+BenchmarkDotNet commands from the project directory: BenchmarkDotNet looks for the project file
+under the working directory.
