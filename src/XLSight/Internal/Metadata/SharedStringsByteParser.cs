@@ -62,8 +62,9 @@ internal static class SharedStringsByteParser
         public int InfoChunkOffset;
         public int TotalStrings;
 
-        // This array is rented from ArrayPool. EnsureStagingCapacity can replace it, so the
-        // owner must return this field's current array when parsing ends.
+        // The base array of StagingCapacity bytes comes from ArrayPool. A larger array is a
+        // plain allocation that holds one oversized entry, and DispatchSiElement releases it
+        // after the entry commits. The owner calls ReturnStagingBuffer when parsing ends.
         public byte[] StagingBuf;
         public int StagingLen;
 
@@ -94,10 +95,34 @@ internal static class SharedStringsByteParser
             }
 
             int size = (int)Math.Min(MaxStagingCapacity, Math.Max(required, (long)StagingBuf.Length * 2));
-            byte[] grown = ArrayPool<byte>.Shared.Rent(size);
+            byte[] grown = GC.AllocateUninitializedArray<byte>(size);
             StagingBuf.AsSpan(0, StagingLen).CopyTo(grown);
-            ArrayPool<byte>.Shared.Return(StagingBuf);
+            ReturnStagingBuffer();
             StagingBuf = grown;
+        }
+
+        /// <summary>
+        /// Replaces an oversized staging array with a pooled array of the base size.
+        /// Call this only between entries, when <see cref="StagingLen"/> is zero.
+        /// </summary>
+        public void ReleaseOversizedStaging()
+        {
+            if (StagingBuf.Length > StagingCapacity)
+            {
+                StagingBuf = ArrayPool<byte>.Shared.Rent(StagingCapacity);
+            }
+        }
+
+        /// <summary>
+        /// Returns the staging array to <see cref="ArrayPool{T}"/> if the array came from it.
+        /// The garbage collector reclaims an oversized array.
+        /// </summary>
+        public void ReturnStagingBuffer()
+        {
+            if (StagingBuf.Length <= StagingCapacity)
+            {
+                ArrayPool<byte>.Shared.Return(StagingBuf);
+            }
         }
 
         /// <summary>
@@ -245,7 +270,7 @@ internal static class SharedStringsByteParser
                 byte before = span[siIdx - 1];
                 int ltOff = (before == (byte)':') ? FindLtOffset(span, siIdx) : siIdx - 1;
                 buf.Advance(ltOff);
-                RefillKeepingPartialTag(buf);
+                RefillOrDropPartialTag(buf);
                 continue;
             }
 
@@ -280,6 +305,7 @@ internal static class SharedStringsByteParser
             ProcessSiContent(buf, state);
         }
         state.CommitEntry();
+        state.ReleaseOversizedStaging();
     }
 
     // Scans past the rest of an opening tag (any element, not just <si>), returning
@@ -346,7 +372,7 @@ internal static class SharedStringsByteParser
                 continue;
             }
 
-            if (ltIdx + 1 >= span.Length) { buf.Advance(ltIdx); RefillKeepingPartialTag(buf); continue; }
+            if (ltIdx + 1 >= span.Length) { buf.Advance(ltIdx); RefillOrDropPartialTag(buf); continue; }
 
             byte next = span[ltIdx + 1];
             if (next == (byte)'t')
@@ -367,7 +393,7 @@ internal static class SharedStringsByteParser
     private static void TryHandleTTag(
         ScanBuffer buf, ReadOnlySpan<byte> span, int ltIdx, ParseState state)
     {
-        if (ltIdx + 2 >= span.Length) { buf.Advance(ltIdx); RefillKeepingPartialTag(buf); return; }
+        if (ltIdx + 2 >= span.Length) { buf.Advance(ltIdx); RefillOrDropPartialTag(buf); return; }
         if (!IsTagNameBoundary(span[ltIdx + 2])) { buf.Advance(ltIdx + 2); return; }
 
         buf.Advance(ltIdx + 2);
@@ -616,7 +642,7 @@ internal static class SharedStringsByteParser
     // If Refill adds no bytes, the part ended inside the tag and the tag cannot complete.
     // The method then drops the tag. Every scan loop stops on IsExhausted, so the scan ends.
     // Without this step, a caller would retry the same partial tag forever.
-    private static void RefillKeepingPartialTag(ScanBuffer buf)
+    private static void RefillOrDropPartialTag(ScanBuffer buf)
     {
         if (!buf.Refill())
         {

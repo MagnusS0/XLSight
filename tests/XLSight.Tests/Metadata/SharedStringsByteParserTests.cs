@@ -494,14 +494,45 @@ public sealed class SharedStringsByteParserTests
         Assert.Throws<MalformedWorkbookException>(() => result.GetString(0));
     }
 
+    [Fact]
+    public void GetString_AfterOversizedEntryFailed_RethrowsForLaterIndexes()
+    {
+        string longText = new string('x', 17 * 1024 * 1024);
+        using var stream = Utf8($"<sst><si><t>first</t></si><si><t>{longText}</t></si><si><t>next</t></si></sst>");
+        SharedStringTable result = SharedStringsByteParser.Parse(stream);
+
+        Assert.Equal("first", result.GetString(0));
+        Assert.Throws<MalformedWorkbookException>(() => result.GetString(1));
+        Assert.Throws<MalformedWorkbookException>(() => result.GetString(1));
+        Assert.Throws<MalformedWorkbookException>(() => result.GetString(2));
+        Assert.Equal("first", result.GetString(0));
+    }
+
+    [Fact]
+    public void DispatchSiElement_AfterOversizedEntry_ReleasesGrownStagingBuffer()
+    {
+        string longText = new string('x', 1024 * 1024);
+        using var stream = Utf8($"<sst><si><t>{longText}</t></si><si><t>next</t></si></sst>");
+        var state = SharedStringsByteParser.StartParser(stream, out var buffer, out _);
+        using (buffer)
+        {
+            Assert.True(SharedStringsByteParser.FindNextSiCandidate(buffer));
+            SharedStringsByteParser.DispatchSiElement(buffer, state);
+
+            Assert.Equal(256 * 1024, state.StagingBuf.Length);
+            state.ReturnStagingBuffer();
+        }
+    }
+
     // A part can end inside a tag. The parser must keep the complete entries and stop,
     // because more data cannot arrive to complete the tag.
     [Theory]
-    [InlineData("<si")]
-    [InlineData("<si><t>x</t><")]
-    [InlineData("<si><t")]
-    [InlineData("<x:si")]
-    public async Task Parse_PartTruncatedInsideTag_KeepsCompleteEntries(string tail)
+    // An <si> that opened before the part ended counts as an entry.
+    [InlineData("<si", 1)]
+    [InlineData("<si><t>x</t><", 2)]
+    [InlineData("<si><t", 2)]
+    [InlineData("<x:si", 1)]
+    public async Task Parse_PartTruncatedInsideTag_KeepsCompleteEntries(string tail, int expectedCount)
     {
         int count = await Task.Run(() =>
         {
@@ -511,6 +542,6 @@ public sealed class SharedStringsByteParserTests
             return result.Count;
         }).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Assert.InRange(count, 1, 2);
+        Assert.Equal(expectedCount, count);
     }
 }
