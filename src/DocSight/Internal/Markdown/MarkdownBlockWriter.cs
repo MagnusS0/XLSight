@@ -109,13 +109,13 @@ internal sealed class MarkdownBlockWriter : IDisposable
     public void EnterTable()
     {
         _tableDepth++;
-        CloseList();
+        BreakList();
     }
 
     /// <summary>Marks the end of a table.</summary>
     public void ExitTable()
     {
-        CloseList();
+        BreakList();
         if (_tableDepth > 0 && --_tableDepth == 0)
         {
             _tableCounted = false;
@@ -136,7 +136,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
         _capture = null;
         _state = default;
         _blockStarted = false;
-        CloseList();
+        BreakList();
     }
 
     /// <summary>Stops the diversion and sends the logged units to the gate.</summary>
@@ -289,7 +289,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
         long offset = Position;
         if (opensTable)
         {
-            CloseList();
+            BreakList();
         }
 
         if (opensTable && Position > 0)
@@ -500,8 +500,12 @@ internal sealed class MarkdownBlockWriter : IDisposable
     /// </summary>
     public void ReportListShape() => _shape?.EndDocument(_recorder!);
 
-    // The run of list items ends: the sidecar compares it with the lists that anydoc builds (MD-LST-05).
-    private void CloseList()
+    /// <summary>
+    /// Ends the Markdown list that is open, so that the next list item starts a list of its own (MD-LST-08). A story, such as a text box,
+    /// calls this where it starts to write and where it ends: its lists do not continue the lists around it. The sidecar compares the run
+    /// of list items that ends here with the lists that anydoc builds (MD-LST-05).
+    /// </summary>
+    public void BreakList()
     {
         _listOpen = false;
         _shape?.EndRun(_recorder!);
@@ -612,7 +616,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
     {
         if (info.ListItem is not { } marker)
         {
-            CloseList();
+            BreakList();
             return;
         }
 

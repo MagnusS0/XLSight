@@ -12,9 +12,9 @@ internal sealed partial class BodyReader
 
     private readonly FieldStack _fields = new();
     private readonly ControlState[] _controls = new ControlState[OoxmlReader.MaxElementDepth + 1];
-    private readonly StringBuilder? _tocOurs;
-    private readonly StringBuilder? _tocAnydoc;
-    private readonly StringBuilder? _checkboxGlyph;
+    private StringBuilder? _tocOurs;
+    private StringBuilder? _tocAnydoc;
+    private StringBuilder? _checkboxGlyph;
 
     private byte[] _destination;
     private int _controlTop;

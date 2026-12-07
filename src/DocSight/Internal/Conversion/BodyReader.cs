@@ -44,7 +44,8 @@ internal sealed partial class BodyReader : IDisposable
 {
     private const RunToggles EmphasisMask = RunToggles.Bold | RunToggles.Italic | RunToggles.Strike;
 
-    // The most stories that can be open at once. The body is story 0. A marker slot exists for each.
+    // The most stories that can be open at once, not counting the body. The body is story 0 and the stories above it are 1 to
+    // MaxStoryDepth, so the tables that a story selects (marker slots, recorder scratch) have MaxStoryDepth + 1 entries.
     private const int MaxStoryDepth = 8;
 
     // Bits of the per-depth flags: what an element must undo when it ends.
@@ -53,6 +54,9 @@ internal sealed partial class BodyReader : IDisposable
     private const byte FlagToc = 4;
     private const byte FlagLink = 8;
     private const byte FlagContainer = 16;
+
+    // FlagRowDeleted (32) and FlagRowWrapped (64) are in BodyReader.Tables.cs.
+    private const byte FlagStory = 128;
 
     private OoxmlReader _reader = null!;
     private readonly StyleTable _styles;
@@ -82,7 +86,7 @@ internal sealed partial class BodyReader : IDisposable
     // The story that is read: 0 is the body. A story selects the marker slot. A later slice reads other stories.
     private const int BodyStory = 0;
 
-    // Recorder state for the current paragraph.
+    // Recorder state for the current paragraph. This field and the other recorder scratch fields point into the set of the current story (RecorderScratch.cs).
     private TextInsertions? _insertions;
 
     // The number of open ruby base elements.
@@ -110,11 +114,9 @@ internal sealed partial class BodyReader : IDisposable
         _destination = System.Buffers.ArrayPool<byte>.Shared.Rent(InlineBuffer.MaxDestinationBytes);
         if (recorder is not null)
         {
-            _insertions = new TextInsertions();
             _chainFeatures = [];
-            _tocOurs = new StringBuilder();
-            _tocAnydoc = new StringBuilder();
-            _checkboxGlyph = new StringBuilder();
+            _scratches = new RecorderScratch?[MaxStoryDepth + 1];
+            UseScratch(BodyStory);
         }
     }
 
@@ -156,6 +158,7 @@ internal sealed partial class BodyReader : IDisposable
         _fields.Reset();
         _para.Reset();
         _run.Reset();
+        ResetStories();
     }
 
     /// <summary>Gets a value indicating whether the output gate refused a unit, so reading stopped.</summary>
@@ -205,6 +208,7 @@ internal sealed partial class BodyReader : IDisposable
     {
         _tables.Dispose();
         _fields.Dispose();
+        DisposeStashes();
         byte[] destination = _destination;
         _destination = [];
         if (destination.Length > 0)
@@ -284,6 +288,13 @@ internal sealed partial class BodyReader : IDisposable
     {
         int depth = _reader.Depth;
         byte flags = _depthFlags[depth];
+        if ((flags & FlagStory) != 0)
+        {
+            // The end of a story does its own held flush and anchor clearing, in the order that the story needs.
+            LeaveStory(depth);
+            return;
+        }
+
         if (flags != 0)
         {
             EndFlaggedElement(flags);
@@ -613,7 +624,7 @@ internal sealed partial class BodyReader : IDisposable
                 ApplyNoBreakHyphen();
                 return Mode.Skip;
             default:
-                return Mode.Skip;
+                return StorySeam && Is(local, "txbxContent"u8) ? EnterStory() : Mode.Skip;
         }
     }
 
@@ -746,6 +757,13 @@ internal sealed partial class BodyReader : IDisposable
     private bool Accepts(ReadOnlySpan<byte> text)
     {
         EnsureRun();
+        if (_hiddenStories > 0)
+        {
+            // The anchor of an open story is not shown, so nothing in the story is (2.4 of the design).
+            RecordDropped(SuppressedRule(), text);
+            return false;
+        }
+
         if (_run.Value.IsHidden)
         {
             RecordDropped("MD-DOC-05", text);

@@ -21,6 +21,13 @@ namespace DocSight.Internal.Conversion;
 /// A nested field takes the space after the instruction of the field it is in, and gives it back when it
 /// ends. An instruction that does not fit is cut. A cut instruction makes no link.
 /// </para>
+/// <para>
+/// A story that starts inside a paragraph, such as a text box, sees an empty stack. <see cref="PushStory"/> sets a floor
+/// at the fields that are open. The fields of the story are above the floor, and every operation stops at the floor, so a
+/// field that is broken in the story cannot close, abandon or change a field of the paragraph around it.
+/// <see cref="PopStory"/> removes the fields of the story and restores the outer view. The cap of <see cref="MaxFields"/> and
+/// the arena are shared by all open stories.
+/// </para>
 /// </remarks>
 internal sealed class FieldStack : IDisposable
 {
@@ -36,20 +43,33 @@ internal sealed class FieldStack : IDisposable
     private int _instructionFrames;
     private int _rootAbandoned;
 
+    // The story view: the fields below _floor belong to an outer story. _arenaFloor is where the instruction bytes of
+    // the fields of this story start when the story has no field yet.
+    private int _floor;
+    private int _arenaFloor;
+
     /// <summary>Gets the number of open fields.</summary>
     public int Count => _count;
+
+    /// <summary>The state of the outer story that <see cref="PushStory"/> hides, and that <see cref="PopStory"/> restores.</summary>
+    /// <param name="Floor">The number of fields below the floor of the outer story.</param>
+    /// <param name="InstructionFrames">The number of fields of the outer story that are in the instruction state.</param>
+    /// <param name="RootAbandoned">The removed fields that the outer story counts below its first field.</param>
+    /// <param name="ArenaFloor">Where the instruction bytes of the outer story start.</param>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly record struct Mark(int Floor, int InstructionFrames, int RootAbandoned, int ArenaFloor);
 
     /// <summary>Gets a value indicating whether any open field is in the instruction state. Text is then not shown.</summary>
     public bool InInstruction => _instructionFrames > 0;
 
     /// <summary>Gets a value indicating whether an open field below the top field is in the instruction state.</summary>
-    public bool InInstructionBelowTop => _instructionFrames - (_count > 0 && !_frames[_count - 1].InResult ? 1 : 0) > 0;
+    public bool InInstructionBelowTop => _instructionFrames - (_count > _floor && !_frames[_count - 1].InResult ? 1 : 0) > 0;
 
     /// <summary>Gets the instruction of the top field.</summary>
-    public ReadOnlySpan<byte> TopInstruction => _count == 0 ? default : _arena.AsSpan(_frames[_count - 1].InstructionStart, _frames[_count - 1].InstructionLength);
+    public ReadOnlySpan<byte> TopInstruction => _count == _floor ? default : _arena.AsSpan(_frames[_count - 1].InstructionStart, _frames[_count - 1].InstructionLength);
 
     /// <summary>Gets a value indicating whether the instruction of the top field did not fit the arena.</summary>
-    public bool TopInstructionIsCut => _count > 0 && _frames[_count - 1].IsCut;
+    public bool TopInstructionIsCut => _count > _floor && _frames[_count - 1].IsCut;
 
     /// <summary>Forgets every open field, so that the stack starts a new part.</summary>
     public void Reset()
@@ -57,6 +77,34 @@ internal sealed class FieldStack : IDisposable
         _count = 0;
         _instructionFrames = 0;
         _rootAbandoned = 0;
+        _floor = 0;
+        _arenaFloor = 0;
+    }
+
+    /// <summary>
+    /// Starts the view of a story that begins inside the open fields. The story sees no field, and its first field takes the
+    /// instruction bytes after those of the top field of the outer story, so an instruction that is still collecting is not overwritten.
+    /// </summary>
+    /// <returns>The outer view, for <see cref="PopStory"/>.</returns>
+    public Mark PushStory()
+    {
+        var mark = new Mark(_floor, _instructionFrames, _rootAbandoned, _arenaFloor);
+        _arenaFloor = ArenaEnd;
+        _floor = _count;
+        _instructionFrames = 0;
+        _rootAbandoned = 0;
+        return mark;
+    }
+
+    /// <summary>Removes the fields of the story and restores the outer view. The fields of the outer story stay as they were.</summary>
+    /// <param name="mark">The value that <see cref="PushStory"/> returned.</param>
+    public void PopStory(Mark mark)
+    {
+        _count = _floor;
+        _floor = mark.Floor;
+        _instructionFrames = mark.InstructionFrames;
+        _rootAbandoned = mark.RootAbandoned;
+        _arenaFloor = mark.ArenaFloor;
     }
 
     /// <summary>Opens a field in the instruction state.</summary>
@@ -69,7 +117,7 @@ internal sealed class FieldStack : IDisposable
             throw new DocSightException(DocSightErrorKind.LimitExceeded, "Fields nest deeper than the field limit.");
         }
 
-        int start = _count == 0 ? 0 : _frames[_count - 1].InstructionStart + _frames[_count - 1].InstructionLength;
+        int start = ArenaEnd;
         _frames[_count++] = new Frame { InstructionStart = start, BeginParagraph = paragraphSerial };
         _instructionFrames++;
     }
@@ -77,7 +125,7 @@ internal sealed class FieldStack : IDisposable
     /// <summary>Adds instruction text to the top field. Text for a field in the result state, or for a removed field, is ignored.</summary>
     public void AppendInstruction(ReadOnlySpan<byte> text)
     {
-        if (_count == 0 || CurrentAbandoned > 0)
+        if (_count == _floor || CurrentAbandoned > 0)
         {
             return;
         }
@@ -103,7 +151,7 @@ internal sealed class FieldStack : IDisposable
     /// <returns>The kind of the field, or <see langword="null"/> when no field takes the <c>separate</c>.</returns>
     public FieldKind? Separate()
     {
-        if (_count == 0 || CurrentAbandoned > 0 || _frames[_count - 1].InResult)
+        if (_count == _floor || CurrentAbandoned > 0 || _frames[_count - 1].InResult)
         {
             return null;
         }
@@ -127,7 +175,7 @@ internal sealed class FieldStack : IDisposable
     /// <summary>Records that the link of every open field ended with the paragraph, so the end of the field has no link to close.</summary>
     public void ClearLinkMarks()
     {
-        for (int i = 0; i < _count; i++)
+        for (int i = _floor; i < _count; i++)
         {
             _frames[i].LinkOpened = false;
         }
@@ -139,7 +187,7 @@ internal sealed class FieldStack : IDisposable
     {
         if (CurrentAbandoned > 0)
         {
-            if (_count == 0)
+            if (_count == _floor)
             {
                 _rootAbandoned--;
             }
@@ -151,10 +199,10 @@ internal sealed class FieldStack : IDisposable
             return default;
         }
 
-        return _count == 0 ? default : PopTo(_count - 1);
+        return _count == _floor ? default : PopTo(_count - 1);
     }
 
-    /// <summary>Closes the field at <paramref name="index"/> and every field above it.</summary>
+    /// <summary>Closes the field at <paramref name="index"/> and every field above it. A field below the floor of the story stays open.</summary>
     /// <param name="index">The 0-based position of the field in the stack.</param>
     /// <returns>What the caller must undo.</returns>
     public FieldEnd PopTo(int index)
@@ -162,7 +210,7 @@ internal sealed class FieldStack : IDisposable
         int links = 0;
         int tocs = 0;
         int pageRefs = 0;
-        while (_count > index)
+        while (_count > index && _count > _floor)
         {
             ref Frame top = ref _frames[_count - 1];
             links += top.LinkOpened ? 1 : 0;
@@ -186,12 +234,12 @@ internal sealed class FieldStack : IDisposable
     /// <param name="paragraphSerial">The serial number of the paragraph that ends.</param>
     public void Abandon(int paragraphSerial)
     {
-        while (_count > 0 && !_frames[_count - 1].InResult && _frames[_count - 1].BeginParagraph == paragraphSerial)
+        while (_count > _floor && !_frames[_count - 1].InResult && _frames[_count - 1].BeginParagraph == paragraphSerial)
         {
             int carried = 1 + _frames[_count - 1].Abandoned;
             _instructionFrames--;
             _count--;
-            if (_count > 0)
+            if (_count > _floor)
             {
                 _frames[_count - 1].Abandoned += carried;
             }
@@ -214,7 +262,13 @@ internal sealed class FieldStack : IDisposable
         }
     }
 
-    private int CurrentAbandoned => _count == 0 ? _rootAbandoned : _frames[_count - 1].Abandoned;
+    private int CurrentAbandoned => _count == _floor ? _rootAbandoned : _frames[_count - 1].Abandoned;
+
+    // Where the instruction bytes of the next field start: after the instruction of the top field, or at the floor of the story.
+    private int ArenaEnd => ArenaEndBelow(_count);
+
+    private int ArenaEndBelow(int count) =>
+        count == _floor ? _arenaFloor : _frames[count - 1].InstructionStart + _frames[count - 1].InstructionLength;
 
     // The first word is the run of ASCII letters at the start of the instruction, after white space.
     private static FieldKind Classify(ReadOnlySpan<byte> instruction)

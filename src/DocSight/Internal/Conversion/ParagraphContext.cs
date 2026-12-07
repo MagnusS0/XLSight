@@ -44,6 +44,12 @@ internal struct ParagraphContext
     /// <summary>The slot in the marker table of the label that a numbered heading still has to write, or -1.</summary>
     public sbyte LabelSlot;
 
+    /// <summary>The paragraph has already written a block with its kind (heading level or list marker), so its later pieces are ordinary paragraphs.</summary>
+    public bool KindSpent;
+
+    /// <summary>A story inside the paragraph wrote a block, so the paragraph was split. It writes nothing when it has no visible text of its own.</summary>
+    public bool SplitDone;
+
     /// <summary>Recorder state: the paragraph has visible text.</summary>
     public bool Visible;
 
@@ -90,6 +96,8 @@ internal struct ParagraphContext
         Visible = false;
         MarkDeleted = false;
         TocDropped = false;
+        KindSpent = false;
+        SplitDone = false;
         BreakRun = 0;
         TextBeforeBreaks = false;
         BreakSplits = 0;

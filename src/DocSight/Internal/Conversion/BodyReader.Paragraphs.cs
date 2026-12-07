@@ -114,6 +114,12 @@ internal sealed partial class BodyReader
             _buffer.MoveAnchorsTo(_pendingAnchors);
         }
 
+        if (_para.SplitDone && !_buffer.HasVisibleContent())
+        {
+            // A story split the paragraph and no text of its own is left: it writes nothing, not even an empty list item (MD-SPC-01).
+            return;
+        }
+
         bool inCell = _tables.RoutesToCell;
 
         // An empty list item keeps its marker (MD-LST-10). A cell writes no marker for it.
@@ -122,12 +128,14 @@ internal sealed partial class BodyReader
             return;
         }
 
+        EnsureAnchorsWritten();
+
         if (_wrappedRows > 0 && _recorder is not null && _para.Visible)
         {
             _recorder.Added("MD-SPC-02", _buffer.Text);
         }
 
-        var info = new ParagraphInfo(headingLevel, ParagraphMarker);
+        ParagraphInfo info = _para.KindSpent ? new ParagraphInfo(0) : new ParagraphInfo(headingLevel, ParagraphMarker);
         if (!(inCell ? _tables.WriteParagraphEnd(_buffer, info) : _writer.WriteParagraphEnd(_buffer, info)))
         {
             Stopped = true;
@@ -139,6 +147,7 @@ internal sealed partial class BodyReader
     private bool Overflow(bool itemCapReached)
     {
         _insertions?.Clear();
+        EnsureAnchorsWritten();
         bool endsBlock = _mergesEarlierParagraphs;
         if (endsBlock)
         {
@@ -146,7 +155,7 @@ internal sealed partial class BodyReader
             ReportMergedParagraphs(_para.HeadingLevel);
         }
 
-        var info = new ParagraphInfo(_para.HeadingLevel, ParagraphMarker);
+        ParagraphInfo info = _para.KindSpent ? new ParagraphInfo(0) : new ParagraphInfo(_para.HeadingLevel, ParagraphMarker);
         if (_tables.RoutesToCell
             ? _tables.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock)
             : _writer.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock))

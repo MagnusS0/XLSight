@@ -66,6 +66,9 @@ internal sealed class InlineBuffer : IDisposable
     // After an anchor, the next text starts a new item, so that the anchor sits between two items.
     private bool _startNewItem;
 
+    private int _totalItemAppends;
+    private int _totalAuxBytes;
+
     /// <summary>Creates a buffer that holds at most <paramref name="textCapacity"/> bytes of text.</summary>
     /// <param name="textCapacity">The capacity in bytes. At least 16, so that any code point fits.</param>
     /// <param name="maxItems">The most items. At least <see cref="MinItemCapacity"/>. Tests use a small value to reach the cap without large input.</param>
@@ -85,6 +88,21 @@ internal sealed class InlineBuffer : IDisposable
 
     /// <summary>Gets the number of items.</summary>
     public int ItemCount => _itemCount;
+
+    /// <summary>
+    /// Gets the bytes of text that were appended since the last <see cref="Clear"/>. A piece that removes a prefix does not
+    /// reduce the count, so it depends on the document and never on the capacity of the buffer.
+    /// </summary>
+    public int TotalTextBytes { get; private set; }
+
+    /// <summary>
+    /// Gets the number of items that the append methods created since the last <see cref="Clear"/>. Text that extends an item
+    /// and the item that a split creates are not counted. A piece does not reduce the count.
+    /// </summary>
+    public int TotalItemAppends => _totalItemAppends;
+
+    /// <summary>Gets the bytes of link destinations and anchor names that were appended since the last <see cref="Clear"/>. A piece does not reduce the count.</summary>
+    public int TotalAuxBytes => _totalAuxBytes;
 
     /// <summary>Gets the text of all items.</summary>
     public ReadOnlySpan<byte> Text => _text.AsSpan(0, TextLength);
@@ -115,10 +133,13 @@ internal sealed class InlineBuffer : IDisposable
 
     private int AuxLength { get; set; }
 
-    /// <summary>Removes all items, text, anchors and link state.</summary>
+    /// <summary>Removes all items, text, anchors and link state, and sets the cumulative counts to zero.</summary>
     public void Clear()
     {
         TextLength = 0;
+        TotalTextBytes = 0;
+        _totalItemAppends = 0;
+        _totalAuxBytes = 0;
         _itemCount = 0;
         AuxLength = 0;
         _anchorCount = 0;
@@ -178,9 +199,11 @@ internal sealed class InlineBuffer : IDisposable
         else
         {
             AddItem(new InlineItem { Start = TextLength, Length = count, Kind = InlineKind.Text, Style = style });
+            _totalItemAppends++;
         }
 
         TextLength += count;
+        TotalTextBytes += count;
         return count;
     }
 
@@ -206,6 +229,7 @@ internal sealed class InlineBuffer : IDisposable
 
         int auxStart = AppendAux(destination);
         AddItem(new InlineItem { Start = TextLength, Kind = InlineKind.LinkStart, AuxStart = auxStart, AuxLength = destination.Length, Flags = flags });
+        _totalItemAppends++;
         _linkOpen = true;
         _openLinkItem = _itemCount - 1;
         return true;
@@ -430,6 +454,60 @@ internal sealed class InlineBuffer : IDisposable
         return false;
     }
 
+    /// <summary>
+    /// Moves everything that the buffer holds to <paramref name="destination"/> and empties this buffer: text, items, anchors,
+    /// link state (also a link that continues from an earlier piece) and the cumulative counts. A buffer that is moved out and
+    /// moved back renders the same bytes as one that never moved. The content of <paramref name="destination"/> is lost.
+    /// </summary>
+    /// <param name="destination">A buffer whose capacity is at least the content of this buffer.</param>
+    /// <exception cref="InvalidOperationException">The text or the items do not fit the capacity of <paramref name="destination"/>.</exception>
+    public void MoveTo(InlineBuffer destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (ReferenceEquals(this, destination))
+        {
+            return;
+        }
+
+        if (TextLength > destination._textCapacity || _itemCount > destination._maxItems)
+        {
+            throw new InvalidOperationException("The paragraph buffer content does not fit the destination buffer.");
+        }
+
+        destination.Clear();
+        destination.EnsureTextCapacity(TextLength);
+        _text.AsSpan(0, TextLength).CopyTo(destination._text);
+        destination.TextLength = TextLength;
+
+        destination.EnsureItemCapacity(_itemCount);
+        _items.AsSpan(0, _itemCount).CopyTo(destination._items);
+        destination._itemCount = _itemCount;
+
+        destination.EnsureAuxCapacity(AuxLength);
+        _aux.AsSpan(0, AuxLength).CopyTo(destination._aux);
+        destination.AuxLength = AuxLength;
+
+        _anchors.AsSpan(0, _anchorCount).CopyTo(destination._anchors);
+        destination._anchorCount = _anchorCount;
+
+        destination._linkOpen = _linkOpen;
+        destination._openLinkItem = _openLinkItem;
+        destination._startNewItem = _startNewItem;
+        destination._hasContinuedLink = _hasContinuedLink;
+        if (_hasContinuedLink)
+        {
+            destination._continued ??= ArrayPool<byte>.Shared.Rent(MaxDestinationBytes);
+            _continued.AsSpan(0, _continuedLength).CopyTo(destination._continued);
+            destination._continuedLength = _continuedLength;
+            destination._continuedFlags = _continuedFlags;
+        }
+
+        destination.TotalTextBytes = TotalTextBytes;
+        destination._totalItemAppends = _totalItemAppends;
+        destination._totalAuxBytes = _totalAuxBytes;
+        Clear();
+    }
+
     /// <summary>Copies the names of all anchors to <paramref name="names"/> and removes the anchors.</summary>
     /// <param name="names">The store that takes the names.</param>
     public void MoveAnchorsTo(PendingAnchors names)
@@ -504,6 +582,7 @@ internal sealed class InlineBuffer : IDisposable
         }
 
         AddItem(new InlineItem { Start = TextLength, Kind = kind, Flags = flags });
+        _totalItemAppends++;
         return true;
     }
 
@@ -523,6 +602,32 @@ internal sealed class InlineBuffer : IDisposable
         _startNewItem = false;
     }
 
+    private void EnsureItemCapacity(int needed)
+    {
+        if (needed <= _items.Length)
+        {
+            return;
+        }
+
+        InlineItem[] larger = ArrayPool<InlineItem>.Shared.Rent(Math.Min(_maxItems, Math.Max(_items.Length * 2, needed)));
+        _items.AsSpan(0, _itemCount).CopyTo(larger);
+        ArrayPool<InlineItem>.Shared.Return(_items);
+        _items = larger;
+    }
+
+    private void EnsureAuxCapacity(int needed)
+    {
+        if (needed <= _aux.Length)
+        {
+            return;
+        }
+
+        byte[] larger = ArrayPool<byte>.Shared.Rent(Math.Min(AuxCapacity, Math.Max(_aux.Length * 2, needed)));
+        _aux.AsSpan(0, AuxLength).CopyTo(larger);
+        ArrayPool<byte>.Shared.Return(_aux);
+        _aux = larger;
+    }
+
     private int AppendAux(ReadOnlySpan<byte> bytes)
     {
         int needed = AuxLength + bytes.Length;
@@ -537,6 +642,7 @@ internal sealed class InlineBuffer : IDisposable
         int start = AuxLength;
         bytes.CopyTo(_aux.AsSpan(start));
         AuxLength = needed;
+        _totalAuxBytes += bytes.Length;
         return start;
     }
 

@@ -61,6 +61,7 @@ internal sealed partial class BodyReader
         {
             case RoleTable:
                 FlushHeldParagraphs();
+                EnsureAnchorsWritten();
                 _tables.BeginTable();
                 break;
             case RoleRow:

@@ -47,13 +47,14 @@ internal sealed partial class BodyReader
     // takes no number (MD-SPC-04). A heading keeps its heading rules and gets a label when its format is ordered (MD-BLK-04).
     private void ResolveNumbering()
     {
-        if (_para.NumberingResolved || _para.MarkDeleted)
+        if (_para.NumberingResolved || _para.MarkDeleted || _hiddenStories > 0)
         {
+            // A paragraph in a story that is not shown steps no counter.
             return;
         }
 
         _para.NumberingResolved = true;
-        int slot = BodyStory;
+        int slot = _storyTop;
         ListItemMarker? slotMarker = _markers?[slot];
         ListItemMarker? marker = _numbering.Resolve(_para.DirectNumId, _para.DirectLevel, _styles.EffectiveParagraphStyle(_para.Style), ref slotMarker);
         if (_recorder is not null)
@@ -66,7 +67,7 @@ internal sealed partial class BodyReader
             return;
         }
 
-        _markers ??= new ListItemMarker?[MaxStoryDepth];
+        _markers ??= new ListItemMarker?[MaxStoryDepth + 1];
         _markers[slot] = marker;
         if (_para.HeadingLevel == 0)
         {
@@ -96,8 +97,7 @@ internal sealed partial class BodyReader
                 marker?.Kind == MarkerKind.Literal,
                 marker is null ? string.Empty : Encoding.UTF8.GetString(marker.Label),
                 anydoc);
-        _snippet ??= new StringBuilder();
-        _snippet.Clear();
+        _snippet!.Clear();
     }
 
     // The first words of the item text. They tie the label to its item in the sidecar entry, so the entry is found in both outputs.

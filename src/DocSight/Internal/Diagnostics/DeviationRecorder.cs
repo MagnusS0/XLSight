@@ -61,6 +61,9 @@ internal sealed class DeviationRecorder : IDisposable
     /// <summary>Reports that DocSight appended visible text, which ends the joining of dropped spans.</summary>
     public void VisibleText() => FlushPending(feature: null, delta: 0);
 
+    /// <summary>Ends the joining of dropped spans without reporting text. A story break calls it, so that a dropped span before the break does not join one after it.</summary>
+    public void EndSpan() => FlushPending(feature: null, delta: 0);
+
     /// <summary>
     /// Ends a paragraph. A paragraph that lost all its text to dropped spans also changes a block count,
     /// which the last pending entry carries.
