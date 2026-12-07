@@ -494,6 +494,33 @@ public sealed class SharedStringsByteParserTests
         Assert.Throws<MalformedWorkbookException>(() => result.GetString(0));
     }
 
+    [Theory]
+    [InlineData("&amp;")]
+    [InlineData("&#65;")]
+    [InlineData("&#xE9;")]
+    [InlineData("&unknown;")]
+    [InlineData("&")]
+    public void Parse_EntryDecodingToMaximumStagingSize_KeepsEntry(string entity)
+    {
+        // The entity decodes to the last bytes of a maximum-size entry.
+        const int maxSize = 16 * 1024 * 1024;
+        string decoded = entity switch
+        {
+            "&amp;" => "&",
+            "&#65;" => "A",
+            "&#xE9;" => "\u00E9",
+            _ => entity,
+        };
+        int padding = maxSize - Encoding.UTF8.GetByteCount(decoded);
+        using var stream = Utf8($"<sst><si><t>{new string('x', padding)}{entity}</t></si></sst>");
+        SharedStringTable result = SharedStringsByteParser.Parse(stream);
+
+        string text = result.GetString(0);
+
+        Assert.Equal(maxSize, Encoding.UTF8.GetByteCount(text));
+        Assert.EndsWith(decoded, text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void GetString_AfterOversizedEntryFailed_RethrowsForLaterIndexes()
     {

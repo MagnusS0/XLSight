@@ -573,11 +573,11 @@ internal static class SharedStringsByteParser
         var window = span.Length > 16 ? span.Slice(0, 16) : span;
         int semi   = window.IndexOf((byte)';');
 
-        // Worst case is an unknown entity copied verbatim: '&' + body (at most 15) + ';'.
-        state.EnsureStagingCapacity(window.Length + 2);
-
+        // Each branch reserves only the bytes it writes, so an entry that decodes to exactly
+        // the maximum staging size is accepted.
         if (semi <= 0)
         {
+            state.EnsureStagingCapacity(1);
             state.StagingBuf[state.StagingLen++] = (byte)'&';
             return;
         }
@@ -586,14 +586,16 @@ internal static class SharedStringsByteParser
 
         if (body.Length > 0 && body[0] == (byte)'#')
         {
-            WriteNumericRef(body.Slice(1), state.StagingBuf, ref state.StagingLen);
+            WriteNumericRef(body.Slice(1), state);
         }
         else if (TryDecodeNamedEntity(body, out byte ch))
         {
+            state.EnsureStagingCapacity(1);
             state.StagingBuf[state.StagingLen++] = ch;
         }
         else
         {
+            state.EnsureStagingCapacity(body.Length + 2);
             state.StagingBuf[state.StagingLen++] = (byte)'&';
             body.CopyTo(state.StagingBuf.AsSpan(state.StagingLen));
             state.StagingLen += body.Length;
@@ -614,7 +616,7 @@ internal static class SharedStringsByteParser
         return false;
     }
 
-    private static void WriteNumericRef(ReadOnlySpan<byte> digits, byte[] buf, ref int offset)
+    private static void WriteNumericRef(ReadOnlySpan<byte> digits, ParseState state)
     {
         bool hex = digits.Length > 0 && (digits[0] == (byte)'x' || digits[0] == (byte)'X');
         ReadOnlySpan<byte> numPart = hex ? digits.Slice(1) : digits;
@@ -630,10 +632,8 @@ internal static class SharedStringsByteParser
 
         if (!Rune.TryCreate(codepoint, out Rune rune)) { return; }
 
-        Span<byte> utf8 = stackalloc byte[4];
-        int written = rune.EncodeToUtf8(utf8);
-        utf8.Slice(0, written).CopyTo(buf.AsSpan(offset));
-        offset += written;
+        state.EnsureStagingCapacity(rune.Utf8SequenceLength);
+        state.StagingLen += rune.EncodeToUtf8(state.StagingBuf.AsSpan(state.StagingLen));
     }
 
     // ── Shared helpers ────────────────────────────────────────────────────────
