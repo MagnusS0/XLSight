@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Buffers.Text;
 using System.Runtime.InteropServices;
 using System.Text;
+using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Styles;
 
 namespace DocSight.Internal.Markdown;
@@ -78,6 +79,11 @@ internal sealed class InlineRenderer : IDisposable
     // An anchor was written at the start of the output line, and no text has followed it yet.
     private bool _anchorStartsLine;
 
+    // The emphasis markers that the pass wrote, and the index of the run that is rendered, which owns the markers it writes (MD-INL-10).
+    private EmphasisMarker[] _markers = ArrayPool<EmphasisMarker>.Shared.Rent(64);
+    private int _markerCount;
+    private int _owner;
+
     /// <summary>What the renderer remembers between the pieces of one paragraph.</summary>
     [StructLayout(LayoutKind.Auto)]
     internal struct State
@@ -146,14 +152,174 @@ internal sealed class InlineRenderer : IDisposable
     {
         _forceBold = state.ForceBold;
         _isLastPiece = isLastPiece;
+        int count = Normalize(buffer, itemCount);
+        State initial = state;
+        int start = unit.Length;
+        MarkupTally.Counts? tally = unit.Tally?.Snapshot();
+        Neighbour before = initial.LineHasContent
+            ? (initial.AfterReference ? Neighbour.Punctuation : Neighbour.Word)
+            : (context == InlineContext.Cell && initial.CellBefore == (byte)'>' ? Neighbour.Punctuation : Neighbour.Space);
+        Neighbour after = isLastPiece ? Neighbour.Space : Neighbour.Word;
+
+        // The markers are tested on the bytes that were written. A marker that cannot flank makes its run take the next repair, and the piece is written
+        // again (MD-INL-10). Every repair removes emphasis or moves punctuation out, so the loop ends; the last resort is a piece without emphasis.
+        for (int attempt = 0; ; attempt++)
+        {
+            RenderPass(buffer, itemCount, count, isLastPiece, context, ref state, unit);
+            bool vanished = DropEmphasisThatVanished(count);
+            bool markersWork = _markerCount == 0 || EmphasisCheck.Check(unit.Written, start, before, after, _markers.AsSpan(0, _markerCount));
+            if (!vanished && markersWork)
+            {
+                return;
+            }
+
+            if (!markersWork && (attempt >= MaxRepairPasses || !RepairFailedRuns(buffer.Text, count)))
+            {
+                DropAllEmphasis(count);
+            }
+
+            count = MergeAdjacentRuns(count);
+            AssignAhead(buffer, count);
+            unit.Shrink(unit.Length - start);
+            state = initial;
+            if (tally is { } counts)
+            {
+                unit.Tally!.Restore(counts);
+            }
+        }
+    }
+
+    // Gives each run that owns a marker which failed its next repair (MD-INL-10): first its edge punctuation moves out of the markers, then a struck run keeps only
+    // its strike, then the run loses all emphasis. Returns false when no run had a repair left.
+    private bool RepairFailedRuns(ReadOnlySpan<byte> text, int count)
+    {
+        for (int i = 0; i < _markerCount; i++)
+        {
+            if (_markers[i].Failed)
+            {
+                _runs[_markers[i].Owner].Failed = true;
+            }
+        }
+
+        bool repaired = false;
+        for (int i = 0; i < count; i++)
+        {
+            ref Run run = ref _runs[i];
+            if (!run.Failed)
+            {
+                continue;
+            }
+
+            run.Failed = false;
+            repaired |= NextRepair(ref run, text);
+        }
+
+        return repaired;
+    }
+
+    private static bool NextRepair(ref Run run, ReadOnlySpan<byte> text)
+    {
+        while (run.Repair < 3)
+        {
+            run.Repair++;
+            switch (run.Repair)
+            {
+                case 1 when !run.ForcePeel && HasEdgePunctuation(text.Slice(run.Start, run.Length)):
+                    run.ForcePeel = true;
+                    return true;
+                case 2 when (run.Style & RunToggles.Strike) != RunToggles.None && run.Style != RunToggles.Strike:
+                    run.Style = RunToggles.Strike;
+                    return true;
+                case 3:
+                    run.Style = RunToggles.None;
+                    return true;
+                default:
+                    break;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasEdgePunctuation(ReadOnlySpan<byte> text)
+    {
+        ReadOnlySpan<byte> core = text[IndexOfNonWhiteSpace(text)..];
+        core = core[..LastIndexOfNonWhiteSpaceEnd(core)];
+        if (core.IsEmpty)
+        {
+            return false;
+        }
+
+        Rune.DecodeFromUtf8(core, out Rune first, out _);
+        return IsPunctuation(first) || EndsWithPunctuation(core, out _);
+    }
+
+    // A run whose text all left the markers (it was only punctuation) writes no emphasis: it is plain text, and the runs next to it must be escaped as text next to text. Returns true when there is such a run.
+    private bool DropEmphasisThatVanished(int count)
+    {
+        bool vanished = false;
+        for (int i = 0; i < count; i++)
+        {
+            if (_runs[i].Vanished)
+            {
+                _runs[i].Vanished = false;
+                _runs[i].Style = RunToggles.None;
+                vanished = true;
+            }
+        }
+
+        return vanished;
+    }
+
+    // Runs that a repair left with the same style are one run, as in Normalize: the escaping of text next to text must see it as text (MD-INL-03).
+    private int MergeAdjacentRuns(int count)
+    {
+        int kept = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (kept > 0
+                && _runs[i].Kind == RunKind.Text
+                && _runs[kept - 1].Kind == RunKind.Text
+                && _runs[i].Style == _runs[kept - 1].Style
+                && _runs[kept - 1].Start + _runs[kept - 1].Length == _runs[i].Start)
+            {
+                ref Run previous = ref _runs[kept - 1];
+                previous.Length += _runs[i].Length;
+                previous.EndItem = _runs[i].EndItem;
+                previous.WhiteSpaceOnly &= _runs[i].WhiteSpaceOnly;
+                previous.Repair = Math.Max(previous.Repair, _runs[i].Repair);
+                previous.ForcePeel |= _runs[i].ForcePeel;
+                continue;
+            }
+
+            _runs[kept++] = _runs[i];
+        }
+
+        return kept;
+    }
+
+    private void DropAllEmphasis(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            _runs[i].Style = RunToggles.None;
+            _runs[i].Repair = 3;
+        }
+    }
+
+    // The most times that a piece is written again for the repair of its emphasis, before every run in it loses its emphasis.
+    private const int MaxRepairPasses = 6;
+
+    private void RenderPass(InlineBuffer buffer, int itemCount, int count, bool isLastPiece, InlineContext context, ref State state, UnitBuffer unit)
+    {
         _pieceStart = unit.Length;
+        _markerCount = 0;
         _stackCount = 0;
         _refEnd = state.AfterReference ? unit.Length : -1;
         _refLeading = state.AfterLeadingReference;
         _markerEnd = state.AfterMarker != 0 ? unit.Length : -1;
         _markerChar = state.AfterMarker;
         _anchorStartsLine = false;
-        int count = Normalize(buffer, itemCount);
         var anchors = new AnchorCursor(buffer.Anchors, buffer.Aux) { InTableCell = context == InlineContext.Cell };
         _openRun = -1;
         for (int i = 0; i < count; i++)
@@ -164,6 +330,7 @@ internal sealed class InlineRenderer : IDisposable
                 _anchorStartsLine = true;
             }
 
+            _owner = i;
             i = RenderRun(i, count, buffer, context, ref state, unit, ref anchors);
         }
 
@@ -263,9 +430,10 @@ internal sealed class InlineRenderer : IDisposable
 
         // An anchor that the renderer writes next is a non-space character (MD-LNK-04).
         bool nextIsAnchor = anchors.FollowsRun(run.EndItem, hasNext ? _runs[index + 1].FirstItem : int.MaxValue);
-        var trailing = new Trailing(nextIsStyled || continuesInNextPiece, nextIsBreak || nextIsMarkup || nextIsAnchor || continuesInNextPiece, continuesInNextPiece)
+        bool breakWrites = nextIsBreak && BreakIsFollowedByContent(index + 1, count);
+        var trailing = new Trailing(nextIsStyled || continuesInNextPiece, breakWrites || nextIsMarkup || nextIsAnchor || continuesInNextPiece, continuesInNextPiece || (nextIsStyled && next == RunKind.Text))
         {
-            EndsLine = (hasNext ? nextIsBreak : _isLastPiece) && !nextIsAnchor,
+            EndsLine = EndsOutputLine(index, count, context) && !nextIsAnchor,
             Ahead = run.Ahead,
         };
 
@@ -286,8 +454,37 @@ internal sealed class InlineRenderer : IDisposable
             NextStyle = nextIsStyledText ? _runs[index + 1].Style : RunToggles.None,
             NextTextStartsWithBoundary = nextTextStartsWithBoundary,
             EndsWithBoundary = !hasNext ? _isLastPiece : next != RunKind.Text || nextTextStartsWithBoundary,
+            // An anchor between the two runs is written first, and it is not white space.
+            NextStartsWithSpace = !nextIsAnchor && ((nextIsStyledText && nextTextStartsWithWhiteSpace) || (hasNext && next == RunKind.LinkStart && _runs[index + 1].BeforeLength > 0)),
         };
         RenderText(text, run, context, trailing, _openRun >= 0, ref state, unit, ref anchors);
+    }
+
+    // Whether the text of the run at index is the last thing on its output line: the paragraph ends, or a hard break follows, with only white space in between.
+    private bool EndsOutputLine(int index, int count, InlineContext context)
+    {
+        int following = index + 1;
+        while (following < count && _runs[following].Kind == RunKind.Text && _runs[following].WhiteSpaceOnly)
+        {
+            following++;
+        }
+
+        return following < count ? _runs[following].Kind == RunKind.Break && context != InlineContext.Heading : _isLastPiece;
+    }
+
+    // A hard break is written only when content follows it (MD-BLK-08): text, a check box, an image or a note reference. White space and further breaks are not content.
+    private bool BreakIsFollowedByContent(int breakIndex, int count)
+    {
+        for (int i = breakIndex + 1; i < count; i++)
+        {
+            Run run = _runs[i];
+            if ((run.Kind == RunKind.Text && !run.WhiteSpaceOnly) || run.Kind is RunKind.Checkbox or RunKind.Image or RunKind.NoteRef)
+            {
+                return true;
+            }
+        }
+
+        return !_isLastPiece;
     }
 
     /// <summary>Returns the pooled arrays.</summary>
@@ -305,6 +502,13 @@ internal sealed class InlineRenderer : IDisposable
         if (urlText.Length > 0)
         {
             ArrayPool<byte>.Shared.Return(urlText);
+        }
+
+        EmphasisMarker[] markers = _markers;
+        _markers = [];
+        if (markers.Length > 0)
+        {
+            ArrayPool<EmphasisMarker>.Shared.Return(markers);
         }
     }
 
@@ -337,7 +541,6 @@ internal sealed class InlineRenderer : IDisposable
         // The openers of a table cell carry from one block to the next. Link text is closed before the next block, so it neither reads nor adds to them.
         Delims scratch = Delims.None;
         ref Delims carry = ref (inLabel || context != InlineContext.Cell ? ref scratch : ref state.CellCarry);
-        bool atLineStart = !state.LineHasContent;
         bool anchorStartsLine = _anchorStartsLine;
         _anchorStartsLine = false;
         bool afterBreak = state.PendingBreak && context == InlineContext.Block;
@@ -360,13 +563,14 @@ internal sealed class InlineRenderer : IDisposable
                 AfterMarker: unit.Length == _markerEnd ? _markerChar : (byte)0,
                 EndsLine: trailing.EndsLine,
                 AfterBreak: afterBreak,
-                Before: before);
+                Before: before,
+                TrailingSpace: trailing.NextStartsWithSpace);
             MarkdownEscaper.Escape(text, context, options, unit, ref anchors, offset, ref carry);
             state.LineHasContent |= hasContent;
             return;
         }
 
-        RenderStyledRun(text, offset, run.Style, context, trailing, inLabel, atLineStart, unit, ref anchors, ref carry);
+        RenderStyledRun(text, offset, run.Style, run.ForcePeel, context, trailing, inLabel, !state.LineHasContent && !(anchorStartsLine && !afterBreak), unit, ref anchors, ref carry);
         state.LineHasContent = true;
     }
 
@@ -379,6 +583,7 @@ internal sealed class InlineRenderer : IDisposable
         ReadOnlySpan<byte> text,
         int offset,
         RunToggles style,
+        bool forcePeel,
         InlineContext context,
         Trailing trailing,
         bool inLabel,
@@ -405,7 +610,7 @@ internal sealed class InlineRenderer : IDisposable
         int opened = CollectOpenings(style, toOpen);
 
         bool prevBoundary = coreStart > 0 || (unit.Length > _pieceStart ? PreviousIsBoundary(unit) : atLineStart);
-        int startWidth = opened > 0 && !prevBoundary ? PunctuationWidthAtStart(core) : 0;
+        int startWidth = opened > 0 && (forcePeel || !prevBoundary) ? PunctuationWidthAtStart(core) : 0;
         ReadOnlySpan<byte> peeledStart = core[..startWidth];
         core = core[startWidth..];
         coreOffset += startWidth;
@@ -415,7 +620,7 @@ internal sealed class InlineRenderer : IDisposable
         int keep = trailing.Joins && tail.IsEmpty ? CountKept(trailing.NextStyle, total, carriedIn, toOpen) : 0;
         ReadOnlySpan<byte> peeledEnd = default;
         int peeledEndOffset = 0;
-        if (total > keep && tail.IsEmpty && !EndFlanks(trailing, keep, total, carriedIn, toOpen) && !core.IsEmpty && EndsWithPunctuation(core, out int endWidth))
+        if (total > keep && tail.IsEmpty && (forcePeel || !EndFlanks(trailing, keep, total, carriedIn, toOpen)) && !core.IsEmpty && EndsWithPunctuation(core, out int endWidth))
         {
             int keptLength = LastIndexOfNonWhiteSpaceEnd(core[..^endWidth]);
             peeledEnd = core[keptLength..];
@@ -423,23 +628,89 @@ internal sealed class InlineRenderer : IDisposable
             core = core[..keptLength];
         }
 
+        bool lineStart = atLineStart && coreStart == 0;
         if (!peeledStart.IsEmpty)
         {
-            MarkdownEscaper.Escape(peeledStart, context, peeledOptions, unit, ref anchors, coreOffset - peeledStart.Length, ref carry);
+            EscapeOptions startOptions = PeeledOptions(peeledOptions, lineStart, trailing.EndsLine && core.IsEmpty && peeledEnd.IsEmpty, unit);
+            if (core.IsEmpty && peeledEnd.IsEmpty)
+            {
+                // Nothing else is written for the run: what follows is its white space, or the next run.
+                startOptions = startOptions with
+                {
+                    TrailingActive = tail.IsEmpty && trailing.Active,
+                    TrailingNonSpace = tail.IsEmpty && trailing.NonSpace,
+                    TrailingSpace = !tail.IsEmpty || trailing.NextStartsWithSpace,
+                };
+            }
+
+            MarkdownEscaper.Escape(peeledStart, context, startOptions, unit, ref anchors, coreOffset - peeledStart.Length, ref carry);
         }
 
+        _runs[_owner].Vanished = core.IsEmpty;
+        WriteMarkedText(core, coreOffset, toOpen[..opened], keep, context, options, unit, ref anchors, ref carry);
+
+        EscapeOptions endOptions = PeeledOptions(peeledOptions, lineStart && peeledStart.IsEmpty && core.IsEmpty, trailing.EndsLine, unit);
+        WriteEndOfStyledRun(peeledEnd, peeledEndOffset, tail, context, endOptions, unit, ref anchors, ref carry);
+    }
+
+    // Writes the text of a run between its markers. A run with nothing left to emphasize loses its own markers, and keeps only the markers that the next run shares.
+    private void WriteMarkedText(
+        ReadOnlySpan<byte> core,
+        int coreOffset,
+        scoped ReadOnlySpan<RunToggles> toOpen,
+        int keep,
+        InlineContext context,
+        in EscapeOptions options,
+        UnitBuffer unit,
+        ref AnchorCursor anchors,
+        ref Delims carry)
+    {
         if (core.IsEmpty)
         {
-            // Nothing is left to emphasize. The run loses its own markers, and keeps only the markers that the next run shares.
             CloseStack(keep, unit);
-        }
-        else
-        {
-            OpenMarkers(toOpen[..opened], unit);
-            MarkdownEscaper.Escape(core, context, options, unit, ref anchors, coreOffset, ref carry);
-            CloseStack(keep, unit);
+            return;
         }
 
+        // An anchor at an edge of the text goes outside the markers: `**bold<a id="x"></a>**word` cannot close (MD-INL-10).
+        anchors.WriteInsideUpTo(coreOffset, unit);
+        OpenMarkers(toOpen, unit);
+        anchors.HoldFrom = coreOffset + core.Length;
+        MarkdownEscaper.Escape(core, context, options, unit, ref anchors, coreOffset, ref carry);
+        anchors.HoldFrom = -1;
+        CloseStack(keep, unit);
+        anchors.WriteInsideUpTo(coreOffset + core.Length, unit);
+    }
+
+    // The options of a character that leaves the emphasis markers: it may now start the line, end it, or follow a note reference directly (MD-ESC-04, MD-ESC-07).
+    private EscapeOptions PeeledOptions(in EscapeOptions peeled, bool lineStart, bool endsLine, UnitBuffer unit)
+    {
+        bool afterReference = unit.Length == _refEnd;
+        return peeled with { AtLineStart = lineStart, EndsLine = endsLine, AfterReference = afterReference, AfterLeadingReference = afterReference && _refLeading, AfterNumber = OnlyDigitsOnLine(unit) };
+    }
+
+    // Whether the bytes of the current output line are digits and nothing else: a number that a "." or ")" would turn into a list marker.
+    private bool OnlyDigitsOnLine(UnitBuffer unit)
+    {
+        ReadOnlySpan<byte> line = unit.Written[_pieceStart..];
+        int lineEnd = line.LastIndexOf((byte)'\n');
+        if (lineEnd >= 0)
+        {
+            line = line[(lineEnd + 1)..];
+        }
+
+        return !line.IsEmpty && line.Length <= 9 && line.IndexOfAnyExceptInRange((byte)'0', (byte)'9') < 0;
+    }
+
+    private static void WriteEndOfStyledRun(
+        ReadOnlySpan<byte> peeledEnd,
+        int peeledEndOffset,
+        ReadOnlySpan<byte> tail,
+        InlineContext context,
+        EscapeOptions peeledOptions,
+        UnitBuffer unit,
+        ref AnchorCursor anchors,
+        ref Delims carry)
+    {
         if (!peeledEnd.IsEmpty)
         {
             MarkdownEscaper.Escape(peeledEnd, context, peeledOptions, unit, ref anchors, peeledEndOffset, ref carry);
@@ -519,12 +790,28 @@ internal sealed class InlineRenderer : IDisposable
     {
         while (_stackCount > keep)
         {
-            WriteMarker(_stack[--_stackCount], unit);
+            WriteMarker(_stack[--_stackCount], unit, closing: true);
         }
     }
 
-    private void WriteMarker(RunToggles toggle, UnitBuffer unit)
+    private void WriteMarker(RunToggles toggle, UnitBuffer unit, bool closing)
     {
+        if (_markerCount == _markers.Length)
+        {
+            EmphasisMarker[] larger = ArrayPool<EmphasisMarker>.Shared.Rent(_markers.Length * 2);
+            _markers.AsSpan(0, _markerCount).CopyTo(larger);
+            ArrayPool<EmphasisMarker>.Shared.Return(_markers);
+            _markers = larger;
+        }
+
+        _markers[_markerCount++] = new EmphasisMarker
+        {
+            Position = unit.Length,
+            Character = toggle == RunToggles.Strike ? (byte)'~' : (byte)'*',
+            Width = toggle == RunToggles.Italic ? (byte)1 : (byte)2,
+            Closing = closing,
+            Owner = _owner,
+        };
         if (toggle == RunToggles.Strike)
         {
             unit.Write("~~"u8);
@@ -587,7 +874,7 @@ internal sealed class InlineRenderer : IDisposable
         foreach (RunToggles toggle in toOpen)
         {
             _stack[_stackCount++] = toggle;
-            WriteMarker(toggle, unit);
+            WriteMarker(toggle, unit, closing: false);
             unit.Tally?.Emphasis(strong: toggle == RunToggles.Bold, strike: toggle == RunToggles.Strike);
         }
     }
@@ -627,9 +914,7 @@ internal sealed class InlineRenderer : IDisposable
 
         if (!isEmpty)
         {
-            WriteDeferred(ref state, unit);
-            unit.WriteByte((byte)'[');
-            state.LineHasContent = true;
+            WriteLinkOpening(buffer.Text, start, ref state, unit);
             skipTo = index;
             return true;
         }
@@ -662,6 +947,20 @@ internal sealed class InlineRenderer : IDisposable
         return false;
     }
 
+    // Writes the bracket that opens link text. White space at the start edge of the text goes before the bracket, unless the line or a deferred space already has its white space (MD-LNK-01).
+    private static void WriteLinkOpening(ReadOnlySpan<byte> text, in Run start, ref State state, UnitBuffer unit)
+    {
+        bool edge = !state.LineHasContent || state.PendingBreak || state.PendingSpace;
+        WriteDeferred(ref state, unit);
+        if (start.BeforeLength > 0 && !edge)
+        {
+            unit.Write(text.Slice(start.BeforeStart, start.BeforeLength));
+        }
+
+        unit.WriteByte((byte)'[');
+        state.LineHasContent = true;
+    }
+
     // Closes the link text that the run at startIndex opened. The note references between the start and endIndex (exclusive) follow the link (MD-NOTE-01).
     private void WriteLinkTail(InlineBuffer buffer, int startIndex, int endIndex, UnitBuffer unit)
     {
@@ -685,6 +984,12 @@ internal sealed class InlineRenderer : IDisposable
             {
                 AppendNoteRef(_runs[i].AuxStart, unit);
             }
+        }
+
+        // The white space at the end edge of the link text follows the link (MD-LNK-01).
+        if (start.AfterLength > 0)
+        {
+            unit.Write(buffer.Text.Slice(start.AfterStart, start.AfterLength));
         }
     }
 
@@ -852,8 +1157,173 @@ internal sealed class InlineRenderer : IDisposable
             }
         }
 
+        count = MoveLinkEdgeWhiteSpaceOut(count, text);
         AssignAhead(buffer, count);
         return count;
+    }
+
+    // White space at the edge of link text moves outside the brackets: [link ](url) becomes [link](url) (MD-LNK-01). A link whose text is only white space is left alone
+    // (MD-LNK-03). The white space of the start edge goes before the bracket and the white space of the end edge after the destination, as one chunk each.
+    // A run that was only white space is dropped. Returns the new number of runs.
+    private int MoveLinkEdgeWhiteSpaceOut(int count, ReadOnlySpan<byte> text)
+    {
+        bool moved = false;
+        for (int s = 0; s < count; s++)
+        {
+            if (_runs[s].Kind != RunKind.LinkStart)
+            {
+                continue;
+            }
+
+            int end = count;
+            bool hasText = false;
+            for (int j = s + 1; j < count && end == count; j++)
+            {
+                switch (_runs[j].Kind)
+                {
+                    case RunKind.LinkEnd:
+                        end = j;
+                        break;
+                    case RunKind.Text when !_runs[j].WhiteSpaceOnly:
+                    case RunKind.Image or RunKind.Checkbox:
+                        hasText = true;
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            if (hasText)
+            {
+                moved |= TrimLinkStart(s, end, text);
+                moved |= TrimLinkEnd(s, end, text);
+                moved |= TrimFollowingWhiteSpace(s, end, count, text);
+            }
+
+            // A link start inside link text starts no second link (MD-LNK-03).
+            s = end;
+        }
+
+        if (!moved)
+        {
+            return count;
+        }
+
+        int kept = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (!_runs[i].Removed)
+            {
+                _runs[kept++] = _runs[i];
+            }
+        }
+
+        return kept;
+    }
+
+    private bool TrimLinkStart(int start, int end, ReadOnlySpan<byte> text)
+    {
+        bool moved = false;
+        for (int j = start + 1; j < end; j++)
+        {
+            ref Run run = ref _runs[j];
+            if (run.Kind == RunKind.NoteRef)
+            {
+                continue;
+            }
+
+            if (run.Kind != RunKind.Text)
+            {
+                break;
+            }
+
+            int width = IndexOfNonWhiteSpace(text.Slice(run.Start, run.Length));
+            if (width == 0)
+            {
+                break;
+            }
+
+            if (_runs[start].BeforeLength == 0)
+            {
+                _runs[start].BeforeStart = run.Start;
+                _runs[start].BeforeLength = width;
+            }
+
+            run.Start += width;
+            run.Length -= width;
+            moved = true;
+            if (run.Length > 0)
+            {
+                break;
+            }
+
+            run.Removed = true;
+        }
+
+        return moved;
+    }
+
+    // The white space that moved after the link already separates it from the text that follows, which then needs none of its own.
+    private bool TrimFollowingWhiteSpace(int start, int end, int count, ReadOnlySpan<byte> text)
+    {
+        if (_runs[start].AfterLength == 0 || end + 1 >= count || _runs[end + 1].Kind != RunKind.Text)
+        {
+            return false;
+        }
+
+        ref Run run = ref _runs[end + 1];
+        int width = IndexOfNonWhiteSpace(text.Slice(run.Start, run.Length));
+        if (width == 0)
+        {
+            return false;
+        }
+
+        run.Start += width;
+        run.Length -= width;
+        run.Removed = run.Length == 0;
+        return true;
+    }
+
+    private bool TrimLinkEnd(int start, int end, ReadOnlySpan<byte> text)
+    {
+        bool moved = false;
+        for (int j = end - 1; j > start; j--)
+        {
+            ref Run run = ref _runs[j];
+            if (run.Kind == RunKind.NoteRef || run.Removed)
+            {
+                continue;
+            }
+
+            if (run.Kind != RunKind.Text)
+            {
+                break;
+            }
+
+            ReadOnlySpan<byte> content = text.Slice(run.Start, run.Length);
+            int keep = LastIndexOfNonWhiteSpaceEnd(content);
+            if (keep == content.Length)
+            {
+                break;
+            }
+
+            if (_runs[start].AfterLength == 0)
+            {
+                _runs[start].AfterStart = run.Start + keep;
+                _runs[start].AfterLength = content.Length - keep;
+            }
+
+            run.Length = keep;
+            moved = true;
+            if (run.Length > 0)
+            {
+                break;
+            }
+
+            run.Removed = true;
+        }
+
+        return moved;
     }
 
     // Fills Run.Ahead: the partners that the runs after each run supply to a delimiter in it (MD-ESC-03, a port of delims_ahead in anydoc).
@@ -1087,7 +1557,8 @@ internal sealed class InlineRenderer : IDisposable
         bool NextTextStartsWithBoundary = true,
         bool EndsWithBoundary = true,
         bool EndsLine = false,
-        Delims Ahead = Delims.None);
+        Delims Ahead = Delims.None,
+        bool NextStartsWithSpace = false);
 
     [StructLayout(LayoutKind.Auto)]
     private struct Run
@@ -1104,6 +1575,21 @@ internal sealed class InlineRenderer : IDisposable
         public int TargetLength;
         public InlineFlags Flags;
         public bool Continued;
+
+        // The repairs of the emphasis of this run that were taken (MD-INL-10): 0 none, 1 edge punctuation moves out of the markers, 2 only the strike stays, 3 no emphasis.
+        public byte Repair;
+        public bool ForcePeel;
+        public bool Failed;
+        public bool Vanished;
+
+        // The run was only white space that moved out of link text, and is dropped (MD-LNK-01).
+        public bool Removed;
+
+        // On a link start: the white space at the start edge of the link text, written before the bracket, and the white space at its end edge, written after the destination (MD-LNK-01).
+        public int BeforeStart;
+        public int BeforeLength;
+        public int AfterStart;
+        public int AfterLength;
 
         // The partners that the runs after this one supply (MD-ESC-03).
         public Delims Ahead;

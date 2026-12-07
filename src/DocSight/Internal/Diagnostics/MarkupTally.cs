@@ -124,6 +124,13 @@ internal sealed class MarkupTally
     /// <summary>Forgets the counts of the cell text that the table writer dropped.</summary>
     public void DropPiece() => _piece = default;
 
+    /// <summary>Gets the counts that the current target holds, so that a rendering that is repeated can start from them again.</summary>
+    public Counts Snapshot() => Target;
+
+    /// <summary>Sets the counts of the current target back to a snapshot that was taken while the same target was current.</summary>
+    /// <param name="snapshot">The value that <see cref="Snapshot"/> returned.</param>
+    public void Restore(in Counts snapshot) => Target = snapshot;
+
     /// <summary>Counts an opening emphasis marker.</summary>
     /// <param name="strong"><see langword="true"/> for <c>**</c>.</param>
     /// <param name="strike"><see langword="true"/> for <c>~~</c>. A marker that is neither is <c>*</c>.</param>

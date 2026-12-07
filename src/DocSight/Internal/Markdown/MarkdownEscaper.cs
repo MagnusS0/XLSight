@@ -145,7 +145,7 @@ internal static class MarkdownEscaper
         Rune next = default;
         bool hasNext = nextIndex < text.Length && Rune.DecodeFromUtf8(text[nextIndex..], out next, out _) == OperationStatus.Done;
         bool anchorNext = anchors.InsideAtOrBefore(baseOffset + nextIndex);
-        bool nextNonSpace = anchorNext || (hasNext ? !Rune.IsWhiteSpace(next) : options.TrailingActive || options.TrailingNonSpace);
+        bool nextNonSpace = anchorNext || (hasNext ? !Rune.IsWhiteSpace(next) : !options.TrailingSpace && (options.TrailingActive || options.TrailingNonSpace));
         return new Neighbours(previous, anchorNext ? default : next, hasNext, startOfLine, nextNonSpace, previousEscaped);
     }
 
@@ -189,6 +189,12 @@ internal static class MarkdownEscaper
         if (current.Value >= 0x80)
         {
             return EscapeAction.Copy;
+        }
+
+        if (options.AfterNumber && index == 0 && current.Value is '.' or ')')
+        {
+            // The number before it started the line: "7." with white space after it would start a list (MD-ESC-04).
+            return EscapeAction.Backslash;
         }
 
         switch ((char)current.Value)
@@ -290,13 +296,7 @@ internal static class MarkdownEscaper
             return true;
         }
 
-        int runEnd = index + 1;
-        while (runEnd < text.Length && text[runEnd] == text[index])
-        {
-            runEnd++;
-        }
-
-        return search.Last(slot) >= runEnd;
+        return search.Last(slot) >= search.RunEnd(text, index);
     }
 
     // A line of three or more of the same character, with only spaces and tabs between, is a thematic break.
@@ -558,6 +558,26 @@ internal static class MarkdownEscaper
 
         // The index of the last byte of the last partner run of the delimiter, or -1.
         public int Last(Delims slot) => _last[System.Numerics.BitOperations.TrailingZeroCount((int)slot)];
+
+        // The end of the delimiter run that starts at index. An anchor between two identical delimiters ends the first run: the second is a run of its own (MD-LNK-04).
+        public int RunEnd(ReadOnlySpan<byte> text, int index)
+        {
+            int end = index + 1;
+            while (end < text.Length && text[end] == text[index])
+            {
+                end++;
+            }
+
+            foreach (int offset in _anchors)
+            {
+                if (offset > index && offset < end)
+                {
+                    return offset;
+                }
+            }
+
+            return end;
+        }
 
         public bool RunCanPartner(ReadOnlySpan<byte> text, int index) => PartnerSearch.RunAtCanPartner(text, index, _anchors, _before);
     }

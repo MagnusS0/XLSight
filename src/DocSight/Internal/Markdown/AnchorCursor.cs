@@ -19,6 +19,7 @@ internal ref struct AnchorCursor
     private readonly ReadOnlySpan<byte> _aux;
     private int _next;
     private int _insideLimit;
+    private int _hold;
 
     /// <summary>Creates a cursor over the anchors of a buffer.</summary>
     /// <param name="marks">The anchors, in order.</param>
@@ -33,6 +34,16 @@ internal ref struct AnchorCursor
 
     /// <summary>Gets the number of anchors that the cursor has written or passed.</summary>
     public readonly int Passed => _next;
+
+    /// <summary>
+    /// Sets the text offset from which the anchors that sit inside the current run of text are held back, or clears the hold with <c>-1</c>.
+    /// A held anchor is not part of the text that the renderer writes next: it goes outside the emphasis markers that close there (MD-INL-10).
+    /// </summary>
+    public int HoldFrom
+    {
+        readonly get => _hold - 1;
+        set => _hold = value + 1;
+    }
 
     /// <summary>Gets or sets a value indicating whether the output is a table cell, where <c>|</c> in a name is written as an entity.</summary>
     public bool InTableCell { get; set; }
@@ -59,7 +70,7 @@ internal ref struct AnchorCursor
     public bool WriteInsideUpTo(int offset, UnitBuffer unit)
     {
         bool wrote = false;
-        while (_next < _marks.Length && _marks[_next].ItemIndex < _insideLimit && _marks[_next].Offset <= offset)
+        while (_next < _marks.Length && _marks[_next].ItemIndex < _insideLimit && _marks[_next].Offset <= offset && !Held(_marks[_next].Offset))
         {
             WriteMark(_marks[_next++], unit);
             wrote = true;
@@ -69,14 +80,14 @@ internal ref struct AnchorCursor
     }
 
     /// <summary>Gets a value indicating whether an anchor is still to be written inside the current run of text.</summary>
-    public readonly bool HasInside => _next < _marks.Length && _marks[_next].ItemIndex < _insideLimit;
+    public readonly bool HasInside => _next < _marks.Length && _marks[_next].ItemIndex < _insideLimit && !Held(_marks[_next].Offset);
 
     /// <summary>
     /// Returns whether the next anchor inside the current run of text sits at or before <paramref name="offset"/>. An anchor that the renderer
     /// writes there is a non-space character between the two characters of the text (MD-LNK-04).
     /// </summary>
     public readonly bool InsideAtOrBefore(int offset) =>
-        _next < _marks.Length && _marks[_next].ItemIndex < _insideLimit && _marks[_next].Offset <= offset;
+        _next < _marks.Length && _marks[_next].ItemIndex < _insideLimit && _marks[_next].Offset <= offset && !Held(_marks[_next].Offset);
 
     /// <summary>
     /// Copies the text offsets of the anchors that are still to be written inside the current run, relative to the start of the span of text
@@ -89,7 +100,7 @@ internal ref struct AnchorCursor
     public readonly int CopyInsideOffsets(int baseOffset, int length, Span<int> destination)
     {
         int count = 0;
-        for (int i = _next; i < _marks.Length && _marks[i].ItemIndex < _insideLimit && count < destination.Length; i++)
+        for (int i = _next; i < _marks.Length && _marks[i].ItemIndex < _insideLimit && !Held(_marks[i].Offset) && count < destination.Length; i++)
         {
             int offset = _marks[i].Offset - baseOffset;
             if (offset <= length)
@@ -123,7 +134,7 @@ internal ref struct AnchorCursor
     /// <summary>Writes the anchors that are left inside the current run of text.</summary>
     public void WriteInsideRest(UnitBuffer unit)
     {
-        while (_next < _marks.Length && _marks[_next].ItemIndex < _insideLimit)
+        while (_next < _marks.Length && _marks[_next].ItemIndex < _insideLimit && !Held(_marks[_next].Offset))
         {
             WriteMark(_marks[_next++], unit);
         }
@@ -137,6 +148,8 @@ internal ref struct AnchorCursor
             WriteMark(_marks[_next++], unit);
         }
     }
+
+    private readonly bool Held(int offset) => _hold != 0 && offset >= _hold - 1;
 
     private readonly void WriteMark(AnchorMark mark, UnitBuffer unit)
     {

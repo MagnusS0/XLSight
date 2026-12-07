@@ -452,7 +452,7 @@ public sealed class PairedEscapingTests
     }
 
     // DOCSIGHT_ESCAPE_SEEDS raises the number of seeds for a long run of the renderer check.
-    public static TheoryData<int> Seeds() => [.. Enumerable.Range(0, int.TryParse(Environment.GetEnvironmentVariable("DOCSIGHT_ESCAPE_SEEDS"), out int count) ? count : 300)];
+    public static TheoryData<int> Seeds() => [.. Enumerable.Range(0, int.TryParse(Environment.GetEnvironmentVariable("DOCSIGHT_ESCAPE_SEEDS"), System.Globalization.CultureInfo.InvariantCulture, out int count) ? count : 300)];
 
     [Theory]
     [MemberData(nameof(Seeds))]
@@ -523,7 +523,7 @@ public sealed class PairedEscapingTests
     }
 
     // The cases of the generated tests go to a file for the renderer check (.local/parity/escape_property.py) when DOCSIGHT_ESCAPE_CASES names one.
-    private static readonly object s_dumpLock = new();
+    private static readonly Lock s_dumpLock = new();
 
     private static void Dump(int seed, string kind, string[] blocks, string markdown)
     {

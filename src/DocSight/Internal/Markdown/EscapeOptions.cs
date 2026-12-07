@@ -15,6 +15,8 @@ namespace DocSight.Internal.Markdown;
 /// <param name="AfterMarker">The byte of the emphasis marker (<c>*</c> or <c>~</c>) that the renderer wrote directly before the run, or 0. A literal of that character would join the marker into one delimiter run (MD-ESC-03).</param>
 /// <param name="EndsLine">Nothing but the end of the output line follows the run: the paragraph ends, or a hard break comes next.</param>
 /// <param name="AfterBreak">The run starts the line after a hard break, so the line could be the delimiter row of a table (MD-ESC-04).</param>
+/// <param name="TrailingSpace">The next item is a styled run whose text starts with white space. The white space is written before the markers, so the character that follows this run is white space, not a marker.</param>
+/// <param name="AfterNumber">The digits of a number are all that the output line holds before the run, so a <c>.</c> or <c>)</c> that starts the run would make a list marker (MD-ESC-04).</param>
 /// <param name="Before">The byte that precedes the run on its line when the renderer knows it, or 0. The text of a table cell follows a space or the <c>&gt;</c> of a <c>&lt;br&gt;</c>.</param>
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct EscapeOptions(
@@ -30,4 +32,6 @@ internal readonly record struct EscapeOptions(
     byte AfterMarker = 0,
     bool EndsLine = false,
     bool AfterBreak = false,
-    byte Before = 0);
+    byte Before = 0,
+    bool TrailingSpace = false,
+    bool AfterNumber = false);
