@@ -20,35 +20,65 @@ namespace DocSight.Internal.Conversion;
 /// A synchronous caller loops until the status is not <see cref="ConversionStatus.MoreOutput"/>. An
 /// asynchronous caller awaits a flush between the calls. Reading the input stays synchronous.
 /// </para>
+/// <para>
+/// The document is read in phases: the body, the footnotes part, the endnotes part. The conversion ends at the end of the last phase. A notes part
+/// is read twice. The probe in <see cref="Open"/> finds the notes that show something. The phase of the part, after the body, writes them.
+/// A limit error in the probe does not fail <see cref="Open"/>: the phase meets the same limit after the body is written.
+/// </para>
 /// <para>The conversion is not thread safe. The conversion disposes the package it was given.</para>
 /// </remarks>
 internal sealed class DocxConversion : IDisposable
 {
     private readonly DocxPackage _package;
     private readonly DocxLimits _limits;
-    private readonly XmlPart _part;
+    private readonly RelationshipTable _relationships;
+    private readonly NoteTable _notes;
+
+    // Whether a limit error stopped the probe of the footnotes part (index 0) or of the endnotes part (index 1).
+    private readonly bool[] _probeStopped = new bool[2];
+
+    // The part that the conversion reads now: the main part, or a notes part. It is null between phases.
+    private XmlPart? _part;
+    private ConversionPhase _phase;
     private readonly OutputGate _gate;
     private readonly InlineBuffer _buffer;
     private readonly TextCleaner _cleaner = new();
     private readonly MarkdownBlockWriter _writer;
     private readonly BodyReader _body;
 
-    // One OOXML reader for every part of the conversion. Its buffers are about 14 KiB, so a part is read with Rebind, not with a new reader.
+    // One OOXML reader for every part of the conversion: the styles, the numbering, the notes and the main part. Its buffers are about 14 KiB,
+    // so a part is read with Rebind, not with a new reader.
     private readonly OoxmlReader _xml;
     private ConversionStatus _status = ConversionStatus.MoreOutput;
 
-    private DocxConversion(DocxPackage package, XmlPart part, StyleTable styles, NumberingTable numbering, RelationshipTable relationships, DocxMarkdownOptions options)
+    private DocxConversion(DocxPackage package, OoxmlReader xml, StyleTable styles, NumberingTable numbering, RelationshipTable relationships, DocxMarkdownOptions options)
     {
         _package = package;
-        _part = part;
+        _xml = xml;
+        _relationships = relationships;
         _limits = package.Limits;
+        _notes = new NoteTable(_limits.MaxNotes);
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver);
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, options.Deviations);
-        _body = new BodyReader(styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), _writer, _buffer, _cleaner, _limits, options.Deviations);
-        _xml = new OoxmlReader(part);
-        _body.Bind(_xml, relationships);
+        _body = new BodyReader(styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), _writer, _buffer, _cleaner, _limits, options.Deviations, _notes);
     }
+
+    /// <summary>Gets the notes that have visible content. The table is complete after <see cref="Open"/>.</summary>
+    internal NoteTable Notes => _notes;
+
+    /// <summary>Gets the phase that the conversion reads now.</summary>
+    internal ConversionPhase Phase => _phase;
+
+    /// <summary>
+    /// Gets or sets a callback that receives each phase after the body when it starts, and <see cref="ConversionPhase.Done"/> at the end. A notes phase
+    /// starts only when its part has a note that shows something. Tests use it to check the order of the phases.
+    /// </summary>
+    internal Action<ConversionPhase>? PhaseStarted { get; set; }
+
+    /// <summary>Tests whether a limit error stopped the probe of a notes part, so that the phase of the part meets the error again.</summary>
+    /// <param name="endnotes"><see langword="true"/> for the endnotes part.</param>
+    internal bool ProbeStopped(bool endnotes) => _probeStopped[endnotes ? 1 : 0];
 
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
     public DocxMarkdownResult Result => new(_gate.Committed, _gate.CommittedBlocks, _gate.Truncated);
@@ -62,16 +92,19 @@ internal sealed class DocxConversion : IDisposable
         try
         {
             RelationshipTable relationships = package.ReadMainRelationships();
-            StyleTable styles = package.ReadStyles(relationships);
-            NumberingTable numbering = package.ReadNumbering(relationships, styles);
-            XmlPart part = package.OpenMainPart();
+            var xml = new OoxmlReader();
+            StyleTable styles = package.ReadStyles(relationships, xml);
+            NumberingTable numbering = package.ReadNumbering(relationships, styles, xml);
+            var conversion = new DocxConversion(package, xml, styles, numbering, relationships, options);
             try
             {
-                return new DocxConversion(package, part, styles, numbering, relationships, options);
+                conversion.ProbeNotes();
+                conversion.StartBody();
+                return conversion;
             }
             catch
             {
-                part.Dispose();
+                conversion.Dispose();
                 throw;
             }
         }
@@ -85,6 +118,101 @@ internal sealed class DocxConversion : IDisposable
             package.Dispose();
             throw;
         }
+    }
+
+    // The probe of D8: one pass over each notes part, before the body, to find the notes that show something.
+    private void ProbeNotes()
+    {
+        ProbeNotesPart(endnotes: false);
+        ProbeNotesPart(endnotes: true);
+    }
+
+    private void ProbeNotesPart(bool endnotes)
+    {
+        XmlPart? part = null;
+        try
+        {
+            part = _package.OpenNotesPart(_relationships, endnotes ? RelationshipKind.Endnotes : RelationshipKind.Footnotes);
+            if (part is null)
+            {
+                return;
+            }
+
+            RelationshipTable relationships = _package.ReadRelationships(part.PartPath);
+            _xml.Rebind(part);
+            _body.Bind(_xml, relationships, endnotes ? StoryRoot.Endnotes : StoryRoot.Footnotes, probe: true);
+            while (!_body.Ended)
+            {
+                _body.Step();
+            }
+        }
+        catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.LimitExceeded)
+        {
+            // The body can still be fine. The phase of this part meets the same limit after the body is written (D6).
+            _body.AbandonProbe();
+            _probeStopped[endnotes ? 1 : 0] = true;
+        }
+        catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
+        {
+            // A notes part that cannot be read counts as absent, so every reference to it is dropped (MD-LIM-06).
+            _notes.RemoveKind(endnotes);
+        }
+        finally
+        {
+            part?.Dispose();
+        }
+    }
+
+    private void StartBody()
+    {
+        _part = _package.OpenMainPart();
+        _xml.Rebind(_part);
+        _body.Bind(_xml, _relationships);
+        _phase = ConversionPhase.Body;
+    }
+
+    // Moves to the next phase that has something to do. Returns true when the phase has a part to read, and false when every phase is read.
+    private bool NextPhase()
+    {
+        _part?.Dispose();
+        _part = null;
+        while (_phase < ConversionPhase.Endnotes)
+        {
+            _phase++;
+            bool endnotes = _phase == ConversionPhase.Endnotes;
+            if (!_notes.HasKind(endnotes) && !ProbeStopped(endnotes))
+            {
+                continue;
+            }
+
+            PhaseStarted?.Invoke(_phase);
+
+            // The phase writes no definition yet, so it reads its part only when the probe stopped: the same limit error is due now, after the body.
+            if (ProbeStopped(endnotes) && OpenNotesPhase(endnotes))
+            {
+                return true;
+            }
+        }
+
+        _phase = ConversionPhase.Done;
+        PhaseStarted?.Invoke(_phase);
+        return false;
+    }
+
+    // Opens the notes part of a phase. A part that the probe read has to open again.
+    private bool OpenNotesPhase(bool endnotes)
+    {
+        XmlPart? part = _package.OpenNotesPart(_relationships, endnotes ? RelationshipKind.Endnotes : RelationshipKind.Footnotes);
+        if (part is null)
+        {
+            return false;
+        }
+
+        _part = part;
+        RelationshipTable relationships = _package.ReadRelationships(part.PartPath);
+        _xml.Rebind(part);
+        _body.Bind(_xml, relationships, endnotes ? StoryRoot.Endnotes : StoryRoot.Footnotes, probe: false);
+        return true;
     }
 
     /// <summary>Converts until at least <see cref="DocxLimits.OutputFlushBytes"/> bytes are committed or the document ends.</summary>
@@ -112,6 +240,11 @@ internal sealed class DocxConversion : IDisposable
                 if (_body.Stopped)
                 {
                     return _status = ConversionStatus.Truncated;
+                }
+
+                if (_body.Ended && NextPhase())
+                {
+                    continue;
                 }
 
                 if (_body.Ended)
@@ -176,7 +309,8 @@ internal sealed class DocxConversion : IDisposable
     /// <summary>Releases the part, the pooled arrays and the package.</summary>
     public void Dispose()
     {
-        _part.Dispose();
+        _part?.Dispose();
+        _notes.Dispose();
         _body.Dispose();
         _writer.Dispose();
         _gate.Dispose();

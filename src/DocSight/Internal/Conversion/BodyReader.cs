@@ -64,7 +64,10 @@ internal sealed partial class BodyReader : IDisposable
     private readonly MarkdownBlockWriter _writer;
     private readonly InlineBuffer _buffer;
     private readonly TextCleaner _cleaner;
-    private readonly DeviationRecorder? _recorder;
+
+    // The recorder of the conversion. A probe of a notes part reports nothing, so _recorder is null while the probe runs.
+    private readonly DeviationRecorder? _outputRecorder;
+    private DeviationRecorder? _recorder;
     private readonly Mode[] _modes = new Mode[OoxmlReader.MaxElementDepth + 1];
 
     // For a content control: the mode that its content has, which is the mode of the control's parent.
@@ -100,14 +103,17 @@ internal sealed partial class BodyReader : IDisposable
         InlineBuffer buffer,
         TextCleaner cleaner,
         DocxLimits limits,
-        DeviationRecorder? recorder)
+        DeviationRecorder? recorder,
+        NoteTable? notes = null)
     {
         _styles = styles;
         _numbering = numbering;
         _writer = writer;
         _buffer = buffer;
         _cleaner = cleaner;
+        _outputRecorder = recorder;
         _recorder = recorder;
+        _notes = notes;
         _para.Reset();
         _run.Reset();
         _tables =new TableWriter(writer, limits, recorder);
@@ -123,20 +129,42 @@ internal sealed partial class BodyReader : IDisposable
     // Whether the reader has met a w:body element.
     private bool _bodySeen;
 
+    /// <summary>Binds the reader to the main document part. See <see cref="Bind(OoxmlReader, RelationshipTable, StoryRoot, bool)"/>.</summary>
+    /// <param name="reader">The OOXML reader of the part. Its owner has already pointed it at the part.</param>
+    /// <param name="relationships">The relationships of the part.</param>
+    public void Bind(OoxmlReader reader, RelationshipTable relationships) => Bind(reader, relationships, StoryRoot.Document, probe: false);
+
     /// <summary>
     /// Binds the reader to a part: it reads the part from its first event, and the relationships of the part give the targets
     /// of its links. The styles, the numbering counters, the output and the buffers stay. The state that belongs to one part is
     /// reset, so a bound reader behaves like a new reader over the same part. Bind only after the reader has read the end of the
-    /// previous part, which writes the held paragraphs.
+    /// previous part, which writes the held paragraphs, or after a probe that <see cref="AbandonProbe"/> ended.
     /// </summary>
     /// <param name="reader">The OOXML reader of the part. Its owner has already pointed it at the part.</param>
     /// <param name="relationships">The relationships of the part.</param>
-    public void Bind(OoxmlReader reader, RelationshipTable relationships)
+    /// <param name="root">The kind of part. A notes part has the root element <c>w:footnotes</c> or <c>w:endnotes</c>.</param>
+    /// <param name="probe">
+    /// <see langword="true"/> to find out which notes have visible content: the reader writes no output, steps no counter, reports nothing
+    /// to the recorder and adds a record to the note table for each note that shows something (D8). Only a notes part can be probed.
+    /// </param>
+    public void Bind(OoxmlReader reader, RelationshipTable relationships, StoryRoot root, bool probe)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(relationships);
+        if (probe && (root == StoryRoot.Document || _notes is null))
+        {
+            throw new InvalidOperationException("Only a notes part can be probed, and the reader needs a note table for it.");
+        }
+
         _reader = reader;
         _relationships = relationships;
+        _root = root;
+        _probe = probe;
+        _recorder = probe ? null : _outputRecorder;
+        _probeContent = false;
+        _noteOpen = false;
+        _noteOrdinal = 0;
+        _buffer.Clear();
         Ended = false;
         _bodySeen = false;
         _heldParagraphs = false;
@@ -159,6 +187,21 @@ internal sealed partial class BodyReader : IDisposable
         _para.Reset();
         _run.Reset();
         ResetStories();
+    }
+
+    /// <summary>
+    /// Ends a probe that a limit error stopped. The note that was open has an unfinished classification, so it counts as having content
+    /// (D6): its record exists, and pass 2 meets the same limit at the same place.
+    /// </summary>
+    public void AbandonProbe()
+    {
+        if (_probe && _noteOpen)
+        {
+            AddProbedNote();
+        }
+
+        // A story that was open leaves a stash and open frames behind. The next Bind resets the frames.
+        DisposeStashes();
     }
 
     /// <summary>Gets a value indicating whether the output gate refused a unit, so reading stopped.</summary>
@@ -200,7 +243,10 @@ internal sealed partial class BodyReader : IDisposable
                 break;
         }
 
-        Stopped |= _tables.Stopped;
+        if (!_probe)
+        {
+            Stopped |= _tables.Stopped;
+        }
     }
 
     /// <summary>Returns the pooled arrays.</summary>
@@ -311,8 +357,11 @@ internal sealed partial class BodyReader : IDisposable
             case Mode.Paragraph:
                 FinishParagraph();
                 break;
+            case Mode.Note:
+                EndNote();
+                break;
             case Mode.Grid:
-                _tables.SetGrid(_gridColumns);
+                Tables?.SetGrid(_gridColumns);
                 break;
             case Mode.SimpleField:
                 EndSimpleField(depth);
@@ -367,7 +416,7 @@ internal sealed partial class BodyReader : IDisposable
     {
         switch (parent)
         {
-            case Mode.Top or Mode.Root or Mode.Blocks or Mode.Table or Mode.Row or Mode.RowProperties:
+            case Mode.Top or Mode.Root or Mode.NotesRoot or Mode.Note or Mode.Blocks or Mode.Table or Mode.Row or Mode.RowProperties:
                 return ClassifyStructure(parent, local, depth);
             case Mode.Grid:
                 if (Is(local, "gridCol"u8))
@@ -413,7 +462,9 @@ internal sealed partial class BodyReader : IDisposable
         switch (parent)
         {
             case Mode.Top:
-                return Is(local, "document"u8) ? Mode.Root : Mode.Skip;
+                return ClassifyRoot(local);
+            case Mode.NotesRoot:
+                return ClassifyNote(local, depth);
             case Mode.Root:
                 // The schema allows one body. A document with more reads the first and skips the others (MD-DOC-09).
                 if (!Is(local, "body"u8) || _bodySeen)
@@ -424,7 +475,7 @@ internal sealed partial class BodyReader : IDisposable
                 _bodySeen = true;
                 _depthFlags[depth] |= FlagContainer;
                 return Mode.Blocks;
-            case Mode.Blocks:
+            case Mode.Blocks or Mode.Note:
                 return ClassifyBlockChild(local, depth);
             case Mode.Table:
                 return ClassifyTableChild(local, depth);
@@ -829,6 +880,13 @@ internal sealed partial class BodyReader : IDisposable
             return false;
         }
 
+        if (_probe)
+        {
+            // The text is shown, which is all that the probe asks. Nothing reaches the paragraph buffer.
+            _probeContent |= HasNonWhiteSpace(text);
+            return false;
+        }
+
         return true;
     }
 
@@ -969,5 +1027,9 @@ internal sealed partial class BodyReader : IDisposable
 
         // A drawing, a picture or an object, and everything below it that can lead to a text box.
         Drawing,
+
+        // The root of a footnotes or endnotes part, and a note in it. The children of a note are read as blocks.
+        NotesRoot,
+        Note,
     }
 }

@@ -21,6 +21,10 @@ internal sealed partial class BodyReader
     private readonly byte[] _roles = new byte[OoxmlReader.MaxElementDepth + 1];
     private readonly TableWriter _tables;
 
+    // The table writer, or null while a notes part is probed. A probe reads the structure of tables, so that a deleted row hides its text,
+    // but it writes nothing.
+    private TableWriter? Tables => _probe ? null : _tables;
+
     // The cell has started and its properties may still follow. The first block of the cell makes it ready (MD-TBL-03).
     private bool _cellPending;
 
@@ -62,22 +66,22 @@ internal sealed partial class BodyReader
             case RoleTable:
                 FlushHeldParagraphs();
                 EnsureAnchorsWritten();
-                _tables.BeginTable();
+                Tables?.BeginTable();
                 break;
             case RoleRow:
                 _rowDepths[_rowTop++] = depth;
-                _tables.BeginRow();
+                Tables?.BeginRow();
                 if (depth == 0 || _roles[depth - 1] != RoleTable)
                 {
                     // anydoc reads only the rows that are children of the table, so it loses the rows of a content control or a custom XML element (MD-SPC-02).
                     _depthFlags[depth] |= FlagRowWrapped;
                     _wrappedRows++;
-                    _tables.MarkRowWrapped();
+                    Tables?.MarkRowWrapped();
                 }
 
                 break;
             case RoleCell:
-                _tables.BeginCell();
+                Tables?.BeginCell();
                 _cellPending = true;
                 _cellCovered = false;
                 break;
@@ -92,13 +96,13 @@ internal sealed partial class BodyReader
             case RoleCell:
                 // No paragraph follows a held one in its cell, so the held paragraph goes into the cell before the cell ends.
                 FlushHeldParagraphs();
-                _tables.EndCell();
+                Tables?.EndCell();
                 _cellPending = false;
                 _cellCovered = false;
                 break;
             case RoleRow:
                 EndRow(depth);
-                _tables.EndRow();
+                Tables?.EndRow();
                 if ((flags & FlagRowWrapped) != 0)
                 {
                     _wrappedRows--;
@@ -107,7 +111,7 @@ internal sealed partial class BodyReader
                 break;
             case RoleTable:
                 FlushHeldParagraphs();
-                _tables.EndTable();
+                Tables?.EndTable();
                 break;
         }
     }
@@ -146,7 +150,7 @@ internal sealed partial class BodyReader
         if (_cellPending)
         {
             _cellPending = false;
-            _cellCovered = _tables.BeginCellContent();
+            _cellCovered = Tables?.BeginCellContent() ?? false;
         }
 
         return _cellCovered;
@@ -162,15 +166,15 @@ internal sealed partial class BodyReader
         }
         else if (Is(local, "gridBefore"u8))
         {
-            _tables.SetRowGridBefore(ParseColumns(value, fallback: 0));
+            Tables?.SetRowGridBefore(ParseColumns(value, fallback: 0));
         }
         else if (Is(local, "gridAfter"u8))
         {
-            _tables.SetRowGridAfter(ParseColumns(value, fallback: 0));
+            Tables?.SetRowGridAfter(ParseColumns(value, fallback: 0));
         }
         else if (Is(local, "tblHeader"u8) && OoxmlValues.IsOn(value))
         {
-            _tables.MarkRowHeader();
+            Tables?.MarkRowHeader();
         }
     }
 
@@ -179,15 +183,15 @@ internal sealed partial class BodyReader
         _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> value);
         if (Is(local, "gridSpan"u8))
         {
-            _tables.SetCellSpan(ParseColumns(value, fallback: 1));
+            Tables?.SetCellSpan(ParseColumns(value, fallback: 1));
         }
         else if (Is(local, "vMerge"u8))
         {
-            _tables.SetCellVerticalMerge(restart: value.SequenceEqual("restart"u8));
+            Tables?.SetCellVerticalMerge(restart: value.SequenceEqual("restart"u8));
         }
         else if (Is(local, "hMerge"u8))
         {
-            _tables.SetCellHorizontalMerge(restart: value.SequenceEqual("restart"u8));
+            Tables?.SetCellHorizontalMerge(restart: value.SequenceEqual("restart"u8));
         }
     }
 
@@ -219,7 +223,7 @@ internal sealed partial class BodyReader
     // The row has a tracked deletion: the accepted view has no such row, so its text is not shown.
     private void MarkRowDeleted()
     {
-        _tables.MarkRowDeleted();
+        Tables?.MarkRowDeleted();
         int row = _rowDepths[_rowTop - 1];
         if ((_depthFlags[row] & FlagRowDeleted) == 0)
         {

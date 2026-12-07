@@ -20,6 +20,10 @@ internal static class OoxmlValues
     public static bool TryParseNonNegative(ReadOnlySpan<byte> rawValue, out int value) =>
         int.TryParse(rawValue, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
+    /// <summary>Reads a decimal 32-bit integer that can have a sign. White space or a value outside the range of <see cref="int"/> fails.</summary>
+    public static bool TryParseInt32(ReadOnlySpan<byte> rawValue, out int value) =>
+        int.TryParse(rawValue, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
+
     /// <summary>
     /// Reads an <c>outlineLvl</c> value as a heading level. Values 0 to 8 give the levels 1 to 9. A value
     /// of 9 or more means body text and gives 0 (MD-BLK-01).

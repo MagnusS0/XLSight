@@ -38,10 +38,10 @@ internal sealed class StyleTableBuilder
     private bool _nameSeen;
     private int _togglesSeen;
 
-    public StyleTableBuilder(XmlPart part, DocxLimits limits)
+    public StyleTableBuilder(XmlPart part, DocxLimits limits, OoxmlReader? reader)
     {
         _limits = limits;
-        _reader = new OoxmlReader(part);
+        _reader = OoxmlReader.Bind(reader, part);
     }
 
     private enum Section : byte

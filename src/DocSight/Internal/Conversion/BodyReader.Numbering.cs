@@ -47,9 +47,9 @@ internal sealed partial class BodyReader
     // takes no number (MD-SPC-04). A heading keeps its heading rules and gets a label when its format is ordered (MD-BLK-04).
     private void ResolveNumbering()
     {
-        if (_para.NumberingResolved || _para.MarkDeleted || _hiddenStories > 0)
+        if (_para.NumberingResolved || _para.MarkDeleted || _hiddenStories > 0 || _probe)
         {
-            // A paragraph in a story that is not shown steps no counter.
+            // A paragraph in a story that is not shown steps no counter. A probe steps none either, so it leaves the counters as the body finds them.
             return;
         }
 

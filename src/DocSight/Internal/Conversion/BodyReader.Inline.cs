@@ -41,7 +41,7 @@ internal sealed partial class BodyReader
 
     private void BeginHyperlink(int depth)
     {
-        if (!LinkAllowed() || !TryBuildHyperlinkDestination(out int length, out InlineFlags flags))
+        if (_probe || !LinkAllowed() || !TryBuildHyperlinkDestination(out int length, out InlineFlags flags))
         {
             return;
         }
@@ -170,7 +170,7 @@ internal sealed partial class BodyReader
 
     private void OpenFieldLink()
     {
-        if (_fields.TopInstructionIsCut || !LinkAllowed()
+        if (_probe || _fields.TopInstructionIsCut || !LinkAllowed()
             || !HyperlinkInstruction.TryParse(_fields.TopInstruction, _destination, out int length, out bool isInternal))
         {
             return;
@@ -303,6 +303,12 @@ internal sealed partial class BodyReader
 
     private void EmitCheckbox(bool isChecked)
     {
+        if (_probe)
+        {
+            _probeContent = true;
+            return;
+        }
+
         while (!_buffer.AppendCheckbox(isChecked))
         {
             if (!Overflow(itemCapReached: true))
@@ -360,8 +366,8 @@ internal sealed partial class BodyReader
             return;
         }
 
-        // An anchor in text that is not shown is dropped with the text.
-        if (_placeholderDepth > 0 || _checkboxDepth > 0 || _deletedRows > 0 || _pageRefDepth > 0 || _fields.InInstruction)
+        // An anchor in text that is not shown is dropped with the text. A probe keeps no anchors.
+        if (_probe || _placeholderDepth > 0 || _checkboxDepth > 0 || _deletedRows > 0 || _pageRefDepth > 0 || _fields.InInstruction)
         {
             return;
         }

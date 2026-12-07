@@ -107,6 +107,12 @@ internal sealed partial class BodyReader
 
     private void WriteBufferedParagraph(int headingLevel)
     {
+        if (_probe)
+        {
+            _buffer.Clear();
+            return;
+        }
+
         ReportMergedParagraphs(headingLevel);
         if (_buffer.AnchorCount > 0 && !_buffer.HasVisibleContent())
         {
@@ -151,6 +157,12 @@ internal sealed partial class BodyReader
     // that fills the buffer is written as a block of its own, and the chain goes on in a new block (MD-SPC-04).
     private bool Overflow(bool itemCapReached)
     {
+        if (_probe)
+        {
+            _buffer.Clear();
+            return true;
+        }
+
         _insertions?.Clear();
         EnsureAnchorsWritten();
         bool endsBlock = _mergesEarlierParagraphs;
@@ -254,7 +266,7 @@ internal sealed partial class BodyReader
     // anydoc writes each paragraph of a merged chain as a block. The sidecar says which blocks DocSight does not write (MD-SPC-04).
     private void RecordChainMember()
     {
-        if (_chainFeatures is not null && _para.Visible && _tables.Depth == 0)
+        if (_chainFeatures is not null && _recorder is not null && _para.Visible && _tables.Depth == 0)
         {
             _chainFeatures.Add(FeatureOf(_para.HeadingLevel));
         }

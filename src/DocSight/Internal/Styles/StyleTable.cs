@@ -102,13 +102,14 @@ internal sealed class StyleTable
     /// <summary>Reads the styles part and links the styles.</summary>
     /// <param name="part">The styles part. The method reads it to the end.</param>
     /// <param name="limits">The style and size limits.</param>
+    /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one. A reader is about 14 KiB, so a conversion shares one.</param>
     /// <returns>The linked table.</returns>
     /// <exception cref="DocSightException">The part has an unsupported encoding or is damaged, or its elements nest deeper than the reader allows.</exception>
-    public static StyleTable Read(XmlPart part, DocxLimits limits)
+    public static StyleTable Read(XmlPart part, DocxLimits limits, OoxmlReader? reader = null)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(limits);
-        return new StyleTableBuilder(part, limits).Build();
+        return new StyleTableBuilder(part, limits, reader).Build();
     }
 
     /// <summary>Finds a style by the value of a <c>w:pStyle</c>, <c>w:rStyle</c> or <c>w:basedOn</c> attribute.</summary>

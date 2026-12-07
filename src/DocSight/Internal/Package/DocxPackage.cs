@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Styles;
+using DocSight.Internal.Xml;
 using Sight.Common.Packaging;
 using Sight.Common.Xml;
 
@@ -195,6 +196,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
 
     /// <summary>Reads the styles of the document and links them.</summary>
     /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
+    /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one.</param>
     /// <returns>
     /// The linked table. It is empty when the package has no styles part. A damaged styles part gives an
     /// empty table with <see cref="StyleTable.IsIncomplete"/> set, because the text can still be read without styles.
@@ -205,14 +207,14 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// to the main part, which is where Word writes it.
     /// </remarks>
     /// <exception cref="DocSightException">The part exceeds a limit.</exception>
-    public StyleTable ReadStyles(RelationshipTable mainRelationships)
+    public StyleTable ReadStyles(RelationshipTable mainRelationships, OoxmlReader? reader = null)
     {
         ArgumentNullException.ThrowIfNull(mainRelationships);
 
         try
         {
             using XmlPart? part = OpenStylesPart(mainRelationships);
-            return part is null ? StyleTable.Empty : StyleTable.Read(part, Limits);
+            return part is null ? StyleTable.Empty : StyleTable.Read(part, Limits, reader);
         }
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
         {
@@ -224,6 +226,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <summary>Reads the numbering definitions of the document and links them (MD-LST-14).</summary>
     /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
     /// <param name="styles">The styles from <see cref="ReadStyles"/>, for the style links of the definitions.</param>
+    /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one.</param>
     /// <returns>
     /// The linked table. It is empty when the package has no numbering part. A damaged numbering part gives an
     /// empty table with <see cref="NumberingTable.IsIncomplete"/> set, because the text can still be read without numbers.
@@ -233,7 +236,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// relationship is missing, or its target does not exist, the method uses <c>numbering.xml</c> next to the main part.
     /// </remarks>
     /// <exception cref="DocSightException">The part exceeds a reading limit or a numbering limit (MD-LIM-07).</exception>
-    public NumberingTable ReadNumbering(RelationshipTable mainRelationships, StyleTable styles)
+    public NumberingTable ReadNumbering(RelationshipTable mainRelationships, StyleTable styles, OoxmlReader? reader = null)
     {
         ArgumentNullException.ThrowIfNull(mainRelationships);
         ArgumentNullException.ThrowIfNull(styles);
@@ -241,13 +244,39 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
         try
         {
             using XmlPart? part = OpenRelatedPart(mainRelationships, RelationshipKind.Numbering, "numbering.xml");
-            return part is null ? NumberingTable.Empty : NumberingTable.Read(part, Limits, styles);
+            return part is null ? NumberingTable.Empty : NumberingTable.Read(part, Limits, styles, reader);
         }
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
         {
             // A document without its numbers still has text, so damage here is not fatal.
             return NumberingTable.Unreadable;
         }
+    }
+
+    /// <summary>Opens the footnotes or endnotes part for reading as XML, with the main part-size limit (D6).</summary>
+    /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
+    /// <param name="kind"><see cref="RelationshipKind.Footnotes"/> or <see cref="RelationshipKind.Endnotes"/>.</param>
+    /// <returns>
+    /// The part, or <see langword="null"/> when the main part has no such relationship, the target is missing, or the target is the
+    /// main part itself. The caller disposes the part. <see cref="XmlPart.PartPath"/> names the part, which is the owner of its own relationships.
+    /// </returns>
+    /// <remarks>
+    /// A note part holds as much text as a document, so it has the limit of the main part. Only the relationship finds the part: Word always
+    /// writes it, and no file name is assumed.
+    /// </remarks>
+    /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
+    public XmlPart? OpenNotesPart(RelationshipTable mainRelationships, RelationshipKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(mainRelationships);
+        if (!mainRelationships.TryGetFirst(kind, internalOnly: true, out Relationship relationship))
+        {
+            return null;
+        }
+
+        string? target = PartPath.Resolve(MainPartPath, System.Text.Encoding.UTF8.GetString(relationship.Target));
+        return target is null || string.Equals(target, MainPartPath, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : OpenPart(target, Limits.MaxMainPartBytes);
     }
 
     private XmlPart? OpenStylesPart(RelationshipTable mainRelationships) =>

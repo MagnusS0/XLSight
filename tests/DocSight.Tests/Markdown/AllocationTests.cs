@@ -305,4 +305,78 @@ public sealed class AllocationTests
         // The extra paragraphs are plain text, so the difference is what the drawings alone cost: nothing per drawing.
         Assert.True(Math.Abs(Allocated(drawings) - Allocated(plain)) < 16 * 1024);
     }
+
+    private static string NoteItems(int count, bool endnote) =>
+        string.Concat(Enumerable.Range(1, count).Select(i => NotesXml.TextNote(i, "note text " + i.ToString(CultureInfo.InvariantCulture), endnote)));
+
+    private static byte[] NotesDocument(int notes)
+    {
+        string styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1"));
+        string numbering = NumberingXml.Part(NumberingXml.Abstract(0, NumberingXml.Levels()) + NumberingXml.Num(1, 0));
+        string body = PT("body one") + PWith(NumberingXml.NumPr(1, 0), R("item")) + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head")) + PT("last");
+        return NotesXml.DocxWithNotes(
+            body,
+            NotesXml.Footnotes(NotesXml.Separators() + NoteItems(notes, endnote: false)),
+            NotesXml.Endnotes(NotesXml.Separators(endnote: true) + NoteItems(notes, endnote: true)),
+            styles,
+            numbering);
+    }
+
+    [Fact]
+    public void MD_LIM_01_NotesPartsAddLessThan32KiBToAWarmConversion()
+    {
+        byte[] withNotes = NotesDocument(20);
+        byte[] without = NotesXml.DocxWithoutNotes(
+            PT("body one") + PWith(NumberingXml.NumPr(1, 0), R("item")) + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head")) + PT("last"),
+            StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")),
+            NumberingXml.Part(NumberingXml.Abstract(0, NumberingXml.Levels()) + NumberingXml.Num(1, 0)));
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(withNotes);
+            _ = Allocated(without);
+        }
+
+        long notesBytes = Allocated(withNotes);
+        long plainBytes = Allocated(without);
+
+        Assert.True(notesBytes - plainBytes < 32 * 1024, $"with notes parts: {notesBytes} bytes, without: {plainBytes} bytes");
+    }
+
+    [Fact]
+    public void MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfNotesAfterWarmUp()
+    {
+        byte[] small = NotesDocument(20);
+        byte[] large = NotesDocument(5_000);
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(small);
+            _ = Allocated(large);
+        }
+
+        long smallBytes = Allocated(small);
+        long largeBytes = Allocated(large);
+
+        Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
+    }
+
+    [Fact]
+    public void MD_LIM_01_StylesAndNumberingPartsAddNoReaderOfTheirOwn()
+    {
+        // An OOXML reader is about 14 KiB. The styles, the numbering and the body share one, so the two small parts add much less than one reader each.
+        string body = PT("body");
+        byte[] plain = NotesXml.DocxWithoutNotes(body);
+        byte[] parts = NotesXml.DocxWithoutNotes(
+            body,
+            StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")),
+            NumberingXml.Part(NumberingXml.Abstract(0, NumberingXml.Levels()) + NumberingXml.Num(1, 0)));
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(plain);
+            _ = Allocated(parts);
+        }
+
+        long difference = Allocated(parts) - Allocated(plain);
+
+        Assert.True(difference < 14 * 1024, $"the two parts add {difference} bytes");
+    }
 }

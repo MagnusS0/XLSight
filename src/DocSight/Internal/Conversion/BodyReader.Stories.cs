@@ -272,7 +272,7 @@ internal sealed partial class BodyReader
             _buffer.Clear();
         }
 
-        if (frame.SplitDone)
+        if (frame.SplitDone && !_probe)
         {
             _writer.BreakList();
         }
@@ -357,7 +357,11 @@ internal sealed partial class BodyReader
         }
 
         // The blocks of the story do not continue a list around them, also when the anchor wrote nothing.
-        _writer.BreakList();
+        if (!_probe)
+        {
+            _writer.BreakList();
+        }
+
         _recorder?.EndSpan();
     }
 

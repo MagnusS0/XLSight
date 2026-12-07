@@ -70,6 +70,28 @@ internal sealed class OoxmlReader
         _lexer = part.Lexer;
     }
 
+    /// <summary>Creates a reader that is not bound to a part. Call <see cref="Rebind"/> before the first <see cref="Read"/>.</summary>
+    public OoxmlReader()
+    {
+        _part = null!;
+        _lexer = null!;
+    }
+
+    /// <summary>Points <paramref name="reader"/> at <paramref name="part"/>, or creates a reader over it when <paramref name="reader"/> is <see langword="null"/>.</summary>
+    /// <param name="reader">The reader to reuse, or <see langword="null"/>.</param>
+    /// <param name="part">The part to read. The caller keeps ownership of the part.</param>
+    /// <returns>The reader that now reads <paramref name="part"/>.</returns>
+    public static OoxmlReader Bind(OoxmlReader? reader, XmlPart part)
+    {
+        if (reader is null)
+        {
+            return new OoxmlReader(part);
+        }
+
+        reader.Rebind(part);
+        return reader;
+    }
+
     /// <summary>
     /// Starts reading another part with the same buffers. The reader forgets the open elements, the namespace
     /// bindings, the counters and the current event, so it behaves like a new reader over <paramref name="part"/>.

@@ -69,6 +69,12 @@ internal sealed record DocxLimits
     /// <summary>Gets the most bytes that a <see cref="NumberingTable"/> uses for level texts and style ids.</summary>
     public int MaxNumberingArenaBytes { get; init; } = 256 * 1024;
 
+    /// <summary>
+    /// Gets the most footnotes and endnotes with visible content that a document may have. A blank note takes no slot. A note above the limit,
+    /// and every reference to it, is left out of the output (MD-LIM-04). Each note takes 12 bytes, so the default is 192 KiB.
+    /// </summary>
+    public int MaxNotes { get; init; } = 16384;
+
     /// <summary>Gets the number of bytes requested from a part stream per read. Tests lower it to vary where text chunks split.</summary>
     public int LexerReadSize { get; init; } = Sight.Common.Xml.XmlLexer.DefaultReadSize;
 

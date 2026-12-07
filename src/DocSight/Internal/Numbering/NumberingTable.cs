@@ -1,5 +1,6 @@
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
+using DocSight.Internal.Xml;
 
 namespace DocSight.Internal.Numbering;
 
@@ -94,16 +95,17 @@ internal sealed class NumberingTable
     /// <param name="part">The numbering part. The method reads it to the end.</param>
     /// <param name="limits">The count and size limits.</param>
     /// <param name="styles">The styles of the document, for the style links.</param>
+    /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one. A reader is about 14 KiB, so a conversion shares one.</param>
     /// <returns>The linked table.</returns>
     /// <exception cref="DocSightException">
     /// The part has an unsupported encoding or is damaged, its elements nest deeper than the reader allows, or it passes a limit.
     /// </exception>
-    public static NumberingTable Read(XmlPart part, DocxLimits limits, StyleTable styles)
+    public static NumberingTable Read(XmlPart part, DocxLimits limits, StyleTable styles, OoxmlReader? reader = null)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(limits);
         ArgumentNullException.ThrowIfNull(styles);
-        return new NumberingTableBuilder(part, limits, styles).Build();
+        return new NumberingTableBuilder(part, limits, styles, reader).Build();
     }
 
     /// <summary>Finds a numbering instance by its <c>numId</c>.</summary>

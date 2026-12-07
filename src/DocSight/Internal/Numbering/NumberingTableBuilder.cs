@@ -50,9 +50,9 @@ internal sealed class NumberingTableBuilder
     private int _levelIndex = -1;
     private int _seenMask;
 
-    public NumberingTableBuilder(XmlPart part, DocxLimits limits, StyleTable styles)
+    public NumberingTableBuilder(XmlPart part, DocxLimits limits, StyleTable styles, OoxmlReader? reader)
     {
-        _reader = new OoxmlReader(part);
+        _reader = OoxmlReader.Bind(reader, part);
         _limits = limits;
         _styles = styles;
     }
