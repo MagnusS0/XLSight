@@ -179,13 +179,33 @@ public sealed class BodyReaderBindTests
         ["_run"] = "run",
     };
 
+    private static readonly string[] s_levels = ["document", "part", "depth", "story", "container", "table", "element"];
+
     [Fact]
     public void Fields_OfBodyReader_AreAllClassifiedAsDocumentPartStoryOrContextState()
     {
-        const BindingFlags all = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-        string[] actual = [.. typeof(BodyReader).GetFields(all).Select(static f => f.Name).Order(StringComparer.Ordinal)];
-        string[] expected = [.. s_classified.Keys.Order(StringComparer.Ordinal)];
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        FieldInfo[] fields = [.. typeof(BodyReader).GetFields(all).Where(static f => !f.IsLiteral)];
 
-        Assert.Equal(expected, actual);
+        // A field that is not in the table fails the test, and so does a table entry without a field.
+        string[] unclassified = [.. fields.Select(static f => f.Name).Except(s_classified.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        string[] missing = [.. s_classified.Keys.Except(fields.Select(static f => f.Name), StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        Assert.True(unclassified.Length == 0, "Classify these BodyReader fields (paragraph and run state belongs in a context struct): " + string.Join(", ", unclassified));
+        Assert.True(missing.Length == 0, "These classified fields no longer exist: " + string.Join(", ", missing));
+
+        // Only the two context fields may hold paragraph or run state. Every other entry names a level above them.
+        foreach ((string name, string level) in s_classified)
+        {
+            if (name is "_para" or "_run")
+            {
+                continue;
+            }
+
+            Assert.True(s_levels.Any(l => level.StartsWith(l, StringComparison.Ordinal)), $"{name} is classified as '{level}', which is not a document, part, depth, story, container, table or element level.");
+        }
+
+        Assert.Equal(typeof(ParagraphContext), fields.Single(static f => f.Name == "_para").FieldType);
+        Assert.Equal(typeof(RunContext), fields.Single(static f => f.Name == "_run").FieldType);
+        Assert.Empty(fields.Where(static f => f.IsStatic && !f.IsInitOnly));
     }
 }
