@@ -271,16 +271,24 @@ public sealed class RunPropertyResolutionTests
             checksum += Use(table, plainId, entityId, characterId, direct);
         }
 
+        // One-off allocations by the JIT can land in either measurement, so the test allows a fixed amount in each.
+        // An allocation per call would add at least 24 bytes for each of the 100,000 calls of the long run.
+        long shortRun = Allocated(table, plainId, entityId, characterId, direct, 1_000, ref checksum);
+        long longRun = Allocated(table, plainId, entityId, characterId, direct, 100_000, ref checksum);
+
+        Assert.True(shortRun < 16 * 1024 && longRun < 16 * 1024, $"1,000 calls: {shortRun} bytes, 100,000 calls: {longRun} bytes");
+        Assert.NotEqual(0, checksum);
+    }
+
+    private static long Allocated(StyleTable table, byte[] plainId, byte[] entityId, byte[] characterId, in DirectRunProperties direct, int calls, ref int checksum)
+    {
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10_000; i++)
+        for (int i = 0; i < calls; i++)
         {
             checksum += Use(table, plainId, entityId, characterId, direct);
         }
 
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.Equal(0, allocated);
-        Assert.NotEqual(0, checksum);
+        return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
     private static int Use(StyleTable table, byte[] plainId, byte[] entityId, byte[] characterId, in DirectRunProperties direct)

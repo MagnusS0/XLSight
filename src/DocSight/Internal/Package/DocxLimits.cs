@@ -37,4 +37,13 @@ internal sealed record DocxLimits
 
     /// <summary>Gets the most bytes that a <see cref="StyleTable"/> uses for style ids and <c>basedOn</c> references.</summary>
     public int MaxStyleArenaBytes { get; init; } = 256 * 1024;
+
+    /// <summary>Gets the number of bytes requested from a part stream per read. Tests lower it to vary where text chunks split.</summary>
+    public int LexerReadSize { get; init; } = Sight.Common.Xml.XmlLexer.DefaultReadSize;
+
+    /// <summary>Gets the most bytes of text that the paragraph buffer holds before it writes the paragraph in pieces (MD-LIM-02).</summary>
+    public int ParagraphBufferBytes { get; init; } = 64 * 1024;
+
+    /// <summary>Gets the number of committed output bytes after which one conversion step returns to its caller.</summary>
+    public int OutputFlushBytes { get; init; } = 32 * 1024;
 }

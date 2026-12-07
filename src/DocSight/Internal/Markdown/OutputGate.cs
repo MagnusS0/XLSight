@@ -1,0 +1,237 @@
+using System.Buffers;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using DocSight.Internal.Diagnostics;
+
+namespace DocSight.Internal.Markdown;
+
+/// <summary>
+/// The only code that writes to the caller's <see cref="IBufferWriter{T}"/>. It enforces
+/// <c>MaxOutputBytes</c> (MD-DOC-06): it writes the truncation notice when the document does not fit, and it
+/// never writes a unit in part.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A unit that another unit follows must fit together with a blank line and the notice, because the
+/// notice would follow it. The last unit of a document needs only to fit itself. The gate cannot tell
+/// the two cases apart when a unit arrives, so it holds back the newest units until it can. It commits a
+/// held unit as soon as the unit fits with the notice and another unit follows. A unit that does not fit
+/// with the notice stays held, with the units after it, until the document ends or the held units no longer
+/// fit together in the space that is left. The held units then either fit and are all committed, or they
+/// are dropped and the notice follows the last committed unit. A document that fits the limit is therefore
+/// never truncated.
+/// </para>
+/// <para>
+/// The held units never exceed the space left under the limit, and a unit is held only when it does not fit with the notice,
+/// so the held bytes stay below the size of one unit plus the notice. Held units are not part of
+/// <see cref="Committed"/>, and <see cref="Position"/> counts them. The constructs that need closing bytes
+/// at a cut (code fences, open links, table rows) do not exist yet, so the gate reserves no closing bytes.
+/// </para>
+/// </remarks>
+internal sealed class OutputGate : IDisposable
+{
+    private readonly long _maxBytes;
+    private readonly byte[] _notice;
+    private readonly IBlockObserver? _observer;
+    private IBufferWriter<byte>? _sink;
+    private bool _midLine;
+
+    private byte[] _heldBytes = [];
+    private int _heldLength;
+    private int _heldStart;
+    private HeldUnit[] _held = new HeldUnit[4];
+    private int _heldCount;
+    private int _heldFirst;
+
+    /// <summary>Creates a gate with a byte limit.</summary>
+    /// <param name="maxBytes">The most bytes of output, including the notice.</param>
+    /// <param name="observer">A test observer that receives each block once its first byte is committed, or <see langword="null"/>.</param>
+    public OutputGate(long maxBytes, IBlockObserver? observer)
+    {
+        _maxBytes = maxBytes;
+        _observer = observer;
+        _notice = Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"> **[DocSight: output truncated at {maxBytes} bytes]**\n"));
+    }
+
+    /// <summary>Gets the number of bytes written to the sink so far, notice included.</summary>
+    public long Committed { get; private set; }
+
+    /// <summary>Gets the number of bytes accepted so far: the committed bytes and the units held back.</summary>
+    public long Position => Committed + _heldLength;
+
+    /// <summary>Gets the number of blocks whose first byte is committed.</summary>
+    public int CommittedBlocks { get; private set; }
+
+    /// <summary>Gets the number of bytes committed since the last <see cref="Attach"/>.</summary>
+    public long CommittedSinceAttach { get; private set; }
+
+    /// <summary>Gets a value indicating whether the gate cut the output.</summary>
+    public bool Truncated { get; private set; }
+
+    /// <summary>Sets the writer that receives the next units.</summary>
+    public void Attach(IBufferWriter<byte> sink)
+    {
+        _sink = sink;
+        CommittedSinceAttach = 0;
+    }
+
+    /// <summary>Offers a flush unit.</summary>
+    /// <param name="unit">The bytes of the unit.</param>
+    /// <param name="endsLine">Whether the unit ends with a line end. A unit that does not is a piece in the middle of a paragraph.</param>
+    /// <param name="block">The block that starts in this unit, or <see langword="null"/>.</param>
+    /// <returns>
+    /// <see langword="true"/> when the gate accepted the unit. <see langword="false"/> when the held units
+    /// cannot all fit: the gate then wrote the notice (if it fits) and takes no further units.
+    /// </returns>
+    public bool Submit(ReadOnlySpan<byte> unit, bool endsLine, BlockStart? block)
+    {
+        if (Truncated)
+        {
+            return false;
+        }
+
+        Hold(unit, endsLine, block);
+        while (_heldCount >= 2 && FitsWithNotice(_held[_heldFirst]))
+        {
+            CommitFirst();
+        }
+
+        if (Committed + _heldLength > _maxBytes)
+        {
+            Cut();
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Ends the document: commits the held units if they fit, or cuts the output.</summary>
+    public void Finish()
+    {
+        if (Truncated || _heldCount == 0)
+        {
+            return;
+        }
+
+        if (Committed + _heldLength > _maxBytes)
+        {
+            Cut();
+            return;
+        }
+
+        while (_heldCount > 0)
+        {
+            CommitFirst();
+        }
+    }
+
+    /// <summary>Returns the pooled array.</summary>
+    public void Dispose()
+    {
+        byte[] held = _heldBytes;
+        _heldBytes = [];
+        _heldLength = 0;
+        _heldCount = 0;
+        if (held.Length > 0)
+        {
+            ArrayPool<byte>.Shared.Return(held);
+        }
+    }
+
+    // True when the unit, a blank line and the notice fit after the committed bytes.
+    private bool FitsWithNotice(in HeldUnit unit) =>
+        _maxBytes - Committed - unit.Length >= _notice.Length + (unit.EndsLine ? 1 : 2);
+
+    private void Hold(ReadOnlySpan<byte> unit, bool endsLine, BlockStart? block)
+    {
+        if (_heldFirst + _heldCount == _held.Length)
+        {
+            // Move the live entries to the front before growing, so the array stays small.
+            Array.Copy(_held, _heldFirst, _held, 0, _heldCount);
+            _heldFirst = 0;
+            if (_heldCount == _held.Length)
+            {
+                Array.Resize(ref _held, _held.Length * 2);
+            }
+        }
+
+        int needed = _heldLength + unit.Length;
+        if (_heldStart + needed > _heldBytes.Length)
+        {
+            // Move the unwritten bytes to the front of an array that is large enough.
+            byte[] target = _heldBytes.Length >= needed ? _heldBytes : ArrayPool<byte>.Shared.Rent(Math.Max(needed, 4096));
+            _heldBytes.AsSpan(_heldStart, _heldLength).CopyTo(target);
+            if (!ReferenceEquals(target, _heldBytes) && _heldBytes.Length > 0)
+            {
+                ArrayPool<byte>.Shared.Return(_heldBytes);
+            }
+
+            _heldBytes = target;
+            _heldStart = 0;
+        }
+
+        unit.CopyTo(_heldBytes.AsSpan(_heldStart + _heldLength));
+        _held[_heldFirst + _heldCount++] = new HeldUnit(unit.Length, endsLine, block);
+        _heldLength = needed;
+    }
+
+    private void CommitFirst()
+    {
+        HeldUnit unit = _held[_heldFirst++];
+        _heldCount--;
+        if (unit.Block is { } block)
+        {
+            _observer?.OnBlock(block.Ordinal, block.Kind, block.Offset);
+            CommittedBlocks++;
+        }
+
+        Write(_heldBytes.AsSpan(_heldStart, unit.Length));
+        _midLine = !unit.EndsLine;
+        _heldLength -= unit.Length;
+        _heldStart += unit.Length;
+        if (_heldCount == 0)
+        {
+            _heldFirst = 0;
+            _heldStart = 0;
+        }
+    }
+
+    // Drops the held units and writes the notice after the committed bytes, if it fits.
+    private void Cut()
+    {
+        Truncated = true;
+        _heldCount = 0;
+        _heldFirst = 0;
+        _heldLength = 0;
+        _heldStart = 0;
+        int separator = (_midLine ? 1 : 0) + (Committed > 0 ? 1 : 0);
+        if (_maxBytes - Committed < separator + _notice.Length)
+        {
+            return;
+        }
+
+        for (int i = 0; i < separator; i++)
+        {
+            Write("\n"u8);
+        }
+
+        Write(_notice);
+    }
+
+    private void Write(ReadOnlySpan<byte> bytes)
+    {
+        if (_sink is null)
+        {
+            throw new InvalidOperationException("The gate has no writer attached.");
+        }
+
+        bytes.CopyTo(_sink.GetSpan(bytes.Length));
+        _sink.Advance(bytes.Length);
+        Committed += bytes.Length;
+        CommittedSinceAttach += bytes.Length;
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct HeldUnit(int Length, bool EndsLine, BlockStart? Block);
+}

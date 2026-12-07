@@ -36,7 +36,7 @@ Terms:
 - one piece of a single run that is larger than the paragraph buffer. DocSight ends the piece at the last whitespace in the run, or at a code point boundary if the run has none ([MD-LIM-02](#md-lim-02));
 - one other piece of a paragraph that overflowed the paragraph buffer. DocSight ends such a piece only at a run boundary outside link text, with all emphasis markers closed ([MD-LIM-02](#md-lim-02)).
 
-Before DocSight writes a unit, it checks that the unit, the closing bytes below, a blank line, and the notice below all fit. DocSight never cuts inside a flush unit. A cut can therefore fall between two items of a list, between two paragraphs of a quote, between two rows or cell blocks of an overflowed table, or between two pieces of an overflowed paragraph.
+Before DocSight writes a unit that another unit follows, it checks that the unit, the closing bytes below, a blank line, and the notice below all fit. The last unit of the document needs to fit only itself, so a document that fits `MaxOutputBytes` is never truncated. DocSight never cuts inside a flush unit. A cut can therefore fall between two items of a list, between two paragraphs of a quote, between two rows or cell blocks of an overflowed table, or between two pieces of an overflowed paragraph.
 
 When DocSight cuts the output, and when it stops on a limit error ([MD-LIM-05](#md-lim-05)), it first writes the closing bytes of every construct that is still open: the closing emphasis markers, the `](destination)` of an open link, the closing fence of a fenced code block, and the closing ` |` of an open cell and row. The output before the cut is therefore valid Markdown. DocSight then writes a blank line and this notice as the final block:
 
@@ -49,6 +49,10 @@ The total output, notice included, never exceeds `MaxOutputBytes`. When truncati
 **Deviation from anydoc:** anydoc has no output limit and cannot truncate. The notice, the flush-unit rule, and the closing bytes are DocSight additions.
 
 <a id="md-doc-07"></a>**MD-DOC-07 Strict namespaces.** DocSight reads ISO Strict and Transitional markup alike. The same content produces the same output.
+
+<a id="md-doc-08"></a>**MD-DOC-08 Duplicate part names.** When a package has two zip entries with the same part name, DocSight reads the first entry in the zip directory.
+
+**Deviation from anydoc:** anydoc reads the last entry.
 
 ## 2. Blocks
 
@@ -89,12 +93,14 @@ If a heading paragraph contains a text box or another block-level drawing, the f
 
 <a id="md-blk-07"></a>**MD-BLK-07 Paragraph.** One `w:p` renders as one paragraph block. DocSight removes leading whitespace from each output line. It removes trailing whitespace unless the line ends in a hard break. Leading whitespace never creates an indented code block.
 
-<a id="md-blk-08"></a>**MD-BLK-08 Hard break.** `w:br` without a type, `w:br type="textWrapping"`, and `w:cr` render as a backslash plus `\n`. Line trimming keeps the backslash. DocSight drops a break at the start or end of a paragraph. In headings the break is a space. In table cells it is `<br>` ([MD-TBL-06](#md-tbl-06)).
+<a id="md-blk-08"></a>**MD-BLK-08 Hard break.** `w:br` without a type, `w:br type="textWrapping"`, and `w:cr` render as a backslash plus `\n`. Line trimming keeps the backslash. DocSight drops a break at the start or end of a paragraph. Consecutive breaks collapse to one, so a paragraph stays one block. In headings the break is a space. In table cells it is `<br>` ([MD-TBL-06](#md-tbl-06)).
 
 ```markdown
 Line one\
 line two
 ```
+
+**Deviation from anydoc:** anydoc writes a line that holds only a backslash for each extra break. That line is blank after trimming, so it splits the paragraph into two blocks. DocSight writes one break.
 
 <a id="md-blk-09"></a>**MD-BLK-09 Page, column, and section breaks.** `w:br type="page"`, `w:br type="column"`, `w:lastRenderedPageBreak`, and `w:sectPr` produce no output. If a page break sits between two words in one paragraph, a single space separates them. DocSight does not emit `---` for them.
 
@@ -569,7 +575,7 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 | Part size and inflate ratio | Size of a part, and its size relative to its compressed size | Reading stops with a limit error | [MD-LIM-05](#md-lim-05) |
 
 <a id="md-lim-02"></a>**MD-LIM-02 Paragraph buffer.** When one paragraph does not fit the paragraph buffer, DocSight does this:
-- It writes the paragraph in pieces. A piece ends at a run boundary outside link text, with all emphasis markers closed. The pieces form one paragraph with no blank line between them.
+- It writes the paragraph in pieces. A piece ends at a run boundary outside link text, with all emphasis markers closed. The pieces form one paragraph with no blank line between them. At a piece boundary, white space becomes one space, and emphasis does not merge across the cut, so the pieces never join two words and never share a marker.
 - If a single link is larger than the buffer, DocSight writes its link text in pieces. Each piece is a complete link, closed with `](destination)`. The next piece opens the same destination again, so one source link becomes several adjacent links.
 - If a single run is larger than the buffer, DocSight ends a piece at the last whitespace in the run, or at a code point boundary if the run has none. DocSight closes the emphasis markers of the run at the end of each piece and opens them again in the next.
 - If the partner search of [MD-ESC-03](#md-esc-03) reaches the end of the buffer without a partner, DocSight escapes the delimiter. All other escaping rules are local and stay the same.

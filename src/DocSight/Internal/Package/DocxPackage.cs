@@ -351,7 +351,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
 
         try
         {
-            return new XmlPart(path, new LimitedPartStream(inflated, entry, maxBytes, limits));
+            return new XmlPart(path, new LimitedPartStream(inflated, entry, maxBytes, limits), limits.LexerReadSize);
         }
         catch
         {

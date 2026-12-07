@@ -78,16 +78,29 @@ public sealed class OoxmlReaderLimitsTests
             events++;
         }
 
+        // One-off allocations by the JIT can land in either measurement, so the test allows a fixed amount in each.
+        // An allocation per element would add at least 16 bytes for each of the 100,000 events of the long stretch.
         long before = GC.GetAllocatedBytesForCurrentThread();
-        while (reader.Read())
+        int shortStretch = 0;
+        while (shortStretch < 5_000 && reader.Read())
         {
-            events++;
+            shortStretch++;
         }
 
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        long shortRun = GC.GetAllocatedBytesForCurrentThread() - before;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        int longStretch = 0;
+        while (reader.Read())
+        {
+            longStretch++;
+        }
+
+        long longRun = GC.GetAllocatedBytesForCurrentThread() - before;
+        events += shortStretch + longStretch;
 
         Assert.True(events > 50_000, $"Only {events} events were read.");
-        Assert.Equal(0, allocated);
+        Assert.True(longStretch > 10 * shortStretch / 2, $"The long stretch had only {longStretch} events.");
+        Assert.True(shortRun < 16 * 1024 && longRun < 16 * 1024, $"{shortStretch} events: {shortRun} bytes, {longStretch} events: {longRun} bytes");
         Assert.True(reader.RepairCount > 0);
     }
 }

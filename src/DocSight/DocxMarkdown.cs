@@ -1,0 +1,193 @@
+using System.Buffers;
+using System.Text;
+using DocSight.Internal.Conversion;
+using DocSight.Internal.Markdown;
+using DocSight.Internal.Package;
+
+namespace DocSight;
+
+/// <summary>Converts Word (.docx) documents to Markdown in one streaming pass.</summary>
+/// <remarks>
+/// <para>
+/// The Markdown follows the DocSight Markdown output contract (<c>docs/docsight-markdown.md</c>). The
+/// converter reads the document part once and writes the output as it goes. It holds one paragraph at a
+/// time, so memory use does not grow with the size of the document. The overloads that return a string
+/// hold the whole output.
+/// </para>
+/// <para>
+/// Input must be seekable for the synchronous overloads, because a zip archive is read from its end. The
+/// asynchronous overloads copy a stream that is not seekable into memory first. Reading the input is
+/// synchronous in every overload. The asynchronous overloads are asynchronous for opening the package and
+/// for writing the output.
+/// </para>
+/// <para>
+/// Every overload throws <see cref="DocSightException"/> for a document it cannot read. Output that the
+/// converter wrote before the error is valid Markdown that ends at a block boundary. The methods are
+/// thread safe: they share no state.
+/// </para>
+/// </remarks>
+public static class DocxMarkdown
+{
+    /// <summary>Converts the document in a file and writes the Markdown to a buffer writer.</summary>
+    /// <param name="path">The path of a .docx, .docm or .dotx file.</param>
+    /// <param name="output">The writer that receives the UTF-8 Markdown.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The totals of the conversion.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
+    /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    public static DocxMarkdownResult Convert(string path, IBufferWriter<byte> output, DocxMarkdownOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(output);
+        options ??= new DocxMarkdownOptions();
+        return Run(DocxPackage.Open(path, options.Limits), output, options);
+    }
+
+    /// <summary>Converts a document in a stream and writes the Markdown to a buffer writer.</summary>
+    /// <param name="input">A seekable stream with the .docx bytes. The method leaves it open.</param>
+    /// <param name="output">The writer that receives the UTF-8 Markdown.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The totals of the conversion.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="input"/> is not seekable. Use <see cref="ConvertAsync(Stream, Stream, DocxMarkdownOptions?, CancellationToken)"/>.</exception>
+    /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    public static DocxMarkdownResult Convert(Stream input, IBufferWriter<byte> output, DocxMarkdownOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(output);
+        options ??= new DocxMarkdownOptions();
+        return Run(DocxPackage.Open(input, options.Limits), output, options);
+    }
+
+    /// <summary>Converts a document in a stream and writes the Markdown to another stream.</summary>
+    /// <param name="input">A seekable stream with the .docx bytes. The method leaves it open.</param>
+    /// <param name="output">The stream that receives the UTF-8 Markdown. The method leaves it open and does not flush it.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The totals of the conversion.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="input"/> is not seekable. Use <see cref="ConvertAsync(Stream, Stream, DocxMarkdownOptions?, CancellationToken)"/>.</exception>
+    /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    public static DocxMarkdownResult Convert(Stream input, Stream output, DocxMarkdownOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(output);
+        options ??= new DocxMarkdownOptions();
+        using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(input, options.Limits), options);
+        using var buffer = new PooledByteBufferWriter();
+        ConversionStatus status;
+        do
+        {
+            status = conversion.Pump(buffer);
+            output.Write(buffer.WrittenSpan);
+            buffer.Clear();
+        }
+        while (status == ConversionStatus.MoreOutput);
+
+        return conversion.Result;
+    }
+
+    /// <summary>Converts the document in a file and returns the Markdown as a string.</summary>
+    /// <param name="path">The path of a .docx, .docm or .dotx file.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The Markdown. The method holds the whole output, so it uses memory in proportion to it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    public static string ConvertToString(string path, DocxMarkdownOptions? options = null)
+    {
+        using var buffer = new PooledByteBufferWriter();
+        Convert(path, buffer, options);
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary>Converts a document in a stream and returns the Markdown as a string.</summary>
+    /// <param name="input">A seekable stream with the .docx bytes. The method leaves it open.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The Markdown. The method holds the whole output, so it uses memory in proportion to it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="input"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="input"/> is not seekable.</exception>
+    /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    public static string ConvertToString(Stream input, DocxMarkdownOptions? options = null)
+    {
+        using var buffer = new PooledByteBufferWriter();
+        Convert(input, buffer, options);
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary>Converts a document in a stream and writes the Markdown to another stream, asynchronously.</summary>
+    /// <param name="input">The .docx bytes. A stream that is not seekable is copied into memory. The method leaves it open.</param>
+    /// <param name="output">The stream that receives the UTF-8 Markdown. The method leaves it open and does not flush it.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <param name="cancellationToken">A token that cancels the conversion between two blocks of output.</param>
+    /// <returns>The totals of the conversion.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
+    /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public static async ValueTask<DocxMarkdownResult> ConvertAsync(
+        Stream input,
+        Stream output,
+        DocxMarkdownOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(output);
+        options ??= new DocxMarkdownOptions();
+        DocxPackage package = await DocxPackage.OpenAsync(input, options.Limits, cancellationToken).ConfigureAwait(false);
+        return await RunAsync(package, output, options, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Converts the document in a file and writes the Markdown to a stream, asynchronously.</summary>
+    /// <param name="path">The path of a .docx, .docm or .dotx file.</param>
+    /// <param name="output">The stream that receives the UTF-8 Markdown. The method leaves it open and does not flush it.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <param name="cancellationToken">A token that cancels the conversion between two blocks of output.</param>
+    /// <returns>The totals of the conversion.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
+    /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public static async ValueTask<DocxMarkdownResult> ConvertAsync(
+        string path,
+        Stream output,
+        DocxMarkdownOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(output);
+        options ??= new DocxMarkdownOptions();
+        DocxPackage package = await DocxPackage.OpenAsync(path, options.Limits, cancellationToken).ConfigureAwait(false);
+        return await RunAsync(package, output, options, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static DocxMarkdownResult Run(DocxPackage package, IBufferWriter<byte> output, DocxMarkdownOptions options)
+    {
+        using DocxConversion conversion = DocxConversion.Open(package, options);
+        while (conversion.Pump(output) == ConversionStatus.MoreOutput)
+        {
+        }
+
+        return conversion.Result;
+    }
+
+    private static async ValueTask<DocxMarkdownResult> RunAsync(
+        DocxPackage package,
+        Stream output,
+        DocxMarkdownOptions options,
+        CancellationToken cancellationToken)
+    {
+        using DocxConversion conversion = DocxConversion.Open(package, options);
+        using var buffer = new PooledByteBufferWriter();
+        ConversionStatus status;
+        do
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            status = conversion.Pump(buffer);
+            await output.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
+            buffer.Clear();
+        }
+        while (status == ConversionStatus.MoreOutput);
+
+        return conversion.Result;
+    }
+}

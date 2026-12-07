@@ -21,11 +21,12 @@ internal sealed class XmlPart : IDisposable
     /// <summary>Creates a part over <paramref name="limitedStream"/>, which the part then owns.</summary>
     /// <param name="path">The part name, used in error messages.</param>
     /// <param name="limitedStream">The part's stream with its limits applied.</param>
-    public XmlPart(string path, Stream limitedStream)
+    /// <param name="readSize">The number of bytes requested from the stream per read.</param>
+    public XmlPart(string path, Stream limitedStream, int readSize = XmlLexer.DefaultReadSize)
     {
         _path = path;
         _stream = XmlEncoding.OpenUtf8(limitedStream);
-        Lexer = new XmlLexer(_stream);
+        Lexer = new XmlLexer(_stream, readSize);
     }
 
     /// <summary>Gets the part name, as given to the constructor.</summary>

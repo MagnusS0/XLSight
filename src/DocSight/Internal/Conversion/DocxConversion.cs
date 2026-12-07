@@ -1,0 +1,132 @@
+using System.Buffers;
+using DocSight.Internal.Markdown;
+using DocSight.Internal.Package;
+using DocSight.Internal.Styles;
+using DocSight.Internal.Xml;
+
+namespace DocSight.Internal.Conversion;
+
+/// <summary>
+/// One conversion of a Word document to Markdown. The object owns the package, the part reader and
+/// every pooled array of the conversion, and writes output in steps so that a caller can write or
+/// flush between them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <see cref="Pump"/> reads the document until it has committed at least
+/// <see cref="DocxLimits.OutputFlushBytes"/> bytes since the call began, or the document ends. It
+/// returns only between flush units, because each unit reaches the output whole (MD-DOC-06).
+/// A synchronous caller loops until the status is not <see cref="ConversionStatus.MoreOutput"/>. An
+/// asynchronous caller awaits a flush between the calls. Reading the input stays synchronous.
+/// </para>
+/// <para>The conversion is not thread safe. The conversion disposes the package it was given.</para>
+/// </remarks>
+internal sealed class DocxConversion : IDisposable
+{
+    private readonly DocxPackage _package;
+    private readonly DocxLimits _limits;
+    private readonly XmlPart _part;
+    private readonly OutputGate _gate;
+    private readonly InlineBuffer _buffer;
+    private readonly TextCleaner _cleaner = new();
+    private readonly MarkdownBlockWriter _writer;
+    private readonly BodyReader _body;
+    private ConversionStatus _status = ConversionStatus.MoreOutput;
+
+    private DocxConversion(DocxPackage package, XmlPart part, StyleTable styles, DocxMarkdownOptions options)
+    {
+        _package = package;
+        _part = part;
+        _limits = package.Limits;
+        _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver);
+        _buffer = new InlineBuffer(_limits.ParagraphBufferBytes);
+        _writer = new MarkdownBlockWriter(_gate);
+        _body = new BodyReader(new OoxmlReader(part), styles, _writer, _buffer, _cleaner, options.Deviations);
+    }
+
+    /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
+    public DocxMarkdownResult Result => new(_gate.Committed, _gate.CommittedBlocks, _gate.Truncated);
+
+    /// <summary>Starts a conversion.</summary>
+    /// <param name="package">The open package. The conversion owns it and disposes it, also when this method throws.</param>
+    /// <param name="options">The options.</param>
+    /// <exception cref="DocSightException">The package has a damaged part, or a part exceeds a limit.</exception>
+    public static DocxConversion Open(DocxPackage package, DocxMarkdownOptions options)
+    {
+        try
+        {
+            StyleTable styles = package.ReadStyles(package.ReadMainRelationships());
+            XmlPart part = package.OpenMainPart();
+            try
+            {
+                return new DocxConversion(package, part, styles, options);
+            }
+            catch
+            {
+                part.Dispose();
+                throw;
+            }
+        }
+        catch
+        {
+            package.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Converts until at least <see cref="DocxLimits.OutputFlushBytes"/> bytes are committed or the document ends.</summary>
+    /// <param name="output">The writer that receives the Markdown.</param>
+    /// <returns>The state of the conversion.</returns>
+    /// <exception cref="DocSightException">The document is damaged or exceeds a limit. Units written before the error stay valid Markdown.</exception>
+    public ConversionStatus Pump(IBufferWriter<byte> output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        if (_status != ConversionStatus.MoreOutput)
+        {
+            return _status;
+        }
+
+        _gate.Attach(output);
+        try
+        {
+            while (true)
+            {
+                _body.Step();
+                if (_body.Stopped)
+                {
+                    return _status = ConversionStatus.Truncated;
+                }
+
+                if (_body.Ended)
+                {
+                    _gate.Finish();
+                    return _status = _gate.Truncated ? ConversionStatus.Truncated : ConversionStatus.Completed;
+                }
+
+                if (_gate.CommittedSinceAttach >= _limits.OutputFlushBytes)
+                {
+                    return ConversionStatus.MoreOutput;
+                }
+            }
+        }
+        catch (DocSightException)
+        {
+            // The unit that the gate holds back is complete, so the output before the error ends at a flush unit.
+            _gate.Finish();
+            // A conversion that failed takes no more output.
+            _status = ConversionStatus.Truncated;
+            throw;
+        }
+    }
+
+    /// <summary>Releases the part, the pooled arrays and the package.</summary>
+    public void Dispose()
+    {
+        _part.Dispose();
+        _writer.Dispose();
+        _gate.Dispose();
+        _buffer.Dispose();
+        _cleaner.Dispose();
+        _package.Dispose();
+    }
+}
