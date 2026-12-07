@@ -58,6 +58,20 @@ public sealed class AllocationTests
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
+    // The smallest of a few runs. A collection that trims the shared array pool makes the next conversion allocate its buffers again, which adds
+    // the size of those buffers to one run (the "long paragraph" test saw 168,320 against 37,224 bytes under load). That is GC timing, not a
+    // per-conversion cost, and the minimum leaves it out without widening the bound.
+    private static long Measured(byte[] docx)
+    {
+        long smallest = long.MaxValue;
+        for (int run = 0; run < 5; run++)
+        {
+            smallest = Math.Min(smallest, Allocated(docx));
+        }
+
+        return smallest;
+    }
+
     [Fact]
     public void MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfParagraphsAfterWarmUp()
     {
@@ -69,8 +83,8 @@ public sealed class AllocationTests
             _ = Allocated(large);
         }
 
-        long smallBytes = Allocated(small);
-        long largeBytes = Allocated(large);
+        long smallBytes = Measured(small);
+        long largeBytes = Measured(large);
 
         // The two documents differ by 19,800 paragraphs. A fixed per-conversion cost is allowed (JIT and pool warm-up can add a few KiB to either run); a per-paragraph cost would add at least 19,800 bytes.
         Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
@@ -87,8 +101,8 @@ public sealed class AllocationTests
             _ = Allocated(longParagraph);
         }
 
-        long shortBytes = Allocated(shortParagraph);
-        long longBytes = Allocated(longParagraph);
+        long shortBytes = Measured(shortParagraph);
+        long longBytes = Measured(longParagraph);
 
         Assert.True(Math.Abs(longBytes - shortBytes) < 16 * 1024, $"short: {shortBytes} bytes, long: {longBytes} bytes");
     }
@@ -124,8 +138,8 @@ public sealed class AllocationTests
             _ = Allocated(large);
         }
 
-        long smallBytes = Allocated(small);
-        long largeBytes = Allocated(large);
+        long smallBytes = Measured(small);
+        long largeBytes = Measured(large);
 
         Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
     }
@@ -141,8 +155,8 @@ public sealed class AllocationTests
             _ = Allocated(large);
         }
 
-        long smallBytes = Allocated(small);
-        long largeBytes = Allocated(large);
+        long smallBytes = Measured(small);
+        long largeBytes = Measured(large);
 
         Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
     }
@@ -160,7 +174,7 @@ public sealed class AllocationTests
             _ = Allocated(bigCell);
         }
 
-        long smallBytes = Allocated(small);
+        long smallBytes = Measured(small);
 
         Assert.True(Math.Abs(Allocated(wideRow) - smallBytes) < 16 * 1024);
         Assert.True(Math.Abs(Allocated(bigCell) - smallBytes) < 16 * 1024);
@@ -177,8 +191,8 @@ public sealed class AllocationTests
             _ = Allocated(large);
         }
 
-        long smallBytes = Allocated(small);
-        long largeBytes = Allocated(large);
+        long smallBytes = Measured(small);
+        long largeBytes = Measured(large);
 
         Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
     }
@@ -223,8 +237,8 @@ public sealed class AllocationTests
             _ = Allocated(large);
         }
 
-        long smallBytes = Allocated(small);
-        long largeBytes = Allocated(large);
+        long smallBytes = Measured(small);
+        long largeBytes = Measured(large);
 
         Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
     }
@@ -270,8 +284,8 @@ public sealed class AllocationTests
             _ = Allocated(large);
         }
 
-        long smallBytes = Allocated(small);
-        long largeBytes = Allocated(large);
+        long smallBytes = Measured(small);
+        long largeBytes = Measured(large);
 
         Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
     }
@@ -336,8 +350,8 @@ public sealed class AllocationTests
             _ = Allocated(without);
         }
 
-        long notesBytes = Allocated(withNotes);
-        long plainBytes = Allocated(without);
+        long notesBytes = Measured(withNotes);
+        long plainBytes = Measured(without);
 
         Assert.True(notesBytes - plainBytes < 32 * 1024, $"with notes parts: {notesBytes} bytes, without: {plainBytes} bytes");
     }
@@ -353,8 +367,8 @@ public sealed class AllocationTests
             _ = Allocated(large);
         }
 
-        long smallBytes = Allocated(small);
-        long largeBytes = Allocated(large);
+        long smallBytes = Measured(small);
+        long largeBytes = Measured(large);
 
         Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
     }
@@ -378,8 +392,8 @@ public sealed class AllocationTests
             _ = Allocated(large);
         }
 
-        long smallBytes = Allocated(small);
-        long largeBytes = Allocated(large);
+        long smallBytes = Measured(small);
+        long largeBytes = Measured(large);
 
         Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
     }
@@ -400,7 +414,7 @@ public sealed class AllocationTests
             _ = Allocated(parts);
         }
 
-        long difference = Allocated(parts) - Allocated(plain);
+        long difference = Measured(parts) - Measured(plain);
 
         Assert.True(difference < 14 * 1024, $"the two parts add {difference} bytes");
     }

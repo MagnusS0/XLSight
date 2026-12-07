@@ -245,6 +245,13 @@ internal sealed partial class BodyReader
             return;
         }
 
+        if (_fields.InInstruction)
+        {
+            // The instruction of a field is not text (MD-SPC-05), and anydoc drops what it holds. The note is not suppressed: no reference
+            // to it was in content that is shown or hidden, so it stays a note that nothing refers to.
+            return;
+        }
+
         if (!_reader.TryGetWordAttribute("id"u8, out ReadOnlySpan<byte> rawId) || !OoxmlValues.TryParseInt32(rawId, out int id))
         {
             return;

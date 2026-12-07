@@ -50,6 +50,14 @@ public sealed class NoteInvarianceTests
             Endnotes(TextNote(5, "unreferenced end", endnote: true))
         },
         {
+            P(R("a"), FootnoteRef(1), FootnoteRef(2)) + Tbl.Table(Tbl.Row("h", "i"), Tbl.Tr(Tbl.Tc(P(R("cell"), FootnoteRef(3))), Tbl.Cell("x"))),
+            Footnotes(
+                Note("1", PT("intro") + Tbl.Table(Tbl.Row("h1", "h2"), Tbl.Row("a", "b"), Tbl.Row("c", "d")) + PWith(NumberingXml.NumPr(1, 0), R("item")) + PT("tail")),
+                Note("2", P(R("outer "), StoryHarness.Box(PT("in box") + Tbl.Table(Tbl.Row("p", "q")) + P(R("deep"), FootnoteRef(3))), R(" after"))),
+                TextNote(3, "inner")),
+            Endnotes(Note("1", Tbl.Table(Tbl.Tr(Tbl.Tc(PT("outer") + Tbl.Table(Tbl.Row("a", "b"))), Tbl.Cell("x"))), endnote: true))
+        },
+        {
             P(R(string.Join(' ', Enumerable.Repeat("long text", 150))), FootnoteRef(1), R(string.Join(' ', Enumerable.Repeat("(more) text", 100))), FootnoteRef(2)),
             Footnotes(Note("1", PT(string.Join(' ', Enumerable.Repeat("note words", 200)))), TextNote(2, "short")),
             Endnotes()
