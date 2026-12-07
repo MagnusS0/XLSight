@@ -20,6 +20,13 @@ internal sealed partial class BodyReader
     // How many enclosing constructs hide the text they contain. Each one counts separately because each reports a different rule.
     private int _checkboxDepth;
 
+    // The marker that the open w14:checkbox control wrote, the control, and the hidden content of the control. The marker starts with the
+    // w14:checked state. The glyph decides the state before the buffer writes the marker out (MD-SPC-03).
+    private int _checkboxItem = -1;
+    private int _checkboxControl;
+    private int _glyphCount;
+    private int _glyphCode;
+
     // The number of open content controls that show placeholder text (MD-SPC-02).
     private int _placeholderDepth;
 
@@ -265,9 +272,12 @@ internal sealed partial class BodyReader
             {
                 control.CheckboxShown = true;
                 _checkboxGlyph?.Clear();
+                _checkboxControl = _controlTop - 1;
+                _glyphCount = 0;
+                _glyphCode = 0;
                 if (content == Mode.Inline)
                 {
-                    EmitCheckbox(control.Checked);
+                    EmitControlCheckbox(control.Checked);
                 }
                 else if (content == Mode.Blocks)
                 {
@@ -299,6 +309,7 @@ internal sealed partial class BodyReader
 
         if ((flags & FlagCheckbox) != 0)
         {
+            ResolveCheckboxGlyph();
             _checkboxDepth--;
             _pendingCheckbox = -1;
             ReportCheckbox(in _controls[_controlTop - 1]);
@@ -328,6 +339,51 @@ internal sealed partial class BodyReader
         {
             _buffer.AppendMarker(AnchorKind.PlaceholderEnd);
             _para.PlaceholderOpen = false;
+        }
+    }
+
+    // Writes the marker of a w14:checkbox control and keeps its item, so that the glyph can still change the state.
+    private void EmitControlCheckbox(bool isChecked)
+    {
+        EmitCheckbox(isChecked);
+        _checkboxItem = _probe ? -1 : _buffer.ItemCount - 1;
+    }
+
+    // Counts the characters of the hidden content of a check box. Counting stops at two, because only a single character is a glyph.
+    private void CountGlyph(ReadOnlySpan<byte> text)
+    {
+        while (_glyphCount < 2 && !text.IsEmpty)
+        {
+            Rune.DecodeFromUtf8(text, out Rune rune, out int consumed);
+            _glyphCode = rune.Value;
+            _glyphCount++;
+            text = text[consumed..];
+        }
+    }
+
+    // Word shows the glyph of the control. A glyph that equals the declared (or default) symbol of one state decides the state, even when
+    // w14:checked disagrees. Any other content keeps the w14:checked state (MD-SPC-03). The marker must still be in the buffer.
+    private void ResolveCheckboxGlyph()
+    {
+        int item = _checkboxItem;
+        _checkboxItem = -1;
+        if (item < 0 || _glyphCount != 1)
+        {
+            return;
+        }
+
+        ref ControlState control = ref _controls[_checkboxControl];
+        int checkedGlyph = control.CheckedGlyph != 0 ? control.CheckedGlyph : 0x2612;
+        int uncheckedGlyph = control.UncheckedGlyph != 0 ? control.UncheckedGlyph : 0x2610;
+        if (checkedGlyph == uncheckedGlyph || (_glyphCode != checkedGlyph && _glyphCode != uncheckedGlyph))
+        {
+            return;
+        }
+
+        bool isChecked = _glyphCode == checkedGlyph;
+        if (_buffer.SetCheckbox(item, isChecked))
+        {
+            control.Checked = isChecked;
         }
     }
 
@@ -449,5 +505,9 @@ internal sealed partial class BodyReader
         public bool HasCheckbox;
         public bool Checked;
         public bool CheckboxShown;
+
+        // The w14:val of a declared state as a code point. Zero means that the state declares none, so the default symbol of Word applies.
+        public int CheckedGlyph;
+        public int UncheckedGlyph;
     }
 }

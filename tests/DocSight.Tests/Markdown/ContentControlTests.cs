@@ -259,9 +259,78 @@ public sealed class ContentControlTests
     [InlineData("0", "[ ] Terms accepted")]
     public void MD_SPC_03_CheckboxContentControlWritesItsStateAndNotItsGlyph(string state, string expected)
     {
-        string markdown = Convert(P(Checkbox(state, "☒"), R(" Terms accepted")));
+        string glyph = expected.StartsWith("[x]", StringComparison.Ordinal) ? "☒" : "☐";
+
+        string markdown = Convert(P(Checkbox(state, glyph), R(" Terms accepted")));
 
         Assert.Equal(expected + "\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_03_CheckedStateWithUncheckedGlyphWritesUnchecked()
+    {
+        Assert.Equal("[ ] Charity\n", Convert(P(Checkbox("1", "☐"), R(" Charity"))));
+    }
+
+    [Fact]
+    public void MD_SPC_03_UncheckedStateWithCheckedGlyphWritesChecked()
+    {
+        Assert.Equal("[x] Charity\n", Convert(P(Checkbox("0", "☒"), R(" Charity"))));
+    }
+
+    [Fact]
+    public void MD_SPC_03_CheckboxWithBlockLevelContentFollowsItsGlyph()
+    {
+        Assert.Equal("[ ]\n", Convert(Sdt(CheckboxProperties("1"), P(R("☐")))));
+    }
+
+    [Fact]
+    public void MD_SPC_03_DeclaredStateSymbolsDecideTheState()
+    {
+        string properties = "<w14:checkbox><w14:checked w14:val=\"0\"/><w14:checkedState w14:val=\"2713\" w14:font=\"Segoe UI Symbol\"/><w14:uncheckedState w14:val=\"2717\" w14:font=\"Segoe UI Symbol\"/></w14:checkbox>";
+
+        Assert.Equal("[x] Yes\n", Convert(P(Sdt(properties, R("✓")), R(" Yes"))));
+        Assert.Equal("[ ] No\n", Convert(P(Sdt(properties.Replace("w14:val=\"0\"", "w14:val=\"1\"", StringComparison.Ordinal), R("✗")), R(" No"))));
+    }
+
+    [Fact]
+    public void MD_SPC_03_GlyphOfASymbolElementDecidesTheState()
+    {
+        string properties = "<w14:checkbox><w14:checked w14:val=\"0\"/><w14:checkedState w14:val=\"2611\" w14:font=\"Wingdings\"/></w14:checkbox>";
+        string symbol = "<w:r><w:sym w:font=\"Wingdings\" w:char=\"F0FE\"/></w:r>";
+
+        Assert.Equal("[x] Yes\n", Convert(P(Sdt(properties, symbol), R(" Yes"))));
+    }
+
+    [Theory]
+    [InlineData("1", "x", "[x]")]
+    [InlineData("0", "x", "[ ]")]
+    [InlineData("1", "☐☐", "[x]")]
+    [InlineData("0", "☒☒", "[ ]")]
+    [InlineData("1", "✓", "[x]")]
+    public void MD_SPC_03_ContentThatMatchesNoStateKeepsTheCheckedElement(string state, string content, string expected)
+    {
+        Assert.Equal(expected + " Opt\n", Convert(P(Checkbox(state, content), R(" Opt"))));
+    }
+
+    [Theory]
+    [InlineData("1", "[x]")]
+    [InlineData("0", "[ ]")]
+    public void MD_SPC_03_CheckboxWithoutContentKeepsTheCheckedElement(string state, string expected)
+    {
+        Assert.Equal(expected + " Opt\n", Convert(P(Sdt(CheckboxProperties(state), string.Empty), R(" Opt"))));
+    }
+
+    [Fact]
+    public void MD_SPC_03_CheckboxWithoutDeclaredStatesUsesTheDefaultSymbols()
+    {
+        Assert.Equal("[ ] Opt\n", Convert(P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☐")), R(" Opt"))));
+    }
+
+    [Fact]
+    public void MD_SPC_03_LegacyCheckboxIgnoresGlyphText()
+    {
+        Assert.Equal("[x] ☐ Pick\n", Convert(P(LegacyCheckbox("<w:checked/>"), R("☐ Pick"))));
     }
 
     [Fact]

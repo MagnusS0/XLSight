@@ -51,7 +51,7 @@ internal sealed partial class BodyReader
 
         if (_pendingCheckbox >= 0)
         {
-            EmitCheckbox(_pendingCheckbox == 1);
+            EmitControlCheckbox(_pendingCheckbox == 1);
             _pendingCheckbox = -1;
         }
     }
@@ -59,6 +59,10 @@ internal sealed partial class BodyReader
     private void FinishParagraph()
     {
         EnsureParagraph();
+        if (_checkboxDepth > 0)
+        {
+            ResolveCheckboxGlyph();
+        }
 
         // A link of a field result ends with the paragraph. The result goes on in the next paragraph as plain text.
         if (_fieldLinkOpen)
@@ -236,6 +240,8 @@ internal sealed partial class BodyReader
     // that fills the buffer is written as a block of its own, and the chain goes on in a new block (MD-SPC-04).
     private bool Overflow(bool itemCapReached)
     {
+        // The marker of an open check box leaves the buffer with this piece, so its glyph can no longer change it (MD-SPC-03).
+        _checkboxItem = -1;
         if (_probe)
         {
             _buffer.Clear();

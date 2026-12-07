@@ -196,6 +196,10 @@ public sealed class BodyReaderBindTests
         ["_gridColumns"] = "table",
         ["_legacyChecked"] = "element (one w:checkBox)",
         ["_legacyDefault"] = "element (one w:checkBox)",
+        ["_checkboxItem"] = "element (one w14:checkbox control)",
+        ["_checkboxControl"] = "element (one w14:checkbox control)",
+        ["_glyphCount"] = "element (one w14:checkbox control)",
+        ["_glyphCode"] = "element (one w14:checkbox control)",
 
         // Paragraph and run state.
         ["_para"] = "paragraph",

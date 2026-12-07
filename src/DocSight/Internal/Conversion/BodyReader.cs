@@ -593,6 +593,23 @@ internal sealed partial class BodyReader : IDisposable
 
             _controls[_controlTop - 1].Checked = OoxmlValues.IsOn(value);
         }
+        else if (parent == Mode.Checkbox14 && (Is(local, "checkedState"u8) || Is(local, "uncheckedState"u8)))
+        {
+            // A state without a usable w14:val keeps the default symbol of its state.
+            int glyph = _reader.TryGetAttribute(NsClass.W14, "val"u8, out ReadOnlySpan<byte> code)
+                && int.TryParse(code, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out int parsed)
+                && parsed > 0
+                ? parsed
+                : 0;
+            if (Is(local, "checkedState"u8))
+            {
+                _controls[_controlTop - 1].CheckedGlyph = glyph;
+            }
+            else
+            {
+                _controls[_controlTop - 1].UncheckedGlyph = glyph;
+            }
+        }
 
         return Mode.Skip;
     }
@@ -892,6 +909,7 @@ internal sealed partial class BodyReader : IDisposable
         {
             // The check box writes its own state, so the glyph of the control is not shown (MD-SPC-03).
             _checkboxGlyph?.Append(Encoding.UTF8.GetString(text));
+            CountGlyph(text);
             return false;
         }
 

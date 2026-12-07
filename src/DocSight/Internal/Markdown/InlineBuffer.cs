@@ -296,6 +296,21 @@ internal sealed class InlineBuffer : IDisposable
         return true;
     }
 
+    /// <summary>Sets the state of a check box that is still in the buffer (MD-SPC-03).</summary>
+    /// <param name="index">The index of the item.</param>
+    /// <param name="isChecked">Whether the box is checked.</param>
+    /// <returns><see langword="false"/> when the item is not a check box.</returns>
+    public bool SetCheckbox(int index, bool isChecked)
+    {
+        if ((uint)index >= (uint)_itemCount || _items[index].Kind != InlineKind.Checkbox)
+        {
+            return false;
+        }
+
+        _items[index].Flags = isChecked ? _items[index].Flags | InlineFlags.Checked : _items[index].Flags & ~InlineFlags.Checked;
+        return true;
+    }
+
     /// <summary>Appends a footnote or endnote reference (MD-NOTE-01). Inside link text the renderer writes it after the link.</summary>
     /// <param name="number">The number of the note in the output, at least 1.</param>
     /// <returns><see langword="false"/> when the item cap is reached.</returns>
