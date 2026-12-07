@@ -34,7 +34,11 @@ internal sealed partial class BodyReader
         _paragraphStyle = -1;
         _directOutlineLevel = -1;
         _paragraphResolved = false;
-        _paragraphListItem = false;
+        _directNumId = -1;
+        _directLevel = -1;
+        _paragraphMarker = null;
+        _headingLabel = null;
+        _numberingResolved = false;
         _paragraphVisible = false;
         _markDeleted = false;
         _tocDropped = false;
@@ -86,6 +90,9 @@ internal sealed partial class BodyReader
             _heldParagraphs = true;
             _heldDepth = _reader.Depth;
             _heldHeadingLevel = _headingLevel;
+            _heldNumId = _directNumId;
+            _heldLevel = _directLevel;
+            _heldStyle = _paragraphStyle;
             RecordChainMember();
             return;
         }
@@ -107,6 +114,7 @@ internal sealed partial class BodyReader
         _mergesEarlierParagraphs = false;
         if (!Stopped)
         {
+            ResolveHeldNumbering();
             WriteBufferedParagraph(_heldHeadingLevel);
         }
     }
@@ -120,19 +128,20 @@ internal sealed partial class BodyReader
             _buffer.MoveAnchorsTo(_pendingAnchors);
         }
 
-        if (_buffer.ItemCount == 0)
+        bool inCell = _tables.RoutesToCell;
+
+        // An empty list item keeps its marker (MD-LST-10). A cell writes no marker for it.
+        if (_buffer.ItemCount == 0 && (_paragraphMarker is null || inCell))
         {
             return;
         }
-
-        bool inCell = _tables.RoutesToCell;
 
         if (_wrappedRows > 0 && _recorder is not null && _paragraphVisible)
         {
             _recorder.Added("MD-SPC-02", _buffer.Text);
         }
 
-        var info = new ParagraphInfo(headingLevel, _paragraphListItem);
+        var info = new ParagraphInfo(headingLevel, _paragraphMarker);
         if (!(inCell ? _tables.WriteParagraphEnd(_buffer, info) : _writer.WriteParagraphEnd(_buffer, info)))
         {
             Stopped = true;
@@ -151,7 +160,7 @@ internal sealed partial class BodyReader
             ReportMergedParagraphs(_headingLevel);
         }
 
-        var info = new ParagraphInfo(_headingLevel, _paragraphListItem);
+        var info = new ParagraphInfo(_headingLevel, _paragraphMarker);
         if (_tables.RoutesToCell
             ? _tables.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock)
             : _writer.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock))
@@ -175,6 +184,7 @@ internal sealed partial class BodyReader
         // A paragraph in a table is not a paragraph in anydoc's output, so its loss does not change a block count.
         bool inTable = _tables.Depth > 0;
         recorder.EndParagraph(_paragraphVisible, inTable ? null : FeatureOf(_headingLevel));
+        ReportMarkerDeviation();
         if (!_paragraphVisible)
         {
             return;

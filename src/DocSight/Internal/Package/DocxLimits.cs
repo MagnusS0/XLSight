@@ -1,3 +1,4 @@
+using DocSight.Internal.Numbering;
 using DocSight.Internal.Styles;
 
 namespace DocSight.Internal.Package;
@@ -37,6 +38,18 @@ internal sealed record DocxLimits
 
     /// <summary>Gets the most bytes that a <see cref="StyleTable"/> uses for style ids and <c>basedOn</c> references.</summary>
     public int MaxStyleArenaBytes { get; init; } = 256 * 1024;
+
+    /// <summary>Gets the most abstract numbering definitions that a numbering part may hold. A part with more fails with a limit error (MD-LIM-07).</summary>
+    public int MaxAbstractNums { get; init; } = 1024;
+
+    /// <summary>Gets the most numbering instances (<c>w:num</c>) that a numbering part may hold.</summary>
+    public int MaxNums { get; init; } = 4096;
+
+    /// <summary>Gets the most level overrides, and the most replacement levels, that a numbering part may hold.</summary>
+    public int MaxLevelOverrides { get; init; } = 4096;
+
+    /// <summary>Gets the most bytes that a <see cref="NumberingTable"/> uses for level texts and style ids.</summary>
+    public int MaxNumberingArenaBytes { get; init; } = 256 * 1024;
 
     /// <summary>Gets the number of bytes requested from a part stream per read. Tests lower it to vary where text chunks split.</summary>
     public int LexerReadSize { get; init; } = Sight.Common.Xml.XmlLexer.DefaultReadSize;

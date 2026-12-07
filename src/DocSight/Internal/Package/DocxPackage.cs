@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using DocSight.Internal.Numbering;
 using DocSight.Internal.Styles;
 using Sight.Common.Packaging;
 using Sight.Common.Xml;
@@ -194,9 +195,41 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
         }
     }
 
-    private XmlPart? OpenStylesPart(RelationshipTable mainRelationships)
+    /// <summary>Reads the numbering definitions of the document and links them (MD-LST-14).</summary>
+    /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
+    /// <param name="styles">The styles from <see cref="ReadStyles"/>, for the style links of the definitions.</param>
+    /// <returns>
+    /// The linked table. It is empty when the package has no numbering part. A damaged numbering part gives an
+    /// empty table with <see cref="NumberingTable.IsIncomplete"/> set, because the text can still be read without numbers.
+    /// </returns>
+    /// <remarks>
+    /// The numbering part is the target of the <c>numbering</c> relationship of the main part. When that
+    /// relationship is missing, or its target does not exist, the method uses <c>numbering.xml</c> next to the main part.
+    /// </remarks>
+    /// <exception cref="DocSightException">The part exceeds a reading limit or a numbering limit (MD-LIM-07).</exception>
+    public NumberingTable ReadNumbering(RelationshipTable mainRelationships, StyleTable styles)
     {
-        if (mainRelationships.TryGetFirst(RelationshipKind.Styles, internalOnly: true, out Relationship relationship))
+        ArgumentNullException.ThrowIfNull(mainRelationships);
+        ArgumentNullException.ThrowIfNull(styles);
+
+        try
+        {
+            using XmlPart? part = OpenRelatedPart(mainRelationships, RelationshipKind.Numbering, "numbering.xml");
+            return part is null ? NumberingTable.Empty : NumberingTable.Read(part, Limits, styles);
+        }
+        catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
+        {
+            // A document without its numbers still has text, so damage here is not fatal.
+            return NumberingTable.Unreadable;
+        }
+    }
+
+    private XmlPart? OpenStylesPart(RelationshipTable mainRelationships) =>
+        OpenRelatedPart(mainRelationships, RelationshipKind.Styles, "styles.xml");
+
+    private XmlPart? OpenRelatedPart(RelationshipTable mainRelationships, RelationshipKind kind, string siblingName)
+    {
+        if (mainRelationships.TryGetFirst(kind, internalOnly: true, out Relationship relationship))
         {
             string? target = PartPath.Resolve(MainPartPath, System.Text.Encoding.UTF8.GetString(relationship.Target));
             if (target is not null && OpenPart(target) is { } part)
@@ -205,7 +238,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
             }
         }
 
-        string? sibling = PartPath.Resolve(MainPartPath, "styles.xml");
+        string? sibling = PartPath.Resolve(MainPartPath, siblingName);
         return sibling is null ? null : OpenPart(sibling);
     }
 

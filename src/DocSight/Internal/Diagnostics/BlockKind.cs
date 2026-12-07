@@ -9,6 +9,9 @@ internal enum BlockKind : byte
     /// <summary>A heading.</summary>
     Heading,
 
+    /// <summary>A list item at any depth (MD-ORD-02). Its further blocks belong to it.</summary>
+    ListItem,
+
     /// <summary>A table. The first unit that DocSight writes for a table carries the block. An unwrapped layout table (MD-TBL-08) is one block too.</summary>
     Table,
 }

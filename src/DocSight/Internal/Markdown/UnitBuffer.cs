@@ -36,6 +36,14 @@ internal sealed class UnitBuffer : IDisposable
         _data[Length++] = value;
     }
 
+    /// <summary>Appends <paramref name="count"/> spaces.</summary>
+    public void WriteSpaces(int count)
+    {
+        Ensure(count);
+        _data.AsSpan(Length, count).Fill((byte)' ');
+        Length += count;
+    }
+
     /// <summary>Appends a rune as UTF-8.</summary>
     public void Write(Rune rune)
     {

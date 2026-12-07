@@ -116,8 +116,8 @@ public sealed class AllocationTests
     [Fact]
     public void MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfTablesAfterWarmUp()
     {
-        byte[] small = Docx(Tables(50));
-        byte[] large = Docx(Tables(5_000));
+        byte[] small = Docx(Tables(50), numbering: NumberingXml.BulletAndDecimal());
+        byte[] large = Docx(Tables(5_000), numbering: NumberingXml.BulletAndDecimal());
         for (int warmUp = 0; warmUp < 3; warmUp++)
         {
             _ = Allocated(small);
@@ -181,5 +181,65 @@ public sealed class AllocationTests
         long largeBytes = Allocated(large);
 
         Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
+    }
+
+    private static readonly string s_listNumbering = NumberingXml.Part(
+        NumberingXml.Abstract(0, NumberingXml.Levels("bullet"))
+        + NumberingXml.Abstract(1, NumberingXml.Level(0) + NumberingXml.Level(1, "lowerRoman", "%2)") + NumberingXml.Level(2, text: "%1.%2.%3") + NumberingXml.Level(3, pStyle: "Heading1"))
+        + NumberingXml.Num(1, 0)
+        + NumberingXml.Num(2, 1)
+        + NumberingXml.Num(3, 1, NumberingXml.Override(0, 5)));
+
+    // Items of every marker kind and depth, adjacent lists, hard breaks, empty items, numbered headings, and items in table cells.
+    private static string ListItems(int count)
+    {
+        var body = new StringBuilder();
+        for (int i = 0; i < count; i++)
+        {
+            string n = i.ToString(CultureInfo.InvariantCulture);
+            body.Append(PWith(NumberingXml.NumPr(2, 0), R("Item " + n + " * star")));
+            body.Append(PWith(NumberingXml.NumPr(2, 1), R("Roman child"), "<w:r><w:br/></w:r>", R("second line", "<w:b/>")));
+            body.Append(PWith(NumberingXml.NumPr(2, 2), R("Composite " + n)));
+            body.Append(PWith(NumberingXml.NumPr(1, 0), R("bullet")));
+            body.Append(PWith(NumberingXml.NumPr(3, 0), R("other num")));
+            body.Append(PWith(NumberingXml.NumPr(1, 1)));
+            body.Append(PWith("<w:pStyle w:val=\"Heading1\"/>" + NumberingXml.NumPr(2, 3), R("Numbered heading " + n)));
+            body.Append(Table(Tr(Tc(PWith(NumberingXml.NumPr(2, 0), R("cell item " + n))), Cell("x"))));
+            body.Append(PT("between " + n));
+        }
+
+        return body.ToString();
+    }
+
+    [Fact]
+    public void MD_LIM_01_AllocationDoesNotGrowWithTheNumberOfListItemsAfterWarmUp()
+    {
+        string styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1"));
+        byte[] small = Docx(ListItems(50), styles, numbering: s_listNumbering);
+        byte[] large = Docx(ListItems(5_000), styles, numbering: s_listNumbering);
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(small);
+            _ = Allocated(large);
+        }
+
+        long smallBytes = Allocated(small);
+        long largeBytes = Allocated(large);
+
+        Assert.True(Math.Abs(largeBytes - smallBytes) < 16 * 1024, $"small: {smallBytes} bytes, large: {largeBytes} bytes");
+    }
+
+    [Fact]
+    public void MD_LIM_01_AllocationDoesNotGrowWithTheLengthOfOneListItemAfterWarmUp()
+    {
+        byte[] small = Docx(PWith(NumberingXml.NumPr(2, 0), R("short")), numbering: s_listNumbering);
+        byte[] large = Docx(PWith(NumberingXml.NumPr(2, 0), R(string.Join(' ', Enumerable.Repeat("word", 200_000)))), numbering: s_listNumbering);
+        for (int warmUp = 0; warmUp < 3; warmUp++)
+        {
+            _ = Allocated(small);
+            _ = Allocated(large);
+        }
+
+        Assert.True(Math.Abs(Allocated(large) - Allocated(small)) < 16 * 1024);
     }
 }

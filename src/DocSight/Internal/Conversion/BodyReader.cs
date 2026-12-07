@@ -1,6 +1,7 @@
 using System.Text;
 using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
+using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Tables;
@@ -70,7 +71,7 @@ internal sealed partial class BodyReader : IDisposable
     private bool _paragraphResolved;
     private RunToggles _paragraphBase;
     private int _headingLevel;
-    private bool _paragraphListItem;
+    private readonly ListNumbering _numbering;
 
     private int _characterStyle = -1;
     private DirectRunProperties _direct;
@@ -85,6 +86,7 @@ internal sealed partial class BodyReader : IDisposable
     public BodyReader(
         OoxmlReader reader,
         StyleTable styles,
+        ListNumbering numbering,
         RelationshipTable relationships,
         MarkdownBlockWriter writer,
         InlineBuffer buffer,
@@ -94,6 +96,7 @@ internal sealed partial class BodyReader : IDisposable
     {
         _reader = reader;
         _styles = styles;
+        _numbering = numbering;
         _relationships = relationships;
         _writer = writer;
         _buffer = buffer;
@@ -314,13 +317,7 @@ internal sealed partial class BodyReader : IDisposable
                 ApplyCellProperty(local);
                 return Mode.Skip;
             case Mode.NumberingProperties:
-                if (Is(local, "numId"u8))
-                {
-                    // A paragraph with a numbering instance is a list item. The level and the marker come with the numbering.
-                    _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> numId);
-                    _paragraphListItem = !numId.IsEmpty && !numId.SequenceEqual("0"u8);
-                }
-
+                ReadNumberingProperty(local);
                 return Mode.Skip;
             case Mode.Paragraph or Mode.Inline or Mode.Hyperlink or Mode.SimpleField:
                 return parent == Mode.Paragraph && Is(local, "pPr"u8) ? Mode.ParagraphProperties : ClassifyInline(local, depth);
@@ -679,6 +676,7 @@ internal sealed partial class BodyReader : IDisposable
         _paragraphResolved = true;
         _paragraphBase = _styles.ParagraphBase(_paragraphStyle);
         _headingLevel = _styles.HeadingLevel(_paragraphStyle, _directOutlineLevel);
+        ResolveNumbering();
     }
 
     private void EnsureRun()
@@ -753,6 +751,16 @@ internal sealed partial class BodyReader : IDisposable
     // The only path that adds text to the paragraph buffer. The caller has checked that the run is shown.
     private void AppendVisible(ReadOnlySpan<byte> cleaned, bool addedByDocSight = false)
     {
+        if (_markerReport is not null)
+        {
+            CollectSnippet(cleaned);
+        }
+
+        if (_headingLabel is not null && HasNonWhiteSpace(cleaned))
+        {
+            AppendHeadingLabel();
+        }
+
         RunToggles style = (_headingLevel > 0 ? _run.BeyondParagraphStyle : _run.Effective) & EmphasisMask;
         if (_recorder is not null && HasNonWhiteSpace(cleaned))
         {

@@ -19,7 +19,7 @@ Terms:
 
 <a id="md-doc-03"></a>**MD-DOC-03 Line endings and encoding.** Output uses `\n` and UTF-8 without a byte order mark.
 
-<a id="md-doc-04"></a>**MD-DOC-04 Empty blocks.** A paragraph, heading, list, or table with no visible content produces no output.
+<a id="md-doc-04"></a>**MD-DOC-04 Empty blocks.** A paragraph, heading, list, or table with no visible content produces no output. A numbered paragraph with no text is the exception: it is a list item, and it keeps its marker ([MD-LST-10](#md-lst-10)).
 
 <a id="md-doc-05"></a>**MD-DOC-05 Excluded parts and hidden text.** DocSight does not render headers, footers, comments, or document properties. DocSight drops text that has `w:vanish` (directly or from a style), because Word does not display it. DocSight still reads field characters and instructions in hidden runs, so the state of a field stays correct. A hidden run inside a field result is dropped like any other hidden run.
 
@@ -80,7 +80,7 @@ DocSight drops the emphasis (bold, italic, strikethrough) that the heading style
 
 If a heading paragraph contains a text box or another block-level drawing, the first run of text is the heading. Later text becomes ordinary paragraphs, and the drawing blocks keep their source order.
 
-<a id="md-blk-04"></a>**MD-BLK-04 Numbered headings.** If a heading paragraph has automatic numbering with an ordered format, the rendered number label and one space precede the text. The counter advances as for any list. A heading with bullet numbering gets no label.
+<a id="md-blk-04"></a>**MD-BLK-04 Numbered headings.** If a heading paragraph has automatic numbering with an ordered format, the rendered number label and one space precede the text. The counter advances as for any list ([MD-LST-02](#md-lst-02)). A heading with bullet numbering gets no label. The label is the full number text of the level without control characters: `3.` for the default marker, and `1.2` or `iv)` for a composite or non-decimal level ([MD-LST-04](#md-lst-04)). It is plain text inside the heading, so a heading in a table cell has it inside the bold text ([MD-TBL-05](#md-tbl-05)). A heading with no visible text writes no label, but it still advances the counter. A heading that follows paragraphs with deleted marks ([MD-SPC-04](#md-spc-04)) writes no label, and the same holds for a paragraph with a deleted mark that no paragraph follows; both still advance the counter.
 
 ```markdown
 ## 2.1 Scope
@@ -275,13 +275,14 @@ Notes referenced inside table cells render `[^n]` in the cell. DocSight still pl
 
 ## 4. Lists
 
-<a id="md-lst-01"></a>**MD-LST-01 Bullet or ordered.** The list type comes only from the numbering level's `numFmt`. `bullet` renders `- `. `decimal` renders `N. `. `none` renders no marker and is treated as a paragraph. Unknown formats (ordinal, CJK, and so on) render as decimal.
+<a id="md-lst-01"></a>**MD-LST-01 Bullet or ordered.** The list type comes only from the numbering level's `numFmt`. `bullet` renders `- `. `decimal` renders `N. `. `none` renders no marker and is treated as a paragraph. Unknown formats (ordinal, CJK, and so on) render as decimal. A level that its definition leaves out is a bullet that starts at 1. A paragraph is also an ordinary paragraph when its `numId` names no `w:num`, when the `w:num` names no `w:abstractNum`, or when the document has no numbering part. The numbering part is the target of the `numbering` relationship of the main part. If that relationship is missing, DocSight uses `numbering.xml` next to the main part. A numbering part that DocSight cannot read as XML (for example, because of an unsupported encoding) is the same as no numbering part. A numbering part that passes a limit stops the conversion ([MD-LIM-07](#md-lim-07)).
 
 <a id="md-lst-02"></a>**MD-LST-02 Counters and start numbers.** DocSight numbers list items as Word does:
 - Counters belong to the abstract numbering definition (`w:abstractNum`). All `w:num` elements that point to the same definition share one set of counters. A list that continues after an interruption keeps counting.
 - Counters are document-wide. The body, text boxes, footnotes, and endnotes all use the same counters, in the order in which DocSight writes the paragraphs. A text box steps the counters at its position in the body. The paragraphs of a note step them when DocSight writes the definition ([MD-NOTE-03](#md-note-03)), after the body. A note that DocSight drops does not step them.
-- A `startOverride` in a `w:lvlOverride` applies at the first paragraph that uses that `w:num` at that level. Later paragraphs continue from it.
-- When a paragraph uses level L, deeper levels restart. `lvlRestart` controls this. If it is absent, a level restarts when any higher level is used. `0` means never restart. A value N restarts the level when level N or any higher level is used. N counts from 1.
+- A `startOverride` in a `w:lvlOverride` applies at the first paragraph that uses that `w:num` at that level. It sets the counter to the override value, also when other instances of the definition have counted already. Later paragraphs continue from it. A level that restarts later ("restart" below) starts at the override value too.
+- When a paragraph uses level L, deeper levels restart. `lvlRestart` controls this. If it is absent, a level restarts when any higher level is used. `0` means never restart. A value N restarts the level when level N or any higher level is used. N counts from 1. A level with the format `bullet` or `none` counts and restarts like any other level.
+- The first number of a level is its `w:start`, which is 1 when absent, and 0 when negative. The counter stops at 2147483647. Further items then keep that number ([MD-LST-11](#md-lst-11)).
 - `numId` 0 suppresses numbering.
 - An ordered list starts at its actual number. A Markdown renderer uses only the first number. DocSight writes later items as `start + index`.
 
@@ -295,13 +296,13 @@ Interrupting paragraph.
 
 **Deviation from anydoc:** anydoc keeps one counter per `w:num`. In its `text.docx` fixture, `numId` 5 (with `startOverride` 4) and `numId` 4 share one definition. anydoc writes `- IV. Roman starting at four` and then `- I. Roman five`. DocSight writes `- V. Roman five`, as Word numbers it.
 
-<a id="md-lst-03"></a>**MD-LST-03 Roman and alphabetic levels.** GFM has no roman or alpha lists. These render as bullets with the literal marker: `- iv. text`, `- B. text`, `- aa. text`. Alphabetic markers use bijective base 26 (`z`, then `aa`). DocSight escapes the marker like text at line start ([MD-ESC-04](#md-esc-04)).
+<a id="md-lst-03"></a>**MD-LST-03 Roman and alphabetic levels.** GFM has no roman or alpha lists. These render as bullets with the literal marker: `- iv. text`, `- B. text`, `- aa. text`. Alphabetic markers use bijective base 26 (`z`, then `aa`). A roman number renders as decimal digits when it is 0 or above 3999, and an alphabetic number renders as `0` when it is 0. DocSight escapes the marker like text at line start ([MD-ESC-04](#md-esc-04)).
 
-<a id="md-lst-04"></a>**MD-LST-04 Composite markers.** If `lvlText` produces a marker that differs from `N.` (for example `1.2)` or `(a)`), the item renders as `- <marker> text`. DocSight strips control characters from the marker and escapes it. A marker equal to the default `N.` uses native Markdown numbering.
+<a id="md-lst-04"></a>**MD-LST-04 Composite markers.** If `lvlText` produces a marker that differs from `N.` (for example `1.2)` or `(a)`), the item renders as `- <marker> text`. DocSight strips control characters from the marker and escapes it. A marker equal to the default `N.` uses native Markdown numbering. `lvlText` has the placeholders `%1` to `%9`, which stand for the numbers of the levels 1 to 9. A level that has not begun to count shows its start value. A placeholder shows the number in the format of its level, or in decimal when `isLgl` is on. A `lvlText` with no text, or that has only control characters, gives the default marker. DocSight keeps at most 96 bytes of `lvlText` and writes at most 64 bytes of marker: the expansion stops before the first piece that does not fit. A marker therefore never grows with the document, whatever its placeholders.
 
-<a id="md-lst-05"></a>**MD-LST-05 Nesting and indent.** A nested list sits inside its parent item. Continuation lines are indented by the width of the parent marker: 2 for `- `, 3 for `1. `, 4 for `10. `, 6 for `- ii) `.
+<a id="md-lst-05"></a>**MD-LST-05 Nesting and indent.** A nested list sits inside its parent item. Continuation lines and nested lists are indented by the width of the Markdown marker of the parent item: 2 for `- `, 3 for `1. `, 4 for `10. `. The indent adds up from parent to child. The literal marker of a roman, alphabetic or composite level ([MD-LST-03](#md-lst-03)) is text of the item and does not count: `- iv. text` also indents its children by 2. An `ilvl` above 8 counts as 8.
 
-Nesting is relative to the first item of a list run. That item is a root item, at indent 0, whatever its `ilvl`. A later item with a higher level than its predecessor nests in the predecessor. A later item with a level lower than the first item is written at the level of the first item.
+Nesting is relative to the first item of a list run. That item is a root item, at indent 0, whatever its `ilvl`. A later item with a higher level than its predecessor nests in the predecessor, one step deeper, also when it skips levels. A later item with a level lower than the first item is written at the level of the first item, and its level then becomes the root level: an item after it with a higher level nests in it.
 
 ```markdown
 - First item (ilvl 2)
@@ -310,6 +311,8 @@ Nesting is relative to the first item of a list run. That item is a root item, a
 
 **Deviation from anydoc:** anydoc takes the lowest level of the whole list run as the root level and puts earlier, deeper items in an empty item. That needs the entire run before the first item. DocSight writes each item as it reads it and takes the first item as the root.
 
+**Deviation from anydoc:** anydoc indents the children of an item that has a literal marker by the width of the marker and its label (6 for `- ii) `). CommonMark reads such a line, when it is 4 or more columns inside the item, as text of the item, so a Markdown parser loses the nested items and shows them as text of their parent. DocSight indents by the width of the Markdown marker, so the nested items stay items. The deviation sidecar reports the items that anydoc loses as `structure` entries.
+
 ```markdown
 1. One
    - Child
@@ -317,7 +320,7 @@ Nesting is relative to the first item of a list run. That item is a root item, a
 2. Two
 ```
 
-<a id="md-lst-06"></a>**MD-LST-06 Further blocks in an item.** A `.docx` paragraph with numbering is one item, and the next numbered paragraph is the next item. An unnumbered paragraph does not continue an item, even if it has an indent: it ends the list ([MD-LST-08](#md-lst-08)). An item gets further blocks only from block content inside its paragraph: a text box ([MD-SPC-01](#md-spc-01)), a chart ([MD-SPC-08](#md-spc-08)), or SmartArt ([MD-SPC-09](#md-spc-09)). These blocks follow the item text. A blank line separates them, and the marker width indents them.
+<a id="md-lst-06"></a>**MD-LST-06 Further blocks in an item.** A `.docx` paragraph with numbering is one item, and the next numbered paragraph is the next item. An unnumbered paragraph does not continue an item, even if it has an indent: it ends the list ([MD-LST-08](#md-lst-08)). An item gets further blocks only from block content inside its paragraph: a text box ([MD-SPC-01](#md-spc-01)), a chart ([MD-SPC-08](#md-spc-08)), or SmartArt ([MD-SPC-09](#md-spc-09)). These blocks follow the item text. A blank line separates them, and the width of the marker indents them ([MD-LST-05](#md-lst-05)).
 
 <a id="md-lst-07"></a>**MD-LST-07 Tight and loose.** DocSight decides the separator for each pair of neighboring items, not for the whole list. An item has several blocks if its paragraph produced further blocks ([MD-LST-06](#md-lst-06)); a nested list does not count. A blank line separates item k from item k+1 when item k or item k+1 has several blocks or contains a blank line. Otherwise `\n` separates them.
 
@@ -325,9 +328,11 @@ Nesting is relative to the first item of a list run. That item is a root item, a
 
 **Deviation from anydoc:** anydoc counts a nested list as a second block, which makes the whole parent list loose. DocSight keeps nested lists tight when the item contains only one paragraph and one list. Only further blocks from the item paragraph make an item count as several blocks.
 
-<a id="md-lst-08"></a>**MD-LST-08 Lists after other blocks.** Any non-list block ends the list. A list that follows resumes the counter ([MD-LST-02](#md-lst-02)) but starts a new Markdown list.
+<a id="md-lst-08"></a>**MD-LST-08 Lists after other blocks.** Any non-list block ends the list. A list that follows resumes the counter ([MD-LST-02](#md-lst-02)) but starts a new Markdown list. A paragraph with no output ([MD-DOC-04](#md-doc-04)) is no block and does not end the list. A table, a heading and a code block do end it. A list item inside a table cell is not a block of the list ([MD-TBL-05](#md-tbl-05)), but it steps the counters.
 
-<a id="md-lst-09"></a>**MD-LST-09 Adjacent distinct lists.** When two lists with different `numId` or marker kind are adjacent with no block between them, DocSight writes them so that a Markdown parser does not merge them. Bullets alternate `-` and `*`. Ordered lists alternate `.` and `)`:
+**Deviation from anydoc:** anydoc ends a list at every paragraph, also at one with no output. DocSight keeps the list open, so the items on both sides of such a paragraph are one Markdown list.
+
+<a id="md-lst-09"></a>**MD-LST-09 Adjacent distinct lists.** When two lists with different `numId` or marker kind are adjacent with no block between them, DocSight writes them so that a Markdown parser does not merge them. The marker kind is *bullet* (a plain bullet, and a literal marker, which is a bullet with a label) or *ordered* (a native number). Two adjacent lists of the same kind with different `numId` differ in the marker character: bullets alternate `-` and `*`, and ordered lists alternate `.` and `)`. A blank line separates them. A bullet list and an ordered list never merge, so a list of the other kind starts again with `-` or `.`. The rule holds at every depth: two lists that follow each other inside one parent item are adjacent. A nested list that starts in a new parent item starts again with `-` or `.`.
 
 ```markdown
 1. Two-one
@@ -337,20 +342,23 @@ Nesting is relative to the first item of a list run. That item is a root item, a
 
 **Deviation from anydoc:** anydoc writes both lists with `N.`. CommonMark merges them into one list, so the second start number is lost.
 
-<a id="md-lst-10"></a>**MD-LST-10 Empty items.** An empty item keeps its marker and its number (`-` alone, `3.` alone).
+<a id="md-lst-10"></a>**MD-LST-10 Empty items.** An empty item keeps its marker and its number (`-` alone, `3.` alone). An item is empty when its paragraph has no text, or only white space, or only text that DocSight drops ([MD-DOC-05](#md-doc-05)). It is a block ([MD-ORD-02](#md-ord-02)). A list item in a table cell has no marker when it is empty ([MD-TBL-05](#md-tbl-05)).
 
-<a id="md-lst-11"></a>**MD-LST-11 Large numbers.** An ordered start above 999999999 renders as `- <number>. text` ([MD-LST-03](#md-lst-03)) because CommonMark limits list numbers to nine digits.
+<a id="md-lst-11"></a>**MD-LST-11 Large numbers.** An ordered number above 999999999 renders as `- <number>. text` ([MD-LST-03](#md-lst-03)) because CommonMark limits list numbers to nine digits. The marker is escaped like any literal marker, so the output is `- 1000000000\. text`: without the backslash, a parser would read `1000000000. text` as a nested list. Every item whose number is above 999999999 takes this form, whatever the number of the item before it.
 
 <a id="md-lst-12"></a>**MD-LST-12 Tables in list items.** Removed. In a `.docx` file a table is never a numbered paragraph, and any table ends the list ([MD-LST-08](#md-lst-08)). A table inside a text box in an item is a further block of that item ([MD-LST-06](#md-lst-06)).
 
 <a id="md-lst-13"></a>**MD-LST-13 Numbering from paragraph styles.** A paragraph style can carry `numPr`. The rules are:
 - A direct `numPr` on the paragraph merges with the style's `numPr` property by property.
-- The style's `numId` selects the list. DocSight ignores an `ilvl` in the style's `numPr`.
-- The level is the level whose `w:pStyle` names the paragraph style. If no level names it, the level is 0.
+- The style's `numId` selects the list. It is the first `numId` along the `basedOn` chain of the style, and the value 0 switches numbering off. DocSight ignores an `ilvl` in the style's `numPr`.
+- The level is the direct `ilvl` of the paragraph when it has one. Otherwise it is the level of the list whose `w:pStyle` names the paragraph style, and 0 when no level names it. This also holds when the direct `numPr` gives the `numId`.
+- A paragraph with a style that has a numbered heading level keeps the heading rules ([MD-BLK-04](#md-blk-04)).
 
-<a id="md-lst-14"></a>**MD-LST-14 Indirect and overridden definitions.** DocSight follows `numStyleLink` from an abstract definition to the numbering style, to its `numId`, and to the definition that holds the levels. A `w:lvlOverride` with a nested `w:lvl` replaces the level. In that replacement `lvl`, `start` and `lvlRestart` have no effect. Only `startOverride` changes the start.
+<a id="md-lst-14"></a>**MD-LST-14 Indirect and overridden definitions.** A definition that has `numStyleLink` takes its levels from another definition. DocSight follows the link from the abstract definition to the numbering style, to the `numId` in the `numPr` of that style, and to the definition of that `w:num`, and it follows a chain of such links. If the numbering style has no `numId`, the definition whose `w:styleLink` names the style holds the levels. A link that leads nowhere, and a chain with a cycle, leave the definition with its own levels; DocSight never fails on them. The counters belong to the definition that holds the levels ([MD-LST-02](#md-lst-02)). If several definitions or instances have the same id, the last one wins. A `w:lvlOverride` with a nested `w:lvl` replaces the level. In that replacement `lvl`, `start` and `lvlRestart` have no effect. Only `startOverride` changes the start.
 
 **Deviation from anydoc:** anydoc honors `start` in a replacement `lvl`. DocSight ignores it, as Word does ([MS-OI29500](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/8f145055-5422-4df0-933d-e67a81c633cd) section 17.9.25).
+
+**Deviation from anydoc:** anydoc follows `numStyleLink` only through the `numId` of the numbering style, and it fails on a cycle. A definition whose style has no `numPr` keeps its own levels in anydoc, which are usually bullets. DocSight finds the definition through `styleLink` too, as Word does, and keeps the own levels on a cycle.
 
 ## 5. Tables
 
@@ -402,7 +410,7 @@ The first table is the output for a first row that has `tblHeader`. Without the 
 |---|---|
 | Paragraph | inline content |
 | Heading | `**text**` |
-| List item | `• text` (bullet), `1. text`, or the literal marker; one line per item |
+| List item | `• text` (bullet), `3. text` (decimal), or the escaped literal marker followed by a space, such as `iv. text` or `1.2 text`; one line per item |
 | Nested table | one line per non-empty row, cells joined with ` / `. A cell that is empty, or covered by a span or merge, stays in the line as an empty slot, so that values keep their columns. The blocks of a nested cell are joined with `<br>`. |
 | Code block | one code span |
 | Math block | inline math ([MD-MTH-01](#md-mth-01)) |
@@ -413,7 +421,9 @@ The delimiter of a code span is the shortest run of backticks that is longer tha
 
 DocSight joins the flattened lines of a cell with `<br>`. It trims whitespace at the edges of each line and removes empty lines. A heading in a cell is bold text, whatever its level.
 
-A paragraph is a list item when it has a numbering instance (`w:numPr` with a `w:numId` other than 0). Until the numbering rules apply in cells, DocSight writes `• ` for every list item.
+A paragraph is a list item when the numbering rules make it one ([MD-LST-01](#md-lst-01), [MD-LST-13](#md-lst-13)). The marker is the same as in a block, and the counters are the same ([MD-LST-02](#md-lst-02)): a bullet level gives `• `, a decimal level whose marker is the default gives its number and a dot (`3. `), and every other marker gives its literal marker, escaped as text in a table cell ([MD-LST-03](#md-lst-03), [MD-LST-04](#md-lst-04)). A cell has no nesting, no indent and no alternating markers. An item with no text in a cell writes nothing, not even its marker, but it still advances the counters.
+
+**Deviation from anydoc:** the counters of anydoc belong to the `w:num`, not to the definition ([MD-LST-02](#md-lst-02)), so the number of an item in a cell can differ. The deviation sidecar reports the markers that differ in text.
 
 <a id="md-tbl-06"></a>**MD-TBL-06 Line breaks in cells.** A hard break in a cell is `<br>`. A raw newline never appears in a cell.
 
@@ -589,6 +599,8 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 | Table buffer | 256 rows and 256 KiB of one table | Row streaming with fixed decisions, cell-by-cell streaming of a row that is too large | [MD-LIM-03](#md-lim-03), [MD-TBL-02](#md-tbl-02), [MD-TBL-04](#md-tbl-04), [MD-TBL-08](#md-tbl-08) |
 | `MaxOutputBytes` | Total output bytes | Truncation at a flush unit, then a notice | [MD-DOC-06](#md-doc-06) |
 | Notes table | Notes recorded by the notes pre-pass | A note beyond the limit is dropped with its references | [MD-LIM-04](#md-lim-04), [MD-NOTE-02](#md-note-02) |
+| Numbering table | 1024 abstract definitions, 4096 instances, 4096 level overrides, 256 KiB of level text and style ids | Reading stops with a limit error before any output | [MD-LIM-07](#md-lim-07) |
+| Marker text | 96 bytes of `lvlText`, 64 bytes of marker | The text is cut at a character boundary, or the expansion of the marker stops | [MD-LST-04](#md-lst-04) |
 | Nesting caps | Depth of the element context, frame, and field stacks | Reading stops with a limit error | [MD-LIM-05](#md-lim-05) |
 | Part size and inflate ratio | Size of a part, and its size relative to its compressed size | Reading stops with a limit error | [MD-LIM-05](#md-lim-05) |
 
@@ -625,6 +637,19 @@ Output that DocSight wrote before the limit error is valid Markdown that ends at
 - An XML part has an XML declaration whose `encoding` names anything other than UTF-8, or UTF-16 with a byte order mark. DocSight does not transcode. A part without a declaration is UTF-8.
 
 **Deviation from anydoc:** anydoc reports an untyped parse error for these inputs, or reads the bytes as UTF-8. DocSight reports a typed error so that a caller can tell the cause.
+
+<a id="md-lim-07"></a>**MD-LIM-07 Numbering table.** DocSight reads the numbering part once, before the body, into flat tables ([MD-LST-14](#md-lst-14)). Four limits bound them:
+
+| Limit | Value |
+|---|---|
+| Abstract definitions (`w:abstractNum`) | 1024 |
+| Numbering instances (`w:num`) | 4096 |
+| Level overrides, and replacement levels, each | 4096 |
+| Level texts and style ids (arena) | 256 KiB |
+
+A part that passes a limit stops the conversion with a limit error before DocSight writes any output, because a table with missing definitions would give wrong numbers to the items that remain. This differs from the style table, which drops later styles. A definition has nine levels, so a part with 100,000 definitions fails at the 1025th. A `w:num` keeps one override for each level: a second override of the same level adds to the first, so one instance never holds more than nine.
+
+**Sizing.** The tables hold at most about 0.8 MiB when every limit is full: 221 KiB of levels, 98 KiB of replacement levels, 256 KiB of arena, and the rest for instances, overrides, indexes and counters. The counters take 5 bytes for each level of each definition, and nothing depends on the number of items. The reader needs about twice that while it reads the part, before the body pass rents its buffers. A real document uses a few kilobytes. The target of 64 concurrent conversions in 256 MB leaves 4 MiB for each conversion, and a full table buffer ([MD-LIM-03](#md-lim-03)), the paragraph buffer and the numbering tables together stay under 3.2 MiB. The limits are well above what the test corpus needs: of 2087 files with a numbering part, the largest has 595 definitions, 630 instances and 909 level overrides, and the level texts of any file fit in 14 KiB. If a file from a producer that writes one definition for each list goes past them, the limit error is the cue to raise them.
 
 ## 10. Tests
 

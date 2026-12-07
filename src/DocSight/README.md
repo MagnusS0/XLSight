@@ -4,8 +4,8 @@ Streaming Word (.docx) to Markdown converter for .NET 10.
 
 DocSight is under development. It writes headings, paragraphs, hard breaks, emphasis and escaping,
 links with bookmark anchors, fields, check boxes, tables (as GFM pipe tables) and the accepted view of
-tracked changes, and it drops hidden text and content-control placeholders. It does not yet write
-lists, footnotes, images, text boxes, charts or math. The planned output format is described in `docs/docsight-markdown.md` in the repository,
+tracked changes, lists (bullets, numbers, and roman, alphabetic and composite markers), and it drops hidden text and content-control placeholders. It does not yet write
+footnotes, images, text boxes, charts or math. The planned output format is described in `docs/docsight-markdown.md` in the repository,
 and the API in `docs/docsight-reading.md`.
 
 ## Usage

@@ -6,8 +6,6 @@ namespace DocSight.Internal.Tables;
 // The paragraphs of a cell (MD-TBL-05) and the plain text that header detection reads (MD-TBL-02).
 internal sealed partial class TableWriter
 {
-    private static ReadOnlySpan<byte> Bullet => "• "u8;
-
     // The plain text of the current cell, for the summary of the cell.
     private byte[]? _plain;
     private int _plainLength;
@@ -98,7 +96,7 @@ internal sealed partial class TableWriter
         {
             bool startsBlock = !_cellBlockStarted;
             ok = startsBlock && info.IsListItem
-                ? AppendCellText(index, Bullet, startsBlock: true) && AppendCellText(index, text, startsBlock: false)
+                ? AppendCellText(index, _writer.RenderCellMarker(info.ListItem!), startsBlock: true) && AppendCellText(index, text, startsBlock: false)
                 : AppendCellText(index, text, startsBlock);
             _cellBlockStarted = true;
         }

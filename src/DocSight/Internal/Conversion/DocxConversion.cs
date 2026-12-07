@@ -1,5 +1,6 @@
 using System.Buffers;
 using DocSight.Internal.Markdown;
+using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
@@ -33,7 +34,7 @@ internal sealed class DocxConversion : IDisposable
     private readonly BodyReader _body;
     private ConversionStatus _status = ConversionStatus.MoreOutput;
 
-    private DocxConversion(DocxPackage package, XmlPart part, StyleTable styles, RelationshipTable relationships, DocxMarkdownOptions options)
+    private DocxConversion(DocxPackage package, XmlPart part, StyleTable styles, NumberingTable numbering, RelationshipTable relationships, DocxMarkdownOptions options)
     {
         _package = package;
         _part = part;
@@ -41,7 +42,7 @@ internal sealed class DocxConversion : IDisposable
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver);
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes);
         _writer = new MarkdownBlockWriter(_gate, options.Deviations);
-        _body = new BodyReader(new OoxmlReader(part), styles, relationships, _writer, _buffer, _cleaner, _limits, options.Deviations);
+        _body = new BodyReader(new OoxmlReader(part), styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), relationships, _writer, _buffer, _cleaner, _limits, options.Deviations);
     }
 
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
@@ -57,10 +58,11 @@ internal sealed class DocxConversion : IDisposable
         {
             RelationshipTable relationships = package.ReadMainRelationships();
             StyleTable styles = package.ReadStyles(relationships);
+            NumberingTable numbering = package.ReadNumbering(relationships, styles);
             XmlPart part = package.OpenMainPart();
             try
             {
-                return new DocxConversion(package, part, styles, relationships, options);
+                return new DocxConversion(package, part, styles, numbering, relationships, options);
             }
             catch
             {
@@ -100,6 +102,7 @@ internal sealed class DocxConversion : IDisposable
 
                 if (_body.Ended)
                 {
+                    _writer.ReportListShape();
                     _gate.Finish();
                     return _status = _gate.Truncated ? ConversionStatus.Truncated : ConversionStatus.Completed;
                 }

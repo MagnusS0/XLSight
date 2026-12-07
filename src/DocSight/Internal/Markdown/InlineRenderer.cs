@@ -62,6 +62,9 @@ internal sealed class InlineRenderer : IDisposable
 
         /// <summary>A hard break is written as <c>&lt;br&gt;</c>, because the text is a table cell (MD-BLK-08, MD-TBL-06).</summary>
         public bool BreakAsHtml;
+
+        /// <summary>The number of spaces that start each line after a hard break, so that the line stays in its list item (MD-LST-05).</summary>
+        public int ContinuationIndent;
     }
 
     private enum RunKind : byte
@@ -366,6 +369,11 @@ internal sealed class InlineRenderer : IDisposable
         if (state.PendingBreak)
         {
             unit.Write(state.BreakAsHtml ? "<br>"u8 : "\\\n"u8);
+            if (!state.BreakAsHtml)
+            {
+                unit.WriteSpaces(state.ContinuationIndent);
+            }
+
             state.PendingBreak = false;
             state.PendingSpace = false;
             state.LineHasContent = false;

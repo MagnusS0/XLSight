@@ -122,7 +122,7 @@ public sealed class TableFuzzTests
     private static string Convert(string body, DocxLimits limits, long maxBytes = long.MaxValue)
     {
         var writer = new ArrayBufferWriter<byte>();
-        using var stream = new MemoryStream(Docx(body, s_styles));
+        using var stream = new MemoryStream(Docx(body, s_styles, numbering: NumberingXml.BulletAndDecimal()));
         DocxMarkdown.Convert(stream, writer, Options(limits, maxBytes));
         return s_strictUtf8.GetString(writer.WrittenSpan);
     }

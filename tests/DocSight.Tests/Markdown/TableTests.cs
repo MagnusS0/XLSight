@@ -312,13 +312,44 @@ public sealed class TableTests
     }
 
     [Fact]
-    public void MD_TBL_05_ListItemsInACellStartWithABulletAndTakeOneLineEach()
+    public void MD_TBL_05_BulletItemsInACellStartWithABulletAndTakeOneLineEach()
     {
         string cell = Tc(PWith(NumberedListItem, R("first")) + PWith(NumberedListItem, R("second")));
 
-        string markdown = Convert(Table(Tr(cell, Cell("x"))));
+        string markdown = Md.Convert(Table(Tr(cell, Cell("x"))), numbering: NumberingXml.BulletAndDecimal());
 
         Assert.Equal("|  |  |\n| --- | --- |\n| • first<br>• second | x |\n", markdown);
+    }
+
+    [Fact]
+    public void MD_TBL_05_DecimalItemsInACellStartWithTheirNumber()
+    {
+        string item = NumberingXml.NumPr(2, 0);
+        string cell = Tc(PWith(item, R("first")) + PWith(item, R("second")));
+
+        string markdown = Md.Convert(Table(Tr(cell, Cell("x"))), numbering: NumberingXml.BulletAndDecimal());
+
+        Assert.Equal("|  |  |\n| --- | --- |\n| 1. first<br>2. second | x |\n", markdown);
+    }
+
+    [Fact]
+    public void MD_TBL_05_RomanAndCompositeItemsInACellStartWithTheirLiteralMarker()
+    {
+        string numbering = NumberingXml.Part(
+            NumberingXml.Abstract(0, NumberingXml.Level(0, "lowerRoman", "%1)") + NumberingXml.Level(1, "decimal", "%1.%2")) + NumberingXml.Num(1, 0));
+        string cell = Tc(PWith(NumberingXml.NumPr(1, 0), R("a")) + PWith(NumberingXml.NumPr(1, 1), R("b")) + PWith(NumberingXml.NumPr(1, 0), R("c")));
+
+        string markdown = Md.Convert(Table(Tr(cell, Cell("x"))), numbering: numbering);
+
+        Assert.Equal("|  |  |\n| --- | --- |\n| i) a<br>i.1 b<br>ii) c | x |\n", markdown);
+    }
+
+    [Fact]
+    public void MD_TBL_05_UndefinedNumberingInstanceIsAnOrdinaryParagraph()
+    {
+        string markdown = Convert(Table(Tr(Tc(PWith(NumberedListItem, R("plain"))), Cell("x"))));
+
+        Assert.Equal("|  |  |\n| --- | --- |\n| plain | x |\n", markdown);
     }
 
     [Fact]

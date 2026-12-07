@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Buffers.Text;
 using DocSight.Internal.Diagnostics;
+using DocSight.Internal.Numbering;
 
 namespace DocSight.Internal.Markdown;
 
@@ -41,12 +44,42 @@ internal sealed class MarkdownBlockWriter : IDisposable
     private readonly UnitBuffer _unit = new();
     private readonly UnitBuffer _cellUnit = new();
 
+    private readonly UnitBuffer _prefix = new();
+    private readonly UnitBuffer _markerUnit = new();
+
+    // The open list (MD-LST-05, MD-LST-09). Each depth holds the Word level, the list identity, the delimiter
+    // parity and the width of the marker of its latest item.
+    private readonly int[] _listLevels = new int[NumberingTable.LevelCount];
+    private readonly int[] _listNumIds = new int[NumberingTable.LevelCount];
+    private readonly bool[] _listOrdered = new bool[NumberingTable.LevelCount];
+    private readonly bool[] _listAlternate = new bool[NumberingTable.LevelCount];
+    private readonly int[] _listWidths = new int[NumberingTable.LevelCount];
+
+    // Deviation sidecar only: the lists that anydoc builds from the same items (MD-LST-05).
+    private readonly AnydocListShape? _shape;
+    private int _labelColumns;
+    private bool _listOpen;
+    private int _listDepth;
+    private ItemPlan _plan;
+
     private InlineRenderer.State _state;
     private bool _blockStarted;
     private int _nextOrdinal;
     private int _tableDepth;
     private bool _tableCounted;
+    private int _headroom = Headroom;
     private UnitLog? _capture;
+
+    // Where the next list item goes, decided before its text is rendered and applied when its first unit is accepted.
+    [StructLayout(LayoutKind.Auto)]
+    private struct ItemPlan
+    {
+        public int Depth;
+        public bool Alternate;
+        public bool BlankLine;
+        public int Indent;
+        public int Width;
+    }
 
     /// <summary>Creates a writer.</summary>
     /// <param name="gate">The gate that receives the units.</param>
@@ -55,6 +88,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
     {
         _gate = gate;
         _recorder = recorder;
+        _shape = recorder is null ? null : new AnydocListShape();
     }
 
     /// <summary>Gets the number of blocks written so far.</summary>
@@ -67,11 +101,16 @@ internal sealed class MarkdownBlockWriter : IDisposable
     public bool IsCapturing => _capture is not null;
 
     /// <summary>Marks the start of a table that DocSight renders itself. Blocks inside the table share the table's single ordinal.</summary>
-    public void EnterTable() => _tableDepth++;
+    public void EnterTable()
+    {
+        _tableDepth++;
+        CloseList();
+    }
 
     /// <summary>Marks the end of a table.</summary>
     public void ExitTable()
     {
+        CloseList();
         if (_tableDepth > 0 && --_tableDepth == 0)
         {
             _tableCounted = false;
@@ -92,6 +131,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
         _capture = null;
         _state = default;
         _blockStarted = false;
+        CloseList();
     }
 
     /// <summary>Stops the diversion and sends the logged units to the gate.</summary>
@@ -113,7 +153,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
                     start = new BlockStart(_nextOrdinal, BlockKind.Table, entry.BlockOffset);
                 }
 
-                ReportUnwrappedBlock(entry.HeadingLevel);
+                ReportUnwrappedBlock(entry.HeadingLevel, entry.ListKind);
             }
 
             accepted = _gate.Submit(log.BytesOf(i), entry.EndsLine, start);
@@ -241,6 +281,11 @@ internal sealed class MarkdownBlockWriter : IDisposable
     {
         int firstByte = Headroom;
         long offset = Position;
+        if (opensTable)
+        {
+            CloseList();
+        }
+
         if (opensTable && Position > 0)
         {
             unit.Overwrite(Headroom - 1, "\n"u8);
@@ -286,9 +331,37 @@ internal sealed class MarkdownBlockWriter : IDisposable
         }
 
         _blockStarted = false;
+        _headroom = Headroom;
         bool written = SubmitParagraphUnit(new ParagraphInfo(0), isLast: true);
         _blockStarted = false;
         return written;
+    }
+
+    /// <summary>
+    /// Renders the marker of a list item in a table cell, with its trailing space: <c>• </c>, <c>3. </c>, or the escaped literal
+    /// marker (MD-TBL-05).
+    /// </summary>
+    /// <param name="marker">The marker of the item.</param>
+    /// <returns>The bytes. The span stays valid until the next call.</returns>
+    public ReadOnlySpan<byte> RenderCellMarker(ListItemMarker marker)
+    {
+        _markerUnit.Clear();
+        switch (marker.Kind)
+        {
+            case MarkerKind.Bullet:
+                _markerUnit.Write("• "u8);
+                break;
+            case MarkerKind.Number:
+                WriteNumber(marker.Number, _markerUnit);
+                _markerUnit.Write(". "u8);
+                break;
+            default:
+                WriteLabel(marker, InlineContext.Cell, _markerUnit);
+                _markerUnit.WriteByte((byte)' ');
+                break;
+        }
+
+        return _markerUnit.Written;
     }
 
     /// <summary>Releases pooled arrays.</summary>
@@ -297,17 +370,158 @@ internal sealed class MarkdownBlockWriter : IDisposable
         _renderer.Dispose();
         _unit.Dispose();
         _cellUnit.Dispose();
+        _prefix.Dispose();
+        _markerUnit.Dispose();
+    }
+
+    private static void WriteNumber(int number, UnitBuffer destination)
+    {
+        Span<byte> digits = stackalloc byte[16];
+        Utf8Formatter.TryFormat(number, digits, out int written);
+        destination.Write(digits[..written]);
+    }
+
+    // The literal marker, escaped as text at the start of a line. DocSight strips control characters earlier (MD-LST-04).
+    private static void WriteLabel(ListItemMarker marker, InlineContext context, UnitBuffer destination)
+    {
+        var noAnchors = new AnchorCursor(default, default);
+        var options = new EscapeOptions(AtLineStart: context == InlineContext.Block, Styled: false, TrailingActive: true, TrailingNonSpace: false);
+        MarkdownEscaper.Escape(marker.Label, context, options, destination, ref noAnchors, 0);
+    }
+
+    // Decides where an item goes in the open list (MD-LST-05, MD-LST-09). The method changes no state: the plan applies
+    // when the gate accepts the first unit of the item, and a piece with no text is planned again with the next piece.
+    private ItemPlan PlanItem(ListItemMarker marker)
+    {
+        var plan = default(ItemPlan);
+        plan.BlankLine = Position > 0;
+        int depth;
+        bool nested = false;
+        if (!_listOpen)
+        {
+            depth = 0;
+        }
+        else
+        {
+            // An item nests in its predecessor when its level is higher. A lower level closes the nested lists, and a level
+            // below the first item still counts as an item of the first level.
+            depth = _listDepth;
+            while (depth > 0 && _listLevels[depth] > marker.Level)
+            {
+                depth--;
+            }
+
+            nested = _listLevels[depth] < marker.Level;
+            if (nested)
+            {
+                depth++;
+            }
+        }
+
+        plan.Depth = depth;
+        for (int parent = 0; parent < depth; parent++)
+        {
+            plan.Indent += _listWidths[parent];
+        }
+
+        bool ordered = marker.Kind == MarkerKind.Number;
+        if (!_listOpen || nested)
+        {
+            // The first item of a list continues the line of its parent item, or follows the blank line of the block before it.
+            plan.BlankLine = !nested && plan.BlankLine;
+        }
+        else
+        {
+            bool sameList = _listNumIds[depth] == marker.NumId && _listOrdered[depth] == ordered;
+            // Only two lists of the same type merge, so only they need different markers. A bullet list and an ordered list stay apart anyway.
+            plan.Alternate = sameList ? _listAlternate[depth] : _listOrdered[depth] == ordered && !_listAlternate[depth];
+            plan.BlankLine = !sameList;
+        }
+
+        return plan;
+    }
+
+    // Writes the indent and the marker of an item into _prefix, and returns the width of the Markdown marker: the bullet or the number
+    // with its delimiter, and one space. A literal label is text of the item, so it adds nothing to the width. A child list indents by
+    // this width, which is the column where the content of the item starts (CommonMark, list items).
+    private int BuildPrefix(ListItemMarker marker, bool alternate, int indent)
+    {
+        _prefix.Clear();
+        _prefix.WriteSpaces(indent);
+        int start = _prefix.Length;
+        if (marker.Kind == MarkerKind.Number)
+        {
+            WriteNumber(marker.Number, _prefix);
+            _prefix.WriteByte(alternate ? (byte)')' : (byte)'.');
+        }
+        else
+        {
+            _prefix.WriteByte(alternate ? (byte)'*' : (byte)'-');
+        }
+
+        _prefix.WriteByte((byte)' ');
+        int width = _prefix.Length - start;
+        _labelColumns = 0;
+        if (marker.Kind == MarkerKind.Literal)
+        {
+            WriteLabel(marker, InlineContext.Block, _prefix);
+            _prefix.WriteByte((byte)' ');
+            _labelColumns = CountCharacters(_prefix.Written[(start + width)..]);
+        }
+
+        return width;
+    }
+
+    private static int CountCharacters(ReadOnlySpan<byte> utf8)
+    {
+        int count = 0;
+        foreach (byte b in utf8)
+        {
+            if ((b & 0xC0) != 0x80)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Reports how the lists of the document differ in item count and depth from the lists that anydoc writes for the same items (MD-LST-05),
+    /// once the document has ended.
+    /// </summary>
+    public void ReportListShape() => _shape?.EndDocument(_recorder!);
+
+    // The run of list items ends: the sidecar compares it with the lists that anydoc builds (MD-LST-05).
+    private void CloseList()
+    {
+        _listOpen = false;
+        _shape?.EndRun(_recorder!);
     }
 
     private bool WritePiece(InlineBuffer buffer, int itemCount, in ParagraphInfo info, bool isLast)
     {
         InlineContext context = info.HeadingLevel > 0 ? InlineContext.Heading : InlineContext.Block;
+        bool startsItem = info.IsListItem && !_blockStarted;
+        int reserve = Headroom;
+        if (startsItem)
+        {
+            _plan = PlanItem(info.ListItem!);
+            _plan.Width = BuildPrefix(info.ListItem!, _plan.Alternate, _plan.Indent);
+            _state.ContinuationIndent = _plan.Indent + _plan.Width;
+            reserve += _prefix.Length;
+        }
+
+        _headroom = reserve;
         _unit.Clear();
-        _unit.Reserve(Headroom);
+        _unit.Reserve(reserve);
         _renderer.Render(buffer, itemCount, isLast && itemCount == buffer.ItemCount, context, ref _state, _unit);
-        int trimmed = _unit.TrimEndWhiteSpace(Headroom);
-        int bodyLength = _unit.Length - Headroom;
-        if (bodyLength == 0 && !(isLast && _blockStarted))
+        int trimmed = _unit.TrimEndWhiteSpace(reserve);
+        int bodyLength = _unit.Length - reserve;
+
+        // An empty item keeps its marker (MD-LST-10), and a paragraph with no text writes nothing.
+        bool emptyItem = startsItem && isLast && bodyLength == 0;
+        if (bodyLength == 0 && !(isLast && _blockStarted) && !emptyItem)
         {
             return true;
         }
@@ -320,16 +534,24 @@ internal sealed class MarkdownBlockWriter : IDisposable
         return SubmitParagraphUnit(info, isLast);
     }
 
-    // Sends the unit in the unit buffer, after the headroom, with the blank line and the heading marker when it starts a block.
+    // Sends the unit in the unit buffer, after the headroom, with the blank line, the heading marker or the item marker when it starts a block.
     private bool SubmitParagraphUnit(in ParagraphInfo info, bool isLast)
     {
-        int firstByte = Headroom;
+        int firstByte = _headroom;
         long blockOffset = Position;
         bool startsBlock = !_blockStarted;
+        bool startsItem = startsBlock && info.IsListItem;
         if (startsBlock)
         {
-            firstByte = WriteHeader(info);
-            blockOffset += Position > 0 ? 1 : 0;
+            bool blankLine = startsItem ? _plan.BlankLine : Position > 0;
+            firstByte = WriteHeader(info, blankLine);
+            blockOffset += blankLine ? 1 : 0;
+        }
+
+        if (startsItem && _unit.Length == _headroom)
+        {
+            // An empty item has the marker without its trailing space.
+            _unit.Shrink(1);
         }
 
         if (isLast)
@@ -340,7 +562,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
         ReadOnlySpan<byte> unit = _unit.Written[firstByte..];
         if (_capture is { } log)
         {
-            log.Add(unit, isLast, startsBlock, blockOffset, info.HeadingLevel);
+            log.Add(unit, isLast, startsBlock, blockOffset, info.HeadingLevel, info.ListItem?.Kind);
         }
         else
         {
@@ -357,20 +579,49 @@ internal sealed class MarkdownBlockWriter : IDisposable
 
             if (startsBlock)
             {
-                ReportUnwrappedBlock(info.HeadingLevel);
+                ReportUnwrappedBlock(info.HeadingLevel, info.ListItem?.Kind);
             }
+        }
+
+        if (startsBlock)
+        {
+            CommitBlockStart(info);
         }
 
         _blockStarted |= startsBlock;
         return true;
     }
 
-    // Writes the blank line and the heading marker in the headroom before the body. Returns the offset of the first byte.
-    private int WriteHeader(in ParagraphInfo info)
+
+    // Records where the block that the gate accepted ends up: a list item opens or extends the list, any other block closes it (MD-LST-08).
+    private void CommitBlockStart(in ParagraphInfo info)
+    {
+        if (info.ListItem is not { } marker)
+        {
+            CloseList();
+            return;
+        }
+
+        int depth = _plan.Depth;
+        _listOpen = true;
+        _listDepth = depth;
+        _listLevels[depth] = marker.Level;
+        _listNumIds[depth] = marker.NumId;
+        _listOrdered[depth] = marker.Kind == MarkerKind.Number;
+        _listAlternate[depth] = _plan.Alternate;
+        _listWidths[depth] = _plan.Width;
+        if (_shape is not null && _tableDepth == 0)
+        {
+            _shape.Add(marker.Level, marker.Kind == MarkerKind.Number, _labelColumns, depth);
+        }
+    }
+
+    // Writes the blank line, the heading marker and the item marker in the headroom before the body. Returns the offset of the first byte.
+    private int WriteHeader(in ParagraphInfo info, bool blankLine)
     {
         Span<byte> header = stackalloc byte[Headroom];
         int length = 0;
-        if (Position > 0)
+        if (blankLine)
         {
             header[length++] = (byte)'\n';
         }
@@ -383,15 +634,21 @@ internal sealed class MarkdownBlockWriter : IDisposable
             header[length++] = (byte)' ';
         }
 
-        int firstByte = Headroom - length;
+        int prefixLength = info.IsListItem ? _prefix.Length : 0;
+        int firstByte = _headroom - length - prefixLength;
         _unit.Overwrite(firstByte, header[..length]);
+        if (prefixLength > 0)
+        {
+            _unit.Overwrite(firstByte + length, _prefix.Written);
+        }
+
         return firstByte;
     }
 
     // Describes the block that starts here, or returns null for a paragraph inside a table that already has the table's ordinal.
     private BlockStart? NextBlock(in ParagraphInfo info, long offset)
     {
-        BlockKind kind = info.HeadingLevel > 0 ? BlockKind.Heading : BlockKind.Paragraph;
+        BlockKind kind = info.IsListItem ? BlockKind.ListItem : info.HeadingLevel > 0 ? BlockKind.Heading : BlockKind.Paragraph;
         if (_tableDepth > 0)
         {
             if (_tableCounted)
@@ -408,11 +665,19 @@ internal sealed class MarkdownBlockWriter : IDisposable
 
     // A block that DocSight writes inside a table is the content of an unwrapped layout table. anydoc writes it inside a cell, so the
     // counts of the blocks differ (MD-TBL-08).
-    private void ReportUnwrappedBlock(int headingLevel)
+    private void ReportUnwrappedBlock(int headingLevel, MarkerKind? listKind)
     {
-        if (_recorder is not null && _tableDepth > 0)
+        if (_recorder is null || _tableDepth == 0)
         {
-            _recorder.Structure("MD-TBL-08", headingLevel == 0 ? "paragraphs" : string.Create(CultureInfo.InvariantCulture, $"h{Math.Min(headingLevel, 6)}"), 1);
+            return;
         }
+
+        string feature = listKind switch
+        {
+            MarkerKind.Bullet or MarkerKind.Literal => "list_items_unordered",
+            MarkerKind.Number => "list_items_ordered",
+            _ => headingLevel == 0 ? "paragraphs" : string.Create(CultureInfo.InvariantCulture, $"h{Math.Min(headingLevel, 6)}"),
+        };
+        _recorder.Structure("MD-TBL-08", feature, 1);
     }
 }

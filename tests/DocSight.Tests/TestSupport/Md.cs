@@ -36,7 +36,7 @@ internal static class Md
         + string.Concat(links.Select(static l => $"<Relationship Id=\"{l.Id}\" Type=\"{RelationshipNamespace}/hyperlink\" Target=\"{Xml(l.Target)}\" TargetMode=\"External\"/>"))
         + "</Relationships>";
 
-    public static byte[] Docx(string body, string? styles = null, string? documentXml = null, string? relationships = null)
+    public static byte[] Docx(string body, string? styles = null, string? documentXml = null, string? relationships = null, string? numbering = null)
     {
         DocxBuilder builder = DocxBuilder.Standard(documentXml ?? DocumentXml(body));
         if (styles is not null)
@@ -49,11 +49,16 @@ internal static class Md
             builder.Add("word/_rels/document.xml.rels", relationships);
         }
 
+        if (numbering is not null)
+        {
+            builder.Add("word/numbering.xml", numbering);
+        }
+
         return builder.ToBytes();
     }
 
-    public static string Convert(string body, string? styles = null, DocxMarkdownOptions? options = null) =>
-        Convert(Docx(body, styles), options);
+    public static string Convert(string body, string? styles = null, DocxMarkdownOptions? options = null, string? numbering = null) =>
+        Convert(Docx(body, styles, numbering: numbering), options);
 
     /// <summary>Converts a body whose hyperlinks use the relationships <c>rId1</c> to <c>rIdN</c> for the given targets.</summary>
     public static string ConvertWithLinks(string body, params string[] targets) =>
@@ -92,13 +97,13 @@ internal static class Md
         new() { MaxOutputBytes = maxOutputBytes, Limits = limits, BlockObserver = observer, Deviations = deviations };
 
     /// <summary>Converts with a deviation recorder and returns the Markdown and the sidecar lines.</summary>
-    public static (string Markdown, string[] Deviations) ConvertWithDeviations(string body, string? styles = null)
+    public static (string Markdown, string[] Deviations) ConvertWithDeviations(string body, string? styles = null, string? numbering = null)
     {
         using var sidecar = new MemoryStream();
         string markdown;
         using (var recorder = new DeviationRecorder(sidecar))
         {
-            markdown = Convert(body, styles, Options(deviations: recorder));
+            markdown = Convert(body, styles, Options(deviations: recorder), numbering);
         }
 
         string text = Encoding.UTF8.GetString(sidecar.ToArray());

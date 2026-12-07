@@ -14,13 +14,50 @@ public sealed class InvarianceTests
 {
     private static readonly string s_styles = StyleXml.StylesPart(
         StyleXml.Style("Heading1", name: "heading 1", runProperties: "<w:b/>")
+        + StyleXml.Style("Heading2", name: "heading 2", paragraphProperties: NumberingXml.NumPr(2))
         + StyleXml.Style("Hid", type: "character", name: "Hid", runProperties: "<w:vanish/>"));
 
     private static readonly string s_relationships = HyperlinkRelationships(("rId1", "https://example.com/a b(c)"), ("rId2", "docs/read me.docx"));
 
     private const string DeletedMark = "<w:rPr><w:del w:id=\"1\" w:author=\"a\"/></w:rPr>";
 
-    public static TheoryData<string> Fixtures() => new()
+    // numId 1: bullets. numId 2: decimal, roman, composite and legal levels. numId 3: lower letters, shares the definition of numId 2 with a start override.
+    private static readonly string s_numbering = NumberingXml.Part(
+        NumberingXml.Abstract(0, NumberingXml.Levels("bullet"))
+        + NumberingXml.Abstract(1, NumberingXml.Level(0) + NumberingXml.Level(1, "lowerRoman", "%2)") + NumberingXml.Level(2, text: "%1.%2.%3") + NumberingXml.Level(3, "upperLetter", "(%4)", start: 26, pStyle: "Heading2"))
+        + NumberingXml.Num(1, 0)
+        + NumberingXml.Num(2, 1)
+        + NumberingXml.Num(3, 1, NumberingXml.Override(0, 4)));
+
+    private static string Item(int numId, int level, string text) => PWith(NumberingXml.NumPr(numId, level), R(text));
+
+    // Items of every marker kind, nesting, hard breaks, empty items, adjacent lists and the blocks that end a list.
+    private static readonly string[] s_listFixtures =
+    [
+        Item(1, 0, "bullet") + Item(1, 1, "nested") + Item(1, 0, "back") + PT("end"),
+        Item(2, 0, "one") + Item(2, 1, "roman") + Item(2, 2, "composite") + Item(2, 3, "letter") + Item(2, 0, "two") + PT("gap") + Item(2, 0, "three"),
+        Item(2, 0, "a") + Item(3, 0, "b") + Item(1, 0, "c") + Item(1, 0, "d") + Item(2, 0, "e"),
+        PWith(NumberingXml.NumPr(2, 0), R("hard"), "<w:r><w:br/></w:r>", R("break")) + PWith(NumberingXml.NumPr(2, 1), R("child"), "<w:r><w:br/></w:r>", R("more", "<w:b/>")) + PWith(NumberingXml.NumPr(1, 0)) + Item(1, 0, " "),
+        Item(1, 2, "deep first") + Item(1, 0, "shallow") + Item(1, 1, "child") + Item(1, 99, "clamped"),
+        Item(2, 0, "before table") + Table(Row("a", "b"), Tr(Tc(Item(1, 0, "in cell") + Item(2, 0, "numbered") + Item(2, 1, "composite")), Cell("x"))) + Item(2, 0, "after table"),
+        Table(Tr(Tc(Item(2, 0, "layout item") + Item(2, 1, "nested") + PT("para")))) + Item(2, 0, "tail"),
+        PWith("<w:pStyle w:val=\"Heading2\"/>", R("Numbered heading ")) + Item(2, 0, "item") + PWith("<w:pStyle w:val=\"Heading2\"/>", R("Next")),
+        PWith(DeletedMark + NumberingXml.NumPr(2, 0), R("merged ")) + Item(2, 0, "survivor") + PWith(DeletedMark + NumberingXml.NumPr(2, 0), R("last held")),
+        Item(2, 0, string.Join(' ', Enumerable.Repeat("long item text", 150))) + Item(2, 0, "short"),
+    ];
+
+    public static TheoryData<string> Fixtures()
+    {
+        TheoryData<string> data = BaseFixtures();
+        foreach (string fixture in s_listFixtures)
+        {
+            data.Add(fixture);
+        }
+
+        return data;
+    }
+
+    private static TheoryData<string> BaseFixtures() => new()
     {
         P(R("see "), Link("rId1", R("a link ", "<w:b/>"), R("with [brackets] and café ☃ \U0001F600")), R(" and "), BookmarkLink("tgt", R("internal")), R(" end")),
         P("<w:bookmarkStart w:id=\"1\" w:name=\"a&amp;b\"/>", R("x"), "<w:bookmarkStart w:id=\"2\" w:name=\"c\"/>", R(" y", "<w:b/>")) + "<w:bookmarkStart w:id=\"3\" w:name=\"loose\"/>" + PT("next"),
@@ -65,7 +102,7 @@ public sealed class InvarianceTests
         using var sidecar = new MemoryStream();
         var output = new ArrayBufferWriter<byte>();
         using (var recorder = new DeviationRecorder(sidecar))
-        using (var input = new MemoryStream(Docx(body, s_styles, relationships: s_relationships)))
+        using (var input = new MemoryStream(Docx(body, s_styles, relationships: s_relationships, numbering: s_numbering)))
         {
             DocxMarkdown.Convert(input, output, Options(limits, maxBytes, log, recorder));
         }
@@ -185,7 +222,7 @@ public sealed class InvarianceTests
 
     private static (string Markdown, List<string> Chunks) Pump(string body, int flushBytes, DocxLimits? limits = null)
     {
-        using var stream = new MemoryStream(Docx(body, s_styles, relationships: s_relationships));
+        using var stream = new MemoryStream(Docx(body, s_styles, relationships: s_relationships, numbering: s_numbering));
         using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream, (limits ?? new DocxLimits()) with { OutputFlushBytes = flushBytes }), new DocxMarkdownOptions());
         var writer = new ArrayBufferWriter<byte>();
         var chunks = new List<string>();
