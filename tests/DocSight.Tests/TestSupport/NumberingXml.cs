@@ -43,7 +43,7 @@ internal static class NumberingXml
             xml.Append("<w:isLgl/>");
         }
 
-        string defaultText = format == "bullet" ? "•" : $"%{ilvl + 1}.";
+        string defaultText = string.Equals(format, "bullet", StringComparison.Ordinal) ? "•" : $"%{ilvl + 1}.";
         xml.Append(CultureInfo.InvariantCulture, $"""<w:lvlText w:val="{text ?? defaultText}"/>""");
         return xml.Append("</w:lvl>").ToString();
     }

@@ -234,4 +234,17 @@ public sealed class HeadingTests
 
         Assert.Equal("# Cell title\n", Convert(table, Styles(Heading(1))));
     }
+
+    [Fact]
+    public void MD_BLK_13_HeadingFromTheDefaultStyleIsReportedAsAParagraphInAnydoc()
+    {
+        string styles = StyleXml.StylesPart(StyleXml.Style("Normal", name: "heading 2", isDefault: true));
+
+        (string markdown, string[] deviations) = ConvertWithDeviations(PT("Title"), styles);
+
+        Assert.Equal("## Title\n", markdown);
+        Assert.Equal(
+            ["""{"rule":"MD-BLK-13","kind":"structure","feature":"h2","delta":1}""", """{"rule":"MD-BLK-13","kind":"structure","feature":"paragraphs","delta":-1}"""],
+            deviations);
+    }
 }

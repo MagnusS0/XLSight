@@ -45,6 +45,9 @@ internal sealed partial class BodyReader
         _tocOurs?.Clear();
         _tocAnydoc?.Clear();
         _insertions?.Clear();
+        _breakRun = 0;
+        _textBeforeBreaks = false;
+        _breakSplits = 0;
 
         // The text of a held paragraph stays. The paragraph that follows it takes its place (MD-SPC-04).
         _mergesEarlierParagraphs = _heldParagraphs;
@@ -198,6 +201,18 @@ internal sealed partial class BodyReader
         else
         {
             _insertions!.Report(_buffer.Text, recorder);
+        }
+
+        if (_breakSplits > 0 && !inTable && _headingLevel == 0 && _paragraphMarker is null)
+        {
+            recorder.Structure("MD-BLK-08", "paragraphs", -_breakSplits);
+        }
+
+        if (!inTable && _paragraphStyle < 0 && _directOutlineLevel < 0 && _headingLevel > 0)
+        {
+            // anydoc applies no style to a paragraph without pStyle, so a heading from the default style is a paragraph there (MD-BLK-13).
+            recorder.Structure("MD-BLK-13", FeatureOf(_headingLevel), 1);
+            recorder.Structure("MD-BLK-13", "paragraphs", -1);
         }
 
         int style = _styles.EffectiveParagraphStyle(_paragraphStyle);

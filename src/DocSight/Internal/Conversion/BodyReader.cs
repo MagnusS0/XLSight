@@ -82,6 +82,14 @@ internal sealed partial class BodyReader : IDisposable
     private bool _paragraphVisible;
     private TextInsertions? _insertions;
 
+    // Hard breaks since the last text of the paragraph, whether text came before them, and the splits they cause in anydoc.
+    private int _breakRun;
+    private bool _textBeforeBreaks;
+    private int _breakSplits;
+
+    // The number of open ruby base elements.
+    private int _rubyBaseDepth;
+
     /// <summary>Creates a body reader.</summary>
     public BodyReader(
         OoxmlReader reader,
@@ -230,6 +238,9 @@ internal sealed partial class BodyReader : IDisposable
             case Mode.Grid:
                 _gridColumns = 0;
                 break;
+            case Mode.Inline when parent == Mode.Ruby:
+                _rubyBaseDepth++;
+                break;
         }
 
         BeginRole(depth);
@@ -262,6 +273,9 @@ internal sealed partial class BodyReader : IDisposable
                 break;
             case Mode.CheckBox:
                 EmitLegacyCheckbox();
+                break;
+            case Mode.Inline when depth > 0 && _modes[depth - 1] == Mode.Ruby:
+                _rubyBaseDepth--;
                 break;
         }
 
@@ -766,6 +780,15 @@ internal sealed partial class BodyReader : IDisposable
         {
             _paragraphVisible = true;
             _recorder.VisibleText();
+
+            // Two breaks in a row between words: anydoc writes a line with only a backslash, which splits the paragraph (MD-BLK-08).
+            if (_breakRun >= 2 && _textBeforeBreaks)
+            {
+                _breakSplits++;
+            }
+
+            _breakRun = 0;
+            _textBeforeBreaks = true;
         }
 
         if (_tocDepth > 0 && _tocOurs is not null)
@@ -776,6 +799,12 @@ internal sealed partial class BodyReader : IDisposable
             {
                 _tocAnydoc!.Append(text);
             }
+        }
+
+        if (_rubyBaseDepth > 0 && !cleaned.IsEmpty)
+        {
+            // anydoc drops the run that holds the ruby element, so the base text is text that DocSight adds (MD-SPC-06).
+            _insertions?.Add(_buffer.TextLength, cleaned.Length, "MD-SPC-06");
         }
 
         while (!cleaned.IsEmpty)
@@ -795,6 +824,8 @@ internal sealed partial class BodyReader : IDisposable
         {
             return;
         }
+
+        _breakRun++;
 
         while (!_buffer.AppendBreak())
         {

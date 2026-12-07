@@ -672,6 +672,19 @@ public sealed class ListTests
         Assert.Equal(markdown.IndexOf("1. a", StringComparison.Ordinal), log.Blocks[1].Offset);
     }
 
+    [Fact]
+    public void MD_ORD_02_EmptyListItemIsABlockAndAListItemInATableCellIsNot()
+    {
+        var log = new BlockLog();
+        string cell = Tbl.Table(Tbl.Tr(Tbl.Tc(Item(Bullets, 0, "in cell")), Tbl.Tc(PT("x"))));
+
+        Md.Convert(Item(Decimals, 0, "a") + PWith(NumPr(Decimals, 0)) + cell + PT("after"), options: Options(observer: log), numbering: BulletAndDecimal());
+
+        Assert.Equal(
+            [(0, "ListItem"), (1, "ListItem"), (2, "Table"), (3, "Paragraph")],
+            log.Blocks.Select(static b => (b.Ordinal, b.Kind.ToString())));
+    }
+
     // ---- Deviation sidecar ----
 
     [Fact]

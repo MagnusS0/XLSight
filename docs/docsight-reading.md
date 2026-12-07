@@ -97,12 +97,12 @@ Markdown output, and without a limit the converter writes all of it.
 DocSight reports these conditions as `DocSightException`. Its `Kind` property tells them apart:
 
 - `Encrypted`: the file is encrypted.
-- `InvalidPackage`: the file is not a valid `.docx` package, it has no main document part, or a part uses an
-  XML encoding other than UTF-8 or UTF-16.
+- `InvalidPackage`: the file is not a valid `.docx` package, it has no main document part, or the main document
+  part uses an XML encoding other than UTF-8 or UTF-16.
 - `LimitExceeded`: the file exceeds a reading limit, such as nesting depth, part size, inflate ratio, or the size of the numbering definitions.
 
-A damaged styles or relationships part does not stop the conversion: the converter reads the document
-without it. Damaged markup in the document part is repaired where possible.
+A damaged styles, numbering or relationships part does not stop the conversion: the converter reads the document
+without it. This includes a styles or numbering part with an unsupported XML encoding. Damaged markup in the document part is repaired where possible.
 
 When an error happens after the converter has started to write, the output it wrote before the error is
 valid Markdown that ends at a block boundary, and the exception still reaches the caller. Argument errors,

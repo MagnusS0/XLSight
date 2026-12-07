@@ -166,4 +166,14 @@ public sealed class ContentControlTests
 
         Assert.Equal("a漢b\n", Convert(P(R("a"), ruby, R("b"))));
     }
+
+    [Fact]
+    public void MD_SPC_06_RubyBaseTextIsReportedAsTextThatAnydocDrops()
+    {
+        string ruby = "<w:r><w:ruby><w:rt>" + R("kan") + "</w:rt><w:rubyBase>" + R("漢") + "</w:rubyBase></w:ruby></w:r>";
+
+        (_, string[] deviations) = ConvertWithDeviations(P(R("see "), ruby, R(" here")));
+
+        Assert.Equal(["""{"rule":"MD-SPC-06","kind":"added-text","text":"漢"}"""], deviations);
+    }
 }

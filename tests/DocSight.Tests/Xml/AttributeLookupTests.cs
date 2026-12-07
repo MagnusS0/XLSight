@@ -191,6 +191,20 @@ public sealed class AttributeLookupTests
     public void TryGetAttribute_AllocatesNothing()
     {
         string xml = Doc(string.Concat(Enumerable.Repeat("""<w:p w:val="a" r:id="b"/>""", 2000)), $""" xmlns:r="{Relationships}" """);
+
+        // The first pass over a new reader can allocate once, for example when a runtime component starts lazily on this
+        // thread. A lookup that allocates would do so in every pass, so the smallest of three passes is the measure.
+        long allocated = long.MaxValue;
+        for (int pass = 0; pass < 3 && allocated != 0; pass++)
+        {
+            allocated = Math.Min(allocated, MeasureLookupAllocation(xml));
+        }
+
+        Assert.Equal(0, allocated);
+    }
+
+    private static long MeasureLookupAllocation(string xml)
+    {
         using var part = OpenPart(xml);
         var reader = new OoxmlReader(part);
         int found = 0;
@@ -213,6 +227,6 @@ public sealed class AttributeLookupTests
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.True(found > 1000);
-        Assert.Equal(0, allocated);
+        return allocated;
     }
 }

@@ -169,6 +169,33 @@ public sealed class InlineTests
     }
 
     [Fact]
+    public void MD_INL_06_NoBreakHyphenAtAWordEdgeIsNotReported()
+    {
+        (string markdown, string[] deviations) = ConvertWithDeviations(
+            P(R("ndi"), "<w:r><w:noBreakHyphen/></w:r>", R(" word"), "<w:r><w:noBreakHyphen/></w:r>", R(" (x)")));
+
+        Assert.Equal("ndi- word- (x)\n", markdown);
+        Assert.Empty(deviations);
+    }
+
+    [Fact]
+    public void MD_INL_06_NoBreakHyphenAtTheStartOrEndOfAParagraphIsNotReported()
+    {
+        (_, string[] deviations) = ConvertWithDeviations(P("<w:r><w:noBreakHyphen/></w:r>", R("word"), "<w:r><w:noBreakHyphen/></w:r>"));
+
+        Assert.Empty(deviations);
+    }
+
+    [Fact]
+    public void MD_INL_06_NoBreakHyphenReportKeepsCombiningMarksAndWholeWords()
+    {
+        // "ri" followed by a combining acute accent: the whole word, accent included, is reported.
+        (_, string[] deviations) = ConvertWithDeviations(P(R("so ndi"), "<w:r><w:noBreakHyphen/></w:r>", R("rí, ok")));
+
+        Assert.Equal(["{\"rule\":\"MD-INL-06\",\"kind\":\"replaced-text\",\"text\":\"ndirí,\",\"with\":\"ndi-rí,\"}"], deviations);
+    }
+
+    [Fact]
     public void MD_INL_06_SoftHyphenElementProducesNothing()
     {
         Assert.Equal("ab\n", Convert(P(R("a"), "<w:r><w:softHyphen/></w:r>", R("b"))));
@@ -216,5 +243,25 @@ public sealed class InlineTests
         string markdown = Convert(P("<w:r><w:t>one </w:t></w:r><w:r><w:t> two</w:t></w:r>"));
 
         Assert.Equal("one  two\n", markdown);
+    }
+
+    [Fact]
+    public void MD_BLK_08_ExtraHardBreaksBetweenWordsAreReportedAsAParagraphSplitInAnydoc()
+    {
+        const string Break = "<w:r><w:br/></w:r>";
+
+        (_, string[] deviations) = ConvertWithDeviations(P(R("a"), Break, Break, Break, R("b")));
+
+        Assert.Equal(["""{"rule":"MD-BLK-08","kind":"structure","feature":"paragraphs","delta":-1}"""], deviations);
+    }
+
+    [Fact]
+    public void MD_BLK_08_SingleLeadingOrTrailingHardBreaksAreNotReported()
+    {
+        const string Break = "<w:r><w:br/></w:r>";
+
+        (_, string[] deviations) = ConvertWithDeviations(P(Break, Break, R("a"), Break, R("b"), Break, Break));
+
+        Assert.Empty(deviations);
     }
 }

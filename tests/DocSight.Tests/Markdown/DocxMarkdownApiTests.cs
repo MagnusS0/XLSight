@@ -194,4 +194,36 @@ public sealed class DocxMarkdownApiTests
         // The limit seam is internal; the product limits must also let a normal document through.
         Assert.Equal(Expected, Convert(Sample(), Options(DocxLimits.Default)));
     }
+
+    private static string WithLatin1(string xml) => xml.Replace("UTF-8", "ISO-8859-1", StringComparison.Ordinal);
+
+    [Fact]
+    public void MD_LIM_06_StylesPartWithAnUnsupportedEncodingCountsAsAbsentAndTheConversionContinues()
+    {
+        string styles = WithLatin1(StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")));
+
+        string markdown = Convert(Docx(PWith("<w:pStyle w:val=\"Heading1\"/>", R("Title")), styles));
+
+        Assert.Equal("Title\n", markdown);
+    }
+
+    [Fact]
+    public void MD_LIM_06_NumberingPartWithAnUnsupportedEncodingCountsAsAbsentAndTheConversionContinues()
+    {
+        string numbering = WithLatin1(NumberingXml.Part(NumberingXml.Abstract(0, NumberingXml.Level(0)) + NumberingXml.Num(1, 0)));
+
+        string markdown = Convert(Docx(PWith(NumberingXml.NumPr(1, 0), R("item")), numbering: numbering));
+
+        Assert.Equal("item\n", markdown);
+    }
+
+    [Fact]
+    public void MD_LIM_06_MainPartWithAnUnsupportedEncodingRejectsTheFile()
+    {
+        byte[] docx = Docx(PT("a"), documentXml: WithLatin1(DocumentXml(PT("a"))));
+
+        DocSightException error = Assert.Throws<DocSightException>(() => Convert(docx));
+
+        Assert.Equal(DocSightErrorKind.InvalidPackage, error.Kind);
+    }
 }

@@ -634,7 +634,9 @@ Output that DocSight wrote before the limit error is valid Markdown that ends at
 
 <a id="md-lim-06"></a>**MD-LIM-06 Rejected input.** DocSight rejects a file before it writes output, with a typed error (see [DocSight reading](docsight-reading.md)), in these cases:
 - The file is an encrypted Office file (a compound file that holds an encrypted package). DocSight detects this from the first bytes of the input. The error says that the file is encrypted. It is not a general malformed-file error.
-- An XML part has an XML declaration whose `encoding` names anything other than UTF-8, or UTF-16 with a byte order mark. DocSight does not transcode. A part without a declaration is UTF-8.
+- The main document part has an XML declaration whose `encoding` names anything other than UTF-8, or UTF-16 with a byte order mark. DocSight does not transcode. A part without a declaration is UTF-8.
+
+An auxiliary part (styles or numbering) with such an encoding does not reject the file. DocSight treats that part as absent and converts the document without it. Heading styles, run toggles and list numbers that depend on the part are lost, and the text stays. The same holds for an auxiliary part that is damaged XML. A part that exceeds a reading limit still ends the conversion with a limit error ([MD-LIM-05](#md-lim-05)).
 
 **Deviation from anydoc:** anydoc reports an untyped parse error for these inputs, or reads the bytes as UTF-8. DocSight reports a typed error so that a caller can tell the cause.
 
