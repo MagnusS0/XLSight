@@ -1,15 +1,18 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/DocSight/DocSight.csproj" />
     <Project Path="src/XLSight/XLSight.csproj" />
     <Project Path="src/XLSight.Layout/XLSight.Layout.csproj" />
     <Project Path="src/XLSight.Query/XLSight.Query.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Common.Tests/Common.Tests.csproj" />
+    <Project Path="tests/DocSight.Tests/DocSight.Tests.csproj" />
     <Project Path="tests/XLSight.Layout.Tests/XLSight.Layout.Tests.csproj" />
     <Project Path="tests/XLSight.Tests/XLSight.Tests.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/DocSight.Benchmarks/DocSight.Benchmarks.csproj" />
     <Project Path="benchmarks/XLSight.Benchmarks/XLSight.Benchmarks.csproj" />
   </Folder>
 </Solution>
