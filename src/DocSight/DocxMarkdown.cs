@@ -21,9 +21,18 @@ namespace DocSight;
 /// for writing the output.
 /// </para>
 /// <para>
-/// Every overload throws <see cref="DocSightException"/> for a document it cannot read. Output that the
-/// converter wrote before the error is valid Markdown that ends at a block boundary. The methods are
-/// thread safe: they share no state.
+/// Every overload throws <see cref="DocSightException"/> for a document it cannot read. A defect in the
+/// converter is also reported as a <see cref="DocSightException"/>, with the kind
+/// <see cref="DocSightErrorKind.InternalError"/> and the original exception as the inner exception. Argument
+/// errors, I/O errors on the caller's streams, exceptions of the caller's writer and cancellation keep their
+/// own types. Output that the converter completed before the error is valid Markdown that ends at a block
+/// boundary, and every overload keeps it: the stream overloads write it to the stream before they rethrow.
+/// The methods are thread safe: they share no state.
+/// </para>
+/// <para>
+/// The asynchronous overloads copy an input stream that cannot seek into memory, up to 64 MiB. A larger
+/// stream fails with <see cref="DocSightErrorKind.LimitExceeded"/>. A package with more than 4096 zip
+/// entries fails the same way, before DocSight reads any part.
 /// </para>
 /// </remarks>
 public static class DocxMarkdown
@@ -52,6 +61,7 @@ public static class DocxMarkdown
     /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException"><paramref name="input"/> is not seekable. Use <see cref="ConvertAsync(Stream, Stream, DocxMarkdownOptions?, CancellationToken)"/>.</exception>
     /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    /// <exception cref="IOException"><paramref name="input"/> cannot be read.</exception>
     public static DocxMarkdownResult Convert(Stream input, IBufferWriter<byte> output, DocxMarkdownOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -68,6 +78,7 @@ public static class DocxMarkdown
     /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException"><paramref name="input"/> is not seekable. Use <see cref="ConvertAsync(Stream, Stream, DocxMarkdownOptions?, CancellationToken)"/>.</exception>
     /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    /// <exception cref="IOException">A stream cannot be read or written.</exception>
     public static DocxMarkdownResult Convert(Stream input, Stream output, DocxMarkdownOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -78,7 +89,17 @@ public static class DocxMarkdown
         ConversionStatus status;
         do
         {
-            status = conversion.Pump(buffer);
+            try
+            {
+                status = conversion.Pump(buffer);
+            }
+            catch
+            {
+                // The units that the conversion completed before the error are valid Markdown, so the caller keeps them.
+                output.Write(buffer.WrittenSpan);
+                throw;
+            }
+
             output.Write(buffer.WrittenSpan);
             buffer.Clear();
         }
@@ -108,6 +129,7 @@ public static class DocxMarkdown
     /// <exception cref="ArgumentNullException"><paramref name="input"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException"><paramref name="input"/> is not seekable.</exception>
     /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    /// <exception cref="IOException"><paramref name="input"/> cannot be read.</exception>
     public static string ConvertToString(Stream input, DocxMarkdownOptions? options = null)
     {
         using var buffer = new PooledByteBufferWriter();
@@ -122,7 +144,8 @@ public static class DocxMarkdown
     /// <param name="cancellationToken">A token that cancels the conversion between two blocks of output.</param>
     /// <returns>The totals of the conversion.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
-    /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>. A stream that cannot seek and is larger than 64 MiB fails with <see cref="DocSightErrorKind.LimitExceeded"/>.</exception>
+    /// <exception cref="IOException">A stream cannot be read or written.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public static async ValueTask<DocxMarkdownResult> ConvertAsync(
         Stream input,
@@ -182,7 +205,17 @@ public static class DocxMarkdown
         do
         {
             cancellationToken.ThrowIfCancellationRequested();
-            status = conversion.Pump(buffer);
+            try
+            {
+                status = conversion.Pump(buffer);
+            }
+            catch
+            {
+                // The units that the conversion completed before the error are valid Markdown, so the caller keeps them.
+                await output.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
+                throw;
+            }
+
             await output.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
             buffer.Clear();
         }

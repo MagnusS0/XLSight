@@ -21,4 +21,11 @@ public enum DocSightErrorKind
     /// inflates to more than the part-size limit or beyond the inflate-ratio limit.
     /// </summary>
     LimitExceeded,
+
+    /// <summary>
+    /// DocSight failed because of a defect in DocSight, not because of the document. The
+    /// <see cref="System.Exception.InnerException"/> of the <see cref="DocSightException"/> holds the original exception.
+    /// Report the document and the inner exception as a DocSight bug. Output written before the error is valid Markdown.
+    /// </summary>
+    InternalError,
 }

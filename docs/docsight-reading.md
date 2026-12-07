@@ -6,12 +6,15 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 
 > [!NOTE]
 > DocSight is in development. The converter writes headings, paragraphs, hard breaks, emphasis and
-> escaping, links and bookmark anchors, field results, check boxes, tables (as pipe tables) and the
-> accepted view of tracked changes. It drops hidden text and the placeholder text of content
-> controls. It does not yet write lists, footnotes, images, text boxes, charts or math. A list item
-> in a table cell starts with a bullet, a list item outside a table is a plain paragraph, and
-> drawings and note references give nothing. The contract page lists what the finished converter
-> writes.
+> escaping, links and bookmark anchors, field results, check boxes, lists (bullets, numbers, and roman,
+> alphabetic and composite markers), tables (as pipe tables) and the accepted view of tracked changes.
+> It drops hidden text and the placeholder text of content controls. It does not yet write footnotes,
+> images, text boxes, charts or math. Drawings and note references give nothing.
+>
+> This version does not implement block quotes ([MD-BLK-11](docsight-markdown.md#md-blk-11)) or code
+> blocks ([MD-BLK-12](docsight-markdown.md#md-blk-12)). A paragraph in a quote or code style is written
+> as an ordinary paragraph, so the line breaks and the indentation of code are not kept. The contract
+> page lists what the finished converter writes.
 
 ## Convert a file
 
@@ -54,7 +57,9 @@ DocxMarkdownResult result = await DocxMarkdown.ConvertAsync("report.docx", outpu
 - Every method leaves the streams you pass open. It does not flush the output stream.
 - A zip archive is read from its end, so the synchronous methods need a seekable input stream and throw
   `InvalidOperationException` for any other stream. `ConvertAsync` copies a stream that is not seekable
-  into memory first, which costs memory in proportion to the file.
+  into memory first, which costs memory in proportion to the file. The copy stops at 64 MiB: a larger
+  stream fails with `LimitExceeded`. Pass a file path or a seekable stream for a larger file. DocSight
+  applies the copy limit only to a stream that cannot seek.
 - Reading the input is synchronous in every method. `ConvertAsync` is asynchronous when it opens the
   package and when it writes the output.
 - The methods share no state and are safe to call from several threads.
@@ -67,10 +72,11 @@ DocxMarkdownResult result = await DocxMarkdown.ConvertAsync("report.docx", outpu
 |----------|---------|---------|
 | `MaxOutputBytes` | no limit | The most bytes of Markdown, including the truncation notice. |
 
-When the output reaches the limit, DocSight stops after the last complete block that fits. A block
-is a heading or a paragraph. A very long paragraph can also stop between two of its pieces, which
-([MD-DOC-06](docsight-markdown.md#md-doc-06)) describes. DocSight then writes a blank line and this notice
-as the final block, so the output stays valid Markdown and never exceeds the limit:
+When the output reaches the limit, DocSight stops after the last complete unit that fits. A unit is
+a whole heading, a whole paragraph, one list item without its nested items, or a whole table that fits
+the table buffer. A very long paragraph or a very large table can also stop between two of its pieces or
+rows. [MD-DOC-06](docsight-markdown.md#md-doc-06) lists every unit. DocSight then writes a blank line and
+this notice as the final block, so the output stays valid Markdown and never exceeds the limit:
 
 ```markdown
 > **[DocSight: output truncated at 1048576 bytes]**
@@ -99,14 +105,27 @@ DocSight reports these conditions as `DocSightException`. Its `Kind` property te
 - `Encrypted`: the file is encrypted.
 - `InvalidPackage`: the file is not a valid `.docx` package, it has no main document part, or the main document
   part uses an XML encoding other than UTF-8 or UTF-16.
-- `LimitExceeded`: the file exceeds a reading limit, such as nesting depth, part size, inflate ratio, or the size of the numbering definitions.
+- `LimitExceeded`: the file exceeds a reading limit. The limits are the nesting depth, the size of a part,
+  the inflate ratio of a part, the number of zip entries (4096) and the size of the zip directory (1 MiB),
+  the size of the numbering definitions, and, for `ConvertAsync` with a stream that cannot seek, the size of the
+  input (64 MiB). A Word document has fewer than 200 zip entries.
+- `InternalError`: DocSight failed because of a defect in DocSight, not because of the document. The
+  `InnerException` holds the original exception. Report it with the document that caused it.
 
 A damaged styles, numbering or relationships part does not stop the conversion: the converter reads the document
 without it. This includes a styles or numbering part with an unsupported XML encoding. Damaged markup in the document part is repaired where possible.
 
+A conversion throws `DocSightException` for every failure that comes from the document. This includes a failure
+in DocSight itself: the converter wraps any unexpected exception in a `DocSightException` with the kind
+`InternalError` and keeps the original as the inner exception. A host that catches `DocSightException` therefore
+never sees an untyped exception from a hostile file. These exceptions keep their own type and are not wrapped:
+argument errors, `OperationCanceledException`, I/O errors on your own stream or file, and any exception that your
+own `IBufferWriter<byte>` throws.
+
 When an error happens after the converter has started to write, the output it wrote before the error is
-valid Markdown that ends at a block boundary, and the exception still reaches the caller. Argument errors,
-and I/O errors on your own stream or file, use the usual .NET exceptions.
+valid Markdown that ends at a block boundary, and the exception still reaches the caller. Every overload keeps
+that output: the overloads that write to a stream write the completed units to the stream before they rethrow.
+Output that the converter has not yet completed is not written.
 
 ## See also
 

@@ -55,6 +55,8 @@ The total output, notice included, never exceeds `MaxOutputBytes`. When truncati
 
 **Deviation from anydoc:** anydoc reads the last entry.
 
+<a id="md-doc-09"></a>**MD-DOC-09 One document body.** The schema allows one `w:body` in a `w:document`. When the main part has more than one, DocSight reads the first `w:body` and ignores the others, with all their content. This matches anydoc.
+
 ## 2. Blocks
 
 ### Headings
@@ -141,6 +143,8 @@ In the same way, a run with no `w:rStyle` has the default character style (`w:ty
 
 <a id="md-inl-03"></a>**MD-INL-03 Run merging.** DocSight merges adjacent runs with identical styling into one span before it writes markers. It drops empty runs and removes the styling of a run that contains only whitespace. Styled runs separated only by whitespace re-join: `**a** **b**` becomes `**a b**`.
 
+Two adjacent styled runs that touch and differ in style share their outer markers. The outer markers are the leading markers of the first run in the order of [MD-INL-01](#md-inl-01) that the second run also has. DocSight leaves them open across the join and closes and opens only the others. Bold italic followed by bold is `***A*B**`, not `***A*****B**`, which has a run of five stars that no parser pairs. Runs that share no outer marker close and open again: `**A***B*`.
+
 <a id="md-inl-04"></a>**MD-INL-04 Edge whitespace.** Leading and trailing whitespace of a styled run moves outside the markers, because `**bold **` is not valid emphasis.
 
 ```markdown
@@ -148,6 +152,17 @@ Word **bold** next      (not: Word **bold **next)
 ```
 
 <a id="md-inl-05"></a>**MD-INL-05 Heading and link context.** Emphasis rules apply inside link text and table cells. Delimiters never span a link boundary: `[**a**](u)` is valid, and `**[a](u)**` is not produced.
+
+<a id="md-inl-10"></a>**MD-INL-10 Flanking.** A marker only makes emphasis when it flanks (CommonMark, *Emphasis and strong emphasis*). An opening marker needs a character after it that is not white space, and when that character is punctuation, white space or punctuation before the marker. A closing marker needs the same mirrored. "Punctuation" is ASCII punctuation and every Unicode punctuation or symbol character. DocSight keeps every marker within these rules:
+- When the first character of a run is punctuation and a letter or digit comes before the opening marker, that character moves outside the marker. `x` then bold `(bar)` then `baz` is `x(**bar**)baz`.
+- When the last character of a run is punctuation and a letter or digit comes after the closing marker, that character moves outside the marker. Bold `Note:` then `Text` is `**Note**:Text`.
+- A run that has only punctuation and cannot flank loses its emphasis: the text `3`, bold `:`, ` 22` is `3: 22`.
+- The character that moves out is escaped as plain text, and as if text follows it, so it cannot start a tag, a reference or an image with its new neighbour ([MD-ESC-01](#md-esc-01)).
+- Where DocSight cannot see the character before the opening marker, because it is in the previous piece of a long paragraph, it treats it as a letter ([MD-LIM-02](#md-lim-02)).
+
+The rule changes the text only by the emphasis of punctuation characters. The words and the order of the characters stay the same.
+
+**Deviation from anydoc:** anydoc writes the markers whatever comes next to them, so `3**:** 22` stays as the literal text `**`. DocSight loses the bold of the punctuation. The deviation sidecar does not report this, because the text is the same.
 
 ### Text cleanup
 
@@ -306,6 +321,8 @@ Interrupting paragraph.
 
 <a id="md-lst-05"></a>**MD-LST-05 Nesting and indent.** A nested list sits inside its parent item. Continuation lines and nested lists are indented by the width of the Markdown marker of the parent item: 2 for `- `, 3 for `1. `, 4 for `10. `. The indent adds up from parent to child. The literal marker of a roman, alphabetic or composite level ([MD-LST-03](#md-lst-03)) is text of the item and does not count: `- iv. text` also indents its children by 2. An `ilvl` above 8 counts as 8.
 
+The first item of a nested list follows the text of its parent item directly. When that item could not interrupt a paragraph in CommonMark, a blank line comes before it ([MD-LST-07](#md-lst-07)).
+
 Nesting is relative to the first item of a list run. That item is a root item, at indent 0, whatever its `ilvl`. A later item with a higher level than its predecessor nests in the predecessor, one step deeper, also when it skips levels. A later item with a level lower than the first item is written at the level of the first item, and its level then becomes the root level: an item after it with a higher level nests in it.
 
 ```markdown
@@ -327,6 +344,15 @@ Nesting is relative to the first item of a list run. That item is a root item, a
 <a id="md-lst-06"></a>**MD-LST-06 Further blocks in an item.** A `.docx` paragraph with numbering is one item, and the next numbered paragraph is the next item. An unnumbered paragraph does not continue an item, even if it has an indent: it ends the list ([MD-LST-08](#md-lst-08)). An item gets further blocks only from block content inside its paragraph: a text box ([MD-SPC-01](#md-spc-01)), a chart ([MD-SPC-08](#md-spc-08)), or SmartArt ([MD-SPC-09](#md-spc-09)). These blocks follow the item text. A blank line separates them, and the width of the marker indents them ([MD-LST-05](#md-lst-05)).
 
 <a id="md-lst-07"></a>**MD-LST-07 Tight and loose.** DocSight decides the separator for each pair of neighboring items, not for the whole list. An item has several blocks if its paragraph produced further blocks ([MD-LST-06](#md-lst-06)); a nested list does not count. A blank line separates item k from item k+1 when item k or item k+1 has several blocks or contains a blank line. Otherwise `\n` separates them.
+
+One more blank line is needed for the first item of a nested list. That item directly follows the text of its parent item, so it interrupts a paragraph. CommonMark lets an item interrupt a paragraph only when it is a bullet item with content, or an ordered item whose number is 1. A nested item that is ordered with another number, or empty, would otherwise be text of the parent: `  3. text` is a paragraph line. DocSight writes a blank line before such an item, so it parses as a list item. The parent item then renders as a loose item, and the text does not change:
+
+```markdown
+- parent
+
+  3. third
+  4. fourth
+```
 
 **Deviation from anydoc:** anydoc makes every separator in a list loose as soon as one item has several blocks. DocSight decides per pair of items because it cannot see later items before it writes the separator, and a CommonMark renderer may wrap only some items in paragraphs.
 
@@ -607,9 +633,10 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 | Marker text | 96 bytes of `lvlText`, 64 bytes of marker | The text is cut at a character boundary, or the expansion of the marker stops | [MD-LST-04](#md-lst-04) |
 | Nesting caps | Depth of the element context, frame, and field stacks | Reading stops with a limit error | [MD-LIM-05](#md-lim-05) |
 | Part size and inflate ratio | Size of a part, and its size relative to its compressed size | Reading stops with a limit error | [MD-LIM-05](#md-lim-05) |
+| Package shape | 4096 zip entries and 1 MiB of zip directory, and 64 MiB of a copied non-seekable input | The input is rejected with a limit error before any output | [MD-LIM-05](#md-lim-05) |
 
 <a id="md-lim-02"></a>**MD-LIM-02 Paragraph buffer.** When one paragraph does not fit the paragraph buffer, DocSight does this:
-- It writes the paragraph in pieces. A piece ends at a run boundary outside link text, with all emphasis markers closed. The pieces form one paragraph with no blank line between them. At a piece boundary, white space becomes one space, and emphasis does not merge across the cut, so the pieces never join two words and never share a marker.
+- It writes the paragraph in pieces. A piece ends at a run boundary outside link text, with all emphasis markers closed. The pieces form one paragraph with no blank line between them. At a piece boundary, white space becomes one space, and emphasis does not merge across the cut, so the pieces never join two words and never share a marker. The text at the end of a piece cannot see the start of the next piece. DocSight therefore escapes a final `<` and a final `&`, and a name that reaches the end of the piece (as in `&amp`), so that two pieces never form a tag or a character reference together, and it treats a final delimiter as if a partner follows.
 - If a single link is larger than the buffer, DocSight writes its link text in pieces. Each piece is a complete link, closed with `](destination)`. The next piece opens the same destination again, so one source link becomes several adjacent links.
 - If a single run is larger than the buffer, DocSight ends a piece at the last whitespace in the run, or at a code point boundary if the run has none. DocSight closes the emphasis markers of the run at the end of each piece and opens them again in the next.
 - If the partner search of [MD-ESC-03](#md-esc-03) reaches the end of the buffer without a partner, DocSight escapes the delimiter. All other escaping rules are local and stay the same.
@@ -632,7 +659,9 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 
 <a id="md-lim-04"></a>**MD-LIM-04 Notes table.** The notes pre-pass records the id of each blank note and the id of each note it keeps. If the notes parts hold more notes than the limit, DocSight drops the notes beyond the limit and their references, as for a blank note ([MD-NOTE-02](#md-note-02)).
 
-<a id="md-lim-05"></a>**MD-LIM-05 Reading limits.** DocSight stops reading and reports a limit error (see [DocSight reading](docsight-reading.md)) when an element nests deeper than the context-stack cap, the frame-stack cap, or the field-stack cap, or when a part exceeds the part-size or inflate-ratio limit.
+<a id="md-lim-05"></a>**MD-LIM-05 Reading limits.** DocSight stops reading and reports a limit error (see [DocSight reading](docsight-reading.md)) when an element nests deeper than the context-stack cap, the frame-stack cap, or the field-stack cap, or when a part exceeds the part-size or inflate-ratio limit. DocSight checks the shape of the package first, before it reads any part: it rejects a zip archive with more than 4096 entries or a central directory larger than 1 MiB, and `ConvertAsync` rejects a stream that cannot seek and is larger than 64 MiB. A real Word document has fewer than 200 entries, so the limits do not touch a normal file. The check reads the end record of the archive and builds no entry, so the memory that a package costs does not depend on its entry count.
+
+If the conversion fails because of a defect in DocSight and not because of the document, the caller gets a `DocSightException` of kind `InternalError`. The output before it is valid Markdown, as for a limit error.
 
 Output that DocSight wrote before the limit error is valid Markdown that ends at a flush unit ([MD-DOC-06](#md-doc-06)). DocSight first writes the closing bytes of every open construct, as for a cut. It writes no truncation notice in this case. The caller decides from the limit error whether to keep that output or discard it.
 

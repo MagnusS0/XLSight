@@ -44,6 +44,20 @@ internal sealed class InlineRenderer : IDisposable
     // Whether the piece that is rendered has all its text in bold.
     private bool _forceBold;
 
+    // The emphasis markers that are open, outermost first. Adjacent styled runs that share their outer markers keep them open
+    // instead of closing and opening them again (MD-INL-03).
+    private readonly RunToggles[] _stack = new RunToggles[3];
+    private int _stackCount;
+
+    private static readonly RunToggles[] s_openingOrder = [RunToggles.Strike, RunToggles.Bold, RunToggles.Italic];
+
+    // The length of the unit when the piece began: the bytes before it are the reserved headroom, not text.
+    private int _pieceStart;
+
+    // Whether the piece that is rendered ends the paragraph. Text at the end of an earlier piece is followed by
+    // text that this piece cannot see.
+    private bool _isLastPiece = true;
+
     /// <summary>What the renderer remembers between the pieces of one paragraph.</summary>
     [StructLayout(LayoutKind.Auto)]
     internal struct State
@@ -86,6 +100,9 @@ internal sealed class InlineRenderer : IDisposable
     public void Render(InlineBuffer buffer, int itemCount, bool isLastPiece, InlineContext context, ref State state, UnitBuffer unit)
     {
         _forceBold = state.ForceBold;
+        _isLastPiece = isLastPiece;
+        _pieceStart = unit.Length;
+        _stackCount = 0;
         int count = Normalize(buffer, itemCount);
         var anchors = new AnchorCursor(buffer.Anchors, buffer.Aux);
         _openRun = -1;
@@ -100,6 +117,7 @@ internal sealed class InlineRenderer : IDisposable
             WriteLinkTail(buffer, _runs[_openRun], unit);
         }
 
+        CloseStack(0, unit);
         if (isLastPiece)
         {
             anchors.WriteAll(unit);
@@ -169,7 +187,31 @@ internal sealed class InlineRenderer : IDisposable
         bool nextIsBreak = hasNext && next == RunKind.Break && context != InlineContext.Heading;
         bool nextIsMarkup = hasNext && (next == RunKind.Checkbox || (_openRun >= 0 && next == RunKind.LinkEnd));
         anchors.SetRunEnd(run.EndItem);
-        RenderText(text, run, context, new Trailing(nextIsStyled, nextIsBreak || nextIsMarkup), _openRun >= 0, ref state, unit, ref anchors);
+
+        // The next piece starts right after this run. Its first item may be a link or text, so the end of this run
+        // must not rely on what follows it: a delimiter at the end can still pair, and '<' or '&' can still start syntax.
+        bool continuesInNextPiece = !hasNext && !_isLastPiece;
+        var trailing = new Trailing(nextIsStyled || continuesInNextPiece, nextIsBreak || nextIsMarkup || continuesInNextPiece, continuesInNextPiece);
+
+        // What follows the end of the run decides whether a closing marker can close (MD-INL-10).
+        bool nextIsStyledText = hasNext && next == RunKind.Text && _runs[index + 1].Style != RunToggles.None;
+        bool nextTextStartsWithWhiteSpace = false;
+        bool nextTextStartsWithBoundary = true;
+        if (hasNext && next == RunKind.Text)
+        {
+            Rune.DecodeFromUtf8(text[_runs[index + 1].Start..], out Rune first, out _);
+            nextTextStartsWithWhiteSpace = Rune.IsWhiteSpace(first);
+            nextTextStartsWithBoundary = IsBoundary(first);
+        }
+
+        trailing = trailing with
+        {
+            Joins = nextIsStyledText && !nextTextStartsWithWhiteSpace,
+            NextStyle = nextIsStyledText ? _runs[index + 1].Style : RunToggles.None,
+            NextTextStartsWithBoundary = nextTextStartsWithBoundary,
+            EndsWithBoundary = !hasNext ? _isLastPiece : next != RunKind.Text || nextTextStartsWithBoundary,
+        };
+        RenderText(text, run, context, trailing, _openRun >= 0, ref state, unit, ref anchors);
     }
 
     /// <summary>Returns the pooled arrays.</summary>
@@ -190,7 +232,7 @@ internal sealed class InlineRenderer : IDisposable
         }
     }
 
-    private static void RenderText(
+    private void RenderText(
         ReadOnlySpan<byte> buffer,
         in Run run,
         InlineContext context,
@@ -216,27 +258,224 @@ internal sealed class InlineRenderer : IDisposable
             return;
         }
 
+        bool atLineStart = !state.LineHasContent;
         WriteDeferred(ref state, unit);
         if (run.Style == RunToggles.None)
         {
             bool hasContent = !IsAllWhiteSpace(text);
-            var options = new EscapeOptions(AtLineStart: !state.LineHasContent, Styled: false, TrailingActive: trailing.Active, TrailingNonSpace: trailing.NonSpace, InLabel: inLabel);
+            var options = new EscapeOptions(AtLineStart: !state.LineHasContent, Styled: false, TrailingActive: trailing.Active, TrailingNonSpace: trailing.NonSpace, InLabel: inLabel, TextContinues: trailing.TextContinues);
             MarkdownEscaper.Escape(text, context, options, unit, ref anchors, offset);
             state.LineHasContent |= hasContent;
             return;
         }
 
-        // Edge white space of a styled run moves outside the markers (MD-INL-04).
+        RenderStyledRun(text, offset, run.Style, context, trailing, inLabel, atLineStart, unit, ref anchors);
+        state.LineHasContent = true;
+    }
+
+    // Writes a run with emphasis. Edge white space moves outside the markers (MD-INL-04). A marker only works when it can
+    // flank: an opening marker needs a non-space after it, and a punctuation character there needs white space or punctuation before the marker.
+    // A closing marker needs the same mirrored. When a run cannot flank, its first or last punctuation character moves outside the
+    // markers, and a run that only has punctuation loses its emphasis (MD-INL-10).
+    private void RenderStyledRun(
+        ReadOnlySpan<byte> text,
+        int offset,
+        RunToggles style,
+        InlineContext context,
+        Trailing trailing,
+        bool inLabel,
+        bool atLineStart,
+        UnitBuffer unit,
+        ref AnchorCursor anchors)
+    {
         int coreStart = IndexOfNonWhiteSpace(text);
         int coreEnd = LastIndexOfNonWhiteSpaceEnd(text);
         unit.Write(text[..coreStart]);
         anchors.WriteInsideUpTo(offset + coreStart, unit);
         ReadOnlySpan<byte> core = text[coreStart..coreEnd];
-        WriteMarkers(run.Style, closing: false, unit);
-        MarkdownEscaper.Escape(core, context, new EscapeOptions(AtLineStart: false, Styled: true, TrailingActive: false, TrailingNonSpace: false, InLabel: inLabel), unit, ref anchors, offset + coreStart);
-        WriteMarkers(run.Style, closing: true, unit);
-        unit.Write(text[coreEnd..]);
-        state.LineHasContent = true;
+        int coreOffset = offset + coreStart;
+        ReadOnlySpan<byte> tail = text[coreEnd..];
+        var options = new EscapeOptions(AtLineStart: false, Styled: true, TrailingActive: false, TrailingNonSpace: false, InLabel: inLabel);
+
+        // A character that leaves the markers is escaped alone, so it cannot see its neighbour: '<' and '&' could start syntax with it, and '!' an image.
+        var peeledOptions = options with { TrailingActive = true, TrailingNonSpace = true, TextContinues = true };
+
+        // The markers that this run opens go inside the markers that earlier runs left open.
+        int carriedIn = _stackCount;
+        Span<RunToggles> toOpen = stackalloc RunToggles[3];
+        int opened = CollectOpenings(style, toOpen);
+
+        bool prevBoundary = coreStart > 0 || (unit.Length > _pieceStart ? EndsWithBoundary(unit.Written) : atLineStart);
+        int startWidth = opened > 0 && !prevBoundary ? PunctuationWidthAtStart(core) : 0;
+        ReadOnlySpan<byte> peeledStart = core[..startWidth];
+        core = core[startWidth..];
+        coreOffset += startWidth;
+
+        // The markers that stay open for the next run: the outer markers that the next run shares.
+        opened = core.IsEmpty ? 0 : opened;
+        int total = carriedIn + opened;
+        int keep = trailing.Joins && tail.IsEmpty ? CountKept(trailing.NextStyle, total, carriedIn, toOpen) : 0;
+        ReadOnlySpan<byte> peeledEnd = default;
+        int peeledEndOffset = 0;
+        if (total > keep && tail.IsEmpty && !EndFlanks(trailing, keep, total, carriedIn, toOpen) && !core.IsEmpty && EndsWithPunctuation(core, out int endWidth))
+        {
+            peeledEnd = core[^endWidth..];
+            peeledEndOffset = coreOffset + core.Length - endWidth;
+            core = core[..^endWidth];
+        }
+
+        if (!peeledStart.IsEmpty)
+        {
+            MarkdownEscaper.Escape(peeledStart, context, peeledOptions, unit, ref anchors, coreOffset - peeledStart.Length);
+        }
+
+        if (core.IsEmpty)
+        {
+            // Nothing is left to emphasize. The run loses its own markers, and keeps only the markers that the next run shares.
+            CloseStack(keep, unit);
+        }
+        else
+        {
+            OpenMarkers(toOpen[..opened], unit);
+            MarkdownEscaper.Escape(core, context, options, unit, ref anchors, coreOffset);
+            CloseStack(keep, unit);
+        }
+
+        if (!peeledEnd.IsEmpty)
+        {
+            MarkdownEscaper.Escape(peeledEnd, context, peeledOptions, unit, ref anchors, peeledEndOffset);
+        }
+
+        unit.Write(tail);
+    }
+
+    // Puts the markers of style that are not open yet in toOpen, in the order that they open. Returns their number.
+    private int CollectOpenings(RunToggles style, Span<RunToggles> toOpen)
+    {
+        int opened = 0;
+        foreach (RunToggles toggle in s_openingOrder)
+        {
+            if ((style & toggle) != RunToggles.None && !IsOpen(toggle))
+            {
+                toOpen[opened++] = toggle;
+            }
+        }
+
+        return opened;
+    }
+
+    // The number of outer markers that the next style shares. They stay open across the join of the two runs.
+    private int CountKept(RunToggles nextStyle, int total, int carriedIn, ReadOnlySpan<RunToggles> toOpen)
+    {
+        int keep = 0;
+        while (keep < total && (nextStyle & StackOrOpened(keep, carriedIn, toOpen)) != RunToggles.None)
+        {
+            keep++;
+        }
+
+        return keep;
+    }
+
+    // Whether the closing markers of the run can close: what follows them is white space or punctuation, or the run ends the paragraph.
+    private bool EndFlanks(Trailing trailing, int keep, int total, int carriedIn, ReadOnlySpan<RunToggles> toOpen)
+    {
+        if (keep < total && trailing.Joins)
+        {
+            // The next run opens markers right after the closing ones, or continues with its text.
+            return (trailing.NextStyle & ~KeptMask(keep, carriedIn, toOpen)) != RunToggles.None || trailing.NextTextStartsWithBoundary;
+        }
+
+        return trailing.EndsWithBoundary;
+    }
+
+    private bool IsOpen(RunToggles toggle)
+    {
+        for (int i = 0; i < _stackCount; i++)
+        {
+            if (_stack[i] == toggle)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The toggle at position index of the stack as it is after the run opens its markers.
+    private RunToggles StackOrOpened(int index, int carriedIn, ReadOnlySpan<RunToggles> toOpen) => index < carriedIn ? _stack[index] : toOpen[index - carriedIn];
+
+    private RunToggles KeptMask(int keep, int carriedIn, ReadOnlySpan<RunToggles> toOpen)
+    {
+        RunToggles mask = RunToggles.None;
+        for (int i = 0; i < keep; i++)
+        {
+            mask |= StackOrOpened(i, carriedIn, toOpen);
+        }
+
+        return mask;
+    }
+
+    // Closes markers until keep of them stay open, innermost first.
+    private void CloseStack(int keep, UnitBuffer unit)
+    {
+        while (_stackCount > keep)
+        {
+            WriteMarker(_stack[--_stackCount], unit);
+        }
+    }
+
+    private static void WriteMarker(RunToggles toggle, UnitBuffer unit)
+    {
+        if (toggle == RunToggles.Strike)
+        {
+            unit.Write("~~"u8);
+        }
+        else if (toggle == RunToggles.Bold)
+        {
+            unit.Write("**"u8);
+        }
+        else
+        {
+            unit.WriteByte((byte)'*');
+        }
+    }
+
+    // White space and punctuation count alike for the flanking rules of CommonMark: ASCII punctuation, and Unicode punctuation and symbols.
+    private static bool IsBoundary(Rune rune) => Rune.IsWhiteSpace(rune) || IsPunctuation(rune);
+
+    private static bool IsPunctuation(Rune rune) => Rune.IsPunctuation(rune) || Rune.IsSymbol(rune);
+
+    private static bool EndsWithBoundary(ReadOnlySpan<byte> written)
+    {
+        Rune.DecodeLastFromUtf8(written, out Rune last, out _);
+        return IsBoundary(last);
+    }
+
+    // The width of the first character when it is punctuation, otherwise 0.
+    private static int PunctuationWidthAtStart(ReadOnlySpan<byte> text)
+    {
+        if (text.IsEmpty)
+        {
+            return 0;
+        }
+
+        Rune.DecodeFromUtf8(text, out Rune first, out int width);
+        return IsPunctuation(first) ? width : 0;
+    }
+
+    private void OpenMarkers(ReadOnlySpan<RunToggles> toOpen, UnitBuffer unit)
+    {
+        foreach (RunToggles toggle in toOpen)
+        {
+            _stack[_stackCount++] = toggle;
+            WriteMarker(toggle, unit);
+        }
+    }
+
+    private static bool EndsWithPunctuation(ReadOnlySpan<byte> text, out int width)
+    {
+        Rune.DecodeLastFromUtf8(text, out Rune last, out width);
+        return IsPunctuation(last);
     }
 
     // Writes the opening bracket of link text, or the whole link when its text is empty. Returns
@@ -245,6 +484,7 @@ internal sealed class InlineRenderer : IDisposable
     {
         Run start = _runs[index];
         bool isEmpty = true;
+        bool skipsWhiteSpace = false;
         int end = -1;
         for (int j = index + 1; j < count; j++)
         {
@@ -260,6 +500,8 @@ internal sealed class InlineRenderer : IDisposable
                 isEmpty = false;
                 break;
             }
+
+            skipsWhiteSpace |= next.Kind == RunKind.Text;
         }
 
         if (!isEmpty)
@@ -274,6 +516,12 @@ internal sealed class InlineRenderer : IDisposable
         skipTo = end >= 0 ? end : count - 1;
         if (start.Continued || end < 0 || (start.Flags & (InlineFlags.InternalLink | InlineFlags.FromField)) != InlineFlags.None)
         {
+            // The link goes on in another piece, so the white space that it has here still separates the words around it.
+            if ((start.Continued || end < 0) && skipsWhiteSpace && state.LineHasContent)
+            {
+                state.PendingSpace = true;
+            }
+
             return false;
         }
 
@@ -382,45 +630,6 @@ internal sealed class InlineRenderer : IDisposable
         {
             unit.WriteByte((byte)' ');
             state.PendingSpace = false;
-        }
-    }
-
-    private static void WriteMarkers(RunToggles style, bool closing, UnitBuffer unit)
-    {
-        // Open with strike, bold, italic. Close in the reverse order.
-        if (closing)
-        {
-            if ((style & RunToggles.Italic) != RunToggles.None)
-            {
-                unit.WriteByte((byte)'*');
-            }
-
-            if ((style & RunToggles.Bold) != RunToggles.None)
-            {
-                unit.Write("**"u8);
-            }
-
-            if ((style & RunToggles.Strike) != RunToggles.None)
-            {
-                unit.Write("~~"u8);
-            }
-
-            return;
-        }
-
-        if ((style & RunToggles.Strike) != RunToggles.None)
-        {
-            unit.Write("~~"u8);
-        }
-
-        if ((style & RunToggles.Bold) != RunToggles.None)
-        {
-            unit.Write("**"u8);
-        }
-
-        if ((style & RunToggles.Italic) != RunToggles.None)
-        {
-            unit.WriteByte((byte)'*');
         }
     }
 
@@ -543,7 +752,14 @@ internal sealed class InlineRenderer : IDisposable
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Trailing(bool Active, bool NonSpace);
+    private readonly record struct Trailing(
+        bool Active,
+        bool NonSpace,
+        bool TextContinues = false,
+        bool Joins = false,
+        RunToggles NextStyle = RunToggles.None,
+        bool NextTextStartsWithBoundary = true,
+        bool EndsWithBoundary = true);
 
     [StructLayout(LayoutKind.Auto)]
     private struct Run

@@ -6,7 +6,11 @@ namespace DocSight;
 /// </summary>
 /// <remarks>
 /// Argument errors and I/O errors on the caller's stream or file use the usual .NET exception
-/// types, not this one.
+/// types, not this one. So does an exception that the caller's output writer throws, and an
+/// <see cref="OperationCanceledException"/> from a canceled token. Any other exception that a
+/// conversion raises is a defect in DocSight. DocSight wraps it in this type with the kind
+/// <see cref="DocSightErrorKind.InternalError"/> and keeps the original as the inner exception,
+/// so a caller that only catches this type never sees an untyped failure from a document.
 /// </remarks>
 public sealed class DocSightException : Exception
 {

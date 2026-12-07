@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Text;
 using DocSight.Internal.Styles;
 
@@ -25,8 +26,11 @@ namespace DocSight.Internal.Markdown;
 /// </remarks>
 internal sealed class InlineBuffer : IDisposable
 {
-    /// <summary>The most items that the buffer holds.</summary>
+    /// <summary>The most items that a buffer holds by default.</summary>
     public const int MaxItems = 4096;
+
+    /// <summary>The fewest items that a buffer can be limited to. It leaves room for a link start, a text item and a link end.</summary>
+    public const int MinItemCapacity = 8;
 
     /// <summary>The most bytes of a link destination. A longer destination gives no link.</summary>
     public const int MaxDestinationBytes = 4096;
@@ -43,6 +47,7 @@ internal sealed class InlineBuffer : IDisposable
     private const int AuxCapacity = 16 * 1024;
 
     private readonly int _textCapacity;
+    private readonly int _maxItems;
     private byte[] _text;
     private InlineItem[] _items;
     private int _itemCount;
@@ -63,10 +68,13 @@ internal sealed class InlineBuffer : IDisposable
 
     /// <summary>Creates a buffer that holds at most <paramref name="textCapacity"/> bytes of text.</summary>
     /// <param name="textCapacity">The capacity in bytes. At least 16, so that any code point fits.</param>
-    public InlineBuffer(int textCapacity)
+    /// <param name="maxItems">The most items. At least <see cref="MinItemCapacity"/>. Tests use a small value to reach the cap without large input.</param>
+    public InlineBuffer(int textCapacity, int maxItems = MaxItems)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(textCapacity, 16);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxItems, MinItemCapacity);
         _textCapacity = textCapacity;
+        _maxItems = maxItems;
         _text = ArrayPool<byte>.Shared.Rent(Math.Min(textCapacity, InitialTextBytes));
         _items = ArrayPool<InlineItem>.Shared.Rent(InitialItems);
         _aux = ArrayPool<byte>.Shared.Rent(InitialAuxBytes);
@@ -140,7 +148,7 @@ internal sealed class InlineBuffer : IDisposable
         }
 
         bool extends = !_startNewItem && _itemCount > 0 && _items[_itemCount - 1].Kind == InlineKind.Text && _items[_itemCount - 1].Style == style;
-        if (!extends && _itemCount == MaxItems)
+        if (!extends && _itemCount == _maxItems)
         {
             itemCapReached = true;
             return 0;
@@ -191,7 +199,7 @@ internal sealed class InlineBuffer : IDisposable
     /// <returns><see langword="false"/> when the item cap or the auxiliary area is full. The caller writes a piece and tries again.</returns>
     public bool AppendLinkStart(ReadOnlySpan<byte> destination, InlineFlags flags)
     {
-        if (_itemCount == MaxItems || AuxLength + destination.Length > AuxCapacity)
+        if (_itemCount == _maxItems || AuxLength + destination.Length > AuxCapacity)
         {
             return false;
         }
@@ -217,9 +225,9 @@ internal sealed class InlineBuffer : IDisposable
             return false;
         }
 
+        // _hasContinuedLink stays as it is: the buffer can still hold the start of the text of a link that an earlier piece opened.
         _linkOpen = false;
         _openLinkItem = -1;
-        _hasContinuedLink = false;
         return true;
     }
 
@@ -266,8 +274,14 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Splits a text item into two items at <paramref name="offset"/> bytes into its text.</summary>
     /// <param name="index">The index of a text item.</param>
     /// <param name="offset">The split point, strictly inside the item and on a code point boundary.</param>
-    public void SplitItem(int index, int offset)
+    /// <returns><see langword="false"/> when the item cap is reached and the item stays whole.</returns>
+    public bool SplitItem(int index, int offset)
     {
+        if (_itemCount == _maxItems)
+        {
+            return false;
+        }
+
         InlineItem item = _items[index];
         AddItem(default);
         Array.Copy(_items, index + 1, _items, index + 2, _itemCount - index - 2);
@@ -285,6 +299,8 @@ internal sealed class InlineBuffer : IDisposable
         {
             _openLinkItem++;
         }
+
+        return true;
     }
 
     /// <summary>
@@ -482,7 +498,7 @@ internal sealed class InlineBuffer : IDisposable
 
     private bool TryAddMarker(InlineKind kind, InlineFlags flags)
     {
-        if (_itemCount == MaxItems)
+        if (_itemCount == _maxItems)
         {
             return false;
         }
@@ -491,11 +507,13 @@ internal sealed class InlineBuffer : IDisposable
         return true;
     }
 
+    // The callers check the item cap. A call at the cap is a bug, so it fails here instead of writing past the array.
     private void AddItem(InlineItem item)
     {
+        Debug.Assert(_itemCount < _maxItems, "AddItem needs a free item slot.");
         if (_itemCount == _items.Length)
         {
-            InlineItem[] larger = ArrayPool<InlineItem>.Shared.Rent(Math.Min(MaxItems, _items.Length * 2));
+            InlineItem[] larger = ArrayPool<InlineItem>.Shared.Rent(Math.Min(_maxItems, _items.Length * 2));
             _items.AsSpan(0, _itemCount).CopyTo(larger);
             ArrayPool<InlineItem>.Shared.Return(_items);
             _items = larger;

@@ -77,6 +77,11 @@ internal sealed class MarkdownBlockWriter : IDisposable
         public int Depth;
         public bool Alternate;
         public bool BlankLine;
+
+        // The item starts a nested list directly under the text of its parent item, so it interrupts a paragraph.
+        // CommonMark lets only a non-empty bullet item or an ordered item that starts at 1 do that.
+        public bool InterruptsParagraph;
+        public bool CannotInterruptWhenOrdered;
         public int Indent;
         public int Width;
     }
@@ -178,6 +183,7 @@ internal sealed class MarkdownBlockWriter : IDisposable
         {
             // The last item is still growing and no text comes before it, so the piece ends inside that item:
             // after its last white space, or at the end of the buffer when it has none.
+            // The split needs a free item slot. When the buffer holds the most items, the piece ends at the end of the buffer.
             int boundary = buffer.LastWhiteSpaceBoundary(last);
             if (boundary > 0)
             {
@@ -429,6 +435,8 @@ internal sealed class MarkdownBlockWriter : IDisposable
         {
             // The first item of a list continues the line of its parent item, or follows the blank line of the block before it.
             plan.BlankLine = !nested && plan.BlankLine;
+            plan.InterruptsParagraph = nested;
+            plan.CannotInterruptWhenOrdered = ordered && marker.Number != 1;
         }
         else
         {
@@ -521,14 +529,15 @@ internal sealed class MarkdownBlockWriter : IDisposable
 
         // An empty item keeps its marker (MD-LST-10), and a paragraph with no text writes nothing.
         bool emptyItem = startsItem && isLast && bodyLength == 0;
-        if (bodyLength == 0 && !(isLast && _blockStarted) && !emptyItem)
-        {
-            return true;
-        }
-
+        // White space that ends a piece separates the words around it, also when the piece has nothing else to write.
         if (!isLast && trimmed > 0 && _state.LineHasContent)
         {
             _state.PendingSpace = true;
+        }
+
+        if (bodyLength == 0 && !(isLast && _blockStarted) && !emptyItem)
+        {
+            return true;
         }
 
         return SubmitParagraphUnit(info, isLast);
@@ -543,7 +552,12 @@ internal sealed class MarkdownBlockWriter : IDisposable
         bool startsItem = startsBlock && info.IsListItem;
         if (startsBlock)
         {
-            bool blankLine = startsItem ? _plan.BlankLine : Position > 0;
+            // A nested list that a paragraph of its parent item directly precedes needs a blank line when its first item
+            // could not interrupt that paragraph (MD-LST-07). The parent item becomes loose.
+            bool emptyItem = startsItem && _unit.Length == _headroom;
+            bool blankLine = startsItem
+                ? _plan.BlankLine || (_plan.InterruptsParagraph && (_plan.CannotInterruptWhenOrdered || emptyItem))
+                : Position > 0;
             firstByte = WriteHeader(info, blankLine);
             blockOffset += blankLine ? 1 : 0;
         }

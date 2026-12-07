@@ -95,14 +95,15 @@ internal static class MarkdownEscaper
             case '_':
                 return ToAction(options.Styled || (around.NextNonSpace && !(IsAlphanumeric(around.Previous) && around.HasNext && IsAlphanumeric(around.Next))));
             case '<':
-                return ToAction(around.HasNext && around.Next.Value < 0x80 && (char.IsAsciiLetter((char)around.Next.Value) || around.Next.Value is '/' or '!' or '?'));
+                return ToAction((!around.HasNext && options.TextContinues)
+                    || (around.HasNext && around.Next.Value < 0x80 && (char.IsAsciiLetter((char)around.Next.Value) || around.Next.Value is '/' or '!' or '?')));
             case '!':
                 return ToAction(!around.HasNext && options.TrailingActive);
             case '|':
                 // A row is split into cells before the text is parsed, so a pipe is syntax in a cell (MD-TBL-07).
                 return ToAction(context == InlineContext.Cell);
             case '&':
-                return EntityAhead(text[index..]) ? EscapeAction.Entity : EscapeAction.Copy;
+                return EntityAhead(text[index..], options.TextContinues) ? EscapeAction.Entity : EscapeAction.Copy;
             default:
                 return around.StartOfLine ? DecideAtLineStart((char)current.Value, text, index, around, out digitsEnd) : EscapeAction.Copy;
         }
@@ -175,8 +176,9 @@ internal static class MarkdownEscaper
         return true;
     }
 
-    // The text starts with '&'. True when it begins a character or entity reference.
-    private static bool EntityAhead(ReadOnlySpan<byte> text)
+    // The text starts with '&'. True when it begins a character or entity reference. When the text continues in the next piece,
+    // a name that reaches the end of the text can still get its ';' there, and so can a lone '&'.
+    private static bool EntityAhead(ReadOnlySpan<byte> text, bool textContinues)
     {
         if (text.Length > 1 && text[1] == (byte)'#')
         {
@@ -189,7 +191,12 @@ internal static class MarkdownEscaper
             end++;
         }
 
-        return end > 1 && end < text.Length && text[end] == (byte)';';
+        if (end == text.Length)
+        {
+            return textContinues;
+        }
+
+        return end > 1 && text[end] == (byte)';';
     }
 
     private enum EscapeAction : byte

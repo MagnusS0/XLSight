@@ -72,6 +72,9 @@ internal sealed class OutputGate : IDisposable
     /// <summary>Gets the number of bytes committed since the last <see cref="Attach"/>.</summary>
     public long CommittedSinceAttach { get; private set; }
 
+    /// <summary>Gets the exception that the caller's writer threw, or <see langword="null"/>. It tells a failure of the caller from a failure of the converter.</summary>
+    public Exception? SinkFailure { get; private set; }
+
     /// <summary>Gets a value indicating whether the gate cut the output.</summary>
     public bool Truncated { get; private set; }
 
@@ -280,8 +283,17 @@ internal sealed class OutputGate : IDisposable
             throw new InvalidOperationException("The gate has no writer attached.");
         }
 
-        bytes.CopyTo(_sink.GetSpan(bytes.Length));
-        _sink.Advance(bytes.Length);
+        try
+        {
+            bytes.CopyTo(_sink.GetSpan(bytes.Length));
+            _sink.Advance(bytes.Length);
+        }
+        catch (Exception ex)
+        {
+            SinkFailure = ex;
+            throw;
+        }
+
         Committed += bytes.Length;
         CommittedSinceAttach += bytes.Length;
     }

@@ -95,7 +95,7 @@ public sealed class ListTests
 
         string markdown = Convert(Item(1, 0, "A") + Item(1, 1, "a1") + Item(1, 0, "B") + Item(1, 1, "b1"), numbering);
 
-        Assert.Equal("1. A\n   1. a1\n2. B\n   2. b1\n", markdown);
+        Assert.Equal("1. A\n   1. a1\n2. B\n\n   2. b1\n", markdown);
     }
 
     [Fact]
@@ -106,7 +106,35 @@ public sealed class ListTests
 
         string markdown = Convert(Item(1, 0, "A") + Item(1, 1, "a") + Item(1, 2, "x") + Item(1, 1, "b") + Item(1, 2, "y") + Item(1, 0, "B") + Item(1, 1, "c") + Item(1, 2, "z"), numbering);
 
-        Assert.Equal("1. A\n   1. a\n      1. x\n   2. b\n      2. y\n2. B\n   1. c\n      1. z\n", markdown);
+        Assert.Equal("1. A\n   1. a\n      1. x\n   2. b\n\n      2. y\n2. B\n   1. c\n      1. z\n", markdown);
+    }
+
+    // CommonMark, list items: an ordered item that interrupts a paragraph must start at 1, and an empty item cannot interrupt one. The first item of a
+    // nested list directly follows the text of its parent item, so it needs a blank line when it breaks that rule.
+    [Fact]
+    public void MD_LST_07_NestedOrderedListThatDoesNotStartAtOneFollowsABlankLine()
+    {
+        string numbering = One(Level(0, "bullet") + Level(1, start: 3));
+
+        string markdown = Convert(Item(1, 0, "parent") + Item(1, 1, "third") + Item(1, 1, "fourth"), numbering);
+
+        Assert.Equal("- parent\n\n  3. third\n  4. fourth\n", markdown);
+    }
+
+    [Fact]
+    public void MD_LST_07_NestedOrderedListThatStartsAtOneNeedsNoBlankLine()
+    {
+        string markdown = Convert(Item(1, 0, "parent") + Item(1, 1, "first"), One(Level(0, "bullet") + Level(1)));
+
+        Assert.Equal("- parent\n  1. first\n", markdown);
+    }
+
+    [Fact]
+    public void MD_LST_07_NestedEmptyItemFollowsABlankLine()
+    {
+        string markdown = Convert(Item(1, 0, "parent") + PWith(NumberingXml.NumPr(1, 1)), One(Level(0, "bullet") + Level(1, "bullet")));
+
+        Assert.Equal("- parent\n\n  -\n", markdown);
     }
 
     [Fact]

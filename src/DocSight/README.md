@@ -5,8 +5,9 @@ Streaming Word (.docx) to Markdown converter for .NET 10.
 DocSight is under development. It writes headings, paragraphs, hard breaks, emphasis and escaping,
 links with bookmark anchors, fields, check boxes, tables (as GFM pipe tables) and the accepted view of
 tracked changes, lists (bullets, numbers, and roman, alphabetic and composite markers), and it drops hidden text and content-control placeholders. It does not yet write
-footnotes, images, text boxes, charts or math. The planned output format is described in `docs/docsight-markdown.md` in the repository,
-and the API in `docs/docsight-reading.md`.
+footnotes, images, text boxes, charts or math. It does not implement block quotes (MD-BLK-11) or code blocks
+(MD-BLK-12) in this version: a paragraph in a quote or code style is an ordinary paragraph, and the indentation of code is lost.
+The planned output format is described in `docs/docsight-markdown.md` in the repository, and the API in `docs/docsight-reading.md`.
 
 ## Usage
 
@@ -28,8 +29,10 @@ if (result.IsTruncated)
 ```
 
 `DocxMarkdown` also writes to an `IBufferWriter<byte>` and has asynchronous overloads that write to a
-stream (`ConvertAsync`). The synchronous overloads need a seekable input stream. `MaxOutputBytes` cuts the
-output at a block boundary and ends it with a truncation notice.
+stream (`ConvertAsync`). The synchronous overloads need a seekable input stream. `ConvertAsync` copies a stream that
+cannot seek into memory, up to 64 MiB. `MaxOutputBytes` cuts the output at a unit boundary (a heading, a paragraph, a list item
+or a table, or a piece of a very long one) and ends it with a truncation notice. When a conversion fails after it wrote
+output, every overload keeps the output that it completed before the error.
 
 ## Errors
 
@@ -39,6 +42,9 @@ DocSight reports a document it cannot read with `DocSightException`. Its `Kind` 
 |---------------------|---------|
 | `InvalidPackage` | The input is not a readable Word package: not a zip archive, no main document part, a root element that is not a Word `document`, a damaged part, or a part with an encoding other than UTF-8 or UTF-16. |
 | `Encrypted` | The file is encrypted or password-protected. DocSight cannot decrypt it. |
-| `LimitExceeded` | A part is larger than the part-size limit (128 MiB for the main part, 32 MiB for others), it inflates by more than 512 times its compressed size, its elements nest deeper than 256 levels, or more than 64 fields are open at once. |
+| `LimitExceeded` | A part is larger than the part-size limit (128 MiB for the main part, 32 MiB for others), it inflates by more than 512 times its compressed size, its elements nest deeper than 256 levels, more than 64 fields are open at once, the package has more than 4096 zip entries or a zip directory larger than 1 MiB, the numbering part passes a size limit, or `ConvertAsync` gets a stream that cannot seek and is larger than 64 MiB. |
+| `InternalError` | A defect in DocSight raised an unexpected exception. The `InnerException` holds the original. |
 
-Argument errors and I/O errors on your own stream or file use the usual .NET exceptions.
+DocSight wraps every unexpected exception of a conversion in a `DocSightException`, so a host that catches that type never sees an
+untyped failure from a document. Argument errors, `OperationCanceledException`, I/O errors on your own stream or file, and exceptions
+that your own `IBufferWriter<byte>` throws keep their usual .NET types.

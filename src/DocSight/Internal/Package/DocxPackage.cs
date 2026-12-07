@@ -125,16 +125,42 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
             return await OpenAsync(stream, ownedStream: null, limits, cancellationToken).ConfigureAwait(false);
         }
 
+        limits ??= DocxLimits.Default;
         var copy = new MemoryStream();
         try
         {
-            await stream.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+            await CopyWithinLimitAsync(stream, copy, limits.MaxBufferedInputBytes, cancellationToken).ConfigureAwait(false);
             return await OpenAsync(copy, ownedStream: copy, limits, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
             await copy.DisposeAsync().ConfigureAwait(false);
             throw;
+        }
+    }
+
+    // Copies at most maxBytes. The copy stops at the first byte past the limit, so a stream of any length costs at most maxBytes of memory.
+    private static async ValueTask CopyWithinLimitAsync(Stream source, MemoryStream destination, long maxBytes, CancellationToken cancellationToken)
+    {
+        byte[] chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            int read;
+            while ((read = await source.ReadAsync(chunk.AsMemory(0, 81920), cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                if (destination.Length + read > maxBytes)
+                {
+                    throw new DocSightException(
+                        DocSightErrorKind.LimitExceeded,
+                        $"The input stream cannot seek and is larger than {maxBytes} bytes, the most that DocSight copies into memory. Pass a seekable stream or a file path.");
+                }
+
+                destination.Write(chunk, 0, read);
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
         }
     }
 
@@ -266,6 +292,11 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
         OpcPackage package;
         try
         {
+            if (stream.CanSeek)
+            {
+                ZipDirectoryGuard.Check(stream, limits);
+            }
+
             package = OpcPackage.Open(stream);
         }
         catch (InvalidDataException ex)
@@ -283,6 +314,11 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
         OpcPackage package;
         try
         {
+            if (stream.CanSeek)
+            {
+                ZipDirectoryGuard.Check(stream, limits);
+            }
+
             package = await OpcPackage.OpenAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
         catch (InvalidDataException ex)

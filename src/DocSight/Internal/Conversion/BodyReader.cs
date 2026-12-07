@@ -122,6 +122,9 @@ internal sealed partial class BodyReader : IDisposable
         }
     }
 
+    // Whether the reader has met a w:body element.
+    private bool _bodySeen;
+
     /// <summary>Gets a value indicating whether the output gate refused a unit, so reading stopped.</summary>
     public bool Stopped { get; private set; }
 
@@ -366,11 +369,13 @@ internal sealed partial class BodyReader : IDisposable
             case Mode.Top:
                 return Is(local, "document"u8) ? Mode.Root : Mode.Skip;
             case Mode.Root:
-                if (!Is(local, "body"u8))
+                // The schema allows one body. A document with more reads the first and skips the others (MD-DOC-09).
+                if (!Is(local, "body"u8) || _bodySeen)
                 {
                     return Mode.Skip;
                 }
 
+                _bodySeen = true;
                 _depthFlags[depth] |= FlagContainer;
                 return Mode.Blocks;
             case Mode.Blocks:

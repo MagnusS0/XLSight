@@ -12,6 +12,24 @@ internal sealed record DocxLimits
     /// <summary>Gets the product limits.</summary>
     public static DocxLimits Default { get; } = new();
 
+    /// <summary>
+    /// Gets the most entries that the zip directory of a package may hold. A package with more fails with a limit error
+    /// before the archive reads the directory. A Word document has fewer than 200 entries.
+    /// </summary>
+    public int MaxPackageEntries { get; init; } = 4096;
+
+    /// <summary>
+    /// Gets the most bytes that the zip central directory may span. A package with a larger directory fails with a limit error.
+    /// A directory of 4096 entries with ordinary names is about 450 KiB.
+    /// </summary>
+    public long MaxCentralDirectoryBytes { get; init; } = 1024 * 1024;
+
+    /// <summary>
+    /// Gets the most bytes that the asynchronous methods copy into memory from an input stream that cannot seek. A larger input
+    /// fails with a limit error. The limit does not apply to a seekable stream or a file, which are read in place.
+    /// </summary>
+    public long MaxBufferedInputBytes { get; init; } = 64L * 1024 * 1024;
+
     /// <summary>Gets the most bytes DocSight reads from the main document part.</summary>
     public long MaxMainPartBytes { get; init; } = 128L * 1024 * 1024;
 
@@ -56,6 +74,9 @@ internal sealed record DocxLimits
 
     /// <summary>Gets the most bytes of text that the paragraph buffer holds before it writes the paragraph in pieces (MD-LIM-02).</summary>
     public int ParagraphBufferBytes { get; init; } = 64 * 1024;
+
+    /// <summary>Gets the most items (text, breaks, link marks, check boxes) that the paragraph buffer holds before it writes the paragraph in pieces (MD-LIM-02).</summary>
+    public int ParagraphBufferItems { get; init; } = Markdown.InlineBuffer.MaxItems;
 
     /// <summary>
     /// Gets the most rows that the table buffer holds before a table is written row by row (MD-LIM-03). Header detection

@@ -40,7 +40,7 @@ internal sealed class DocxConversion : IDisposable
         _part = part;
         _limits = package.Limits;
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver);
-        _buffer = new InlineBuffer(_limits.ParagraphBufferBytes);
+        _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, options.Deviations);
         _body = new BodyReader(new OoxmlReader(part), styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), relationships, _writer, _buffer, _cleaner, _limits, options.Deviations);
     }
@@ -70,6 +70,11 @@ internal sealed class DocxConversion : IDisposable
                 throw;
             }
         }
+        catch (Exception ex) when (IsDefect(ex, null))
+        {
+            package.Dispose();
+            throw WrapDefect(ex);
+        }
         catch
         {
             package.Dispose();
@@ -80,7 +85,11 @@ internal sealed class DocxConversion : IDisposable
     /// <summary>Converts until at least <see cref="DocxLimits.OutputFlushBytes"/> bytes are committed or the document ends.</summary>
     /// <param name="output">The writer that receives the Markdown.</param>
     /// <returns>The state of the conversion.</returns>
-    /// <exception cref="DocSightException">The document is damaged or exceeds a limit. Units written before the error stay valid Markdown.</exception>
+    /// <exception cref="DocSightException">
+    /// The document is damaged or exceeds a limit, or a defect in DocSight raised another exception, which the method wraps with
+    /// <see cref="DocSightErrorKind.InternalError"/>. Units written before the error stay valid Markdown. Exceptions of the caller's
+    /// writer, I/O errors and cancellation pass through unchanged.
+    /// </exception>
     public ConversionStatus Pump(IBufferWriter<byte> output)
     {
         ArgumentNullException.ThrowIfNull(output);
@@ -115,13 +124,49 @@ internal sealed class DocxConversion : IDisposable
         }
         catch (DocSightException)
         {
-            // The unit that the gate holds back is complete, so the output before the error ends at a flush unit.
-            _gate.Finish(closeOpenConstructs: true);
-            // A conversion that failed takes no more output.
-            _status = ConversionStatus.Truncated;
+            EndAfterError();
             throw;
         }
+        catch (Exception ex) when (IsDefect(ex, _gate.SinkFailure))
+        {
+            EndAfterError();
+            throw WrapDefect(ex);
+        }
     }
+
+    // The unit that the gate holds back is complete, so the output before the error ends at a flush unit.
+    private void EndAfterError()
+    {
+        try
+        {
+            _gate.Finish(closeOpenConstructs: true);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A second failure while the gate closes the output hides nothing: the error that ended the conversion is the one to report.
+        }
+
+        // A conversion that failed takes no more output.
+        _status = ConversionStatus.Truncated;
+    }
+
+    /// <summary>
+    /// Tests whether an exception is a defect in DocSight. The caller's own failures are not: a canceled token,
+    /// an I/O error on the input stream, a writer that threw, and an out-of-memory condition keep their type.
+    /// </summary>
+    /// <param name="exception">The exception.</param>
+    /// <param name="sinkFailure">The exception that the caller's writer threw, if any.</param>
+    internal static bool IsDefect(Exception exception, Exception? sinkFailure) =>
+        exception is not (DocSightException or OperationCanceledException or IOException or OutOfMemoryException)
+        && !ReferenceEquals(exception, sinkFailure);
+
+    /// <summary>Wraps a defect in a typed exception that keeps the original as its inner exception.</summary>
+    /// <param name="exception">The exception that <see cref="IsDefect"/> accepted.</param>
+    internal static DocSightException WrapDefect(Exception exception) =>
+        new(
+            DocSightErrorKind.InternalError,
+            $"DocSight failed unexpectedly ({exception.GetType().Name}) while it converted the document. This is a defect in DocSight, not in the document.",
+            exception);
 
     /// <summary>Releases the part, the pooled arrays and the package.</summary>
     public void Dispose()
