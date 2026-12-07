@@ -100,8 +100,9 @@ internal static class Utf8CellDecoder
         var cls = styles.GetClassification(styleIndex);
         if (cls is FormatClass.Date or FormatClass.DateTime or FormatClass.Time)
         {
+            // A serial with no calendar date stays a number, so the stored value is not lost.
             var dt = ExcelDateConverter.FromSerial(d, isDate1904);
-            return dt.HasValue ? ExcelCellValue.FromDate(dt.Value) : ExcelCellValue.Empty;
+            return dt.HasValue ? ExcelCellValue.FromDate(dt.Value) : ExcelCellValue.FromNumber(d);
         }
 
         return ExcelCellValue.FromNumber(d);

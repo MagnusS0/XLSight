@@ -185,6 +185,29 @@ public sealed class XlsbWorksheetScannerTests
         Assert.Equal(new DateTime(1900, 3, 1), row.GetCell(1).AsDate());
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(60)]
+    [InlineData(2958466)]
+    public void ScanRows_DateStyleWithInvalidSerial_ReturnsNumber(double serial)
+    {
+        using var stream = XlsbTestRecords.Stream(
+            XlsbTestRecords.Row(1),
+            XlsbTestRecords.Real(1, serial, styleIndex: 1),
+            XlsbTestRecords.EndSheetData());
+
+        var styles = new StyleTable([FormatClass.General, FormatClass.Date]);
+        ExcelRow row = ScanRows(
+            stream,
+            XlsbSharedStringTable.Empty,
+            styles,
+            isDate1904: false,
+            ReadMode.Values,
+            ExcelRange.Unbounded).Single();
+
+        Assert.Equal(ExcelCellValue.FromNumber(serial), row.GetCell(1));
+    }
+
     [Fact]
     public void Cursor_ReusesRowBufferAndSupportsTryParseNext()
     {

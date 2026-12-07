@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using XLSight.Internal.Metadata;
 using XLSight.Internal.Readers.Xlsx;
@@ -69,6 +70,14 @@ public sealed class CachedValueFastPathTests
     [Fact]
     public void ReadCell_ImmediateDate_Uses1904DateSystem()
         => AssertCell("<c s=\"1\"><v>1</v></c>", ExcelCellValue.FromDate(new DateTime(1904, 1, 2)), isDate1904: true);
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("60")]
+    [InlineData("2958466")]
+    [InlineData("123456789")]
+    public void ReadCell_DateStyleWithInvalidSerial_ReturnsNumber(string serial)
+        => AssertCell($"<c s=\"1\"><v>{serial}</v></c>", ExcelCellValue.FromNumber(double.Parse(serial, CultureInfo.InvariantCulture)));
 
     [Theory]
     [InlineData("<v>123.5</v></c>")]
