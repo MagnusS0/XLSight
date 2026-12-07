@@ -213,6 +213,58 @@ internal sealed class OoxmlReader
     }
 
     /// <summary>
+    /// Finds an attribute of the current start element by namespace class and local name. The
+    /// attribute prefix resolves through the namespace scope, so <c>w:val</c>, <c>ns0:val</c> and a
+    /// Strict-namespace <c>w:val</c> all match <see cref="NsClass.W"/>.
+    /// </summary>
+    /// <param name="ns">The class of the attribute's namespace. <see cref="NsClass.Unbound"/> matches only an unprefixed attribute, which has no namespace.</param>
+    /// <param name="localName">The local name as UTF-8.</param>
+    /// <param name="rawValue">The raw value, with entities not decoded. It stays valid until the next call to <see cref="Read"/>.</param>
+    /// <returns>
+    /// <see langword="false"/> when the current event is not a start event, the attribute is absent,
+    /// or the start tag was too large for its attributes to be read. When the tag repeats the
+    /// attribute, the first occurrence wins.
+    /// </returns>
+    public bool TryGetAttribute(NsClass ns, ReadOnlySpan<byte> localName, out ReadOnlySpan<byte> rawValue)
+    {
+        if (Kind == OoxmlEventKind.Start)
+        {
+            XmlAttributeReader attributes = _lexer.Attributes;
+            while (attributes.MoveNext())
+            {
+                if (!attributes.LocalName.SequenceEqual(localName))
+                {
+                    continue;
+                }
+
+                ReadOnlySpan<byte> prefix = attributes.Prefix;
+                bool matches = prefix.IsEmpty
+                    ? ns == NsClass.Unbound
+                    : ns != NsClass.Unbound && _scope.Resolve(NameKey.Of(prefix)) == ns;
+                if (matches)
+                {
+                    rawValue = attributes.RawValue;
+                    return true;
+                }
+            }
+        }
+
+        rawValue = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Finds a WordprocessingML attribute of the current start element. An attribute whose prefix is
+    /// bound to <see cref="NsClass.W"/> wins over an unprefixed attribute of the same name, because
+    /// some producers write <c>val</c> without a prefix and Word accepts it.
+    /// </summary>
+    /// <param name="localName">The local name as UTF-8.</param>
+    /// <param name="rawValue">The raw value, valid until the next call to <see cref="Read"/>.</param>
+    /// <returns><see langword="false"/> when neither form is present.</returns>
+    public bool TryGetWordAttribute(ReadOnlySpan<byte> localName, out ReadOnlySpan<byte> rawValue) =>
+        TryGetAttribute(NsClass.W, localName, out rawValue) || TryGetAttribute(NsClass.Unbound, localName, out rawValue);
+
+    /// <summary>
     /// Hides the children of the element that the current start event opened. Its end event is
     /// still reported. Skipped children are checked against their end tags like any other element.
     /// </summary>

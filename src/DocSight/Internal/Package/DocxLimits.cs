@@ -1,3 +1,5 @@
+using DocSight.Internal.Styles;
+
 namespace DocSight.Internal.Package;
 
 /// <summary>
@@ -29,4 +31,10 @@ internal sealed record DocxLimits
 
     /// <summary>Gets the most bytes that a <see cref="RelationshipTable"/> uses for relationship ids and targets.</summary>
     public int MaxRelationshipArenaBytes { get; init; } = 256 * 1024;
+
+    /// <summary>Gets the most styles that a <see cref="StyleTable"/> keeps.</summary>
+    public int MaxStyles { get; init; } = 4096;
+
+    /// <summary>Gets the most bytes that a <see cref="StyleTable"/> uses for style ids and <c>basedOn</c> references.</summary>
+    public int MaxStyleArenaBytes { get; init; } = 256 * 1024;
 }

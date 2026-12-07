@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using DocSight.Internal.Styles;
 using Sight.Common.Packaging;
 using Sight.Common.Xml;
 
@@ -164,6 +165,49 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <exception cref="DocSightException">The part exceeds a limit.</exception>
     public RelationshipTable ReadRelationships(string ownerPartPath) =>
         ReadRelationshipsPart(OpcPackage.BuildRelationshipsPath(ownerPartPath), Limits);
+
+    /// <summary>Reads the styles of the document and links them.</summary>
+    /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
+    /// <returns>
+    /// The linked table. It is empty when the package has no styles part. A damaged styles part gives an
+    /// empty table with <see cref="StyleTable.IsIncomplete"/> set, because the text can still be read without styles.
+    /// </returns>
+    /// <remarks>
+    /// The styles part is the target of the <c>styles</c> relationship of the main part. When that
+    /// relationship is missing, or its target does not exist, the method uses <c>styles.xml</c> next
+    /// to the main part, which is where Word writes it.
+    /// </remarks>
+    /// <exception cref="DocSightException">The part exceeds a limit.</exception>
+    public StyleTable ReadStyles(RelationshipTable mainRelationships)
+    {
+        ArgumentNullException.ThrowIfNull(mainRelationships);
+
+        try
+        {
+            using XmlPart? part = OpenStylesPart(mainRelationships);
+            return part is null ? StyleTable.Empty : StyleTable.Read(part, Limits);
+        }
+        catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
+        {
+            // A document without its styles still has text, so damage here is not fatal.
+            return StyleTable.Unreadable;
+        }
+    }
+
+    private XmlPart? OpenStylesPart(RelationshipTable mainRelationships)
+    {
+        if (mainRelationships.TryGetFirst(RelationshipKind.Styles, internalOnly: true, out Relationship relationship))
+        {
+            string? target = PartPath.Resolve(MainPartPath, System.Text.Encoding.UTF8.GetString(relationship.Target));
+            if (target is not null && OpenPart(target) is { } part)
+            {
+                return part;
+            }
+        }
+
+        string? sibling = PartPath.Resolve(MainPartPath, "styles.xml");
+        return sibling is null ? null : OpenPart(sibling);
+    }
 
     /// <inheritdoc/>
     public void Dispose()

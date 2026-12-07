@@ -112,7 +112,9 @@ DocSight must know the longest backtick run before it writes the opening fence, 
 
 <a id="md-blk-13"></a>**MD-BLK-13 Default paragraph style.** A paragraph with no `w:pStyle` has the default paragraph style: the `w:style` with `w:type="paragraph"` and `w:default="1"`. If several styles claim to be the default, the first in the file wins. Everything that depends on the paragraph style then uses this style and its `basedOn` chain: heading level ([MD-BLK-01](#md-blk-01)), block quote and code detection ([MD-BLK-11](#md-blk-11), [MD-BLK-12](#md-blk-12)), toggle properties ([MD-INL-01](#md-inl-01)), hidden text ([MD-DOC-05](#md-doc-05)), and numbering from the style ([MD-LST-13](#md-lst-13)). A document with no default paragraph style behaves as if the paragraph had no style.
 
-**Deviation from anydoc:** anydoc applies no style to a paragraph without `w:pStyle`. DocSight applies the default style because Word does, so a document whose default style is, for example, `Quote` or has `w:vanish` reads the same as in Word.
+In the same way, a run with no `w:rStyle` has the default character style (`w:type="character"` and `w:default="1"`), and its toggle properties apply to the run.
+
+**Deviation from anydoc:** anydoc applies no style to a paragraph without `w:pStyle` or a run without `w:rStyle`. DocSight applies the default styles because Word does, so a document whose default style is, for example, `Quote` or has `w:vanish` reads the same as in Word.
 
 ## 3. Inline content
 
