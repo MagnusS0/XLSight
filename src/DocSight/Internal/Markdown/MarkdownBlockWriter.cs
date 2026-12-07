@@ -487,6 +487,42 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         return written;
     }
 
+    /// <summary>Gets a value indicating whether a paragraph has written a piece of its block and is still open.</summary>
+    public bool BlockOpen => _blockStarted;
+
+    /// <summary>
+    /// Writes <c>&lt;!-- page N --&gt;</c> on a line of its own between two blocks (MD-DOC-10). The line is not a block: it has no ordinal and it
+    /// is a flush unit of its own. It ends the open list, the open quote and the open code block, as a line of Markdown does.
+    /// </summary>
+    /// <param name="page">The page number, at least 2.</param>
+    /// <returns><see langword="false"/> when the gate refused the unit.</returns>
+    public bool WritePageMarker(int page)
+    {
+        _listOpen = false;
+        _adjacentListKnown = false;
+        EndQuote();
+        if (!EndCode())
+        {
+            return false;
+        }
+
+        Span<byte> line = stackalloc byte[32];
+        int length = 0;
+        if (Position > 0)
+        {
+            line[length++] = (byte)'\n';
+        }
+
+        "<!-- page "u8.CopyTo(line[length..]);
+        length += 10;
+        Utf8Formatter.TryFormat(page, line[length..], out int digits);
+        length += digits;
+        " -->\n"u8.CopyTo(line[length..]);
+        length += 5;
+        _state = default;
+        return SendUnit(line[..length], new ParagraphInfo(0), isLast: true, starts: null);
+    }
+
     /// <summary>
     /// Renders the marker of a list item in a table cell, with its trailing space: <c>• </c>, <c>3. </c>, or the escaped literal
     /// marker (MD-TBL-05).
@@ -737,6 +773,11 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         if (info.Block == BlockStyle.Code)
         {
             return WriteCodePiece(buffer, itemCount, info, isLast);
+        }
+
+        if (!_blockStarted && buffer.TryTakeLeadingPageMarker(out int page) && !_noteOpen && !WritePageMarker(page))
+        {
+            return false;
         }
 
         if (!EndCode())

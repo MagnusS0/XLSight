@@ -76,6 +76,11 @@ internal sealed partial class BodyReader
                     EnsureAnchorsWritten();
                 }
 
+                if (_tables.Depth == 0)
+                {
+                    FlushPageMarker();
+                }
+
                 Tables?.BeginTable();
                 break;
             case RoleRow:

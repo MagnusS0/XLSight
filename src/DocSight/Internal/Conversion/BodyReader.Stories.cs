@@ -334,6 +334,7 @@ internal sealed partial class BodyReader
                 EnsureAnchorsWritten();
             }
 
+            FlushPageMarker();
             if (!(_tables.RoutesToCell ? _tables.WriteParagraphEnd(source, info) : _writer.WriteParagraphEnd(source, info)))
             {
                 Stopped = true;

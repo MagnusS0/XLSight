@@ -93,7 +93,7 @@ public sealed class ParagraphTests
     {
         string markdown = Convert(P(R("a"), "<w:r><w:br w:type=\"column\"/></w:r>", R("b"), "<w:r><w:lastRenderedPageBreak/></w:r>", R("c")));
 
-        Assert.Equal("a bc\n", markdown);
+        Assert.Equal("a b<!-- page 2 -->c\n", markdown);
     }
 
     [Fact]

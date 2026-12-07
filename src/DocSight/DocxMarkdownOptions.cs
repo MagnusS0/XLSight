@@ -27,6 +27,19 @@ public sealed class DocxMarkdownOptions
         }
     }
 
+    /// <summary>
+    /// Gets a value indicating whether DocSight writes <c>&lt;!-- page N --&gt;</c> where a page starts. The default is <see langword="true"/>.
+    /// </summary>
+    /// <value>
+    /// <see langword="true"/> to write a marker at each page start that Word recorded. The first page has no marker. A file that Word has not
+    /// laid out, such as one that another program saved, has no markers. Set the value to <see langword="false"/> to get the text without them.
+    /// </value>
+    /// <remarks>
+    /// The number is the physical page. A section that restarts the numbering (for example roman front matter) does not change it, so it can
+    /// differ from the page number that Word shows and that a table of contents lists.
+    /// </remarks>
+    public bool PageMarkers { get; init; } = true;
+
     internal DocxLimits? Limits { get; init; }
 
     internal DeviationRecorder? Deviations { get; init; }

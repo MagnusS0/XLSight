@@ -142,7 +142,8 @@ internal sealed partial class BodyReader
         }
 
         // Text that is only white space writes nothing, so it does not start a block and does not split the anchor paragraph of a story.
-        if (_buffer.HasVisibleContent() || (ParagraphMarker is not null && !inCell))
+        bool writesBlock = _buffer.HasVisibleContent() || (ParagraphMarker is not null && !inCell);
+        if (writesBlock)
         {
             EnsureAnchorsWritten();
         }
@@ -154,6 +155,11 @@ internal sealed partial class BodyReader
         if (_wrappedRows > 0 && _recorder is not null && _para.Visible)
         {
             _recorder.Added("MD-SPC-02", _buffer.Text);
+        }
+
+        if (writesBlock)
+        {
+            FlushPageMarker();
         }
 
         ParagraphInfo info = InfoOf(in _para);
@@ -251,6 +257,7 @@ internal sealed partial class BodyReader
             ReportMergedParagraphs(_para.HeadingLevel);
         }
 
+        FlushPageMarker();
         ParagraphInfo info = InfoOf(in _para);
         if (_tables.RoutesToCell
             ? _tables.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock)
