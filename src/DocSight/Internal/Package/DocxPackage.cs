@@ -1,0 +1,363 @@
+using System.IO.Compression;
+using Sight.Common.Packaging;
+using Sight.Common.Xml;
+
+namespace DocSight.Internal.Package;
+
+/// <summary>
+/// An open .docx package. It finds the main document part, opens part streams with the reading
+/// limits applied, and reads relationship parts.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Opening fails with <see cref="DocSightException"/> when the input is not a usable Word package:
+/// <see cref="DocSightErrorKind.Encrypted"/> for a password-protected file,
+/// <see cref="DocSightErrorKind.InvalidPackage"/> for anything else that is not a Word document,
+/// and <see cref="DocSightErrorKind.LimitExceeded"/> when a part passes a limit.
+/// </para>
+/// <para>
+/// The package finds the main part through the <c>officeDocument</c> relationship in
+/// <c>_rels/.rels</c>, and falls back to <c>word/document.xml</c> when that relationship is absent
+/// or its target does not exist. It does not read <c>[Content_Types].xml</c>. Instead it requires
+/// the root element of the main part to be <c>document</c> in the WordprocessingML namespace
+/// (Transitional or Strict), which also rejects Excel and PowerPoint packages.
+/// </para>
+/// <para>
+/// All reads share one zip archive, so callers read one part at a time. The package disposes a
+/// stream that it opened itself, such as a file stream for a path, and leaves a caller's stream
+/// open.
+/// </para>
+/// </remarks>
+internal sealed class DocxPackage : IDisposable, IAsyncDisposable
+{
+    private const string FallbackMainPartPath = "word/document.xml";
+    private const string PackageRelationshipsPath = "_rels/.rels";
+
+    private static readonly byte[] s_transitionalWordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"u8.ToArray();
+    private static readonly byte[] s_strictWordNamespace = "http://purl.oclc.org/ooxml/wordprocessingml/main"u8.ToArray();
+
+    private readonly OpcPackage _package;
+    private readonly Stream? _ownedStream;
+
+    private DocxPackage(OpcPackage package, Stream? ownedStream, DocxLimits limits, string mainPartPath)
+    {
+        _package = package;
+        _ownedStream = ownedStream;
+        Limits = limits;
+        MainPartPath = mainPartPath;
+    }
+
+    /// <summary>Gets the part name of the main document part, without a leading slash.</summary>
+    public string MainPartPath { get; }
+
+    /// <summary>Gets the reading limits of this package.</summary>
+    public DocxLimits Limits { get; }
+
+    /// <summary>Opens the package at <paramref name="path"/>.</summary>
+    /// <param name="path">The path of a .docx file.</param>
+    /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="DocxLimits.Default"/>.</param>
+    /// <returns>The open package. The caller disposes it, which closes the file.</returns>
+    /// <exception cref="DocSightException">The file is not a usable Word package.</exception>
+    public static DocxPackage Open(string path, DocxLimits? limits = null)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            return Open(file, ownedStream: file, limits);
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Opens the package in a seekable stream.</summary>
+    /// <param name="stream">A seekable stream with the .docx bytes. The caller keeps ownership.</param>
+    /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="DocxLimits.Default"/>.</param>
+    /// <returns>The open package. Keep <paramref name="stream"/> open until the package is disposed.</returns>
+    /// <exception cref="InvalidOperationException">The stream is not seekable.</exception>
+    /// <exception cref="DocSightException">The stream is not a usable Word package.</exception>
+    public static DocxPackage Open(Stream stream, DocxLimits? limits = null)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        return Open(stream, ownedStream: null, limits);
+    }
+
+    /// <summary>Opens the package at <paramref name="path"/> asynchronously.</summary>
+    /// <param name="path">The path of a .docx file.</param>
+    /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="DocxLimits.Default"/>.</param>
+    /// <param name="cancellationToken">A token that cancels the open.</param>
+    /// <returns>The open package. The caller disposes it, which closes the file.</returns>
+    /// <exception cref="DocSightException">The file is not a usable Word package.</exception>
+    public static async ValueTask<DocxPackage> OpenAsync(string path, DocxLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            return await OpenAsync(file, ownedStream: file, limits, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await file.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>Opens the package in a stream asynchronously.</summary>
+    /// <param name="stream">The .docx bytes. A stream that is not seekable is copied into memory. The caller keeps ownership.</param>
+    /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="DocxLimits.Default"/>.</param>
+    /// <param name="cancellationToken">A token that cancels the open.</param>
+    /// <returns>The open package. Keep <paramref name="stream"/> open until the package is disposed.</returns>
+    /// <exception cref="DocSightException">The stream is not a usable Word package.</exception>
+    public static async ValueTask<DocxPackage> OpenAsync(Stream stream, DocxLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+
+        if (stream.CanSeek)
+        {
+            return await OpenAsync(stream, ownedStream: null, limits, cancellationToken).ConfigureAwait(false);
+        }
+
+        var copy = new MemoryStream();
+        try
+        {
+            await stream.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+            return await OpenAsync(copy, ownedStream: copy, limits, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await copy.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>Opens a part for reading as XML, with the auxiliary part-size limit.</summary>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
+    /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
+    public XmlPart? OpenPart(string path) => OpenPart(path, Limits.MaxAuxiliaryPartBytes);
+
+    /// <summary>Opens the main document part for reading as XML, with the main part-size limit.</summary>
+    /// <returns>The part. The caller disposes it.</returns>
+    /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
+    public XmlPart OpenMainPart() =>
+        OpenPart(MainPartPath, Limits.MaxMainPartBytes)
+        ?? throw new DocSightException(DocSightErrorKind.InvalidPackage, "The package has no main document part.");
+
+    /// <summary>Reads the relationships of the main document part.</summary>
+    /// <returns>The table. It is empty and incomplete when the part is damaged, and empty when the part is absent.</returns>
+    /// <exception cref="DocSightException">The part exceeds a limit.</exception>
+    public RelationshipTable ReadMainRelationships() => ReadRelationships(MainPartPath);
+
+    /// <summary>Reads the relationships of a part.</summary>
+    /// <param name="ownerPartPath">The part name of the owner of the relationships.</param>
+    /// <returns>
+    /// The table. It is empty when the owner has no relationships part. A damaged relationships part
+    /// gives an empty table with <see cref="RelationshipTable.IsIncomplete"/> set, because the
+    /// document can still be read without its relationships.
+    /// </returns>
+    /// <exception cref="DocSightException">The part exceeds a limit.</exception>
+    public RelationshipTable ReadRelationships(string ownerPartPath) =>
+        ReadRelationshipsPart(OpcPackage.BuildRelationshipsPath(ownerPartPath), Limits);
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _package.Dispose();
+        _ownedStream?.Dispose();
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        await _package.DisposeAsync().ConfigureAwait(false);
+        if (_ownedStream is not null)
+        {
+            await _ownedStream.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static DocxPackage Open(Stream stream, Stream? ownedStream, DocxLimits? limits)
+    {
+        limits ??= DocxLimits.Default;
+
+        OpcPackage package;
+        try
+        {
+            package = OpcPackage.Open(stream);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw ClassifyNonZip(stream, ex);
+        }
+
+        return Finish(package, ownedStream, limits);
+    }
+
+    private static async ValueTask<DocxPackage> OpenAsync(Stream stream, Stream? ownedStream, DocxLimits? limits, CancellationToken cancellationToken)
+    {
+        limits ??= DocxLimits.Default;
+
+        OpcPackage package;
+        try
+        {
+            package = await OpcPackage.OpenAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw ClassifyNonZip(stream, ex);
+        }
+
+        return Finish(package, ownedStream, limits);
+    }
+
+    // Disposes the package when no usable main part exists, so a failed open leaks nothing.
+    private static DocxPackage Finish(OpcPackage package, Stream? ownedStream, DocxLimits limits)
+    {
+        try
+        {
+            string mainPartPath = FindMainPart(package, limits);
+            var result = new DocxPackage(package, ownedStream, limits, mainPartPath);
+            result.RequireWordDocumentRoot();
+            return result;
+        }
+        catch (InvalidDataException ex)
+        {
+            // ZipArchive reads parts of the central directory on first lookup, so a damaged directory can fail here.
+            package.Dispose();
+            throw new DocSightException(DocSightErrorKind.InvalidPackage, "The zip directory of the package is damaged.", ex);
+        }
+        catch
+        {
+            package.Dispose();
+            throw;
+        }
+    }
+
+    private static DocSightException ClassifyNonZip(Stream stream, InvalidDataException inner) =>
+        OfficeFileProbe.IsEncryptedOfficeFile(stream)
+            ? new DocSightException(DocSightErrorKind.Encrypted, "The file is encrypted or password-protected. DocSight cannot read it.", inner)
+            : new DocSightException(DocSightErrorKind.InvalidPackage, "The input is not a zip-based Office Open XML package.", inner);
+
+    private static string FindMainPart(OpcPackage package, DocxLimits limits)
+    {
+        string? fromRelationship = ReadMainPartTarget(package, limits);
+        if (fromRelationship is not null && package.GetEntry(fromRelationship) is not null)
+        {
+            return fromRelationship;
+        }
+
+        return package.GetEntry(FallbackMainPartPath) is not null
+            ? FallbackMainPartPath
+            : throw new DocSightException(DocSightErrorKind.InvalidPackage, "The package has no main document part.");
+    }
+
+    private static string? ReadMainPartTarget(OpcPackage package, DocxLimits limits)
+    {
+        RelationshipTable table = ReadRelationshipsPart(package, PackageRelationshipsPath, limits);
+        if (!table.TryGetFirst(RelationshipKind.OfficeDocument, internalOnly: true, out Relationship relationship))
+        {
+            return null;
+        }
+
+        return PartPath.Resolve(string.Empty, System.Text.Encoding.UTF8.GetString(relationship.Target));
+    }
+
+    private RelationshipTable ReadRelationshipsPart(string relationshipsPath, DocxLimits limits) =>
+        ReadRelationshipsPart(_package, relationshipsPath, limits);
+
+    private static RelationshipTable ReadRelationshipsPart(OpcPackage package, string relationshipsPath, DocxLimits limits)
+    {
+        try
+        {
+            using XmlPart? part = OpenPart(package, relationshipsPath, limits.MaxAuxiliaryPartBytes, limits);
+            return part is null ? RelationshipTable.Empty : RelationshipTable.Read(part, limits);
+        }
+        catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
+        {
+            // A document without its relationships still has text, so damage here is not fatal.
+            return RelationshipTable.Unreadable;
+        }
+    }
+
+    private XmlPart? OpenPart(string path, long maxBytes) => OpenPart(_package, path, maxBytes, Limits);
+
+    private static XmlPart? OpenPart(OpcPackage package, string path, long maxBytes, DocxLimits limits)
+    {
+        ZipArchiveEntry? entry = package.GetEntry(path);
+        if (entry is null)
+        {
+            return null;
+        }
+
+        Stream inflated;
+        try
+        {
+            inflated = entry.Open();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+        {
+            throw new DocSightException(DocSightErrorKind.InvalidPackage, $"The part '{path}' cannot be opened.", ex);
+        }
+
+        try
+        {
+            return new XmlPart(path, new LimitedPartStream(inflated, entry, maxBytes, limits));
+        }
+        catch
+        {
+            inflated.Dispose();
+            throw;
+        }
+    }
+
+    // The first start tag must be w:document, and its prefix (or the default namespace) must be
+    // bound to the WordprocessingML namespace on that same tag. Word always declares it there.
+    private void RequireWordDocumentRoot()
+    {
+        using XmlPart part = OpenMainPart();
+        XmlLexer lexer = part.Lexer;
+        while (part.Read())
+        {
+            if (lexer.Kind != XmlTokenKind.StartElement)
+            {
+                continue;
+            }
+
+            if (lexer.LocalName.SequenceEqual("document"u8) && DeclaresWordNamespace(lexer))
+            {
+                return;
+            }
+
+            break;
+        }
+
+        throw new DocSightException(
+            DocSightErrorKind.InvalidPackage,
+            $"The main part '{MainPartPath}' is not a WordprocessingML document. This is not a Word (.docx) file.");
+    }
+
+    private static bool DeclaresWordNamespace(XmlLexer lexer)
+    {
+        ReadOnlySpan<byte> prefix = lexer.Prefix;
+        XmlAttributeReader attributes = lexer.Attributes;
+        while (attributes.MoveNext())
+        {
+            bool declaresPrefix = prefix.IsEmpty
+                ? attributes.Name.SequenceEqual("xmlns"u8)
+                : attributes.Prefix.SequenceEqual("xmlns"u8) && attributes.LocalName.SequenceEqual(prefix);
+            if (declaresPrefix
+                && (attributes.RawValue.SequenceEqual(s_transitionalWordNamespace) || attributes.RawValue.SequenceEqual(s_strictWordNamespace)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

@@ -1,0 +1,32 @@
+namespace DocSight.Internal.Package;
+
+/// <summary>
+/// The limits that bound how much DocSight reads from a package. The defaults are the product
+/// limits; tests create smaller values to reach a limit without large inputs.
+/// </summary>
+internal sealed record DocxLimits
+{
+    /// <summary>Gets the product limits.</summary>
+    public static DocxLimits Default { get; } = new();
+
+    /// <summary>Gets the most bytes DocSight reads from the main document part.</summary>
+    public long MaxMainPartBytes { get; init; } = 128L * 1024 * 1024;
+
+    /// <summary>Gets the most bytes DocSight reads from any other part, such as a relationships part.</summary>
+    public long MaxAuxiliaryPartBytes { get; init; } = 32L * 1024 * 1024;
+
+    /// <summary>
+    /// Gets the inflated size above which the ratio check starts. Small parts can have a high
+    /// ratio without harm, for example a part with a long run of spaces.
+    /// </summary>
+    public long RatioCheckThresholdBytes { get; init; } = 8L * 1024 * 1024;
+
+    /// <summary>Gets the most inflated bytes per compressed byte that a part may have after the threshold.</summary>
+    public int MaxInflateRatio { get; init; } = 512;
+
+    /// <summary>Gets the most relationships that a <see cref="RelationshipTable"/> keeps.</summary>
+    public int MaxRelationships { get; init; } = 4096;
+
+    /// <summary>Gets the most bytes that a <see cref="RelationshipTable"/> uses for relationship ids and targets.</summary>
+    public int MaxRelationshipArenaBytes { get; init; } = 256 * 1024;
+}
