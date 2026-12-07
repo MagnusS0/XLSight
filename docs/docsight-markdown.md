@@ -1,0 +1,494 @@
+# DocSight Markdown output specification
+
+This page defines the Markdown that DocSight produces from a `.docx`, `.docm`, or `.dotx` file. Each rule has a stable id (`MD-<area>-<nn>`) that tests reference. The output is GitHub-flavored Markdown (GFM). It also uses two syntaxes that GitHub renders but the GFM specification does not define: `[^n]` footnotes and `$`/`$$` math.
+
+DocSight matches the output of the firecrawl/anydoc Markdown renderer (MIT). A rule differs from anydoc only where it carries a **Deviation from anydoc** note. A deviation follows how Word renders the document, or keeps text that anydoc loses.
+
+Terms:
+- A *block* is a heading, paragraph, list, table, quote, code block, or math block.
+- A *run* is a span of text with one set of formatting (a `w:r` element).
+- A *marker* is the prefix of a list item (`- `, `3. `, or `- iv. `).
+- *Link text* is the visible text of a link.
+- *Accepted view* means DocSight keeps tracked insertions and drops the content of tracked deletions.
+
+## 1. Document level
+
+<a id="md-doc-01"></a>**MD-DOC-01 Block separation.** DocSight joins top-level blocks with exactly one blank line. The output never contains two consecutive blank lines, except inside a fenced code block, where line content is preserved.
+
+<a id="md-doc-02"></a>**MD-DOC-02 Trailing newline.** A non-empty output ends with exactly one `\n`. An empty document produces an empty string (no newline).
+
+<a id="md-doc-03"></a>**MD-DOC-03 Line endings and encoding.** Output uses `\n` and UTF-8 without a byte order mark.
+
+<a id="md-doc-04"></a>**MD-DOC-04 Empty blocks.** A paragraph, heading, list, or table with no visible content produces no output.
+
+<a id="md-doc-05"></a>**MD-DOC-05 Excluded parts and hidden text.** DocSight does not render headers, footers, comments, or document properties. DocSight drops text that has `w:vanish` (directly or from a style), because Word does not display it. DocSight still reads field characters and instructions in hidden runs, so the state of a field stays correct. A hidden run inside a field result is dropped like any other hidden run.
+
+**Deviation from anydoc:** anydoc ignores `w:vanish` and writes hidden text. DocSight drops it because Word does not display it, and hidden text can carry instructions that a person never sees but an AI agent reads. anydoc takes field results from the runs between `separate` and `end` and does not need hidden text to recover a visible result, so DocSight makes no exception.
+
+<a id="md-doc-06"></a>**MD-DOC-06 Truncation.** When output reaches `MaxOutputBytes` (see [Reading](reading.md)), DocSight stops at the last complete top-level block that fits. It then writes a blank line and this notice as the final block:
+
+```markdown
+> **[DocSight: output truncated at 1048576 bytes]**
+```
+
+The total output, notice included, never exceeds `MaxOutputBytes`. DocSight never cuts inside a block, so tables and code fences stay well formed. When truncation occurs, DocSight omits the footnote definitions ([MD-NOTE-03](#md-note-03)). If even the notice does not fit, the output is empty.
+
+<a id="md-doc-07"></a>**MD-DOC-07 Strict namespaces.** DocSight reads ISO Strict and Transitional markup alike. The same content produces the same output.
+
+## 2. Blocks
+
+### Headings
+
+<a id="md-blk-01"></a>**MD-BLK-01 Heading level source.** DocSight takes the level from the paragraph style and walks `basedOn` child-first. The first style that yields a result wins:
+1. A style `w:name` equal to `heading N` (case-insensitive, N = 1..9) gives level N. `title` gives level 1.
+2. Otherwise the style's `outlineLvl` 0..8 gives level + 1. `outlineLvl` 9 means body text and stops inheritance.
+
+A direct `outlineLvl` on the paragraph overrides the style result. A paragraph in a built-in `heading N` style (step 1) ignores a direct `outlineLvl`. Matching uses the style *name*, not the style id.
+
+**Deviation from anydoc:** anydoc lets a direct `outlineLvl` override a built-in `heading N` style. DocSight ignores it, as Word does ([MS-OI29500](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/d102191b-957b-471a-b062-7af071ec8e52) section 17.3.1.20).
+
+<a id="md-blk-02"></a>**MD-BLK-02 Level clamping.** Levels above 6 render as level 6. DocSight does not renumber levels to close gaps: `Heading 1` followed by `Heading 3` renders `#` then `###`.
+
+<a id="md-blk-03"></a>**MD-BLK-03 Heading text.** A heading renders on one line as `#`×level, one space, and the inline content. A line break inside a heading becomes a space.
+
+DocSight drops the emphasis (bold, italic, strikethrough) that the heading style supplies. It keeps emphasis that a run adds beyond the style. Links and other inline content remain.
+
+```markdown
+# Title
+# **Notice**          (direct bold on a style that is not bold)
+```
+
+If a heading paragraph contains a text box or another block-level drawing, the first run of text is the heading. Later text becomes ordinary paragraphs, and the drawing blocks keep their source order.
+
+<a id="md-blk-04"></a>**MD-BLK-04 Numbered headings.** If a heading paragraph has automatic numbering with an ordered format, the rendered number label and one space precede the text. The counter advances as for any list. A heading with bullet numbering gets no label.
+
+```markdown
+## 2.1 Scope
+```
+
+<a id="md-blk-05"></a>**MD-BLK-05 Title and subtitle.** The `Title` style renders as `#` ([MD-BLK-01](#md-blk-01)). DocSight does not demote it when `Heading 1` also occurs. `Subtitle` is a normal paragraph. DocSight does not read `docProps/core.xml` for a title.
+
+<a id="md-blk-06"></a>**MD-BLK-06 No heading anchors.** Headings carry no explicit anchor. Link targets use GitHub slugs ([MD-LNK-04](#md-lnk-04)).
+
+### Paragraphs and breaks
+
+<a id="md-blk-07"></a>**MD-BLK-07 Paragraph.** One `w:p` renders as one paragraph block. DocSight removes leading whitespace from each output line. It removes trailing whitespace unless the line ends in a hard break. Leading whitespace never creates an indented code block.
+
+<a id="md-blk-08"></a>**MD-BLK-08 Hard break.** `w:br` without a type, `w:br type="textWrapping"`, and `w:cr` render as a backslash plus `\n`. Line trimming keeps the backslash. DocSight drops a break at the start or end of a paragraph. In headings the break is a space. In table cells it is `<br>` ([MD-TBL-06](#md-tbl-06)).
+
+```markdown
+Line one\
+line two
+```
+
+<a id="md-blk-09"></a>**MD-BLK-09 Page, column, and section breaks.** `w:br type="page"`, `w:br type="column"`, `w:lastRenderedPageBreak`, and `w:sectPr` produce no output. If a page break sits between two words in one paragraph, a single space separates them. DocSight does not emit `---` for them.
+
+**Deviation from anydoc:** anydoc turns a page or column break into a hard break. DocSight emits nothing because a page break is layout, not a line break.
+
+<a id="md-blk-10"></a>**MD-BLK-10 Horizontal rule.** DocSight does not emit `---` for `.docx` input. A paragraph border does not count as a rule.
+
+<a id="md-blk-11"></a>**MD-BLK-11 Block quote.** Paragraphs whose style name is `quote`, `intense quote`, `block text`, or `quotations` render as a quote. DocSight merges adjacent such paragraphs into one block, separated by a `>` line. Each output line starts with `> `.
+
+<a id="md-blk-12"></a>**MD-BLK-12 Code block.** Paragraphs whose style name is `source code`, `preformatted text`, or `html preformatted` render as a fenced block. DocSight merges adjacent paragraphs. The fence is at least three backticks and longer than any backtick run in the content. DocSight removes trailing newlines from the content and writes no language tag. Run formatting inside the block is dropped.
+
+## 3. Inline content
+
+### Run formatting
+
+<a id="md-inl-01"></a>**MD-INL-01 Emphasis markers.** Bold is `**`, italic is `*`, strikethrough is `~~`. Both `w:strike` and `w:dstrike` give strikethrough. A run with several styles nests them in the order strike, bold, italic from the outside. Underline, color, highlight, superscript, subscript, capitalization, and font produce no marker. Complex-script toggles (`w:bCs`, `w:iCs`) are ignored. Toggle properties combine by XOR across the paragraph style chain, the character style chain, and `docDefaults`, as in Word. Direct formatting is absolute.
+
+```markdown
+~~**old**~~  ***bold italic***
+```
+
+<a id="md-inl-02"></a>**MD-INL-02 Inline code.** Removed. DocSight does not create inline code spans from run formatting, character styles, or fonts. Code appears only as a code block ([MD-BLK-12](#md-blk-12)) or inside a table cell ([MD-TBL-05](#md-tbl-05)).
+
+<a id="md-inl-03"></a>**MD-INL-03 Run merging.** DocSight merges adjacent runs with identical styling into one span before it writes markers. It drops empty runs and removes the styling of a run that contains only whitespace. Styled runs separated only by whitespace re-join: `**a** **b**` becomes `**a b**`.
+
+<a id="md-inl-04"></a>**MD-INL-04 Edge whitespace.** Leading and trailing whitespace of a styled run moves outside the markers, because `**bold **` is not valid emphasis.
+
+```markdown
+Word **bold** next      (not: Word **bold **next)
+```
+
+<a id="md-inl-05"></a>**MD-INL-05 Heading and link context.** Emphasis rules apply inside link text and table cells. Delimiters never span a link boundary: `[**a**](u)` is valid, and `**[a](u)**` is not produced.
+
+### Text cleanup
+
+<a id="md-inl-06"></a>**MD-INL-06 Character cleanup.** DocSight applies these mappings to all text:
+
+| Input | Output |
+|---|---|
+| U+00A0 no-break space | U+0020 space |
+| U+00AD soft hyphen, U+200B, U+FEFF | removed |
+| `w:noBreakHyphen` element | `-` |
+| CR, LF, CRLF in `w:t` | one space |
+| TAB in `w:t` | TAB (kept) |
+| Other control characters | removed |
+| U+200C ZWNJ, U+200D ZWJ | kept (needed for shaping and emoji) |
+
+The `w:softHyphen` element produces nothing. U+2011 stays U+2011.
+
+**Deviation from anydoc:** anydoc drops the `w:noBreakHyphen` element, which joins the words on both sides (`well-known` becomes `wellknown`). DocSight writes `-`.
+
+<a id="md-inl-07"></a>**MD-INL-07 Tabs.** `w:tab` and `w:ptab` render as one space. A tab inside a code block renders as a tab.
+
+<a id="md-inl-08"></a>**MD-INL-08 Symbols.** `w:sym` renders the mapped Unicode character for known Symbol and Wingdings codes (for example Symbol `F0B7` to U+2022). DocSight drops an unknown code and never writes U+FFFD.
+
+**Deviation from anydoc:** anydoc drops the content of `w:sym`. DocSight keeps the visible symbol.
+
+<a id="md-inl-09"></a>**MD-INL-09 Whitespace in `w:t`.** DocSight keeps the text of `w:t` as written, including spaces at the start and end, whether or not the element has `xml:space="preserve"`. Some producers omit the attribute and still store the spaces between words at run edges.
+
+### Escaping
+
+<a id="md-esc-01"></a>**MD-ESC-01 Principle.** DocSight escapes a character with a backslash only when it could form Markdown syntax in its context. Plain prose stays unescaped.
+
+<a id="md-esc-02"></a>**MD-ESC-02 Always escaped.** `\` is always escaped.
+
+<a id="md-esc-03"></a>**MD-ESC-03 Pairable delimiters.** The characters `*`, `_`, `~`, `` ` ``, `$`, and `[` are escaped only if a possible partner exists later in the same rendered line. The partner search includes later run boundaries and later styled runs and links.
+
+| Character | Escaped when | Not escaped when |
+|---|---|---|
+| `*`, `~` | a later closing delimiter exists | the later delimiter cannot close: it follows whitespace, or it follows punctuation and a word character follows it |
+| `_` | as for `*` | between two alphanumeric characters (`snake_case`) |
+| `$` | a later `$` can close it: the opening `$` precedes a non-space character, and the closing `$` follows a non-space and does not precede a digit | `costs $5 or $6` |
+| `` ` `` | a later backtick exists | no later backtick exists |
+| `[` | a later `]` exists | no later `]` exists |
+
+Inside emphasis markers, DocSight escapes `*`, `_`, `~`, and `` ` `` unconditionally.
+
+<a id="md-esc-04"></a>**MD-ESC-04 Line-start syntax.** At the start of an output line (including the first line inside a list item), DocSight escapes:
+- `#` runs followed by whitespace or end of line,
+- `-` or `+` followed by whitespace or end of line, and `-` lines that contain only `-`, spaces, and tabs,
+- `*` always,
+- `>` always,
+- `=` lines that contain only `=`,
+- digits followed by `.` or `)` and whitespace or end of line: `1\. text`.
+
+```markdown
+\# not a heading     1\. not a list     \> not a quote
+```
+
+<a id="md-esc-05"></a>**MD-ESC-05 Other characters.**
+- `<` is escaped only before a letter, `/`, `!`, or `?`.
+- `&` is written as `&amp;` only when it starts an entity (`&name;`, `&#...`).
+- `!` is escaped only at the end of a run directly before a link or image.
+- In link text and image alt text, `[` and `]` are always escaped.
+- In a table cell, `|` is always escaped as `\|`.
+
+<a id="md-esc-06"></a>**MD-ESC-06 Line-start fence markers.** A run of three or more backticks or tildes at the start of a line is escaped (`` \``` ``).
+
+**Deviation from anydoc:** anydoc escapes a backtick only when a partner exists, so a line that is exactly ` ``` ` starts a code fence in its output. DocSight escapes line-start fence runs unconditionally.
+
+### Links and images
+
+<a id="md-lnk-01"></a>**MD-LNK-01 External links.** `w:hyperlink` with an external relationship, and `HYPERLINK "url"` fields, render as `[link text](url)`. The link text is the formatted inline content. DocSight keeps relative targets as written. A target that is not an absolute URI is a relative link.
+
+<a id="md-lnk-02"></a>**MD-LNK-02 Destination formatting.** In destinations, `<`, `>`, `|`, and control characters are percent-encoded (`%3C`, `%3E`, `%7C`, `%XX`). If the destination contains whitespace or parentheses, DocSight wraps it in `<...>`.
+
+<a id="md-lnk-03"></a>**MD-LNK-03 Empty or unusable links.** A link with no destination renders its content as plain inline text. A link with empty link text renders the destination as the link text (`[url](url)`), except for internal links, which render nothing.
+
+<a id="md-lnk-04"></a>**MD-LNK-04 Internal links.** `w:hyperlink w:anchor` and `HYPERLINK \l "name"` render as `[link text](#fragment)`. A link can point at a heading or bookmark that appears later in the document. DocSight resolves such links. DocSight considers targets in headings and paragraphs everywhere, including notes, list items, and table cells. The fragment depends on the target:
+
+- **Target is a heading.** The fragment is the GitHub slug of the heading: lowercase, spaces to `-`, keep letters, digits, `-`, `_`, and combining marks, drop other punctuation, and suffix `-1`, `-2` for duplicates.
+- **Target is another bookmark.** DocSight emits `<a id="sanitized-name"></a>` at the bookmark position. The id keeps ASCII letters, digits, `_`, and `-` (lowercased, other runs collapsed to `-`).
+- **Target is missing.** The link text renders as plain text.
+
+A bookmark that no link targets renders nothing. `_GoBack` and `_Toc*`/`_Ref*` bookmarks follow the same rules. Links inside the result of a table of contents are not links in the output ([MD-SPC-07](#md-spc-07)), so they do not target bookmarks.
+
+<a id="md-lnk-05"></a>**MD-LNK-05 Images.** The image source and alt text decide the output:
+- An image with an external target (`a:blip r:link`) renders `![alt](url)`.
+- An embedded image renders its alt text as plain text. The output does not mark the text as an image.
+- An embedded image without alt text renders nothing.
+
+Alt text comes from `wp:docPr@descr`. DocSight trims it and escapes it as in [MD-ESC-05](#md-esc-05). A VML image (`v:imagedata`) has no `wp:docPr`, so it has no alt text unless the same drawing carries one. A drawing that contains a text box renders only the text box ([MD-SPC-01](#md-spc-01)).
+
+<a id="md-lnk-06"></a>**MD-LNK-06 Hyperlink with relationship and anchor.** A `w:hyperlink` with both `r:id` and `w:anchor` renders the relationship target followed by `#` and the anchor (`[text](file.docx#bookmark)`).
+
+**Deviation from anydoc:** anydoc ignores `w:anchor` when the relationship resolves, so the fragment is lost. DocSight keeps the fragment because Word writes both attributes for a link to a bookmark in another file.
+
+<a id="md-lnk-07"></a>**MD-LNK-07 HYPERLINK field instruction.** DocSight reads the keyword `HYPERLINK` case-insensitively and applies these rules:
+- The first word that is not a switch argument is the URL. A quoted URL may contain `\"` and `\\`.
+- `\l "frag"` appends `#frag` to the URL. Without a URL, `\l` makes an internal link ([MD-LNK-04](#md-lnk-04)).
+- `\o` and `\t` take one argument, which DocSight ignores. A switch followed directly by another switch has no argument.
+- A URL that starts with `#` is an internal link.
+- A field whose result is empty produces no link.
+
+### Footnotes and endnotes
+
+<a id="md-note-01"></a>**MD-NOTE-01 Reference.** A footnote or endnote reference renders `[^n]` with no surrounding space. Footnotes and endnotes share one numbering sequence. DocSight assigns `n` in order of first reference in the output, starting at 1, not the source id.
+
+<a id="md-note-02"></a>**MD-NOTE-02 Skipped notes.** DocSight ignores notes of type `separator`, `continuationSeparator`, or `continuationNotice`. It drops a note whose content is blank, and its references. The first definition wins for a duplicate id.
+
+<a id="md-note-03"></a>**MD-NOTE-03 Definitions.** DocSight appends definitions at the end of the document, in number order, each as its own block:
+
+```markdown
+Text[^1] and more[^2].
+
+[^1]: First note.
+[^2]: Second note, first paragraph.
+
+    Second paragraph, indented four spaces.
+```
+
+Between definitions the separator is one blank line, as in [MD-DOC-01](#md-doc-01). A multi-line body indents continuation lines by four spaces. Blank lines stay blank. A note referenced from inside another note takes the next number. DocSight appends a note that no reference points to after all referenced notes, unless the note is blank.
+
+Notes referenced inside table cells render `[^n]` in the cell. DocSight still places the definition at the end.
+
+## 4. Lists
+
+<a id="md-lst-01"></a>**MD-LST-01 Bullet or ordered.** The list type comes only from the numbering level's `numFmt`. `bullet` renders `- `. `decimal` renders `N. `. `none` renders no marker and is treated as a paragraph. Unknown formats (ordinal, CJK, and so on) render as decimal.
+
+<a id="md-lst-02"></a>**MD-LST-02 Counters and start numbers.** DocSight numbers list items as Word does:
+- Counters belong to the abstract numbering definition (`w:abstractNum`). All `w:num` elements that point to the same definition share one set of counters. A list that continues after an interruption keeps counting.
+- A `startOverride` in a `w:lvlOverride` applies at the first paragraph that uses that `w:num` at that level. Later paragraphs continue from it.
+- When a paragraph uses level L, deeper levels restart. `lvlRestart` controls this. If it is absent, a level restarts when any higher level is used. `0` means never restart. A value N restarts the level when level N or any higher level is used. N counts from 1.
+- `numId` 0 suppresses numbering.
+- An ordered list starts at its actual number. A Markdown renderer uses only the first number. DocSight writes later items as `start + index`.
+
+```markdown
+1. One
+
+Interrupting paragraph.
+
+2. Two continues
+```
+
+**Deviation from anydoc:** anydoc keeps one counter per `w:num`. In its `text.docx` fixture, `numId` 5 (with `startOverride` 4) and `numId` 4 share one definition. anydoc writes `- IV. Roman starting at four` and then `- I. Roman five`. DocSight writes `- V. Roman five`, as Word numbers it.
+
+<a id="md-lst-03"></a>**MD-LST-03 Roman and alphabetic levels.** GFM has no roman or alpha lists. These render as bullets with the literal marker: `- iv. text`, `- B. text`, `- aa. text`. Alphabetic markers use bijective base 26 (`z`, then `aa`). DocSight escapes the marker like text at line start ([MD-ESC-04](#md-esc-04)).
+
+<a id="md-lst-04"></a>**MD-LST-04 Composite markers.** If `lvlText` produces a marker that differs from `N.` (for example `1.2)` or `(a)`), the item renders as `- <marker> text`. DocSight strips control characters from the marker and escapes it. A marker equal to the default `N.` uses native Markdown numbering.
+
+<a id="md-lst-05"></a>**MD-LST-05 Nesting and indent.** A nested list sits inside its parent item. Continuation lines are indented by the width of the parent marker: 2 for `- `, 3 for `1. `, 4 for `10. `, 6 for `- ii) `.
+
+```markdown
+1. One
+   - Child
+     - Grandchild
+2. Two
+```
+
+<a id="md-lst-06"></a>**MD-LST-06 Continuation paragraphs.** Further paragraphs in the same item (same `numPr` continuation or unnumbered paragraph with a list indent) become additional blocks in the item. A blank line separates them, and the marker width indents them.
+
+<a id="md-lst-07"></a>**MD-LST-07 Tight and loose.** A list is tight (items separated by `\n`) unless an item has more than one block or a blank line. Then a blank line separates every item.
+
+**Deviation from anydoc:** anydoc counts a nested list as a second block, which makes the whole parent list loose. DocSight keeps nested lists tight when the item contains only one paragraph and one list. Only multiple paragraphs, tables, or code blocks make a list loose.
+
+<a id="md-lst-08"></a>**MD-LST-08 Lists after other blocks.** Any non-list block ends the list. A list that follows resumes the counter ([MD-LST-02](#md-lst-02)) but starts a new Markdown list.
+
+<a id="md-lst-09"></a>**MD-LST-09 Adjacent distinct lists.** When two lists with different `numId` or marker kind are adjacent with no block between them, DocSight writes them so that a Markdown parser does not merge them. Bullets alternate `-` and `*`. Ordered lists alternate `.` and `)`:
+
+```markdown
+1. Two-one
+
+10) Ten-start
+```
+
+**Deviation from anydoc:** anydoc writes both lists with `N.`. CommonMark merges them into one list, so the second start number is lost.
+
+<a id="md-lst-10"></a>**MD-LST-10 Empty items.** An empty item keeps its marker and its number (`-` alone, `3.` alone).
+
+<a id="md-lst-11"></a>**MD-LST-11 Large numbers.** An ordered start above 999999999 renders as `- <number>. text` ([MD-LST-03](#md-lst-03)) because CommonMark limits list numbers to nine digits.
+
+<a id="md-lst-12"></a>**MD-LST-12 Tables in list items.** A table inside a list item renders as a pipe table indented by the marker width, after a blank line. The list becomes loose ([MD-LST-07](#md-lst-07)).
+
+<a id="md-lst-13"></a>**MD-LST-13 Numbering from paragraph styles.** A paragraph style can carry `numPr`. The rules are:
+- A direct `numPr` on the paragraph merges with the style's `numPr` property by property.
+- The style's `numId` selects the list. DocSight ignores an `ilvl` in the style's `numPr`.
+- The level is the level whose `w:pStyle` names the paragraph style. If no level names it, the level is 0.
+
+<a id="md-lst-14"></a>**MD-LST-14 Indirect and overridden definitions.** DocSight follows `numStyleLink` from an abstract definition to the numbering style, to its `numId`, and to the definition that holds the levels. A `w:lvlOverride` with a nested `w:lvl` replaces the level. In that replacement `lvl`, `start` and `lvlRestart` have no effect. Only `startOverride` changes the start.
+
+**Deviation from anydoc:** anydoc honors `start` in a replacement `lvl`. DocSight ignores it, as Word does ([MS-OI29500](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/8f145055-5422-4df0-933d-e67a81c633cd) section 17.9.25).
+
+## 5. Tables
+
+<a id="md-tbl-01"></a>**MD-TBL-01 Format.** Every table renders as a GFM pipe table. Each row is `| cell | cell |`, with one space on each side of cell text. An empty cell is `|  |`.
+
+```markdown
+| Name | Qty |
+| --- | --- |
+| Bolt | 4 |
+```
+
+<a id="md-tbl-02"></a>**MD-TBL-02 Header row.** DocSight chooses the header row in this order:
+1. If the first row has `trPr/tblHeader`, that row is the header. Only the first row can be a header.
+2. If no row has that marker, DocSight promotes the first row when all of these are true:
+   - The row has no merged cell.
+   - The row width equals the most common width of the next 50 rows.
+   - Every label has at most 64 characters.
+   - The cells below it in a column share one type (number, date, boolean, text) in at least 9 of 10 non-empty cells, and the first-row cell does not have that type.
+3. Otherwise the header is an empty row of `|  |` cells, followed by `| --- |`.
+
+<a id="md-tbl-03"></a>**MD-TBL-03 Merged cells.** A cell with `gridSpan` N renders its content in the first column. The N-1 covered columns render as empty cells. A `vMerge` continuation cell renders as empty. DocSight does not repeat spans. A `vMerge` continue with no restart above starts a merge (Word behavior). DocSight matches merges by grid column index, so `gridBefore` and `gridAfter` shift correctly.
+
+A legacy `hMerge` continuation cell folds into the cell that starts the merge. DocSight appends its content to the origin cell, separated by `<br>`, and renders the covered column as an empty cell.
+
+```markdown
+| Wide |  | End |
+| --- | --- | --- |
+| a | b | c |
+
+| legacy start<br>legacy cont |  |  |
+```
+
+<a id="md-tbl-04"></a>**MD-TBL-04 Trailing blank rows and columns.** DocSight removes trailing rows and columns that are completely empty and not covered by a span. Interior blank rows and columns stay. A table that has no content after trimming produces no output.
+
+<a id="md-tbl-05"></a>**MD-TBL-05 Cell flattening.** A cell is one line. DocSight flattens each block in the cell as follows:
+
+| Block in cell | Output |
+|---|---|
+| Paragraph | inline content |
+| Heading | `**text**` |
+| List item | `• text` (bullet), `1. text`, or the literal marker; one line per item |
+| Nested table | one line per non-empty row, cells joined with ` / ` |
+| Code block | one code span |
+| Math block | inline math ([MD-MTH-01](#md-mth-01)) |
+| Block quote | its blocks flattened |
+| Rule | nothing |
+
+The delimiter of a code span is the shortest run of backticks that is longer than every backtick run in the content. If the content starts or ends with a backtick, one space pads each side. Newlines in code become spaces.
+
+DocSight joins the flattened lines of a cell with `<br>`. It trims whitespace at the edges of each line and removes empty lines.
+
+<a id="md-tbl-06"></a>**MD-TBL-06 Line breaks in cells.** A hard break in a cell is `<br>`. A raw newline never appears in a cell.
+
+<a id="md-tbl-07"></a>**MD-TBL-07 Pipes in cells.** `|` in text is `\|`. In code spans, `\|` is also used, and DocSight doubles a backslash run before the pipe so that the escape holds. Link destinations encode `|` as `%7C` ([MD-LNK-02](#md-lnk-02)).
+
+<a id="md-tbl-08"></a>**MD-TBL-08 Layout tables.** A table with exactly one row and one column, and no span, is a layout container. DocSight writes its content as normal blocks and no pipe table. Tables with more than one cell always render as data tables.
+
+**Deviation from anydoc:** anydoc declares this behavior but never marks `.docx` tables as layout. A one-cell table stays a one-column table with an empty header. DocSight unwraps it so the content reads as normal blocks.
+
+<a id="md-tbl-09"></a>**MD-TBL-09 Blank lines around tables.** DocSight always separates a table from adjacent blocks with a blank line, because GFM ends a table at the first line without a pipe.
+
+## 6. Special content
+
+<a id="md-spc-01"></a>**MD-SPC-01 Text boxes.** The content of `w:txbxContent` (DrawingML and VML) renders as separate blocks at the position of the drawing in the paragraph, in document order. Text before the drawing stays in its paragraph. When a text box is in a link, a field result, or a heading, the blocks follow that content. Group shapes render each text box in order. DocSight does not adjust the spaces around the drawing, so a double space can remain where the box sat.
+
+A drawing that contains a text box renders only the text box content. For `mc:AlternateContent`, [MD-SPC-12](#md-spc-12) selects one branch, so text does not appear twice.
+
+<a id="md-spc-02"></a>**MD-SPC-02 Content controls.** `w:sdt` is transparent at block, inline, and cell level: DocSight renders `sdtContent` and ignores `sdtPr`, except for placeholder text. If the `w:sdt` has `w:showingPlcHdr`, DocSight drops its content. A table-of-contents content control follows [MD-SPC-07](#md-spc-07).
+
+**Deviation from anydoc:** anydoc keeps placeholder text such as `Click here to enter text.`. DocSight drops it because a placeholder prompt is not document content.
+
+A `w:sdt` that wraps `w:tr` elements is also transparent. DocSight renders the rows inside it.
+
+**Deviation from anydoc:** anydoc reads only direct `w:tr` children of a table, so rows inside a row-level `w:sdt` are lost. DocSight renders them.
+
+<a id="md-spc-03"></a>**MD-SPC-03 Checkboxes.** A `w14:checkbox` content control and a legacy form-field checkbox (`w:ffData/w:checkBox`) render `[x] ` when checked and `[ ] ` when not checked, followed by the content of the control. The state of a `w14:checkbox` comes from `w14:checked`. The state of a legacy checkbox comes from `w:checked`, or from `w:default` if `w:checked` is absent. DocSight does not render the glyph text inside the control, so the state appears once.
+
+```markdown
+[x] Terms accepted
+[ ] Send me updates
+```
+
+**Deviation from anydoc:** anydoc writes no checkbox state; it keeps only the glyph text of the control, and a legacy checkbox produces nothing. DocSight writes the state because form state is content that an AI agent needs.
+
+<a id="md-spc-04"></a>**MD-SPC-04 Tracked changes.** DocSight renders the accepted view, which equals what Word shows after Accept All. `w:ins` and `w:moveTo` content is kept. `w:del`, `w:moveFrom`, `w:delText`, and all `*Change` property history elements are ignored. If a paragraph mark has a tracked deletion (`w:del` in `w:pPr/w:rPr`), DocSight merges the paragraph with the next one. If a table row has a tracked deletion (`w:del` in `w:trPr`), DocSight writes no row.
+
+**Deviation from anydoc:** anydoc does not read tracked deletions of paragraph marks and table rows, so deleted paragraphs stay separate and deleted rows stay in the table. DocSight applies them so that the output matches the accepted view in Word.
+
+<a id="md-spc-05"></a>**MD-SPC-05 Fields.** DocSight renders the cached result (the runs between `separate` and `end`) and ignores the instruction, for complex fields and `w:fldSimple` alike. These rules apply:
+- `HYPERLINK` produces a link ([MD-LNK-01](#md-lnk-01), [MD-LNK-04](#md-lnk-04), [MD-LNK-07](#md-lnk-07)).
+- A `PAGEREF` result (a page number) stays as text, except inside a table of contents ([MD-SPC-07](#md-spc-07)).
+- A field with no `separate` and no result produces nothing, and its instruction text never appears.
+- Nested fields use a stack.
+
+<a id="md-spc-06"></a>**MD-SPC-06 Transparent wrappers and ruby text.** `w:smartTag`, `w:customXml`, `w:bdo`, and `w:dir` are transparent. For `w:ruby`, DocSight renders only the base text (`rubyBase`) and drops the guide text.
+
+**Deviation from anydoc:** anydoc drops the whole run that holds a `w:ruby` element, so the base text is lost. DocSight keeps the base text.
+
+<a id="md-spc-07"></a>**MD-SPC-07 Table of contents.** The result of a `TOC` field, and the content of a `w:sdt` with `docPartGallery` = `Table of Contents`, renders as plain paragraphs, or as list items if the paragraph has list numbering. Each entry contains the entry text only. DocSight removes `PAGEREF` field results inside the result, so entries have no page numbers. DocSight also removes the links: it keeps the link text and drops the destination. A page number that a producer writes as plain text stays.
+
+```markdown
+Introduction
+Scope
+```
+
+**Deviation from anydoc:** anydoc keeps every field result, so a TOC entry is an internal link whose text ends with the page number (`[Intro 1](#intro)`). DocSight writes the entry text only, because page numbers have no meaning in Markdown and the entries repeat the headings.
+
+<a id="md-spc-08"></a>**MD-SPC-08 Charts.** A chart (`c:chart`) renders as two blocks, from the cached values in the chart part:
+1. A paragraph with the chart title in bold. DocSight omits the paragraph if the chart has no title.
+2. A table with one header row. The first header cell holds the category axis title, or stays empty. The other header cells hold the series names. Each following row holds one category and the value of each series for it.
+
+DocSight takes the categories from the first series that has categories. A series with fewer values leaves empty cells. If the chart has no series or no categories, DocSight omits the table. DocSight does not read `c:f` formula references.
+
+```markdown
+**Quarterly Widgets**
+
+| Quarter | Widgets |
+| --- | --- |
+| Q1 | 10 |
+| Q2 | 14 |
+```
+
+<a id="md-spc-09"></a>**MD-SPC-09 SmartArt.** A SmartArt diagram renders as a bullet list. It has one item for each point (`dgm:pt`) of the diagram data part that has non-empty text (`dgm:t`), in data order. The list is flat. DocSight writes no list if no point has text.
+
+```markdown
+- Plan
+- Build
+- Ship
+```
+
+<a id="md-spc-10"></a>**MD-SPC-10 Embedded objects.** A drawing or `w:object` that contains `o:OLEObject` renders as one line of plain text, and not as its preview image. The text is `Embedded object: <ProgID>`, with the `ProgID` attribute of the object (`object` if the attribute is absent). If `wp:docPr@descr` is not empty, the alt text replaces this line.
+
+```markdown
+Embedded object: Excel.Sheet.12
+```
+
+<a id="md-spc-11"></a>**MD-SPC-11 Drawing order.** The checks for a drawing run in this order, and the first match decides the output: text boxes ([MD-SPC-01](#md-spc-01)), chart ([MD-SPC-08](#md-spc-08)), SmartArt ([MD-SPC-09](#md-spc-09)), embedded object ([MD-SPC-10](#md-spc-10)), image ([MD-LNK-05](#md-lnk-05)). Chart, SmartArt, and embedded-object output appear at the position of the drawing, like text boxes.
+
+<a id="md-spc-12"></a>**MD-SPC-12 Alternate content.** For `mc:AlternateContent`, DocSight takes the first `mc:Choice` whose `Requires` prefixes all name understood namespaces. A `Choice` without `Requires` is understood. If no `Choice` qualifies, DocSight takes `mc:Fallback`. If there is no `Fallback`, DocSight renders nothing. The understood namespaces are WordprocessingML, DrawingML (main, picture, chart, diagram), WordprocessingDrawing, Markup Compatibility, VML, Office VML, WordprocessingShape (`wps`), and WordprocessingGroup (`wpg`). DocSight applies the rule at block, paragraph, and run level.
+
+## 7. Equations
+
+<a id="md-mth-01"></a>**MD-MTH-01 Inline.** `m:oMath` inside a `w:p` renders as `$latex$`, including when the paragraph holds nothing else. DocSight trims the LaTeX and turns newlines into spaces. A `$` in the LaTeX is escaped as `\$` unless already escaped. In a table cell, `|` is `\|`.
+
+<a id="md-mth-02"></a>**MD-MTH-02 Display.** `m:oMathPara` renders as a block. An `m:oMath` that is a direct child of the body, a table cell, or a block-level content control (not inside a `w:p`) also renders as a block:
+
+```markdown
+$$
+\sum_{i=1}^{n}{x_{i}}
+$$
+```
+
+An `m:oMathPara` with several `m:oMath` children produces one `$$` block per equation. Text that comes before or after an `m:oMathPara` in the same paragraph stays in its own paragraph.
+
+<a id="md-mth-03"></a>**MD-MTH-03 Conversion.** DocSight converts OMML to LaTeX with these mappings:
+
+| OMML | LaTeX |
+|---|---|
+| `m:f` (bar) | `\frac{num}{den}` |
+| `m:f type=lin` | `{num}/{den}` |
+| `m:f type=skw` | `{}^{num}/_{den}` |
+| `m:f type=noBar` | `{num\atop den}` |
+| `m:sSup` | `base^{sup}` |
+| `m:sSub` | `base_{sub}` |
+| `m:sSubSup` | `base_{sub}^{sup}` |
+| `m:sPre` | `{}_{sub}^{sup}{base}` |
+| `m:rad` | `\sqrt[deg]{e}`; the degree is omitted if `degHide` or empty |
+| `m:nary` | operator from `chr` (`\sum`, `\int`, `\prod`, `\bigcup`, ...), then `_{sub}^{sup}{e}`; `\operatorname*{c}` for unknown characters; hidden limits omitted |
+| `m:d` | `\left(` ... `\right)`; `begChr`, `endChr`, `sepChr` map to `\{`, `\langle`, `\lceil`, and so on; separators use `\middle`; an empty character becomes `.` |
+| `m:m` | `\begin{matrix} a & b \\ c & d \end{matrix}` |
+| `m:func` | function name (`\sin`, `\lim`, or `\operatorname{name}`), then `{e}` |
+| `m:acc` | `\hat`, `\tilde`, `\bar`, `\dot`, `\ddot`, `\vec`, ... per `chr` (default `\hat`) |
+| `m:bar` | `\overline{e}` (pos top) or `\underline{e}` |
+| `m:box` | `{e}` |
+| `m:borderBox` | `\boxed{e}` |
+| `m:phant` | `{e}`, or `\phantom{e}` if hidden |
+| `m:groupChr` | `\overbrace`/`\underbrace` per `chr`, otherwise `\overset{chr}{e}` or `\underset{chr}{e}` |
+| `m:limLow` / `m:limUpp` | `\underset{lim}{e}` / `\overset{lim}{e}`; inside `m:fName` they become `e_{lim}` / `e^{lim}` |
+| `m:eqArr` | `\begin{aligned}` ... `\end{aligned}` when any row has `&`, else `\begin{gathered}` |
+
+<a id="md-mth-04"></a>**MD-MTH-04 Text conversion.** Greek letters, operators, and relations map to control words (`α` to `\alpha`). Math alphanumerics fold to their base letters inside `\mathbf`, `\mathcal`, `\mathbb`, `\mathfrak`, `\mathsf`, `\mathtt`, or `\boldsymbol`. A run with `m:nor` renders as `\text{...}`. `m:sty` p gives `\mathrm`, b gives `\mathbf`, and bi gives `\boldsymbol`. DocSight escapes TeX specials (`{ } $ % & # _`) and collapses runs of spaces.
+
+<a id="md-mth-05"></a>**MD-MTH-05 Unknown or invalid equation markup.** An unknown `m:` element renders the LaTeX of its children, as if it were transparent. Property elements (`*Pr`), `m:del`, and `m:moveFrom` render nothing. An equation that converts to empty LaTeX produces no output. DocSight never throws on unknown OMML.
+
+## 8. Tests
+
+Each rule id appears in the name of the test that covers it, for example `MD_ESC_04_LineStartDigitDotIsEscaped`.
+
+## See also
+
+- [Reading](reading.md) for the reading API and options such as `MaxOutputBytes`.
