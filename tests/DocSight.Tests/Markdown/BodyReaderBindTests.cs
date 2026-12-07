@@ -1,0 +1,191 @@
+using System.Buffers;
+using System.Reflection;
+using System.Text;
+using DocSight.Internal.Conversion;
+using DocSight.Internal.Markdown;
+using DocSight.Internal.Numbering;
+using DocSight.Internal.Package;
+using DocSight.Internal.Styles;
+using DocSight.Internal.Xml;
+using Xunit;
+using static DocSight.Tests.TestSupport.Md;
+using static DocSight.Tests.TestSupport.Tbl;
+
+namespace DocSight.Tests.Markdown;
+
+public sealed class BodyReaderBindTests
+{
+    // Reads each document as one part, in order, into one output. With shareReader the parts go through one reader pair that is
+    // bound again for each part. Otherwise each part gets a new OoxmlReader and a new BodyReader over the same writer.
+    private static string ReadParts(bool shareReader, params string[] bodies)
+    {
+        var sink = new ArrayBufferWriter<byte>();
+        using var gate = new OutputGate(long.MaxValue, observer: null);
+        gate.Attach(sink);
+        DocxLimits limits = DocxLimits.Default;
+        using var buffer = new InlineBuffer(limits.ParagraphBufferBytes, limits.ParagraphBufferItems);
+        using var cleaner = new TextCleaner();
+        using var writer = new MarkdownBlockWriter(gate);
+        var numbering = new ListNumbering(NumberingTable.Empty, StyleTable.Empty);
+        OoxmlReader? sharedXml = null;
+        BodyReader? sharedBody = null;
+        try
+        {
+            foreach (string body in bodies)
+            {
+                using var part = new XmlPart("word/document.xml", new MemoryStream(Encoding.UTF8.GetBytes(DocumentXml(body))));
+                OoxmlReader xml;
+                BodyReader reader;
+                if (shareReader)
+                {
+                    if (sharedXml is null)
+                    {
+                        sharedXml = new OoxmlReader(part);
+                    }
+                    else
+                    {
+                        sharedXml.Rebind(part);
+                    }
+
+                    xml = sharedXml;
+                    reader = sharedBody ??= new BodyReader(StyleTable.Empty, numbering, writer, buffer, cleaner, limits, recorder: null);
+                }
+                else
+                {
+                    xml = new OoxmlReader(part);
+                    reader = new BodyReader(StyleTable.Empty, numbering, writer, buffer, cleaner, limits, recorder: null);
+                }
+
+                reader.Bind(xml, RelationshipTable.Empty);
+                while (!reader.Ended)
+                {
+                    reader.Step();
+                }
+
+                if (!shareReader)
+                {
+                    reader.Dispose();
+                }
+            }
+
+            gate.Finish();
+        }
+        finally
+        {
+            sharedBody?.Dispose();
+        }
+
+        return Encoding.UTF8.GetString(sink.WrittenSpan);
+    }
+
+    [Fact]
+    public void Bind_ToASecondPart_ReadsItLikeANewReaderWhenTheFirstPartLeftStateOpen()
+    {
+        // The first part ends inside a table of contents field with a held paragraph before it, an open placeholder control and a link.
+        string first =
+            PT("first")
+            + PWith("<w:rPr><w:del w:id=\"1\" w:author=\"a\"/></w:rPr>", R("held"))
+            + P(FldBegin + FldInstr("TOC \\o \"1-3\"") + FldSeparate + R("entry"))
+            + "<w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent>" + P(R("placeholder"));
+        string second = P(BookmarkLink("bm1", R("link text"))) + PT("second") + Field("PAGE", R("7"));
+
+        string shared = ReadParts(shareReader: true, first, second);
+        string separate = ReadParts(shareReader: false, first, second);
+
+        Assert.Equal(separate, shared);
+        Assert.Contains("[link text](#bm1)", shared, StringComparison.Ordinal);
+        Assert.Contains("second", shared, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Bind_TwiceOnOneReader_GivesTheOutputOfTwoReaders()
+    {
+        string first = PT("alpha") + P(R("beta ", "<w:b/>"), R("gamma"));
+        string second = PT("delta") + Table2x1();
+
+        Assert.Equal(ReadParts(shareReader: false, first, second), ReadParts(shareReader: true, first, second));
+    }
+
+    private static string Table2x1() => Table(Row("a"), Row("b"));
+
+    // Every per-paragraph and per-run value is in ParagraphContext or RunContext, so that a story can save and restore it.
+    // A new field of BodyReader must be classified here. If it holds state that belongs to one paragraph or one run,
+    // it goes into the context struct instead.
+    private static readonly Dictionary<string, string> s_classified = new(StringComparer.Ordinal)
+    {
+        // Document-wide: set at construction, or shared by every story.
+        ["_styles"] = "document",
+        ["_numbering"] = "document",
+        ["_writer"] = "document",
+        ["_buffer"] = "document",
+        ["_cleaner"] = "document",
+        ["_recorder"] = "document",
+        ["_tables"] = "document",
+        ["_serialCounter"] = "document",
+        ["_markers"] = "document (slot for each story depth)",
+        ["_destination"] = "document (scratch)",
+        ["_snippet"] = "document (recorder scratch)",
+        ["_tocOurs"] = "document (recorder scratch, cleared at each paragraph)",
+        ["_tocAnydoc"] = "document (recorder scratch, cleared at each paragraph)",
+        ["_insertions"] = "document (recorder scratch, cleared at each paragraph)",
+        ["_checkboxGlyph"] = "document (recorder scratch)",
+        ["_chainFeatures"] = "story (recorder, merge chain)",
+
+        // Part-level: reset by Bind.
+        ["_reader"] = "part",
+        ["_relationships"] = "part",
+        ["_bodySeen"] = "part",
+        ["<Stopped>k__BackingField"] = "document",
+        ["<Ended>k__BackingField"] = "part",
+
+        // Element-depth tables: one entry for each open element.
+        ["_modes"] = "depth",
+        ["_contentModes"] = "depth",
+        ["_depthFlags"] = "depth",
+        ["_fieldIndexes"] = "depth",
+        ["_roles"] = "depth",
+        ["_rowDepths"] = "depth",
+        ["_controls"] = "depth",
+
+        // Story-level: a story that starts inside a paragraph saves or isolates these.
+        ["_fields"] = "story (isolated by a floor)",
+        ["_tocDepth"] = "story (saved, zero inside)",
+        ["_pageRefDepth"] = "story (saved, zero inside)",
+        ["_rubyBaseDepth"] = "story (saved, zero inside)",
+        ["_placeholderDepth"] = "story (inherited)",
+        ["_checkboxDepth"] = "story (inherited)",
+        ["_deletedRows"] = "story (inherited)",
+        ["_wrappedRows"] = "story (inherited)",
+        ["_fieldLinkOpen"] = "story (cleared when a story starts)",
+        ["_pendingAnchors"] = "container",
+        ["_heldParagraphs"] = "container",
+        ["_heldDepth"] = "container",
+        ["_heldHeadingLevel"] = "container (the held paragraph)",
+        ["_heldNumId"] = "container (the held paragraph)",
+        ["_heldLevel"] = "container (the held paragraph)",
+        ["_heldStyle"] = "container (the held paragraph)",
+        ["_mergesEarlierParagraphs"] = "container",
+        ["_pendingCheckbox"] = "container",
+        ["_controlTop"] = "container",
+        ["_rowTop"] = "table",
+        ["_cellPending"] = "table",
+        ["_cellCovered"] = "table",
+        ["_gridColumns"] = "table",
+        ["_legacyChecked"] = "element (one w:checkBox)",
+        ["_legacyDefault"] = "element (one w:checkBox)",
+
+        // Paragraph and run state.
+        ["_para"] = "paragraph",
+        ["_run"] = "run",
+    };
+
+    [Fact]
+    public void Fields_OfBodyReader_AreAllClassifiedAsDocumentPartStoryOrContextState()
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        string[] actual = [.. typeof(BodyReader).GetFields(all).Select(static f => f.Name).Order(StringComparer.Ordinal)];
+        string[] expected = [.. s_classified.Keys.Order(StringComparer.Ordinal)];
+
+        Assert.Equal(expected, actual);
+    }
+}

@@ -1,0 +1,98 @@
+using System.Runtime.InteropServices;
+using DocSight.Internal.Styles;
+
+namespace DocSight.Internal.Conversion;
+
+/// <summary>
+/// The state of the paragraph that <see cref="BodyReader"/> reads. It is one value so that a story that starts inside
+/// a paragraph can save the paragraph and restore it when the story ends. A field that belongs to a paragraph
+/// but is not in this struct is not saved, so every new per-paragraph field goes here.
+/// </summary>
+[StructLayout(LayoutKind.Auto)]
+internal struct ParagraphContext
+{
+    /// <summary>The serial number of the paragraph, from a counter that only grows. A field uses it to find the paragraph where it began.</summary>
+    public int Serial;
+
+    /// <summary>The index of the style from <c>w:pStyle</c>, or -1.</summary>
+    public int Style;
+
+    /// <summary>The heading level that a direct <c>w:outlineLvl</c> gives, or -1.</summary>
+    public int DirectOutlineLevel;
+
+    /// <summary>The <c>numId</c> and <c>ilvl</c> of the paragraph's own <c>numPr</c>. -1 means that the paragraph does not say.</summary>
+    public int DirectNumId, DirectLevel;
+
+    /// <summary>The heading level, 0 for a body paragraph. It is valid once <see cref="Resolved"/> is set.</summary>
+    public int HeadingLevel;
+
+    /// <summary>The run properties that the paragraph style gives. They are valid once <see cref="Resolved"/> is set.</summary>
+    public RunToggles Base;
+
+    /// <summary>The style and the numbering of the paragraph are resolved.</summary>
+    public bool Resolved;
+
+    /// <summary>The numbering is resolved. It steps the list counters, so it happens once for each paragraph.</summary>
+    public bool NumberingResolved;
+
+    /// <summary>The paragraph mark has a tracked deletion.</summary>
+    public bool MarkDeleted;
+
+    /// <summary>The slot in the marker table of the paragraph's list marker, or -1. A heading has a label and no marker.</summary>
+    public sbyte MarkerSlot;
+
+    /// <summary>The slot in the marker table of the label that a numbered heading still has to write, or -1.</summary>
+    public sbyte LabelSlot;
+
+    /// <summary>Recorder state: the paragraph has visible text.</summary>
+    public bool Visible;
+
+    /// <summary>Recorder state: the paragraph holds only page numbers of a table of contents entry that were dropped.</summary>
+    public bool TocDropped;
+
+    /// <summary>Recorder state: hard breaks since the last text, whether text came before them, and the splits they cause in anydoc.</summary>
+    public int BreakRun, BreakSplits;
+
+    /// <summary>Recorder state: whether text came before the hard breaks.</summary>
+    public bool TextBeforeBreaks;
+
+    /// <summary>Recorder state: what the sidecar needs to compare the marker of the paragraph with the marker that anydoc writes.</summary>
+    public MarkerReport? MarkerReport;
+
+    /// <summary>Sets the state of a reader that has not met a paragraph.</summary>
+    public void Reset()
+    {
+        this = default;
+        Style = -1;
+        DirectOutlineLevel = -1;
+        DirectNumId = -1;
+        DirectLevel = -1;
+        MarkerSlot = -1;
+        LabelSlot = -1;
+    }
+
+    /// <summary>
+    /// Starts the next paragraph. The values that the paragraph resolves later (<see cref="Base"/>, <see cref="HeadingLevel"/>)
+    /// and the marker report, which the paragraph end clears, stay as they are.
+    /// </summary>
+    /// <param name="serial">The serial number of the new paragraph.</param>
+    public void Begin(int serial)
+    {
+        Serial = serial;
+        Style = -1;
+        DirectOutlineLevel = -1;
+        Resolved = false;
+        DirectNumId = -1;
+        DirectLevel = -1;
+        MarkerSlot = -1;
+        LabelSlot = -1;
+        NumberingResolved = false;
+        Visible = false;
+        MarkDeleted = false;
+        TocDropped = false;
+        BreakRun = 0;
+        TextBeforeBreaks = false;
+        BreakSplits = 0;
+    }
+}
+

@@ -32,6 +32,9 @@ internal sealed class DocxConversion : IDisposable
     private readonly TextCleaner _cleaner = new();
     private readonly MarkdownBlockWriter _writer;
     private readonly BodyReader _body;
+
+    // One OOXML reader for every part of the conversion. Its buffers are about 14 KiB, so a part is read with Rebind, not with a new reader.
+    private readonly OoxmlReader _xml;
     private ConversionStatus _status = ConversionStatus.MoreOutput;
 
     private DocxConversion(DocxPackage package, XmlPart part, StyleTable styles, NumberingTable numbering, RelationshipTable relationships, DocxMarkdownOptions options)
@@ -42,7 +45,9 @@ internal sealed class DocxConversion : IDisposable
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver);
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, options.Deviations);
-        _body = new BodyReader(new OoxmlReader(part), styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), relationships, _writer, _buffer, _cleaner, _limits, options.Deviations);
+        _body = new BodyReader(styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), _writer, _buffer, _cleaner, _limits, options.Deviations);
+        _xml = new OoxmlReader(part);
+        _body.Bind(_xml, relationships);
     }
 
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>

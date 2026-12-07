@@ -27,7 +27,6 @@ internal sealed partial class BodyReader
     // Table of contents (MD-SPC-07): the fields and content controls that are open, and the page numbers inside them that are dropped.
     private int _tocDepth;
     private int _pageRefDepth;
-    private bool _tocDropped;
 
     // A link that a HYPERLINK field opened is open in the paragraph buffer.
     private bool _fieldLinkOpen;
@@ -138,7 +137,7 @@ internal sealed partial class BodyReader
         _reader.TryGetWordAttribute("fldCharType"u8, out ReadOnlySpan<byte> type);
         if (type.SequenceEqual("begin"u8))
         {
-            _fields.Begin(_paragraphSerial);
+            _fields.Begin(_para.Serial);
         }
         else if (type.SequenceEqual("separate"u8))
         {
@@ -199,7 +198,7 @@ internal sealed partial class BodyReader
 
     private void BeginSimpleField(int depth)
     {
-        _fields.Begin(_paragraphSerial);
+        _fields.Begin(_para.Serial);
         _fieldIndexes[depth] = _fields.Count - 1;
         if (_reader.TryGetWordAttribute("instr"u8, out ReadOnlySpan<byte> instruction))
         {
@@ -314,7 +313,7 @@ internal sealed partial class BodyReader
 
         if (_recorder is not null)
         {
-            _paragraphVisible = true;
+            _para.Visible = true;
             _recorder.VisibleText();
         }
     }
@@ -336,7 +335,7 @@ internal sealed partial class BodyReader
     private void EmitLegacyCheckbox()
     {
         EnsureRun();
-        if (_run.IsHidden || _placeholderDepth > 0 || _deletedRows > 0 || _checkboxDepth > 0 || _pageRefDepth > 0 || _fields.InInstructionBelowTop)
+        if (_run.Value.IsHidden || _placeholderDepth > 0 || _deletedRows > 0 || _checkboxDepth > 0 || _pageRefDepth > 0 || _fields.InInstructionBelowTop)
         {
             return;
         }

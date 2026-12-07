@@ -33,7 +33,6 @@ internal sealed class ListNumbering
     private readonly int[] _values;
     private readonly bool[] _active;
     private readonly bool[] _applied;
-    private readonly ListItemMarker _marker = new();
     private readonly AnydocNumbering? _anydoc;
 
     /// <summary>Creates the numbering state of one conversion.</summary>
@@ -57,11 +56,12 @@ internal sealed class ListNumbering
     /// <param name="directNumId">The <c>numId</c> of the paragraph's own <c>numPr</c>, or -1 when it has none.</param>
     /// <param name="directLevel">The <c>ilvl</c> of the paragraph's own <c>numPr</c>, or -1 when it has none.</param>
     /// <param name="paragraphStyle">The index of the style that applies to the paragraph (MD-BLK-13), or -1.</param>
+    /// <param name="marker">The marker to fill, or <see langword="null"/> to create it. The caller keeps one marker for each paragraph that is still open, so the next call does not overwrite the marker of another paragraph.</param>
     /// <returns>
-    /// The marker, which the next call overwrites, or <see langword="null"/> when the paragraph is not numbered: it has no
+    /// The filled <paramref name="marker"/>, or <see langword="null"/> when the paragraph is not numbered: it has no
     /// <c>numPr</c>, its <c>numId</c> is 0 or names no list, or its level has the format <c>none</c>.
     /// </returns>
-    public ListItemMarker? Resolve(int directNumId, int directLevel, int paragraphStyle)
+    public ListItemMarker? Resolve(int directNumId, int directLevel, int paragraphStyle, ref ListItemMarker? marker)
     {
         if (_anydoc is not null)
         {
@@ -88,8 +88,9 @@ internal sealed class ListNumbering
             return null;
         }
 
-        Fill(in definition, numIndex, source, level, value, numId);
-        return _marker;
+        marker ??= new ListItemMarker();
+        Fill(marker, in definition, numIndex, source, level, value, numId);
+        return marker;
     }
 
     internal static int WriteOrdinal(NumberFormat format, int value, Span<byte> destination)
@@ -164,23 +165,23 @@ internal sealed class ListNumbering
         return _values[slot];
     }
 
-    private void Fill(in LevelRecord definition, int numIndex, int source, int level, int value, int numId)
+    private void Fill(ListItemMarker marker, in LevelRecord definition, int numIndex, int source, int level, int value, int numId)
     {
-        _marker.NumId = numId;
-        _marker.Level = level;
+        marker.NumId = numId;
+        marker.Level = level;
         if (definition.Format == NumberFormat.Bullet)
         {
-            _marker.Kind = MarkerKind.Bullet;
-            _marker.Number = 0;
-            _marker.LabelLength = 0;
+            marker.Kind = MarkerKind.Bullet;
+            marker.Number = 0;
+            marker.LabelLength = 0;
             return;
         }
 
-        _marker.Number = value;
+        marker.Number = value;
         Span<byte> defaultLabel = stackalloc byte[32];
         int defaultLength = WriteOrdinal(definition.Format, value, defaultLabel);
         defaultLabel[defaultLength++] = (byte)'.';
-        Span<byte> label = _marker.LabelBuffer;
+        Span<byte> label = marker.LabelBuffer;
         int length = BuildComposite(in definition, numIndex, source, level, value, label);
         if (length == 0)
         {
@@ -188,9 +189,9 @@ internal sealed class ListNumbering
             length = defaultLength;
         }
 
-        _marker.LabelLength = length;
+        marker.LabelLength = length;
         bool isDefault = label[..length].SequenceEqual(defaultLabel[..defaultLength]);
-        _marker.Kind = definition.Format == NumberFormat.Decimal && isDefault && value <= MaxNativeNumber ? MarkerKind.Number : MarkerKind.Literal;
+        marker.Kind = definition.Format == NumberFormat.Decimal && isDefault && value <= MaxNativeNumber ? MarkerKind.Number : MarkerKind.Literal;
     }
 
     // Expands lvlText, whose %1 to %9 stand for the numbers of the levels 1 to 9. The text has no control characters.

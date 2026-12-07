@@ -44,6 +44,9 @@ internal sealed partial class BodyReader : IDisposable
 {
     private const RunToggles EmphasisMask = RunToggles.Bold | RunToggles.Italic | RunToggles.Strike;
 
+    // The most stories that can be open at once. The body is story 0. A marker slot exists for each.
+    private const int MaxStoryDepth = 8;
+
     // Bits of the per-depth flags: what an element must undo when it ends.
     private const byte FlagPlaceholder = 1;
     private const byte FlagCheckbox = 2;
@@ -51,9 +54,9 @@ internal sealed partial class BodyReader : IDisposable
     private const byte FlagLink = 8;
     private const byte FlagContainer = 16;
 
-    private readonly OoxmlReader _reader;
+    private OoxmlReader _reader = null!;
     private readonly StyleTable _styles;
-    private readonly RelationshipTable _relationships;
+    private RelationshipTable _relationships = null!;
     private readonly MarkdownBlockWriter _writer;
     private readonly InlineBuffer _buffer;
     private readonly TextCleaner _cleaner;
@@ -66,51 +69,44 @@ internal sealed partial class BodyReader : IDisposable
     private readonly byte[] _depthFlags = new byte[OoxmlReader.MaxElementDepth + 1];
     private readonly int[] _fieldIndexes = new int[OoxmlReader.MaxElementDepth + 1];
 
-    private int _paragraphStyle = -1;
-    private int _directOutlineLevel = -1;
-    private bool _paragraphResolved;
-    private RunToggles _paragraphBase;
-    private int _headingLevel;
     private readonly ListNumbering _numbering;
 
-    private int _characterStyle = -1;
-    private DirectRunProperties _direct;
-    private bool _runResolved;
-    private ResolvedRunProperties _run;
+    // The state of the current paragraph and run. A story frame saves and restores these two values (ParagraphContext.cs).
+    private ParagraphContext _para;
+    private RunContext _run;
+
+    // The marker of a list item or of a numbered heading, for each story depth. A slot is created on first use,
+    // because the numbering code reuses one marker for every paragraph (see ListNumbering.Resolve).
+    private ListItemMarker?[]? _markers;
+
+    // The story that is read: 0 is the body. A story selects the marker slot. A later slice reads other stories.
+    private const int BodyStory = 0;
 
     // Recorder state for the current paragraph.
-    private bool _paragraphVisible;
     private TextInsertions? _insertions;
-
-    // Hard breaks since the last text of the paragraph, whether text came before them, and the splits they cause in anydoc.
-    private int _breakRun;
-    private bool _textBeforeBreaks;
-    private int _breakSplits;
 
     // The number of open ruby base elements.
     private int _rubyBaseDepth;
 
     /// <summary>Creates a body reader.</summary>
     public BodyReader(
-        OoxmlReader reader,
         StyleTable styles,
         ListNumbering numbering,
-        RelationshipTable relationships,
         MarkdownBlockWriter writer,
         InlineBuffer buffer,
         TextCleaner cleaner,
         DocxLimits limits,
         DeviationRecorder? recorder)
     {
-        _reader = reader;
         _styles = styles;
         _numbering = numbering;
-        _relationships = relationships;
         _writer = writer;
         _buffer = buffer;
         _cleaner = cleaner;
         _recorder = recorder;
-        _tables = new TableWriter(writer, limits, recorder);
+        _para.Reset();
+        _run.Reset();
+        _tables =new TableWriter(writer, limits, recorder);
         _destination = System.Buffers.ArrayPool<byte>.Shared.Rent(InlineBuffer.MaxDestinationBytes);
         if (recorder is not null)
         {
@@ -124,6 +120,43 @@ internal sealed partial class BodyReader : IDisposable
 
     // Whether the reader has met a w:body element.
     private bool _bodySeen;
+
+    /// <summary>
+    /// Binds the reader to a part: it reads the part from its first event, and the relationships of the part give the targets
+    /// of its links. The styles, the numbering counters, the output and the buffers stay. The state that belongs to one part is
+    /// reset, so a bound reader behaves like a new reader over the same part. Bind only after the reader has read the end of the
+    /// previous part, which writes the held paragraphs.
+    /// </summary>
+    /// <param name="reader">The OOXML reader of the part. Its owner has already pointed it at the part.</param>
+    /// <param name="relationships">The relationships of the part.</param>
+    public void Bind(OoxmlReader reader, RelationshipTable relationships)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(relationships);
+        _reader = reader;
+        _relationships = relationships;
+        Ended = false;
+        _bodySeen = false;
+        _heldParagraphs = false;
+        _mergesEarlierParagraphs = false;
+        _pendingAnchors.Clear();
+        _pendingCheckbox = -1;
+        _controlTop = 0;
+        _rowTop = 0;
+        _cellPending = false;
+        _cellCovered = false;
+        _placeholderDepth = 0;
+        _checkboxDepth = 0;
+        _tocDepth = 0;
+        _pageRefDepth = 0;
+        _rubyBaseDepth = 0;
+        _wrappedRows = 0;
+        _deletedRows = 0;
+        _fieldLinkOpen = false;
+        _fields.Reset();
+        _para.Reset();
+        _run.Reset();
+    }
 
     /// <summary>Gets a value indicating whether the output gate refused a unit, so reading stopped.</summary>
     public bool Stopped { get; private set; }
@@ -215,9 +248,7 @@ internal sealed partial class BodyReader : IDisposable
                 BeginParagraph();
                 break;
             case Mode.Run:
-                _characterStyle = -1;
-                _direct = default;
-                _runResolved = false;
+                _run.Begin();
                 break;
             case Mode.Text or Mode.InstrText:
                 _cleaner.Reset();
@@ -424,7 +455,7 @@ internal sealed partial class BodyReader : IDisposable
             // Only a tracked deletion of the paragraph mark counts. A moved, inserted or changed mark does not (MD-SPC-04).
             if (Is(local, "del"u8))
             {
-                _markDeleted = true;
+                _para.MarkDeleted = true;
             }
 
             return Mode.Skip;
@@ -591,23 +622,23 @@ internal sealed partial class BodyReader : IDisposable
         _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> value);
         if (Is(local, "b"u8))
         {
-            _direct = _direct.With(RunToggles.Bold, OoxmlValues.IsOn(value));
+            _run.Direct = _run.Direct.With(RunToggles.Bold, OoxmlValues.IsOn(value));
         }
         else if (Is(local, "i"u8))
         {
-            _direct = _direct.With(RunToggles.Italic, OoxmlValues.IsOn(value));
+            _run.Direct = _run.Direct.With(RunToggles.Italic, OoxmlValues.IsOn(value));
         }
         else if (Is(local, "strike"u8) || Is(local, "dstrike"u8))
         {
-            _direct = _direct.WithStrike(OoxmlValues.IsOn(value));
+            _run.Direct = _run.Direct.WithStrike(OoxmlValues.IsOn(value));
         }
         else if (Is(local, "vanish"u8))
         {
-            _direct = _direct.With(RunToggles.Vanish, OoxmlValues.IsOn(value));
+            _run.Direct = _run.Direct.With(RunToggles.Vanish, OoxmlValues.IsOn(value));
         }
         else if (Is(local, "rStyle"u8))
         {
-            _characterStyle = _styles.TryFind(value, out int index) ? index : -1;
+            _run.CharacterStyle = _styles.TryFind(value, out int index) ? index : -1;
         }
     }
 
@@ -616,12 +647,12 @@ internal sealed partial class BodyReader : IDisposable
         if (Is(local, "pStyle"u8))
         {
             _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> value);
-            _paragraphStyle = _styles.TryFind(value, out int index) ? index : -1;
+            _para.Style = _styles.TryFind(value, out int index) ? index : -1;
         }
         else if (Is(local, "outlineLvl"u8))
         {
             _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> value);
-            _directOutlineLevel = OoxmlValues.TryParseOutlineAsHeadingLevel(value, out int level) ? level : -1;
+            _para.DirectOutlineLevel = OoxmlValues.TryParseOutlineAsHeadingLevel(value, out int level) ? level : -1;
         }
     }
 
@@ -687,27 +718,27 @@ internal sealed partial class BodyReader : IDisposable
 
     private void EnsureParagraph()
     {
-        if (_paragraphResolved)
+        if (_para.Resolved)
         {
             return;
         }
 
-        _paragraphResolved = true;
-        _paragraphBase = _styles.ParagraphBase(_paragraphStyle);
-        _headingLevel = _styles.HeadingLevel(_paragraphStyle, _directOutlineLevel);
+        _para.Resolved = true;
+        _para.Base = _styles.ParagraphBase(_para.Style);
+        _para.HeadingLevel = _styles.HeadingLevel(_para.Style, _para.DirectOutlineLevel);
         ResolveNumbering();
     }
 
     private void EnsureRun()
     {
-        if (_runResolved)
+        if (_run.Resolved)
         {
             return;
         }
 
         EnsureParagraph();
-        _runResolved = true;
-        _run = _styles.ResolveRun(_paragraphBase, _characterStyle, in _direct);
+        _run.Resolved = true;
+        _run.Value = _styles.ResolveRun(_para.Base, _run.CharacterStyle, in _run.Direct);
     }
 
     // Tests whether content of the current run is shown, and reports the reason when it is not. The report text is the
@@ -715,7 +746,7 @@ internal sealed partial class BodyReader : IDisposable
     private bool Accepts(ReadOnlySpan<byte> text)
     {
         EnsureRun();
-        if (_run.IsHidden)
+        if (_run.Value.IsHidden)
         {
             RecordDropped("MD-DOC-05", text);
             return false;
@@ -750,7 +781,7 @@ internal sealed partial class BodyReader : IDisposable
             if (_tocAnydoc is not null && !text.IsEmpty)
             {
                 _tocAnydoc.Append(Encoding.UTF8.GetString(text));
-                _tocDropped = true;
+                _para.TocDropped = true;
             }
 
             return false;
@@ -770,30 +801,30 @@ internal sealed partial class BodyReader : IDisposable
     // The only path that adds text to the paragraph buffer. The caller has checked that the run is shown.
     private void AppendVisible(ReadOnlySpan<byte> cleaned, bool addedByDocSight = false)
     {
-        if (_markerReport is not null)
+        if (_para.MarkerReport is not null)
         {
             CollectSnippet(cleaned);
         }
 
-        if (_headingLabel is not null && HasNonWhiteSpace(cleaned))
+        if (HeadingLabel is not null && HasNonWhiteSpace(cleaned))
         {
             AppendHeadingLabel();
         }
 
-        RunToggles style = (_headingLevel > 0 ? _run.BeyondParagraphStyle : _run.Effective) & EmphasisMask;
+        RunToggles style = (_para.HeadingLevel > 0 ? _run.Value.BeyondParagraphStyle : _run.Value.Effective) & EmphasisMask;
         if (_recorder is not null && HasNonWhiteSpace(cleaned))
         {
-            _paragraphVisible = true;
+            _para.Visible = true;
             _recorder.VisibleText();
 
             // Two breaks in a row between words: anydoc writes a line with only a backslash, which splits the paragraph (MD-BLK-08).
-            if (_breakRun >= 2 && _textBeforeBreaks)
+            if (_para.BreakRun >= 2 && _para.TextBeforeBreaks)
             {
-                _breakSplits++;
+                _para.BreakSplits++;
             }
 
-            _breakRun = 0;
-            _textBeforeBreaks = true;
+            _para.BreakRun = 0;
+            _para.TextBeforeBreaks = true;
         }
 
         if (_tocDepth > 0 && _tocOurs is not null)
@@ -830,7 +861,7 @@ internal sealed partial class BodyReader : IDisposable
             return;
         }
 
-        _breakRun++;
+        _para.BreakRun++;
 
         while (!_buffer.AppendBreak())
         {

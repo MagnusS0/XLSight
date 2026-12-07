@@ -51,6 +51,14 @@ internal sealed class FieldStack : IDisposable
     /// <summary>Gets a value indicating whether the instruction of the top field did not fit the arena.</summary>
     public bool TopInstructionIsCut => _count > 0 && _frames[_count - 1].IsCut;
 
+    /// <summary>Forgets every open field, so that the stack starts a new part.</summary>
+    public void Reset()
+    {
+        _count = 0;
+        _instructionFrames = 0;
+        _rootAbandoned = 0;
+    }
+
     /// <summary>Opens a field in the instruction state.</summary>
     /// <param name="paragraphSerial">The serial number of the current paragraph.</param>
     /// <exception cref="DocSightException">The field stack is full.</exception>

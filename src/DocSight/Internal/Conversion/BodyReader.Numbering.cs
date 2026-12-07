@@ -9,18 +9,11 @@ namespace DocSight.Internal.Conversion;
 // The numbering of paragraphs: list items (MD-LST-01 to MD-LST-14) and the labels of numbered headings (MD-BLK-04).
 internal sealed partial class BodyReader
 {
-    // The numPr of the current paragraph, from its own properties. -1 means that the paragraph does not say.
-    private int _directNumId = -1;
-    private int _directLevel = -1;
-
-    // The numbering is resolved once for each paragraph, when the paragraph style is known.
-    private bool _numberingResolved;
-
     // The marker of the current paragraph when it is a list item.
-    private ListItemMarker? _paragraphMarker;
+    private ListItemMarker? ParagraphMarker => _para.MarkerSlot < 0 ? null : _markers![_para.MarkerSlot];
 
     // The label that the current numbered heading still has to write before its first text.
-    private ListItemMarker? _headingLabel;
+    private ListItemMarker? HeadingLabel => _para.LabelSlot < 0 ? null : _markers![_para.LabelSlot];
 
     // The numbering of a held paragraph, which is resolved when the paragraph is written (MD-SPC-04).
     private int _heldNumId = -1;
@@ -40,13 +33,13 @@ internal sealed partial class BodyReader
             return;
         }
 
-        if (isId && _directNumId < 0)
+        if (isId && _para.DirectNumId < 0)
         {
-            _directNumId = value;
+            _para.DirectNumId = value;
         }
-        else if (!isId && _directLevel < 0)
+        else if (!isId && _para.DirectLevel < 0)
         {
-            _directLevel = value;
+            _para.DirectLevel = value;
         }
     }
 
@@ -54,13 +47,15 @@ internal sealed partial class BodyReader
     // takes no number (MD-SPC-04). A heading keeps its heading rules and gets a label when its format is ordered (MD-BLK-04).
     private void ResolveNumbering()
     {
-        if (_numberingResolved || _markDeleted)
+        if (_para.NumberingResolved || _para.MarkDeleted)
         {
             return;
         }
 
-        _numberingResolved = true;
-        ListItemMarker? marker = _numbering.Resolve(_directNumId, _directLevel, _styles.EffectiveParagraphStyle(_paragraphStyle));
+        _para.NumberingResolved = true;
+        int slot = BodyStory;
+        ListItemMarker? slotMarker = _markers?[slot];
+        ListItemMarker? marker = _numbering.Resolve(_para.DirectNumId, _para.DirectLevel, _styles.EffectiveParagraphStyle(_para.Style), ref slotMarker);
         if (_recorder is not null)
         {
             BeginMarkerReport(marker);
@@ -71,34 +66,32 @@ internal sealed partial class BodyReader
             return;
         }
 
-        if (_headingLevel == 0)
+        _markers ??= new ListItemMarker?[MaxStoryDepth];
+        _markers[slot] = marker;
+        if (_para.HeadingLevel == 0)
         {
-            _paragraphMarker = marker;
+            _para.MarkerSlot = (sbyte)slot;
         }
         else if (marker.IsOrdered && !_mergesEarlierParagraphs)
         {
-            _headingLabel = marker;
+            _para.LabelSlot = (sbyte)slot;
         }
     }
 
     // ---- Deviation sidecar (MD-LST-02, MD-LST-14) ----
 
-    // What the sidecar needs to compare the marker of the paragraph with the marker that anydoc writes.
-    private readonly record struct MarkerReport(bool IsHeading, bool OurOrdered, bool OurLiteral, string OurLabel, AnydocNumbering.Marker? Anydoc);
-
     private const int MaxSnippetWords = 8;
 
-    private MarkerReport? _markerReport;
     private StringBuilder? _snippet;
     private const int MaxSnippetChars = 200;
 
     private void BeginMarkerReport(ListItemMarker? marker)
     {
         AnydocNumbering.Marker? anydoc = _numbering.AnydocMarker;
-        _markerReport = marker is null && anydoc is null
+        _para.MarkerReport = marker is null && anydoc is null
             ? null
             : new MarkerReport(
-                _headingLevel > 0,
+                _para.HeadingLevel > 0,
                 marker?.IsOrdered ?? false,
                 marker?.Kind == MarkerKind.Literal,
                 marker is null ? string.Empty : Encoding.UTF8.GetString(marker.Label),
@@ -110,7 +103,7 @@ internal sealed partial class BodyReader
     // The first words of the item text. They tie the label to its item in the sidecar entry, so the entry is found in both outputs.
     private void CollectSnippet(ReadOnlySpan<byte> text)
     {
-        if (_markerReport is not null && _snippet!.Length < MaxSnippetChars)
+        if (_para.MarkerReport is not null && _snippet!.Length < MaxSnippetChars)
         {
             _snippet.Append(Encoding.UTF8.GetString(text));
         }
@@ -124,12 +117,12 @@ internal sealed partial class BodyReader
     // A heading and a table cell show every ordered label, because their number is text there.
     private void ReportMarkerDeviation()
     {
-        if (_markerReport is not { } report)
+        if (_para.MarkerReport is not { } report)
         {
             return;
         }
 
-        _markerReport = null;
+        _para.MarkerReport = null;
         bool showsEveryLabel = report.IsHeading || _tables.RoutesToCell;
         string ours = showsEveryLabel ? (report.OurOrdered ? report.OurLabel : string.Empty) : (report.OurLiteral ? report.OurLabel : string.Empty);
         string theirs = string.Empty;
@@ -155,23 +148,23 @@ internal sealed partial class BodyReader
     // heading cannot take a label any more.
     private void ResolveHeldNumbering()
     {
-        _directNumId = _heldNumId;
-        _directLevel = _heldLevel;
-        _paragraphStyle = _heldStyle;
-        _headingLevel = _heldHeadingLevel;
-        _markDeleted = false;
-        _paragraphMarker = null;
-        _headingLabel = null;
-        _numberingResolved = false;
+        _para.DirectNumId = _heldNumId;
+        _para.DirectLevel = _heldLevel;
+        _para.Style = _heldStyle;
+        _para.HeadingLevel = _heldHeadingLevel;
+        _para.MarkDeleted = false;
+        _para.MarkerSlot = -1;
+        _para.LabelSlot = -1;
+        _para.NumberingResolved = false;
         ResolveNumbering();
-        _headingLabel = null;
+        _para.LabelSlot = -1;
     }
 
     // Writes the label of a numbered heading and a space as plain text before the first text of the heading (MD-BLK-04).
     private void AppendHeadingLabel()
     {
-        ListItemMarker marker = _headingLabel!;
-        _headingLabel = null;
+        ListItemMarker marker = HeadingLabel!;
+        _para.LabelSlot = -1;
         Span<byte> text = stackalloc byte[ListItemMarker.MaxLabelBytes + 1];
         marker.Label.CopyTo(text);
         text[marker.Label.Length] = (byte)' ';

@@ -47,8 +47,8 @@ internal sealed class OoxmlReader
     // A namespace URI that DocSight reads is shorter than this. A longer value is Other.
     private const int MaxNamespaceUriBytes = 128;
 
-    private readonly XmlPart _part;
-    private readonly XmlLexer _lexer;
+    private XmlPart _part;
+    private XmlLexer _lexer;
     private readonly ElementFrame[] _frames = new ElementFrame[MaxElementDepth];
     private readonly byte[] _names = new byte[MaxElementDepth * NameSlotBytes];
     private readonly NamespaceScope _scope = new();
@@ -68,6 +68,41 @@ internal sealed class OoxmlReader
     {
         _part = part;
         _lexer = part.Lexer;
+    }
+
+    /// <summary>
+    /// Starts reading another part with the same buffers. The reader forgets the open elements, the namespace
+    /// bindings, the counters and the current event, so it behaves like a new reader over <paramref name="part"/>.
+    /// A conversion that reads several parts uses one reader, because a new reader allocates about 14 KiB.
+    /// </summary>
+    /// <param name="part">The part to read. The caller keeps ownership of the part.</param>
+    public void Rebind(XmlPart part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        _part = part;
+        _lexer = part.Lexer;
+        _scope.Truncate(0);
+        _count = 0;
+        _visibleDepth = 0;
+        _popTo = -1;
+        _unrepairedIndex = -1;
+        _startPending = false;
+        _inputEnded = false;
+        _endNameSlot = 0;
+        _endNameLength = 0;
+        Kind = OoxmlEventKind.None;
+        Namespace = default;
+        Depth = 0;
+        IsEmptyElement = false;
+        IsRepaired = false;
+        StrayEndTagCount = 0;
+        MismatchedEndTagCount = 0;
+        AutoClosedElementCount = 0;
+        UnclosedAtEndCount = 0;
+        SkippedUnknownNamespaceCount = 0;
+        SkippedAlternateContentBranchCount = 0;
+        OversizedStartTagCount = 0;
+        PrefixRebindingCount = 0;
     }
 
     /// <summary>Gets the kind of the current event.</summary>

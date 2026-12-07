@@ -11,11 +11,8 @@ internal sealed partial class BodyReader
     private readonly PendingAnchors _pendingAnchors = new();
     private readonly List<string>? _chainFeatures;
 
-    // A serial number for each paragraph, so that a field knows in which paragraph it began.
-    private int _paragraphSerial;
-
-    // The paragraph mark of the current paragraph has a tracked deletion.
-    private bool _markDeleted;
+    // The last serial number given to a paragraph. It only grows, so that a field knows in which paragraph it began.
+    private int _serialCounter;
 
     // A paragraph with a deleted mark waits in the paragraph buffer for the next paragraph of its container.
     private bool _heldParagraphs;
@@ -30,24 +27,10 @@ internal sealed partial class BodyReader
 
     private void BeginParagraph()
     {
-        _paragraphSerial++;
-        _paragraphStyle = -1;
-        _directOutlineLevel = -1;
-        _paragraphResolved = false;
-        _directNumId = -1;
-        _directLevel = -1;
-        _paragraphMarker = null;
-        _headingLabel = null;
-        _numberingResolved = false;
-        _paragraphVisible = false;
-        _markDeleted = false;
-        _tocDropped = false;
+        _para.Begin(++_serialCounter);
         _tocOurs?.Clear();
         _tocAnydoc?.Clear();
         _insertions?.Clear();
-        _breakRun = 0;
-        _textBeforeBreaks = false;
-        _breakSplits = 0;
 
         // The text of a held paragraph stays. The paragraph that follows it takes its place (MD-SPC-04).
         _mergesEarlierParagraphs = _heldParagraphs;
@@ -81,28 +64,28 @@ internal sealed partial class BodyReader
             _fields.ClearLinkMarks();
         }
 
-        _fields.Abandon(_paragraphSerial);
+        _fields.Abandon(_para.Serial);
 
         if (_recorder is not null)
         {
             RecordParagraphDeviations();
         }
 
-        if (_markDeleted && !Stopped)
+        if (_para.MarkDeleted && !Stopped)
         {
             _heldParagraphs = true;
             _heldDepth = _reader.Depth;
-            _heldHeadingLevel = _headingLevel;
-            _heldNumId = _directNumId;
-            _heldLevel = _directLevel;
-            _heldStyle = _paragraphStyle;
+            _heldHeadingLevel = _para.HeadingLevel;
+            _heldNumId = _para.DirectNumId;
+            _heldLevel = _para.DirectLevel;
+            _heldStyle = _para.Style;
             RecordChainMember();
             return;
         }
 
         RecordChainMember();
         _mergesEarlierParagraphs = false;
-        WriteBufferedParagraph(_headingLevel);
+        WriteBufferedParagraph(_para.HeadingLevel);
     }
 
     // Writes the paragraph that held paragraphs wait for when no paragraph follows them.
@@ -134,17 +117,17 @@ internal sealed partial class BodyReader
         bool inCell = _tables.RoutesToCell;
 
         // An empty list item keeps its marker (MD-LST-10). A cell writes no marker for it.
-        if (_buffer.ItemCount == 0 && (_paragraphMarker is null || inCell))
+        if (_buffer.ItemCount == 0 && (ParagraphMarker is null || inCell))
         {
             return;
         }
 
-        if (_wrappedRows > 0 && _recorder is not null && _paragraphVisible)
+        if (_wrappedRows > 0 && _recorder is not null && _para.Visible)
         {
             _recorder.Added("MD-SPC-02", _buffer.Text);
         }
 
-        var info = new ParagraphInfo(headingLevel, _paragraphMarker);
+        var info = new ParagraphInfo(headingLevel, ParagraphMarker);
         if (!(inCell ? _tables.WriteParagraphEnd(_buffer, info) : _writer.WriteParagraphEnd(_buffer, info)))
         {
             Stopped = true;
@@ -160,10 +143,10 @@ internal sealed partial class BodyReader
         if (endsBlock)
         {
             _mergesEarlierParagraphs = false;
-            ReportMergedParagraphs(_headingLevel);
+            ReportMergedParagraphs(_para.HeadingLevel);
         }
 
-        var info = new ParagraphInfo(_headingLevel, _paragraphMarker);
+        var info = new ParagraphInfo(_para.HeadingLevel, ParagraphMarker);
         if (_tables.RoutesToCell
             ? _tables.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock)
             : _writer.WriteOverflowPiece(_buffer, info, itemCapReached, endsBlock))
@@ -178,7 +161,7 @@ internal sealed partial class BodyReader
     private void RecordParagraphDeviations()
     {
         DeviationRecorder recorder = _recorder!;
-        if (!_paragraphVisible && _tocDropped)
+        if (!_para.Visible && _para.TocDropped)
         {
             // An entry that is only a page number vanishes, with the paragraph that anydoc writes for it (MD-SPC-07).
             recorder.Dropped("MD-SPC-07", Encoding.UTF8.GetBytes(_tocAnydoc!.ToString()));
@@ -186,14 +169,14 @@ internal sealed partial class BodyReader
 
         // A paragraph in a table is not a paragraph in anydoc's output, so its loss does not change a block count.
         bool inTable = _tables.Depth > 0;
-        recorder.EndParagraph(_paragraphVisible, inTable ? null : FeatureOf(_headingLevel));
+        recorder.EndParagraph(_para.Visible, inTable ? null : FeatureOf(_para.HeadingLevel));
         ReportMarkerDeviation();
-        if (!_paragraphVisible)
+        if (!_para.Visible)
         {
             return;
         }
 
-        if (_tocDropped)
+        if (_para.TocDropped)
         {
             // The entry below names the whole paragraph, characters that DocSight adds included.
             _insertions!.Clear();
@@ -203,24 +186,24 @@ internal sealed partial class BodyReader
             _insertions!.Report(_buffer.Text, recorder);
         }
 
-        if (_breakSplits > 0 && !inTable && _headingLevel == 0 && _paragraphMarker is null)
+        if (_para.BreakSplits > 0 && !inTable && _para.HeadingLevel == 0 && ParagraphMarker is null)
         {
-            recorder.Structure("MD-BLK-08", "paragraphs", -_breakSplits);
+            recorder.Structure("MD-BLK-08", "paragraphs", -_para.BreakSplits);
         }
 
-        if (!inTable && _paragraphStyle < 0 && _directOutlineLevel < 0 && _headingLevel > 0)
+        if (!inTable && _para.Style < 0 && _para.DirectOutlineLevel < 0 && _para.HeadingLevel > 0)
         {
             // anydoc applies no style to a paragraph without pStyle, so a heading from the default style is a paragraph there (MD-BLK-13).
-            recorder.Structure("MD-BLK-13", FeatureOf(_headingLevel), 1);
+            recorder.Structure("MD-BLK-13", FeatureOf(_para.HeadingLevel), 1);
             recorder.Structure("MD-BLK-13", "paragraphs", -1);
         }
 
-        int style = _styles.EffectiveParagraphStyle(_paragraphStyle);
-        if (!inTable && style >= 0 && _styles[style].HeadingFromName && _directOutlineLevel >= 0 && _directOutlineLevel != _styles[style].HeadingLevel)
+        int style = _styles.EffectiveParagraphStyle(_para.Style);
+        if (!inTable && style >= 0 && _styles[style].HeadingFromName && _para.DirectOutlineLevel >= 0 && _para.DirectOutlineLevel != _styles[style].HeadingLevel)
         {
             // anydoc lets a direct outlineLvl override a built-in heading style; DocSight does not (MD-BLK-01).
-            string ours = FeatureOf(_headingLevel);
-            string theirs = FeatureOf(_directOutlineLevel);
+            string ours = FeatureOf(_para.HeadingLevel);
+            string theirs = FeatureOf(_para.DirectOutlineLevel);
             if (!string.Equals(ours, theirs, StringComparison.Ordinal))
             {
                 recorder.Structure("MD-BLK-01", ours, 1);
@@ -230,7 +213,7 @@ internal sealed partial class BodyReader
 
         RecordTocEntryHeading(recorder, inTable, style);
 
-        if (_tocDropped)
+        if (_para.TocDropped)
         {
             // The page number of a table of contents entry is words that anydoc writes (MD-SPC-07).
             recorder.Replaced("MD-SPC-07", _tocAnydoc!.ToString().Trim(), _tocOurs!.ToString().Trim());
@@ -245,7 +228,7 @@ internal sealed partial class BodyReader
             return;
         }
 
-        int anydocLevel = _directOutlineLevel >= 0 ? _directOutlineLevel : _styles[style].AnydocHeadingLevel;
+        int anydocLevel = _para.DirectOutlineLevel >= 0 ? _para.DirectOutlineLevel : _styles[style].AnydocHeadingLevel;
         if (anydocLevel > 0)
         {
             recorder.Structure("MD-BLK-01", "paragraphs", 1);
@@ -256,9 +239,9 @@ internal sealed partial class BodyReader
     // anydoc writes each paragraph of a merged chain as a block. The sidecar says which blocks DocSight does not write (MD-SPC-04).
     private void RecordChainMember()
     {
-        if (_chainFeatures is not null && _paragraphVisible && _tables.Depth == 0)
+        if (_chainFeatures is not null && _para.Visible && _tables.Depth == 0)
         {
-            _chainFeatures.Add(FeatureOf(_headingLevel));
+            _chainFeatures.Add(FeatureOf(_para.HeadingLevel));
         }
     }
 

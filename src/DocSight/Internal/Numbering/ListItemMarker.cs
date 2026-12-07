@@ -1,8 +1,8 @@
 namespace DocSight.Internal.Numbering;
 
 /// <summary>
-/// The marker of the paragraph that <see cref="ListNumbering"/> resolved last. The numbering code reuses one instance for
-/// every paragraph of a conversion, so the values are valid until the next paragraph is resolved.
+/// The list marker of one paragraph. <see cref="ListNumbering.Resolve"/> fills a marker that the caller owns, so the
+/// marker stays valid while other paragraphs are resolved.
 /// </summary>
 internal sealed class ListItemMarker
 {
