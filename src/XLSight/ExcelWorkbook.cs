@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using Sight.Common.Packaging;
 using XLSight.Analysis;
 using XLSight.Internal.Analysis;
 using XLSight.Internal.Packaging;
@@ -174,10 +175,10 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
     private static async Task<ExcelWorkbook> OpenAsyncCore(Stream stream, CancellationToken ct)
     {
         XLSightEventSource.Log.WorkbookOpened("stream");
-        XlsxPackage? package = null;
+        OpcPackage? package = null;
         try
         {
-            package = await XlsxPackage.OpenAsync(
+            package = await OpcPackage.OpenAsync(
                 stream, cancellationToken: ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             ExcelWorkbook workbook = CreateFromPackageSync(package, ct: ct);
@@ -200,10 +201,10 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
         XLSightEventSource.Log.WorkbookOpened(filePath);
         WorkbookFormat format = GetFormatFromPath(filePath);
         FileStream? fileStream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        XlsxPackage? package = null;
+        OpcPackage? package = null;
         try
         {
-            package = await XlsxPackage.OpenAsync(
+            package = await OpcPackage.OpenAsync(
                 fileStream, ownsStream: true, ct).ConfigureAwait(false);
             fileStream = null; // Ownership transferred to the package.
             ct.ThrowIfCancellationRequested();
@@ -231,12 +232,12 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
         bool ownsStream = false,
         WorkbookFormat format = WorkbookFormat.Xlsx)
     {
-        var package = XlsxPackage.Open(stream, ownsStream: ownsStream);
+        var package = OpcPackage.Open(stream, ownsStream: ownsStream);
         return CreateFromPackageSync(package, format);
     }
 
     private static ExcelWorkbook CreateFromPackageSync(
-        XlsxPackage package,
+        OpcPackage package,
         WorkbookFormat format = WorkbookFormat.Xlsx,
         CancellationToken ct = default)
     {
@@ -257,7 +258,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
         return new ExcelWorkbook(engine);
     }
 
-    private static WorkbookFormat DetectPackageFormat(XlsxPackage package, WorkbookFormat format)
+    private static WorkbookFormat DetectPackageFormat(OpcPackage package, WorkbookFormat format)
     {
         if (format == WorkbookFormat.Xlsb)
         {
@@ -285,7 +286,7 @@ public sealed class ExcelWorkbook : IDisposable, IAsyncDisposable
         return WorkbookFormat.Xlsx;
     }
 
-    private static ExcelWorkbook CreateXlsbFromPackage(XlsxPackage package, CancellationToken ct = default)
+    private static ExcelWorkbook CreateXlsbFromPackage(OpcPackage package, CancellationToken ct = default)
     {
         var workbookEntry = package.GetEntry("xl/workbook.bin")
             ?? throw new MalformedWorkbookException("XLSB workbook metadata entry 'xl/workbook.bin' was not found.");

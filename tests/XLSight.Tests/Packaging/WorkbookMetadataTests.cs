@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Internal.Packaging;
 using Xunit;
 
@@ -149,7 +150,7 @@ public sealed class WorkbookMetadataTests
                 </Relationships>
                 """);
 
-        using XlsxPackage package = XlsxPackage.Open(packageStream);
+        using OpcPackage package = OpcPackage.Open(packageStream);
         using Stream workbookStream = package.GetEntry("xl/workbook.xml")!.Open();
         using Stream relationshipsStream = package.GetEntry("xl/_rels/workbook.xml.rels")!.Open();
 

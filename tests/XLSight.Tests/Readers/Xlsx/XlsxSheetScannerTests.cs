@@ -1,4 +1,5 @@
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Internal.Metadata;
 using XLSight.Internal.Packaging;
 using XLSight.Internal.Readers.Xlsx;
@@ -1038,7 +1039,7 @@ public sealed class XlsxSheetScannerTests
 
     private static List<ExcelRow> StreamWithByteEngine(string path)
     {
-        using var package = XlsxPackage.Open(File.OpenRead(path), ownsStream: true);
+        using var package = OpcPackage.Open(File.OpenRead(path), ownsStream: true);
 
         using var wbStream = package.GetEntry("xl/workbook.xml")!.OpenBuffered();
         using var relsStream = package.GetEntry("xl/_rels/workbook.xml.rels")!.OpenBuffered();

@@ -1,6 +1,6 @@
 using System.IO.Compression;
 
-namespace XLSight.Internal.Packaging;
+namespace Sight.Common.Packaging;
 
 internal static class ZipEntryExtensions
 {
@@ -21,7 +21,7 @@ internal static class ZipEntryExtensions
 
     /// <summary>
     /// Sizes a read buffer to the entry's declared uncompressed length, capped at 64 KB.
-    /// Most package parts (workbook.xml, rels, styles) are a few KB, so a fixed 64 KB
+    /// Most package parts (main part metadata, rels, styles) are a few KB, so a fixed 64 KB
     /// buffer is mostly unused heap. The declared length is only a sizing hint: if it
     /// understates the real size the stream still reads correctly, just in smaller chunks.
     /// </summary>

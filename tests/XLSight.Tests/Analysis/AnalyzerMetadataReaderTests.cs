@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Analysis;
 using XLSight.Internal.Analysis;
 using XLSight.Internal.Packaging;
@@ -75,7 +76,7 @@ public sealed class AnalyzerMetadataReaderTests : IDisposable
         return ms;
     }
 
-    private static WorkbookMetadata ParseMetadata(XlsxPackage package)
+    private static WorkbookMetadata ParseMetadata(OpcPackage package)
     {
         using Stream wbStream = package.GetEntry("xl/workbook.xml")!.Open();
         using Stream relsStream = package.GetEntry("xl/_rels/workbook.xml.rels")!.Open();
@@ -89,7 +90,7 @@ public sealed class AnalyzerMetadataReaderTests : IDisposable
     public void Read_TwoSheetWorkbook_ReturnsBothSheets()
     {
         using var ms = BuildTwoSheetPackage();
-        using var package = XlsxPackage.Open(ms);
+        using var package = OpcPackage.Open(ms);
         WorkbookMetadata metadata = ParseMetadata(package);
 
         AnalyzerMetadata result = AnalyzerMetadataReader.Read(package, metadata);
@@ -116,7 +117,7 @@ public sealed class AnalyzerMetadataReaderTests : IDisposable
                 """);
         }
         ms.Position = 0;
-        using var package = XlsxPackage.Open(ms);
+        using var package = OpcPackage.Open(ms);
         using Stream wbStream = package.GetEntry("xl/workbook.xml")!.Open();
         using Stream relsStream = package.GetEntry("xl/_rels/workbook.xml.rels")!.Open();
         WorkbookParser.ParsedWorkbookDefinition def = WorkbookParser.Parse(wbStream);
@@ -153,7 +154,7 @@ public sealed class AnalyzerMetadataReaderTests : IDisposable
             WriteEntry(archive, "xl/worksheets/sheet1.xml", EmptySheetXml);
         }
         ms.Position = 0;
-        using var package = XlsxPackage.Open(ms);
+        using var package = OpcPackage.Open(ms);
         using Stream wbStream = package.GetEntry("xl/workbook.xml")!.Open();
         using Stream relsStream = package.GetEntry("xl/_rels/workbook.xml.rels")!.Open();
         WorkbookParser.ParsedWorkbookDefinition def = WorkbookParser.Parse(wbStream);
@@ -168,7 +169,7 @@ public sealed class AnalyzerMetadataReaderTests : IDisposable
     public void ReadParallel_TwoSheetWorkbook_ReturnsAllSheets()
     {
         using var ms = BuildTwoSheetPackage();
-        using var package = XlsxPackage.Open(ms);
+        using var package = OpcPackage.Open(ms);
         WorkbookMetadata metadata = ParseMetadata(package);
 
         // Force ReadParallel (even though not file-backed it still runs serial internally)
@@ -251,7 +252,7 @@ public sealed class AnalyzerMetadataReaderTests : IDisposable
     public void Read_WorkbookWithTable_ExtractsTableInfo()
     {
         using var ms = BuildPackageWithTable();
-        using var package = XlsxPackage.Open(ms);
+        using var package = OpcPackage.Open(ms);
         using Stream wbStream = package.GetEntry("xl/workbook.xml")!.Open();
         using Stream relsStream = package.GetEntry("xl/_rels/workbook.xml.rels")!.Open();
         WorkbookParser.ParsedWorkbookDefinition def = WorkbookParser.Parse(wbStream);
@@ -306,7 +307,7 @@ public sealed class AnalyzerMetadataReaderTests : IDisposable
         }
         ms.Position = 0;
 
-        using var package = XlsxPackage.Open(ms);
+        using var package = OpcPackage.Open(ms);
         WorkbookMetadata metadata = ParseMetadata(package);
         AnalyzerMetadata result = AnalyzerMetadataReader.Read(package, metadata);
 
@@ -361,7 +362,7 @@ public sealed class AnalyzerMetadataReaderTests : IDisposable
     public void Read_WorkbookWithComments_CountsComments()
     {
         using var ms = BuildPackageWithComments();
-        using var package = XlsxPackage.Open(ms);
+        using var package = OpcPackage.Open(ms);
         using Stream wbStream = package.GetEntry("xl/workbook.xml")!.Open();
         using Stream relsStream = package.GetEntry("xl/_rels/workbook.xml.rels")!.Open();
         WorkbookParser.ParsedWorkbookDefinition def = WorkbookParser.Parse(wbStream);

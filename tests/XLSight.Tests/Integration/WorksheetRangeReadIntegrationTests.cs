@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Internal.Metadata;
 using XLSight.Internal.Packaging;
 using XLSight.Internal.Readers.Xlsx;
@@ -100,7 +101,7 @@ public sealed class WorksheetRangeReadIntegrationTests
     public void OpenPackage_ParseMetadata_TwoSheetsWithCorrectPaths()
     {
         using var ms = CreateWorkbook();
-        using XlsxPackage package = XlsxPackage.Open(ms);
+        using OpcPackage package = OpcPackage.Open(ms);
 
         using Stream workbookStream = package.GetEntry("xl/workbook.xml")!.Open();
         using Stream relsStream = package.GetEntry("xl/_rels/workbook.xml.rels")!.Open();
@@ -119,7 +120,7 @@ public sealed class WorksheetRangeReadIntegrationTests
     public void ReadRange_AllCellTypes_EndToEnd()
     {
         using var ms = CreateWorkbook();
-        using XlsxPackage package = XlsxPackage.Open(ms);
+        using OpcPackage package = OpcPackage.Open(ms);
 
         // Parse metadata to locate the worksheet
         using Stream workbookStream = package.GetEntry("xl/workbook.xml")!.Open();
@@ -152,7 +153,7 @@ public sealed class WorksheetRangeReadIntegrationTests
     public void ReadRange_EmptySheet_BufferStaysEmpty()
     {
         using var ms = CreateWorkbook();
-        using XlsxPackage package = XlsxPackage.Open(ms);
+        using OpcPackage package = OpcPackage.Open(ms);
 
         var range = new ExcelRange(new ExcelAddress(1, 1), new ExcelAddress(2, 2));
         var buffer = new ExcelCellValue[range.Width * range.Height];

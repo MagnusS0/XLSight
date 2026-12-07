@@ -1,4 +1,4 @@
-namespace XLSight.Internal.Packaging;
+namespace Sight.Common.Packaging;
 
 internal sealed class SeekableBacking : IDisposable, IAsyncDisposable
 {
@@ -31,8 +31,7 @@ internal sealed class SeekableBacking : IDisposable, IAsyncDisposable
             return new SeekableBacking(input, ownsStream: takeOwnership);
         }
 
-        throw new InvalidOperationException(
-            "Non-seekable streams require OpenAsync. Use ExcelWorkbook.OpenAsync() instead.");
+        throw CommonThrow.NonSeekableStream();
     }
 
     public static async ValueTask<SeekableBacking> CreateAsync(

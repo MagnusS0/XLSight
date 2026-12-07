@@ -1,4 +1,4 @@
-namespace XLSight.Internal.Packaging;
+namespace Sight.Common.Packaging;
 
 /// <summary>
 /// Wraps an entry stream and disposes its owning archive with it.

@@ -1,13 +1,13 @@
 using System.IO.Compression;
 
-namespace XLSight.Internal.Packaging;
+namespace Sight.Common.Packaging;
 
-internal sealed class XlsxPackage : IDisposable, IAsyncDisposable
+internal sealed class OpcPackage : IDisposable, IAsyncDisposable
 {
     private const int MaxPooledArchives = 4;
     private bool _disposed;
 
-    private XlsxPackage(SeekableBacking backing, ZipArchive archive)
+    private OpcPackage(SeekableBacking backing, ZipArchive archive)
     {
         _backing = backing;
         _archive = archive;
@@ -32,7 +32,7 @@ internal sealed class XlsxPackage : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>True when the workbook was opened from a file path and concurrent entry reads are safe.</summary>
+    /// <summary>True when the package was opened from a file path and concurrent entry reads are safe.</summary>
     public bool IsFileBacked => _backing.Stream is FileStream;
 
     public IReadOnlyList<ZipArchiveEntry> Entries
@@ -44,13 +44,13 @@ internal sealed class XlsxPackage : IDisposable, IAsyncDisposable
         }
     }
 
-    public static XlsxPackage Open(Stream input, bool ownsStream = false)
+    public static OpcPackage Open(Stream input, bool ownsStream = false)
     {
         SeekableBacking backing = SeekableBacking.Create(input, takeOwnership: ownsStream);
         try
         {
             var archive = new ZipArchive(backing.Stream, ZipArchiveMode.Read, leaveOpen: true);
-            return new XlsxPackage(backing, archive);
+            return new OpcPackage(backing, archive);
         }
         catch
         {
@@ -59,7 +59,7 @@ internal sealed class XlsxPackage : IDisposable, IAsyncDisposable
         }
     }
 
-    public static async ValueTask<XlsxPackage> OpenAsync(
+    public static async ValueTask<OpcPackage> OpenAsync(
         Stream input,
         bool ownsStream = false,
         CancellationToken cancellationToken = default)
@@ -74,7 +74,7 @@ internal sealed class XlsxPackage : IDisposable, IAsyncDisposable
                 entryNameEncoding: null,
                 cancellationToken).ConfigureAwait(false);
 
-            return new XlsxPackage(backing, archive);
+            return new OpcPackage(backing, archive);
         }
         catch
         {
@@ -210,7 +210,7 @@ internal sealed class XlsxPackage : IDisposable, IAsyncDisposable
         archive.Dispose();
     }
 
-    private sealed class PooledArchiveHandle(XlsxPackage package, ZipArchive archive) : IDisposable, IAsyncDisposable
+    private sealed class PooledArchiveHandle(OpcPackage package, ZipArchive archive) : IDisposable, IAsyncDisposable
     {
         public void Dispose() => package.ReturnArchive(archive);
 

@@ -1,17 +1,18 @@
 using System.IO.Compression;
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Internal.Packaging;
 using Xunit;
 
 namespace XLSight.Tests.Packaging;
 
-public sealed class XlsxPackageTests
+public sealed class OpcPackageTests
 {
     [Fact]
     public void Open_EnumeratesEntriesFromWorkbook()
     {
         using var stream = CreatePackage(("xl/workbook.xml", "<workbook/>"), ("[Content_Types].xml", "<Types/>"));
-        using XlsxPackage package = XlsxPackage.Open(stream);
+        using OpcPackage package = OpcPackage.Open(stream);
 
         string[] entries = [.. package.Entries.Select(entry => entry.FullName).OrderBy(name => name, StringComparer.Ordinal)];
 
@@ -22,7 +23,7 @@ public sealed class XlsxPackageTests
     public void GetEntry_NormalizesBackslashPaths()
     {
         using var stream = CreatePackage(("xl\\workbook.xml", "<workbook/>"));
-        using XlsxPackage package = XlsxPackage.Open(stream);
+        using OpcPackage package = OpcPackage.Open(stream);
 
         ZipArchiveEntry? entry = package.GetEntry("xl/workbook.xml");
 
@@ -34,7 +35,7 @@ public sealed class XlsxPackageTests
     public void GetEntry_FallsBackToCaseInsensitiveLookup()
     {
         using var stream = CreatePackage(("XL/WORKBOOK.XML", "<workbook/>"));
-        using XlsxPackage package = XlsxPackage.Open(stream);
+        using OpcPackage package = OpcPackage.Open(stream);
 
         ZipArchiveEntry? entry = package.GetEntry("xl/workbook.xml");
 
@@ -47,7 +48,7 @@ public sealed class XlsxPackageTests
     {
         using var stream = CreatePackage(("xl/workbook.xml", "<workbook/>"), ("[Content_Types].xml", "<Types/>"));
 
-        await using XlsxPackage package = await XlsxPackage.OpenAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
+        await using OpcPackage package = await OpcPackage.OpenAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
         string[] entries = [.. package.Entries.Select(entry => entry.FullName).OrderBy(name => name, StringComparer.Ordinal)];
 
         Assert.Equal(["[Content_Types].xml", "xl/workbook.xml"], entries);
@@ -60,7 +61,7 @@ public sealed class XlsxPackageTests
 
         await Assert.ThrowsAsync<InvalidDataException>(async () =>
         {
-            await XlsxPackage.OpenAsync(stream, ownsStream: true, cancellationToken: TestContext.Current.CancellationToken);
+            await OpcPackage.OpenAsync(stream, ownsStream: true, cancellationToken: TestContext.Current.CancellationToken);
         });
 
         Assert.True(stream.DisposeCalled);

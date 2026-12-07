@@ -1,4 +1,5 @@
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Internal.Packaging;
 using Xunit;
 

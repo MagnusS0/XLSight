@@ -1,7 +1,7 @@
+using Sight.Common.Packaging;
 using XLSight.Analysis;
 using System.Diagnostics.CodeAnalysis;
 using XLSight.Internal.Analysis;
-using XLSight.Internal.Packaging;
 using XLSight.Internal.Scanning;
 using XLSight.Internal.Vba;
 
@@ -10,7 +10,7 @@ namespace XLSight.Internal.Readers;
 internal abstract class WorkbookReaderBase<
     TSheet,
     [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TSharedStrings>(
-    XlsxPackage package,
+    OpcPackage package,
     WorkbookFormat format,
     IReadOnlyList<TSheet> sheets,
     bool isDate1904) : IWorkbookReader
@@ -28,7 +28,7 @@ internal abstract class WorkbookReaderBase<
     private Lazy<string[]> _sheetNames = null!;
     private volatile bool _disposed;
 
-    protected XlsxPackage Package => package;
+    protected OpcPackage Package => package;
     protected IReadOnlyList<TSheet> Sheets => sheets;
     protected Lazy<TSharedStrings> SharedStringsLazy => _sharedStrings;
     protected TSharedStrings SharedStrings => _sharedStrings.Value;

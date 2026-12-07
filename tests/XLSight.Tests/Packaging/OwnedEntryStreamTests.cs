@@ -1,14 +1,15 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Internal.Packaging;
 using Xunit;
 
 namespace XLSight.Tests.Packaging;
 
 /// <summary>
-/// Tests for OwnedEntryStream through XlsxPackage,
-/// exercised through <see cref="XlsxPackage.TryOpenFreshEntry"/> which requires
+/// Tests for OwnedEntryStream through OpcPackage,
+/// exercised through <see cref="OpcPackage.TryOpenFreshEntry"/> which requires
 /// a file-backed (FileStream) package.
 /// </summary>
 public sealed class OwnedEntryStreamTests : IDisposable
@@ -40,10 +41,10 @@ public sealed class OwnedEntryStreamTests : IDisposable
         writer.Write("<workbook/>");
     }
 
-    private XlsxPackage OpenFileBacked()
+    private OpcPackage OpenFileBacked()
     {
         var fs = new FileStream(_tempFile, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return XlsxPackage.Open(fs, ownsStream: true);
+        return OpcPackage.Open(fs, ownsStream: true);
     }
 
     // ── IsFileBacked ──────────────────────────────────────────────────────────
@@ -404,7 +405,7 @@ public sealed class OwnedEntryStreamTests : IDisposable
         }
         ms.Position = 0;
 
-        using XlsxPackage package = XlsxPackage.Open(ms);
+        using OpcPackage package = OpcPackage.Open(ms);
         Stream? result = package.TryOpenFreshEntry("xl/workbook.xml");
         Assert.Null(result);
     }
