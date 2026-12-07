@@ -243,11 +243,11 @@ public sealed class StoryMechanicsTests
     }
 
     [Fact]
-    public void Story_InAPlaceholderControl_IsDropped()
+    public void Story_InAPlaceholderControl_IsKept()
     {
         string markdown = Output(Sdt("<w:showingPlcHdr/>", P(R("p"), Box(PT("inside")))));
 
-        Assert.DoesNotContain("inside", markdown, StringComparison.Ordinal);
+        Assert.Contains("inside", markdown, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -49,9 +49,7 @@ internal sealed partial class BodyReader : IDisposable
     private const int MaxStoryDepth = 8;
 
     // Bits of the per-depth flags: what an element must undo when it ends.
-    private const byte FlagPlaceholder = 1;
     private const byte FlagCheckbox = 2;
-    private const byte FlagToc = 4;
     private const byte FlagLink = 8;
     private const byte FlagContainer = 16;
 
@@ -182,10 +180,7 @@ internal sealed partial class BodyReader : IDisposable
         _rowTop = 0;
         _cellPending = false;
         _cellCovered = false;
-        _placeholderDepth = 0;
         _checkboxDepth = 0;
-        _tocDepth = 0;
-        _pageRefDepth = 0;
         _rubyBaseDepth = 0;
         _wrappedRows = 0;
         _deletedRows = 0;
@@ -461,8 +456,8 @@ internal sealed partial class BodyReader : IDisposable
                 return Mode.Skip;
             case Mode.ParagraphProperties or Mode.ParagraphMarkProperties:
                 return ClassifyParagraphProperty(parent, local);
-            case Mode.Control or Mode.ControlProperties or Mode.DocPart:
-                return ClassifyControl(parent, local, depth);
+            case Mode.Control:
+                return ClassifyControl(local, depth);
             case Mode.FieldChar:
                 return Is(local, "ffData"u8) ? Mode.FormField : Mode.Skip;
             case Mode.FormField:
@@ -560,35 +555,14 @@ internal sealed partial class BodyReader : IDisposable
         return Mode.Skip;
     }
 
-    private Mode ClassifyControl(Mode parent, ReadOnlySpan<byte> local, int depth)
+    private Mode ClassifyControl(ReadOnlySpan<byte> local, int depth)
     {
-        switch (parent)
+        if (Is(local, "sdtPr"u8))
         {
-            case Mode.Control:
-                if (Is(local, "sdtPr"u8))
-                {
-                    return Mode.ControlProperties;
-                }
-
-                return Is(local, "sdtContent"u8) ? StartControlContent(depth) : Mode.Skip;
-            case Mode.ControlProperties:
-                if (Is(local, "showingPlcHdr"u8))
-                {
-                    _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> value);
-                    _controls[_controlTop - 1].Placeholder = OoxmlValues.IsOn(value);
-                    return Mode.Skip;
-                }
-
-                return Is(local, "docPartObj"u8) ? Mode.DocPart : Mode.Skip;
-            default:
-                if (Is(local, "docPartGallery"u8))
-                {
-                    _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> gallery);
-                    _controls[_controlTop - 1].IsToc = Ascii.EqualsIgnoreCase(gallery, "Table of Contents"u8);
-                }
-
-                return Mode.Skip;
+            return Mode.ControlProperties;
         }
+
+        return Is(local, "sdtContent"u8) ? StartControlContent(depth) : Mode.Skip;
     }
 
     // The elements of the Word 2010 namespace that a content control uses for a check box.
@@ -898,12 +872,6 @@ internal sealed partial class BodyReader : IDisposable
             return false;
         }
 
-        if (_placeholderDepth > 0)
-        {
-            RecordDropped("MD-SPC-02", text);
-            return false;
-        }
-
         if (_deletedRows > 0)
         {
             DroppedSink?.Dropped("MD-SPC-04", text);
@@ -919,17 +887,6 @@ internal sealed partial class BodyReader : IDisposable
 
         if (_fields.InInstruction)
         {
-            return false;
-        }
-
-        if (_pageRefDepth > 0)
-        {
-            if (_tocAnydoc is not null && !text.IsEmpty)
-            {
-                _tocAnydoc.Append(Encoding.UTF8.GetString(text));
-                _para.TocDropped = true;
-            }
-
             return false;
         }
 
@@ -976,16 +933,6 @@ internal sealed partial class BodyReader : IDisposable
         {
             // White space between two spans of dropped text keeps their words apart in the report.
             _recorder?.Gap();
-        }
-
-        if (_tocDepth > 0 && _tocOurs is not null)
-        {
-            string text = Encoding.UTF8.GetString(cleaned);
-            _tocOurs.Append(text);
-            if (!addedByDocSight)
-            {
-                _tocAnydoc!.Append(text);
-            }
         }
 
         if (_rubyBaseDepth > 0 && !cleaned.IsEmpty)
@@ -1085,7 +1032,6 @@ internal sealed partial class BodyReader : IDisposable
         Control,
         ControlProperties,
         Checkbox14,
-        DocPart,
         Grid,
         CellProperties,
         NumberingProperties,

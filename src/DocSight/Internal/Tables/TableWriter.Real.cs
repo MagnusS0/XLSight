@@ -559,7 +559,7 @@ internal sealed partial class TableWriter
         ReportDroppedTextShape(rows, width, promote);
     }
 
-    // anydoc writes text that DocSight drops (a placeholder, hidden text), so a trailing row or column that holds only such text is not blank
+    // anydoc writes text that DocSight drops (hidden text), so a trailing row or column that holds only such text is not blank
     // in anydoc, and its table has more cells.
     private void ReportDroppedTextShape(int rows, int width, bool promote)
     {

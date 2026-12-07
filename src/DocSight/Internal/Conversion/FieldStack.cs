@@ -10,8 +10,8 @@ namespace DocSight.Internal.Conversion;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A field in the result state stays on the stack across paragraphs, because the result of a table of
-/// contents covers many paragraphs. A field in the instruction state does not: when its paragraph ends,
+/// A field in the result state stays on the stack across paragraphs, because the result of a field such as
+/// a table of contents covers many paragraphs. A field in the instruction state does not: when its paragraph ends,
 /// <see cref="Abandon"/> removes it and counts it on the field below it, so that the <c>separate</c> and
 /// <c>end</c> that belong to the removed field cannot act on the wrong field. Without this, a
 /// <c>begin</c> whose <c>separate</c> is missing would hide every later paragraph.
@@ -166,12 +166,6 @@ internal sealed class FieldStack : IDisposable
     /// <summary>Records that the top field opened a link, which its end must close.</summary>
     public void MarkLinkOpened() => _frames[_count - 1].LinkOpened = true;
 
-    /// <summary>Records that the top field started a table of contents, which its end must close.</summary>
-    public void MarkToc() => _frames[_count - 1].TocCounted = true;
-
-    /// <summary>Records that the result of the top field is a page number that a table of contents drops.</summary>
-    public void MarkPageRefSuppressed() => _frames[_count - 1].PageRefSuppressed = true;
-
     /// <summary>Records that the link of every open field ended with the paragraph, so the end of the field has no link to close.</summary>
     public void ClearLinkMarks()
     {
@@ -208,14 +202,10 @@ internal sealed class FieldStack : IDisposable
     public FieldEnd PopTo(int index)
     {
         int links = 0;
-        int tocs = 0;
-        int pageRefs = 0;
         while (_count > index && _count > _floor)
         {
             ref Frame top = ref _frames[_count - 1];
             links += top.LinkOpened ? 1 : 0;
-            tocs += top.TocCounted ? 1 : 0;
-            pageRefs += top.PageRefSuppressed ? 1 : 0;
             if (!top.InResult)
             {
                 _instructionFrames--;
@@ -224,7 +214,7 @@ internal sealed class FieldStack : IDisposable
             _count--;
         }
 
-        return new FieldEnd(links, tocs, pageRefs);
+        return new FieldEnd(links);
     }
 
     /// <summary>
@@ -286,25 +276,13 @@ internal sealed class FieldStack : IDisposable
         }
 
         ReadOnlySpan<byte> word = instruction[start..end];
-        if (Ascii.EqualsIgnoreCase(word, "HYPERLINK"u8))
-        {
-            return FieldKind.Hyperlink;
-        }
-
-        if (Ascii.EqualsIgnoreCase(word, "TOC"u8))
-        {
-            return FieldKind.Toc;
-        }
-
-        return Ascii.EqualsIgnoreCase(word, "PAGEREF"u8) ? FieldKind.PageRef : FieldKind.Other;
+        return Ascii.EqualsIgnoreCase(word, "HYPERLINK"u8) ? FieldKind.Hyperlink : FieldKind.Other;
     }
 
     /// <summary>What closing fields leaves for the caller to undo.</summary>
     /// <param name="Links">The number of closed fields that had a link open.</param>
-    /// <param name="Tocs">The number of closed fields that started a table of contents.</param>
-    /// <param name="PageRefs">The number of closed fields whose result a table of contents dropped.</param>
     [StructLayout(LayoutKind.Auto)]
-    internal readonly record struct FieldEnd(int Links, int Tocs, int PageRefs);
+    internal readonly record struct FieldEnd(int Links);
 
     [StructLayout(LayoutKind.Auto)]
     private struct Frame
@@ -313,8 +291,6 @@ internal sealed class FieldStack : IDisposable
         public bool InResult;
         public bool IsCut;
         public bool LinkOpened;
-        public bool TocCounted;
-        public bool PageRefSuppressed;
         public int InstructionStart;
         public int InstructionLength;
         public int BeginParagraph;

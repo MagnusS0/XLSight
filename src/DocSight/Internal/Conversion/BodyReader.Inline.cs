@@ -12,21 +12,13 @@ internal sealed partial class BodyReader
 
     private readonly FieldStack _fields = new();
     private readonly ControlState[] _controls = new ControlState[OoxmlReader.MaxElementDepth + 1];
-    private StringBuilder? _tocOurs;
-    private StringBuilder? _tocAnydoc;
     private StringBuilder? _checkboxGlyph;
 
     private byte[] _destination;
     private int _controlTop;
 
     // How many enclosing constructs hide the text they contain. Each one counts separately because each reports a different rule.
-    private int _placeholderDepth;
     private int _checkboxDepth;
-
-
-    // Table of contents (MD-SPC-07): the fields and content controls that are open, and the page numbers inside them that are dropped.
-    private int _tocDepth;
-    private int _pageRefDepth;
 
     // A link that a HYPERLINK field opened is open in the paragraph buffer.
     private bool _fieldLinkOpen;
@@ -46,7 +38,7 @@ internal sealed partial class BodyReader
     private bool _legacyDefault;
 
     private bool LinkAllowed() =>
-        !_buffer.LinkOpen && _tocDepth == 0 && _placeholderDepth == 0 && _checkboxDepth == 0 && _deletedRows == 0 && _pageRefDepth == 0 && !_fields.InInstruction;
+        !_buffer.LinkOpen && _checkboxDepth == 0 && _deletedRows == 0 && !_fields.InInstruction;
 
     // ---- Links ----
 
@@ -209,15 +201,6 @@ internal sealed partial class BodyReader
             case FieldKind.Hyperlink:
                 OpenFieldLink();
                 break;
-            case FieldKind.Toc:
-                _tocDepth++;
-                _fields.MarkToc();
-                break;
-            case FieldKind.PageRef when _tocDepth > 0:
-                // Inside a table of contents the page number is not part of the entry (MD-SPC-07).
-                _pageRefDepth++;
-                _fields.MarkPageRefSuppressed();
-                break;
         }
     }
 
@@ -249,9 +232,6 @@ internal sealed partial class BodyReader
             CloseLink();
             _fieldLinkOpen = false;
         }
-
-        _tocDepth -= end.Tocs;
-        _pageRefDepth -= end.PageRefs;
     }
 
     private void BeginSimpleField(int depth)
@@ -278,7 +258,7 @@ internal sealed partial class BodyReader
         byte flags = 0;
         if (control.HasCheckbox)
         {
-            if (_placeholderDepth == 0 && _deletedRows == 0 && _checkboxDepth == 0 && _pageRefDepth == 0 && !_fields.InInstruction)
+            if (_deletedRows == 0 && _checkboxDepth == 0 && !_fields.InInstruction)
             {
                 control.CheckboxShown = true;
                 _checkboxGlyph?.Clear();
@@ -294,18 +274,6 @@ internal sealed partial class BodyReader
 
             _checkboxDepth++;
             flags |= FlagCheckbox;
-        }
-
-        if (control.Placeholder)
-        {
-            _placeholderDepth++;
-            flags |= FlagPlaceholder;
-        }
-
-        if (control.IsToc)
-        {
-            _tocDepth++;
-            flags |= FlagToc;
         }
 
         _depthFlags[depth] |= flags;
@@ -327,15 +295,6 @@ internal sealed partial class BodyReader
             ReportCheckbox(in _controls[_controlTop - 1]);
         }
 
-        if ((flags & FlagPlaceholder) != 0)
-        {
-            _placeholderDepth--;
-        }
-
-        if ((flags & FlagToc) != 0)
-        {
-            _tocDepth--;
-        }
     }
 
     // anydoc writes the glyph of the control as text. DocSight writes the state (MD-SPC-03).
@@ -399,7 +358,7 @@ internal sealed partial class BodyReader
     private void EmitLegacyCheckbox()
     {
         EnsureRun();
-        if (_run.Value.IsHidden || _placeholderDepth > 0 || _deletedRows > 0 || _checkboxDepth > 0 || _pageRefDepth > 0 || _fields.InInstructionBelowTop)
+        if (_run.Value.IsHidden || _deletedRows > 0 || _checkboxDepth > 0 || _fields.InInstructionBelowTop)
         {
             return;
         }
@@ -425,7 +384,7 @@ internal sealed partial class BodyReader
         }
 
         // An anchor in text that is not shown is dropped with the text. A probe keeps no anchors and passes no name.
-        if (_probe || _placeholderDepth > 0 || _checkboxDepth > 0 || _deletedRows > 0 || _pageRefDepth > 0 || _fields.InInstruction)
+        if (_probe || _checkboxDepth > 0 || _deletedRows > 0 || _fields.InInstruction)
         {
             return;
         }
@@ -452,10 +411,8 @@ internal sealed partial class BodyReader
     [StructLayout(LayoutKind.Auto)]
     private struct ControlState
     {
-        public bool Placeholder;
         public bool HasCheckbox;
         public bool Checked;
-        public bool IsToc;
         public bool CheckboxShown;
     }
 }

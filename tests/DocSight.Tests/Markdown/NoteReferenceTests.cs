@@ -173,12 +173,12 @@ public sealed class NoteReferenceTests
     }
 
     [Fact]
-    public void MD_SPC_02_ReferenceInAPlaceholderIsDropped()
+    public void MD_SPC_02_ReferenceInAPlaceholderIsKept()
     {
         string body = P(R("a")) + P(Sdt("<w:showingPlcHdr/>", R("hint") + FootnoteRef(1)));
         byte[] docx = DocxWithNotes(body, Footnotes(TextNote(1, "gone")));
 
-        Assert.Equal("a\n", Convert(docx));
+        Assert.Equal("a\n\nhint[^1]\n\n[^1]: gone\n", Convert(docx));
     }
 
     [Fact]

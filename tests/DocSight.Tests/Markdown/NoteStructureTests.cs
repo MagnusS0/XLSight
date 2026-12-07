@@ -372,15 +372,15 @@ public sealed class NoteStructureTests
     }
 
     [Fact]
-    public void MD_SPC_02_ReferenceInAPlaceholderBoxIsDroppedWithItsNote()
+    public void MD_SPC_02_ReferenceInAPlaceholderIsKeptWithItsNoteAndIsNotReported()
     {
         string placeholder = Sdt("<w:showingPlcHdr/>", P(R("Click here"), FootnoteRef(1)));
         byte[] docx = DocxWithNotes(P(R("a")) + placeholder, Footnotes(TextNote(1, "placeholder note")));
 
         (string markdown, string[] lines) = WithSidecar(docx);
 
-        Assert.DoesNotContain("[^", markdown, StringComparison.Ordinal);
-        Assert.Contains(lines, static l => l.Contains("\"rule\":\"MD-SPC-02\"", StringComparison.Ordinal) && l.Contains("\"feature\":\"footnote_refs\",\"delta\":-1", StringComparison.Ordinal));
+        Assert.Contains("[^1]: placeholder note", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain(lines, static l => l.Contains("\"rule\":\"MD-SPC-02\"", StringComparison.Ordinal));
     }
 
     [Fact]

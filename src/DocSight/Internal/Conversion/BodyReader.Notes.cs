@@ -156,12 +156,10 @@ internal sealed partial class BodyReader
         return Mode.Note;
     }
 
-    // A note starts with no open field, no table of contents and no paragraph of the note before it (MD-SPC-05).
+    // A note starts with no open field and no paragraph of the note before it (MD-SPC-05).
     private void BeginNoteState()
     {
         _fields.Reset();
-        _tocDepth = 0;
-        _pageRefDepth = 0;
         _rubyBaseDepth = 0;
         _fieldLinkOpen = false;
         _pendingCheckbox = -1;

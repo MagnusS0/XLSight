@@ -73,8 +73,6 @@ internal sealed partial class BodyReader
     {
         RecorderScratch scratch = _scratches![story] ??= new RecorderScratch();
         _insertions = scratch.Insertions;
-        _tocOurs = scratch.TocOurs;
-        _tocAnydoc = scratch.TocAnydoc;
         _checkboxGlyph = scratch.CheckboxGlyph;
         _snippet = scratch.Snippet;
     }
@@ -94,12 +92,6 @@ internal sealed partial class BodyReader
         if (_run.Value.IsHidden)
         {
             rule = "MD-DOC-05";
-            return false;
-        }
-
-        if (_placeholderDepth > 0)
-        {
-            rule = "MD-SPC-02";
             return false;
         }
 
@@ -171,8 +163,6 @@ internal sealed partial class BodyReader
             Paragraph = _para,
             Run = _run,
             Fields = _fields.PushStory(),
-            TocDepth = _tocDepth,
-            PageRefDepth = _pageRefDepth,
             CheckboxDepth = _checkboxDepth,
             RubyBaseDepth = _rubyBaseDepth,
             FieldLinkOpen = _fieldLinkOpen,
@@ -214,8 +204,6 @@ internal sealed partial class BodyReader
     // The state that a story starts with, and that the anchor paragraph keeps in its frame (2.3 of the design).
     private void ClearStoryBarrierState()
     {
-        _tocDepth = 0;
-        _pageRefDepth = 0;
         _checkboxDepth = 0;
         _rubyBaseDepth = 0;
         _fieldLinkOpen = false;
@@ -243,8 +231,6 @@ internal sealed partial class BodyReader
         FlushHeldParagraphs();
         _pendingAnchors.Clear();
         _fields.PopStory(frame.Fields);
-        _tocDepth = frame.TocDepth;
-        _pageRefDepth = frame.PageRefDepth;
         _checkboxDepth = frame.CheckboxDepth;
         _rubyBaseDepth = frame.RubyBaseDepth;
         _fieldLinkOpen = frame.FieldLinkOpen;

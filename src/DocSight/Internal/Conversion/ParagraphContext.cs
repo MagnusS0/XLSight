@@ -62,9 +62,6 @@ internal struct ParagraphContext
     /// <summary>Recorder state: the paragraph has visible text.</summary>
     public bool Visible;
 
-    /// <summary>Recorder state: the paragraph holds only page numbers of a table of contents entry that were dropped.</summary>
-    public bool TocDropped;
-
     /// <summary>Recorder state: hard breaks since the last text, whether text came before them, and the splits they cause in anydoc.</summary>
     public int BreakRun, BreakSplits;
 
@@ -113,7 +110,6 @@ internal struct ParagraphContext
         NumberingResolved = false;
         Visible = false;
         MarkDeleted = false;
-        TocDropped = false;
         KindSpent = false;
         SplitDone = false;
         EmptyBoxSplit = false;

@@ -81,7 +81,7 @@ public sealed class BodyReaderBindTests
     [Fact]
     public void Bind_ToASecondPart_ReadsItLikeANewReaderWhenTheFirstPartLeftStateOpen()
     {
-        // The first part ends inside a table of contents field with a held paragraph before it, an open placeholder control and a link.
+        // The first part ends inside a table of contents field with a held paragraph before it, an open content control and a link.
         string first =
             PT("first")
             + PWith("<w:rPr><w:del w:id=\"1\" w:author=\"a\"/></w:rPr>", R("held"))
@@ -132,8 +132,6 @@ public sealed class BodyReaderBindTests
         ["_linksCounted"] = "document (recorder: the links that named a bookmark since the last block was written)",
         ["_maxLinkTargets"] = "document (the cap of the table)",
         ["_snippet"] = "story (recorder scratch of the current story)",
-        ["_tocOurs"] = "story (recorder scratch of the current story, cleared at each paragraph)",
-        ["_tocAnydoc"] = "story (recorder scratch of the current story, cleared at each paragraph)",
         ["_insertions"] = "story (recorder scratch of the current story, cleared at each paragraph)",
         ["_checkboxGlyph"] = "story (recorder scratch of the current story)",
         ["_scratches"] = "document (recorder scratch, one set for each story depth)",
@@ -176,10 +174,7 @@ public sealed class BodyReaderBindTests
 
         // Story-level: a story that starts inside a paragraph saves or isolates these.
         ["_fields"] = "story (isolated by a floor)",
-        ["_tocDepth"] = "story (saved, zero inside)",
-        ["_pageRefDepth"] = "story (saved, zero inside)",
         ["_rubyBaseDepth"] = "story (saved, zero inside)",
-        ["_placeholderDepth"] = "story (inherited)",
         ["_checkboxDepth"] = "story (inherited)",
         ["_deletedRows"] = "story (inherited)",
         ["_wrappedRows"] = "story (inherited)",

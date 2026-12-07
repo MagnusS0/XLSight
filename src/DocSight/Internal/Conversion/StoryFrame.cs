@@ -43,7 +43,7 @@ internal struct StoryFrame
     public FieldStack.Mark Fields;
 
     /// <summary>The depth counters of the anchor paragraph. They are zero inside the story.</summary>
-    public int TocDepth, PageRefDepth, CheckboxDepth, RubyBaseDepth;
+    public int CheckboxDepth, RubyBaseDepth;
 
     /// <summary>A link that a field opened is open in the anchor paragraph. The story starts with no such link.</summary>
     public bool FieldLinkOpen;

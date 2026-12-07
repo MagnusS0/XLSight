@@ -43,37 +43,47 @@ public sealed class ContentControlTests
     }
 
     [Fact]
-    public void MD_SPC_02_PlaceholderTextIsDropped()
+    public void MD_SPC_02_InlinePlaceholderControlKeepsItsText()
     {
         string body = P(R("Name: "), Sdt("<w:showingPlcHdr/>", R("Click here to enter text."))) + PT("next");
 
-        Assert.Equal("Name:\n\nnext\n", Convert(body));
+        Assert.Equal("Name: Click here to enter text.\n\nnext\n", Convert(body));
     }
 
     [Fact]
-    public void MD_SPC_02_ParagraphThatHoldsOnlyAPlaceholderProducesNoOutput()
+    public void MD_SPC_02_BlockPlaceholderControlKeepsItsParagraph()
     {
-        Assert.Equal("after\n", Convert(Sdt("<w:showingPlcHdr/>", PT("Choose an item.")) + PT("after")));
+        Assert.Equal("Choose an item.\n\nafter\n", Convert(Sdt("<w:showingPlcHdr/>", PT("Choose an item.")) + PT("after")));
     }
 
     [Fact]
-    public void MD_SPC_02_PlaceholderFlagFalseKeepsTheContent()
+    public void MD_SPC_02_CellPlaceholderControlKeepsItsText()
     {
-        Assert.Equal("kept\n", Convert(P(Sdt("<w:showingPlcHdr w:val=\"0\"/>", R("kept")))));
+        string table = "<w:tbl><w:tr>" + Sdt("<w:showingPlcHdr/>", "<w:tc>" + PT("Pick a date.") + "</w:tc>") + "</w:tr></w:tbl>";
+
+        Assert.Equal("Pick a date.\n", Convert(table));
     }
 
     [Fact]
-    public void MD_SPC_02_ContentAfterThePlaceholderControlIsKept()
+    public void MD_SPC_02_PlaceholderControlKeepsTheFormattingOfItsRuns()
     {
-        Assert.Equal("a b\n", Convert(P(R("a "), Sdt("<w:showingPlcHdr/>", R("gone")), R("b"))));
+        Assert.Equal("a **hint** b\n", Convert(P(R("a "), Sdt("<w:showingPlcHdr/>", R("hint", "<w:b/>")), R(" b"))));
+    }
+
+    [Theory]
+    [InlineData("<w:showingPlcHdr w:val=\"0\"/>")]
+    [InlineData("<w:alias w:val=\"x\"/>")]
+    public void MD_SPC_02_FilledInControlKeepsItsContent(string properties)
+    {
+        Assert.Equal("kept\n", Convert(P(Sdt(properties, R("kept")))));
     }
 
     [Fact]
-    public void MD_SPC_02_PlaceholderDropIsReportedInTheSidecar()
+    public void MD_SPC_02_PlaceholderControlIsNotReportedInTheSidecar()
     {
         (_, string[] sidecar) = ConvertWithDeviations(P(R("Name "), Sdt("<w:showingPlcHdr/>", R("Click here"))));
 
-        Assert.Contains(sidecar, static line => line.Contains("\"MD-SPC-02\"", StringComparison.Ordinal) && line.Contains("Click here", StringComparison.Ordinal));
+        Assert.Empty(sidecar);
     }
 
     [Theory]

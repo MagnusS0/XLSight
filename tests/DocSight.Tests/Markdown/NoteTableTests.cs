@@ -76,9 +76,9 @@ public sealed class NoteTableTests
     }
 
     [Fact]
-    public void MD_NOTE_02_NoteWithOnlyPlaceholderTextTakesNoRecord()
+    public void MD_NOTE_02_NoteWithOnlyPlaceholderTextTakesARecord()
     {
-        Assert.Empty(Footnotes(Note("1", P(Sdt("<w:showingPlcHdr/>", R("Click here to enter text"))))));
+        Assert.Single(Footnotes(Note("1", P(Sdt("<w:showingPlcHdr/>", R("Click here to enter text"))))));
     }
 
     [Fact]

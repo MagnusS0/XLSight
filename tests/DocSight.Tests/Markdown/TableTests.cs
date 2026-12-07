@@ -697,14 +697,14 @@ public sealed class TableTests
     }
 
     [Fact]
-    public void MD_SPC_02_ColumnThatHoldsOnlyPlaceholderTextIsTrimmedAndReportedAsCellsThatAnydocWrites()
+    public void MD_SPC_02_ColumnThatHoldsOnlyPlaceholderTextIsKept()
     {
         string placeholder = Tc(Sdt("<w:showingPlcHdr/>", PT("Click here to enter text.")));
 
         (string markdown, string[] sidecar) = ConvertWithDeviations(Table(Tr(Cell("a"), placeholder), Tr(Cell("c"), placeholder)));
 
-        Assert.Equal("| a |\n| --- |\n| c |\n", markdown);
-        Assert.Contains(sidecar, static line => line.Contains("\"rule\":\"MD-SPC-02\",\"kind\":\"structure\",\"feature\":\"table_cells\",\"delta\":-2", StringComparison.Ordinal));
+        Assert.Equal("|  |  |\n| --- | --- |\n| a | Click here to enter text. |\n| c | Click here to enter text. |\n", markdown);
+        Assert.Empty(sidecar);
     }
 
     // ---- Limits (MD-LIM-03) ----

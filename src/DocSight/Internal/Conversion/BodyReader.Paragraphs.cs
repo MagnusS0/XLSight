@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Numbering;
@@ -35,8 +34,6 @@ internal sealed partial class BodyReader
         }
 
         _para.Begin(++_serialCounter);
-        _tocOurs?.Clear();
-        _tocAnydoc?.Clear();
         _insertions?.Clear();
 
         // The text of a held paragraph stays. The paragraph that follows it takes its place (MD-SPC-04).
@@ -272,12 +269,6 @@ internal sealed partial class BodyReader
     {
         DeviationRecorder recorder = _recorder!;
         FlushGlue();
-        if (!_para.Visible && _para.TocDropped)
-        {
-            // An entry that is only a page number vanishes, with the paragraph that anydoc writes for it (MD-SPC-07).
-            recorder.Dropped("MD-SPC-07", Encoding.UTF8.GetBytes(_tocAnydoc!.ToString()));
-        }
-
         // A paragraph in a table or in a note is not a block of anydoc's output, so its loss does not change a block count.
         bool inTable = _tables.Depth > 0 || _root != StoryRoot.Document;
         recorder.EndParagraph(_para.Visible, inTable ? null : FeatureOf(_para.HeadingLevel));
@@ -288,15 +279,7 @@ internal sealed partial class BodyReader
         }
 
         ReportStoryDeviations(recorder, inTable);
-        if (_para.TocDropped)
-        {
-            // The entry below names the whole paragraph, characters that DocSight adds included.
-            _insertions!.Clear();
-        }
-        else
-        {
-            _insertions!.Report(_buffer.Text, recorder);
-        }
+        _insertions!.Report(_buffer.Text, recorder);
 
         if (_para.BreakSplits > 0 && !inTable && _para.HeadingLevel == 0 && ParagraphMarker is null)
         {
@@ -322,12 +305,6 @@ internal sealed partial class BodyReader
         }
 
         RecordTocEntryHeading(recorder, inTable, style);
-
-        if (_para.TocDropped)
-        {
-            // The page number of a table of contents entry is words that anydoc writes (MD-SPC-07).
-            recorder.Replaced("MD-SPC-07", _tocAnydoc!.ToString().Trim(), _tocOurs!.ToString().Trim());
-        }
     }
 
     // anydoc applies no default paragraph style, so what only that style gives a paragraph is missing in anydoc (MD-BLK-13).

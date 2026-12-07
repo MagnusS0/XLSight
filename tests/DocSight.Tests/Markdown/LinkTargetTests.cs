@@ -153,12 +153,12 @@ public sealed partial class LinkTargetTests
     }
 
     [Fact]
-    public void MD_LNK_04_LinkInATableOfContentsDoesNotCount()
+    public void MD_LNK_04_LinkInATableOfContentsCountsAndAnchorsTheHeadingAfterIt()
     {
         string entry = P(Field("HYPERLINK \\l \"_Toc9\"", R("Entry"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc9 \\h", R("8"))));
         string body = "<w:p>" + FldBegin + FldInstr("TOC \\o \"1-3\"") + FldSeparate + "</w:p>" + entry + "<w:p>" + FldEnd + "</w:p>" + P(Mark("_Toc9"), R("Head"));
 
-        Assert.Equal("Entry\n\nHead\n", Convert(body));
+        Assert.Equal("[Entry 8](#_Toc9)\n\n<a id=\"_Toc9\"></a>Head\n", Convert(body));
     }
 
     // ---- Notes ----

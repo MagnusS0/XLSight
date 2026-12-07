@@ -126,7 +126,7 @@ public sealed class FieldTests
     }
 
     [Fact]
-    public void MD_SPC_07_TableOfContentsEntriesAreTextWithoutPageNumbersOrLinks()
+    public void MD_SPC_07_TableOfContentsEntriesAreInternalLinksThatEndWithThePageNumber()
     {
         string entry1 = P(Link("rId1", R("Introduction"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc1 \\h", R("3"))));
         string entry2 = P(Link("rId2", R("Scope"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc2 \\h", R("5"))));
@@ -134,16 +134,16 @@ public sealed class FieldTests
 
         string markdown = Convert(Docx(body, relationships: HyperlinkRelationships(("rId1", "#_Toc1"), ("rId2", "#_Toc2"))));
 
-        Assert.Equal("Introduction\n\nScope\n\nBody\n", markdown);
+        Assert.Equal("[Introduction 3](#_Toc1)\n\n[Scope 5](#_Toc2)\n\nBody\n", markdown);
     }
 
     [Fact]
-    public void MD_SPC_07_HyperlinkFieldInsideATableOfContentsKeepsOnlyItsText()
+    public void MD_SPC_07_HyperlinkFieldInsideATableOfContentsIsAnInternalLinkWithThePageNumber()
     {
         string entry = P(Field("HYPERLINK \\l \"_Toc9\"", R("Entry"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc9 \\h", R("8"))));
         string body = "<w:p>" + FldBegin + FldInstr("TOC \\o \"1-3\"") + FldSeparate + "</w:p>" + entry + "<w:p>" + FldEnd + "</w:p>";
 
-        Assert.Equal("Entry\n", Convert(body));
+        Assert.Equal("[Entry 8](#_Toc9)\n", Convert(body));
     }
 
     [Fact]
@@ -164,51 +164,35 @@ public sealed class FieldTests
     }
 
     [Fact]
-    public void MD_SPC_07_ContentControlOfTheTableOfContentsGalleryDropsPageNumbers()
+    public void MD_SPC_07_ContentControlOfTheTableOfContentsGalleryKeepsPageNumbers()
     {
         string entry = P(R("Overview"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc1 \\h", R("2")));
         string body = Sdt("<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/><w:docPartUnique/></w:docPartObj>", entry + entry);
 
-        Assert.Equal("Overview\n\nOverview\n", Convert(body));
+        Assert.Equal("Overview 2\n\nOverview 2\n", Convert(body));
     }
 
     [Fact]
-    public void MD_SPC_07_DroppedPageNumberIsReportedAsReplacedTextInTheSidecar()
+    public void MD_SPC_07_PageNumberInATableOfContentsEntryIsNotReportedInTheSidecar()
     {
         string entry = P(R("Overview"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc1 \\h", R("2")));
         string body = Sdt("<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/></w:docPartObj>", entry);
 
         (_, string[] sidecar) = ConvertWithDeviations(body);
 
-        string line = Assert.Single(sidecar);
-        Assert.Contains("\"kind\":\"replaced-text\"", line, StringComparison.Ordinal);
-        Assert.Contains("\"rule\":\"MD-SPC-07\"", line, StringComparison.Ordinal);
-        Assert.Contains("\"text\":\"Overview 2\"", line, StringComparison.Ordinal);
-        Assert.Contains("\"with\":\"Overview\"", line, StringComparison.Ordinal);
+        Assert.Empty(sidecar);
     }
 
     [Fact]
-    public void MD_SPC_07_EntryThatHoldsOnlyAPageNumberIsReportedAsADroppedParagraphInTheSidecar()
-    {
-        string body = Sdt("<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/></w:docPartObj>", P(Field("PAGEREF x", R("4"))));
-
-        (_, string[] sidecar) = ConvertWithDeviations(body);
-
-        string line = Assert.Single(sidecar);
-        Assert.Contains("\"kind\":\"dropped-text\"", line, StringComparison.Ordinal);
-        Assert.Contains("\"feature\":\"paragraphs\"", line, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_SPC_07_PageNumberOfAParagraphThatHoldsOnlyAPageNumberVanishes()
+    public void MD_SPC_07_EntryThatHoldsOnlyAPageNumberKeepsItsParagraph()
     {
         string body = Sdt("<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/></w:docPartObj>", P(Field("PAGEREF x", R("4")))) + PT("after");
 
-        Assert.Equal("after\n", Convert(body));
+        Assert.Equal("4\n\nafter\n", Convert(body));
     }
 
     [Fact]
-    public void MD_SPC_07_TableOfContentsFromTheCorpusPatternWithBookmarksAndHyperlinkFields()
+    public void MD_SPC_07_TableOfContentsFromTheCorpusPatternLinksToItsHeadingAndAnchorsIt()
     {
         // Word's own markup: a TOC field whose entries are HYPERLINK fields, each with a PAGEREF field and a bookmark on the heading.
         string entry(string name, string text, string page) =>
@@ -220,6 +204,6 @@ public sealed class FieldTests
         string body = entry("_Toc1", "Alpha", "1") + entry("_Toc2", "Beta", "2") + "<w:p>" + FldEnd + "</w:p>" + heading;
         string styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1"));
 
-        Assert.Equal("Alpha\n\nBeta\n\n# Alpha\n", Convert(body, styles));
+        Assert.Equal("[Alpha 1](#_Toc1)\n\n[Beta 2](#_Toc2)\n\n# <a id=\"_Toc1\"></a>Alpha\n", Convert(body, styles));
     }
 }

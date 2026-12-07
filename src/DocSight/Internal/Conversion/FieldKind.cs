@@ -8,10 +8,4 @@ internal enum FieldKind : byte
 
     /// <summary>A <c>HYPERLINK</c> field, which makes a link.</summary>
     Hyperlink,
-
-    /// <summary>A <c>TOC</c> field, whose result is a table of contents (MD-SPC-07).</summary>
-    Toc,
-
-    /// <summary>A <c>PAGEREF</c> field, whose result is a page number.</summary>
-    PageRef,
 }

@@ -13,12 +13,6 @@ internal sealed class RecorderScratch
     /// <summary>Gets the text that DocSight inserts in the paragraph.</summary>
     public TextInsertions Insertions { get; } = new();
 
-    /// <summary>Gets the words of a table of contents entry as DocSight writes them.</summary>
-    public StringBuilder TocOurs { get; } = new();
-
-    /// <summary>Gets the words of a table of contents entry as anydoc writes them.</summary>
-    public StringBuilder TocAnydoc { get; } = new();
-
     /// <summary>Gets the glyph of a check box control that DocSight replaces.</summary>
     public StringBuilder CheckboxGlyph { get; } = new();
 
