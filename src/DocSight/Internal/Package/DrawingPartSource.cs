@@ -32,9 +32,6 @@ internal sealed class DrawingPartSource : IDisposable
     /// <summary>Gets the number of drawings that the budget or a cap of the reader cut short, or that the spent budget left without a part.</summary>
     public int DroppedDrawings { get; private set; }
 
-    /// <summary>Gets a value indicating whether the open part stopped because the budget ended, not because the part ended.</summary>
-    public bool BudgetEnded => _part?.Source?.BudgetEnded == true;
-
     /// <summary>Gets the bytes of the budget that no drawing has been charged.</summary>
     public long Remaining { get; private set; }
 
@@ -82,12 +79,13 @@ internal sealed class DrawingPartSource : IDisposable
 
     /// <summary>Closes the open part and charges the budget with the bytes that were inflated, and at least <see cref="MinimumCharge"/>.</summary>
     /// <param name="stoppedEarly">The reader stopped before the end of the part, because of a cap of its own.</param>
-    public void Close(bool stoppedEarly = false)
+    /// <returns><see langword="true"/> when the part stopped because the budget ended, not because the part ended.</returns>
+    public bool Close(bool stoppedEarly = false)
     {
         XmlPart? part = _part;
         if (part is null)
         {
-            return;
+            return false;
         }
 
         _part = null;
@@ -99,6 +97,7 @@ internal sealed class DrawingPartSource : IDisposable
         }
 
         part.Dispose();
+        return source.BudgetEnded;
     }
 
     /// <inheritdoc/>

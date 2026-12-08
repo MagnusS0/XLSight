@@ -78,7 +78,15 @@ internal sealed class OmmlLatexWriter : IDisposable
         switch (parent.Kind)
         {
             case OmmlKind.Walk or OmmlKind.Argument:
-                child.Kind = ns != NsClass.M ? (Chars(localName, stackalloc char[16]) is "del" or "moveFrom" or "rPr" or "pPr" ? OmmlKind.Skipped : OmmlKind.Walk) : KindOf(localName);
+                if (ns != NsClass.M)
+                {
+                    child.Kind = Chars(localName, stackalloc char[16]) is "del" or "moveFrom" or "rPr" or "pPr" ? OmmlKind.Skipped : OmmlKind.Walk;
+                }
+                else
+                {
+                    (child.Kind, child.Args) = Element(localName);
+                }
+
                 break;
             case OmmlKind.Run:
                 if (ns == NsClass.M && localName.SequenceEqual("t"u8))
@@ -232,25 +240,15 @@ internal sealed class OmmlLatexWriter : IDisposable
         "e" => E, "sub" => Sub, "sup" => Sup, "num" => Num, "den" => Den, "deg" => Deg, "fName" => FName, "lim" => Lim, _ => 0,
     };
 
-    private static int ArgsOf(OmmlKind kind) => kind switch
+    // The kind of an element of the namespace m, and the arguments that the structure takes. An unknown element is walked, and a property element is skipped.
+    private static (OmmlKind Kind, int Args) Element(ReadOnlySpan<byte> name) => Chars(name, stackalloc char[16]) switch
     {
-        OmmlKind.Fraction => Num | Den,
-        OmmlKind.Superscript => E | Sup,
-        OmmlKind.Subscript => E | Sub,
-        OmmlKind.SubSup or OmmlKind.PreScript or OmmlKind.Nary => E | Sub | Sup,
-        OmmlKind.Radical => E | Deg,
-        OmmlKind.Function => E | FName,
-        OmmlKind.LimLow or OmmlKind.LimUpp => E | Lim,
-        _ => E,
-    };
-
-    private static OmmlKind KindOf(ReadOnlySpan<byte> name) => Chars(name, stackalloc char[16]) switch
-    {
-        "r" => OmmlKind.Run, "t" => OmmlKind.Text, "f" => OmmlKind.Fraction, "sSup" => OmmlKind.Superscript, "sSub" => OmmlKind.Subscript,
-        "sSubSup" => OmmlKind.SubSup, "sPre" => OmmlKind.PreScript, "rad" => OmmlKind.Radical, "d" => OmmlKind.Delimited, "nary" => OmmlKind.Nary,
-        "func" => OmmlKind.Function, "acc" => OmmlKind.Accent, "bar" => OmmlKind.Bar, "borderBox" => OmmlKind.BorderBox, "box" or "phant" => OmmlKind.Phantom,
-        "groupChr" => OmmlKind.GroupChar, "limLow" => OmmlKind.LimLow, "limUpp" => OmmlKind.LimUpp, "m" => OmmlKind.Matrix, "eqArr" => OmmlKind.EqArray,
-        _ => name.EndsWith("Pr"u8) ? OmmlKind.Skipped : OmmlKind.Walk,
+        "r" => (OmmlKind.Run, 0), "t" => (OmmlKind.Text, 0), "f" => (OmmlKind.Fraction, Num | Den), "sSup" => (OmmlKind.Superscript, E | Sup),
+        "sSub" => (OmmlKind.Subscript, E | Sub), "sSubSup" => (OmmlKind.SubSup, E | Sub | Sup), "sPre" => (OmmlKind.PreScript, E | Sub | Sup),
+        "rad" => (OmmlKind.Radical, E | Deg), "d" => (OmmlKind.Delimited, 0), "nary" => (OmmlKind.Nary, E | Sub | Sup), "func" => (OmmlKind.Function, E | FName),
+        "acc" => (OmmlKind.Accent, E), "bar" => (OmmlKind.Bar, E), "borderBox" => (OmmlKind.BorderBox, E), "box" or "phant" => (OmmlKind.Phantom, E),
+        "groupChr" => (OmmlKind.GroupChar, E), "limLow" => (OmmlKind.LimLow, E | Lim), "limUpp" => (OmmlKind.LimUpp, E | Lim), "m" => (OmmlKind.Matrix, 0),
+        "eqArr" => (OmmlKind.EqArray, 0), _ => (name.EndsWith("Pr"u8) ? OmmlKind.Skipped : OmmlKind.Walk, 0),
     };
 
     private static int PropOf(ReadOnlySpan<byte> name) => Chars(name, stackalloc char[16]) switch
@@ -342,16 +340,16 @@ internal sealed class OmmlLatexWriter : IDisposable
             return;
         }
 
-        if (!parent.PrSeen && name.Length > 2 && name.EndsWith("Pr"u8) && KindOf(name[..^2]) == parent.Kind)
+        if (!parent.PrSeen && name.Length > 2 && name.EndsWith("Pr"u8) && Element(name[..^2]).Kind == parent.Kind)
         {
             parent.PrSeen = true;
             child.Kind = OmmlKind.Properties;
             return;
         }
 
-        int bit = parent.Kind >= OmmlKind.Fraction ? ArgBit(name) : 0;
+        int bit = ArgBit(name);
         int slot = bit switch { E => 0, Sup or Den => 2, _ => 1 };
-        if ((ArgsOf(parent.Kind) & bit) == 0 || parent.Segs[slot].Present)
+        if ((parent.Args & bit) == 0 || parent.Segs[slot].Present)
         {
             return;
         }
@@ -686,6 +684,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         public OmmlKind Kind;
         public MathMode Mode;
         public byte Slot;
+        public int Args;
         public bool AfterMacroAtStart;
         public bool PrSeen;
         public int Start;

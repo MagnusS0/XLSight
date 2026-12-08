@@ -212,15 +212,6 @@ internal sealed partial class BodyReader
     private const int Ignore = -1;
     private const int Drop = -2;
 
-    // Where the reader of a chart part is. A depth is -1 when its element is not open. Seen has the bits of the tx, cat and val of the series (1, 2, 4).
-    [StructLayout(LayoutKind.Auto)]
-    private struct ChartState
-    {
-        public int SerDepth, Column, Seen, Part, PartDepth, PtDepth, Index, Ordinal, ValueDepth, Slot, Owner;
-        public int AxisDepth, TitleDepth, TitleBase, ParaDepth, ParaStart;
-        public bool AxisSeen, TitleSeen, AxisTitleSeen, TitleBoth, ParaText, NameSeen;
-    }
-
     // Reads the chart part to its end, and then writes the title and the table. Nothing is written while it reads, so a damaged part, or one that the budget
     // cuts, writes nothing. A chart that has neither title nor table does not split its paragraph.
     private void WriteChart(int record)
@@ -236,7 +227,7 @@ internal sealed partial class BodyReader
         try
         {
             ReadChart(part, chart);
-            complete = _drawingParts?.BudgetEnded == false;
+            complete = true;
         }
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
         {
@@ -244,7 +235,7 @@ internal sealed partial class BodyReader
         }
         finally
         {
-            _drawingParts?.Close();
+            complete &= !_drawingParts!.Close();
         }
 
         ReadOnlySpan<byte> title = ChartTitle(chart, 0);
@@ -327,99 +318,98 @@ internal sealed partial class BodyReader
 
     private void ReadChart(OoxmlReader part, ChartBuffer chart)
     {
-        var state = new ChartState { SerDepth = -1, PartDepth = -1, PtDepth = -1, ValueDepth = -1, AxisDepth = -1, TitleDepth = -1, ParaDepth = -1, Owner = -1 };
         while (part.Read() && !Stopped)
         {
             switch (part.Kind)
             {
                 case OoxmlEventKind.Start when part.Namespace is NsClass.Chart or NsClass.A:
-                    StartChartElement(part, chart, ref state);
+                    StartChartElement(part, chart);
                     break;
-                case OoxmlEventKind.Text when state.ValueDepth >= 0 || state.TitleDepth >= 0:
-                    StoreChartText(_cleaner.Clean(part.Text, part.IsCData), chart, in state);
-                    state.ParaText |= state.ParaDepth >= 0 && HasNonWhiteSpace(part.Text);
+                case OoxmlEventKind.Text when chart.ValueDepth >= 0 || chart.TitleDepth >= 0:
+                    StoreChartText(_cleaner.Clean(part.Text, part.IsCData), chart);
+                    chart.ParaText |= chart.ParaDepth >= 0 && HasNonWhiteSpace(part.Text);
                     break;
                 case OoxmlEventKind.End:
-                    EndChartElement(part.Depth, chart, ref state);
+                    EndChartElement(part.Depth, chart);
                     break;
             }
         }
     }
 
-    private void StartChartElement(OoxmlReader part, ChartBuffer chart, ref ChartState s)
+    private void StartChartElement(OoxmlReader part, ChartBuffer chart)
     {
         int depth = part.Depth;
         ReadOnlySpan<byte> local = part.LocalName;
-        if (s.TitleDepth >= 0)
+        if (chart.TitleDepth >= 0)
         {
-            if (part.Namespace == NsClass.A && s.ParaDepth < 0 && Is(local, "p"u8))
+            if (part.Namespace == NsClass.A && chart.ParaDepth < 0 && Is(local, "p"u8))
             {
-                int slot = ChartBuffer.Title(s.TitleBase);
-                (s.ParaDepth, s.ParaStart, s.ParaText) = (depth, chart.Length(slot), false);
-                if (s.ParaStart > 0)
+                int slot = ChartBuffer.Title(chart.TitleBase);
+                (chart.ParaDepth, chart.ParaStart, chart.ParaText) = (depth, chart.Length(slot), false);
+                if (chart.ParaStart > 0)
                 {
                     chart.Store(slot, " "u8);
                 }
             }
         }
-        else if (part.Namespace != NsClass.Chart || s.ValueDepth >= 0)
+        else if (part.Namespace != NsClass.Chart || chart.ValueDepth >= 0)
         {
             return;
         }
         else if (Is(local, "title"u8))
         {
             // The first title of the part is the chart title. The title of the first category axis is the axis title. One title can be both.
-            bool first = !s.TitleSeen;
-            bool axis = s.AxisDepth >= 0 && depth == s.AxisDepth + 1 && !s.AxisTitleSeen;
+            bool first = !chart.TitleSeen;
+            bool axis = chart.AxisDepth >= 0 && depth == chart.AxisDepth + 1 && !chart.AxisTitleSeen;
             if (first || axis)
             {
-                (s.TitleDepth, s.TitleBase, s.TitleBoth) = (depth, first ? 0 : 2, first && axis);
-                s.TitleSeen = true;
-                s.AxisTitleSeen |= axis;
+                (chart.TitleDepth, chart.TitleBase, chart.TitleBoth) = (depth, first ? 0 : 2, first && axis);
+                chart.TitleSeen = true;
+                chart.AxisTitleSeen |= axis;
                 _cleaner.Reset();
             }
         }
-        else if (s.SerDepth >= 0)
+        else if (chart.SerDepth >= 0)
         {
-            StartSeriesElement(part, chart, ref s);
+            StartSeriesElement(part, chart);
         }
         else if (Is(local, "ser"u8))
         {
-            (s.SerDepth, s.Column, s.Seen, s.NameSeen) = (depth, chart.AddSeries(), 0, false);
+            (chart.SerDepth, chart.Column, chart.Seen, chart.NameSeen) = (depth, chart.AddSeries(), 0, false);
         }
-        else if (Is(local, "catAx"u8) && !s.AxisSeen)
+        else if (Is(local, "catAx"u8) && !chart.AxisSeen)
         {
-            (s.AxisSeen, s.AxisDepth) = (true, depth);
+            (chart.AxisSeen, chart.AxisDepth) = (true, depth);
         }
     }
 
     // Inside a series: its first tx, cat and val hold the name, the categories and the values. A point is a pt of a cat or a val, and its v is its text.
-    private void StartSeriesElement(OoxmlReader part, ChartBuffer chart, ref ChartState s)
+    private void StartSeriesElement(OoxmlReader part, ChartBuffer chart)
     {
         int depth = part.Depth;
         ReadOnlySpan<byte> local = part.LocalName;
-        if (s.PartDepth < 0)
+        if (chart.PartDepth < 0)
         {
             int kind = Is(local, "tx"u8) ? 1 : Is(local, "cat"u8) ? 2 : Is(local, "val"u8) ? 4 : 0;
-            if (depth == s.SerDepth + 1 && kind != 0 && (s.Seen & kind) == 0)
+            if (depth == chart.SerDepth + 1 && kind != 0 && (chart.Seen & kind) == 0)
             {
-                (s.PartDepth, s.Part, s.Ordinal) = (depth, kind, 0);
-                s.Seen |= kind;
+                (chart.PartDepth, chart.Part, chart.Ordinal) = (depth, kind, 0);
+                chart.Seen |= kind;
             }
         }
-        else if (s.Part != 1 && s.PtDepth < 0 && Is(local, "pt"u8))
+        else if (chart.Part != 1 && chart.PtDepth < 0 && Is(local, "pt"u8))
         {
-            (s.PtDepth, s.Index) = (depth, PointIndex(part, s.Ordinal++));
+            (chart.PtDepth, chart.Index) = (depth, PointIndex(part, chart.Ordinal++));
         }
-        else if (s.ValueDepth < 0 && Is(local, "v"u8) && (s.Part == 1 ? !s.NameSeen : s.PtDepth >= 0 && depth == s.PtDepth + 1))
+        else if (chart.ValueDepth < 0 && Is(local, "v"u8) && (chart.Part == 1 ? !chart.NameSeen : chart.PtDepth >= 0 && depth == chart.PtDepth + 1))
         {
-            s.NameSeen |= s.Part == 1;
-            s.Slot = s.Part == 1 ? SeriesSlot(s.Column, ChartBuffer.MaxRows) : PointSlot(chart, ref s);
-            s.ValueDepth = depth;
+            chart.NameSeen |= chart.Part == 1;
+            chart.Target = chart.Part == 1 ? SeriesSlot(chart.Column, ChartBuffer.MaxRows) : PointSlot(chart);
+            chart.ValueDepth = depth;
             _cleaner.Reset();
-            if (s.Slot >= 0 && !chart.Begin(s.Slot))
+            if (chart.Target >= 0 && !chart.Begin(chart.Target))
             {
-                s.Slot = Ignore;
+                chart.Target = Ignore;
             }
         }
     }
@@ -432,27 +422,27 @@ internal sealed partial class BodyReader
         && Utf8Parser.TryParse(raw, out int index, out int used) && used == raw.Length && index >= 0 ? index : ordinal;
 
     // The slot of a point. Only the first series with a category point gives the categories, and they give the rows. Rows beyond the cap are dropped.
-    private static int PointSlot(ChartBuffer chart, ref ChartState s)
+    private static int PointSlot(ChartBuffer chart)
     {
-        bool category = s.Part == 2;
+        bool category = chart.Part == 2;
         if (category)
         {
-            s.Owner = s.Owner < 0 ? s.Column : s.Owner;
-            if (s.Owner != s.Column)
+            chart.Owner = chart.Owner < 0 ? chart.Column : chart.Owner;
+            if (chart.Owner != chart.Column)
             {
                 return Ignore;
             }
 
-            chart.Rows = Math.Max(chart.Rows, (int)Math.Min((long)s.Index + 1, ChartBuffer.MaxRows));
+            chart.Rows = Math.Max(chart.Rows, (int)Math.Min((long)chart.Index + 1, ChartBuffer.MaxRows));
         }
 
-        return s.Index >= ChartBuffer.MaxRows ? Drop : SeriesSlot(category ? 0 : s.Column, s.Index);
+        return chart.Index >= ChartBuffer.MaxRows ? Drop : SeriesSlot(category ? 0 : chart.Column, chart.Index);
     }
 
     // Stores a chunk of text in the open slot, cut at the room of the slot. What the cut removes goes to the sidecar.
-    private void StoreChartText(ReadOnlySpan<byte> cleaned, ChartBuffer chart, in ChartState s)
+    private void StoreChartText(ReadOnlySpan<byte> cleaned, ChartBuffer chart)
     {
-        int slot = s.ValueDepth >= 0 ? s.Slot : ChartBuffer.Title(s.TitleBase + (s.ParaDepth >= 0 ? 0 : 1));
+        int slot = chart.ValueDepth >= 0 ? chart.Target : ChartBuffer.Title(chart.TitleBase + (chart.ParaDepth >= 0 ? 0 : 1));
         if (slot == Ignore)
         {
             return;
@@ -470,41 +460,41 @@ internal sealed partial class BodyReader
         }
     }
 
-    private static void EndChartElement(int depth, ChartBuffer chart, ref ChartState s)
+    private static void EndChartElement(int depth, ChartBuffer chart)
     {
-        if (depth == s.ValueDepth)
+        if (depth == chart.ValueDepth)
         {
-            s.ValueDepth = -1;
+            chart.ValueDepth = -1;
         }
-        else if (depth == s.PtDepth)
+        else if (depth == chart.PtDepth)
         {
-            s.PtDepth = -1;
+            chart.PtDepth = -1;
         }
-        else if (depth == s.PartDepth)
+        else if (depth == chart.PartDepth)
         {
-            s.PartDepth = -1;
+            chart.PartDepth = -1;
         }
-        else if (depth == s.SerDepth)
+        else if (depth == chart.SerDepth)
         {
-            s.SerDepth = -1;
+            chart.SerDepth = -1;
         }
-        else if (depth == s.AxisDepth)
+        else if (depth == chart.AxisDepth)
         {
-            s.AxisDepth = -1;
+            chart.AxisDepth = -1;
         }
-        else if (depth == s.ParaDepth)
+        else if (depth == chart.ParaDepth)
         {
             // A paragraph without text leaves no trace, not even its separator.
-            s.ParaDepth = -1;
-            if (!s.ParaText)
+            chart.ParaDepth = -1;
+            if (!chart.ParaText)
             {
-                chart.Cut(ChartBuffer.Title(s.TitleBase), s.ParaStart);
+                chart.Cut(ChartBuffer.Title(chart.TitleBase), chart.ParaStart);
             }
         }
-        else if (depth == s.TitleDepth)
+        else if (depth == chart.TitleDepth)
         {
-            s.TitleDepth = -1;
-            for (int i = 0; i < 2 && s.TitleBoth; i++)
+            chart.TitleDepth = -1;
+            for (int i = 0; i < 2 && chart.TitleBoth; i++)
             {
                 chart.Store(ChartBuffer.Title(2 + i), chart.Text(ChartBuffer.Title(i)));
             }

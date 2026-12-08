@@ -24,6 +24,12 @@ internal sealed class ChartBuffer : IDisposable
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Slot(int Offset, int Length);
 
+    // Where the reader of the part is (BodyReader.WriteChart). A depth is -1 when its element is not open. Seen has the bits of the tx, cat and val of the series (1, 2, 4).
+    // Each other field is set when its depth opens.
+    public int SerDepth, Column, Seen, Part, PartDepth, PtDepth, Index, Ordinal, ValueDepth, Target, Owner;
+    public int AxisDepth, TitleDepth, TitleBase, ParaDepth, ParaStart;
+    public bool AxisSeen, TitleSeen, AxisTitleSeen, TitleBoth, ParaText, NameSeen;
+
     private byte[] _text = ArrayPool<byte>.Shared.Rent(Capacity);
     private Slot[] _slots = ArrayPool<Slot>.Shared.Rent(CellSlots + TitleSlots);
     private int _used;
@@ -51,6 +57,8 @@ internal sealed class ChartBuffer : IDisposable
         _used = TitleSlots * MaxTitleBytes;
         Series = 0;
         Rows = 0;
+        (SerDepth, PartDepth, PtDepth, ValueDepth, AxisDepth, TitleDepth, ParaDepth, Owner) = (-1, -1, -1, -1, -1, -1, -1, -1);
+        AxisSeen = TitleSeen = AxisTitleSeen = false;
     }
 
     /// <returns>The column of the series, or -1 when the chart has <see cref="MaxSeries"/> series already.</returns>
