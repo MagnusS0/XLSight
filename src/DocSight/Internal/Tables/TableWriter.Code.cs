@@ -1,5 +1,5 @@
-using System.Text;
 using DocSight.Internal.Markdown;
+using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Tables;
 
@@ -115,18 +115,4 @@ internal sealed partial class TableWriter : ICodeSink
         SettleCellTally(index);
     }
 
-    private static ReadOnlySpan<byte> TrimWhiteSpace(ReadOnlySpan<byte> text)
-    {
-        while (!text.IsEmpty && System.Text.Rune.DecodeFromUtf8(text, out Rune first, out int consumed) == System.Buffers.OperationStatus.Done && Rune.IsWhiteSpace(first))
-        {
-            text = text[consumed..];
-        }
-
-        while (!text.IsEmpty && Rune.DecodeLastFromUtf8(text, out Rune last, out int consumed) == System.Buffers.OperationStatus.Done && Rune.IsWhiteSpace(last))
-        {
-            text = text[..^consumed];
-        }
-
-        return text;
-    }
 }

@@ -17,9 +17,7 @@ public sealed partial class LinkTargetTests
 {
     private static string Mark(string name, int id = 1) => BookmarkStart(name, id);
 
-    private static string Footnotes(params string[] notes) => NotesXml.Footnotes(Separators() + string.Concat(notes));
 
-    private static string Endnotes(params string[] notes) => NotesXml.Endnotes(Separators(endnote: true) + string.Concat(notes));
 
     [GeneratedRegex("<a id=\"(?<id>[^\"]*)\"></a>", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex AnchorPattern();
@@ -131,7 +129,7 @@ public sealed partial class LinkTargetTests
     [Fact]
     public void MD_LNK_04_LinkWithOnlyANoteReferenceDoesNotCount()
     {
-        byte[] docx = DocxWithNotes(P(BookmarkLink("n", FootnoteRef(1))) + P(Mark("n"), R("target")), Footnotes(TextNote(1, "note")));
+        byte[] docx = DocxWithNotes(P(BookmarkLink("n", FootnoteRef(1))) + P(Mark("n"), R("target")), SeparatedFootnotes(TextNote(1, "note")));
 
         Assert.Equal("[^1]\n\ntarget\n\n[^1]: note\n", Convert(docx));
     }
@@ -168,7 +166,7 @@ public sealed partial class LinkTargetTests
     {
         // The probe reads the notes before the body and records no link: the body bookmark gets no anchor, and the link in the note is text.
         string body = P(R("a "), Mark("bm"), R("b"), FootnoteRef(1));
-        byte[] docx = DocxWithNotes(body, Footnotes(Note("1", P(BookmarkLink("bm", R("go"))))));
+        byte[] docx = DocxWithNotes(body, SeparatedFootnotes(Note("1", P(BookmarkLink("bm", R("go"))))));
 
         Assert.Equal("a b[^1]\n\n[^1]: go\n", Convert(docx));
     }
@@ -176,7 +174,7 @@ public sealed partial class LinkTargetTests
     [Fact]
     public void MD_LNK_04_LinkInTheBodyToABookmarkInANoteWritesTheAnchorInTheDefinition()
     {
-        byte[] docx = DocxWithNotes(P(BookmarkLink("nb", R("see")), FootnoteRef(1)), Footnotes(Note("1", P(Mark("nb"), R("text")))));
+        byte[] docx = DocxWithNotes(P(BookmarkLink("nb", R("see")), FootnoteRef(1)), SeparatedFootnotes(Note("1", P(Mark("nb"), R("text")))));
 
         Assert.Equal("[see](#nb)[^1]\n\n[^1]: <a id=\"nb\"></a>text\n", Convert(docx));
     }
@@ -186,10 +184,10 @@ public sealed partial class LinkTargetTests
     {
         byte[] forward = DocxWithNotes(
             P(R("a"), FootnoteRef(1), FootnoteRef(2)),
-            Footnotes(Note("1", P(R("text "), BookmarkLink("late", R("l")))), Note("2", P(Mark("late"), R("target")))));
+            SeparatedFootnotes(Note("1", P(R("text "), BookmarkLink("late", R("l")))), Note("2", P(Mark("late"), R("target")))));
         byte[] backward = DocxWithNotes(
             P(R("a"), FootnoteRef(1), FootnoteRef(2)),
-            Footnotes(Note("1", P(Mark("early"), R("target"))), Note("2", P(BookmarkLink("early", R("l"))))));
+            SeparatedFootnotes(Note("1", P(Mark("early"), R("target"))), Note("2", P(BookmarkLink("early", R("l"))))));
 
         Assert.Equal("a[^1][^2]\n\n[^1]: text [l](#late)\n\n[^2]: <a id=\"late\"></a>target\n", Convert(forward));
         Assert.Equal("a[^1][^2]\n\n[^1]: target\n\n[^2]: l\n", Convert(backward));
@@ -203,8 +201,8 @@ public sealed partial class LinkTargetTests
         string body = P(R("a"), FootnoteRef(2, "<w:vanish/>"), EndnoteRef(1));
         byte[] docx = DocxWithNotes(
             body,
-            Footnotes(Note("2", P(R("dropped "), BookmarkLink("eb", R("l"))))),
-            Endnotes(Note("1", P(Mark("eb"), R("target")), endnote: true)));
+            SeparatedFootnotes(Note("2", P(R("dropped "), BookmarkLink("eb", R("l"))))),
+            SeparatedEndnotes(Note("1", P(Mark("eb"), R("target")), endnote: true)));
 
         (string withRecorder, _) = WithSidecar(docx);
 
@@ -436,7 +434,7 @@ public sealed partial class LinkTargetTests
     {
         byte[] docx = DocxWithNotes(
             P(BookmarkLink("nb", R("see")), FootnoteRef(1)),
-            Footnotes(Note("1", P(Mark("nb"), R("text")))));
+            SeparatedFootnotes(Note("1", P(Mark("nb"), R("text")))));
         using var sidecar = new MemoryStream();
         string recorded;
         using (var recorder = new DeviationRecorder(sidecar))

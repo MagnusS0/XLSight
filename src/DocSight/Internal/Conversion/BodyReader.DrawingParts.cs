@@ -5,6 +5,7 @@ using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
+using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
 

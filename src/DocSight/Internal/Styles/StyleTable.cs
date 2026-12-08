@@ -38,7 +38,6 @@ internal sealed class StyleTable
 
     // A raw id with entity references is decoded on the stack, so its raw form has a bound.
     private const int MaxRawIdBytes = 1024;
-    private const int MinIndexSize = 8;
 
     private readonly byte[] _arena;
     private readonly StyleRecord[] _records;
@@ -53,7 +52,7 @@ internal sealed class StyleTable
         DroppedCount = droppedCount;
         DefaultParagraphStyle = -1;
         DefaultCharacterStyle = -1;
-        _index = BuildIndex(arena, records);
+        _index = IdIndex.Build(arena, records);
         Link();
     }
 
@@ -147,7 +146,7 @@ internal sealed class StyleTable
 
         if (!Utf8XmlText.NeedsDecoding(rawId))
         {
-            return Lookup(_arena, _records, _index, rawId, out index);
+            return IdIndex.TryFind(_arena, _records, _index, rawId, out index);
         }
 
         if (rawId.Length > MaxRawIdBytes)
@@ -157,7 +156,7 @@ internal sealed class StyleTable
 
         Span<byte> decoded = stackalloc byte[MaxRawIdBytes];
         int length = Utf8XmlText.Decode(rawId, decoded);
-        return Lookup(_arena, _records, _index, decoded[..length], out index);
+        return IdIndex.TryFind(_arena, _records, _index, decoded[..length], out index);
     }
 
     /// <summary>Gets the index of the style that applies to a paragraph: the given style, or the default paragraph style when there is none.</summary>
@@ -249,77 +248,6 @@ internal sealed class StyleTable
         return new ResolvedRunProperties(effective, paragraphBase);
     }
 
-    private static bool Lookup(byte[] arena, StyleRecord[] records, int[] index, ReadOnlySpan<byte> id, out int found)
-    {
-        int mask = index.Length - 1;
-        for (int slot = (int)(Hash(id) & (uint)mask); ; slot = (slot + 1) & mask)
-        {
-            int entry = index[slot];
-            if (entry == 0)
-            {
-                found = -1;
-                return false;
-            }
-
-            ref readonly StyleRecord record = ref records[entry - 1];
-            if (arena.AsSpan(record.IdStart, record.IdLength).SequenceEqual(id))
-            {
-                found = entry - 1;
-                return true;
-            }
-        }
-    }
-
-    // FNV-1a. A document has at most a few thousand style ids, so a simple hash is enough.
-    private static uint Hash(ReadOnlySpan<byte> id)
-    {
-        uint hash = 2166136261;
-        foreach (byte b in id)
-        {
-            hash = (hash ^ b) * 16777619;
-        }
-
-        return hash;
-    }
-
-    // Open addressing with at most half the slots used. A slot holds a record index plus one, and
-    // zero means empty. A duplicate id is not indexed, so the first style wins.
-    private static int[] BuildIndex(byte[] arena, StyleRecord[] records)
-    {
-        int size = MinIndexSize;
-        while (size < records.Length * 2)
-        {
-            size *= 2;
-        }
-
-        int[] index = new int[size];
-        int mask = size - 1;
-        for (int i = 0; i < records.Length; i++)
-        {
-            ReadOnlySpan<byte> id = arena.AsSpan(records[i].IdStart, records[i].IdLength);
-            int slot = (int)(Hash(id) & (uint)mask);
-            bool duplicate = false;
-            while (index[slot] != 0)
-            {
-                ref readonly StyleRecord other = ref records[index[slot] - 1];
-                if (arena.AsSpan(other.IdStart, other.IdLength).SequenceEqual(id))
-                {
-                    duplicate = true;
-                    break;
-                }
-
-                slot = (slot + 1) & mask;
-            }
-
-            if (!duplicate)
-            {
-                index[slot] = i + 1;
-            }
-        }
-
-        return index;
-    }
-
     // Resolves every basedOn reference to an index, then folds each style's chain into its record.
     // The body pass does one lookup per style and never walks a chain.
     private void Link()
@@ -328,7 +256,7 @@ internal sealed class StyleTable
         {
             ref StyleRecord record = ref _records[i];
             record.BasedOn = record.BasedOnLength > 0
-                && Lookup(_arena, _records, _index, _arena.AsSpan(record.BasedOnStart, record.BasedOnLength), out int parent)
+                && IdIndex.TryFind(_arena, _records, _index, _arena.AsSpan(record.BasedOnStart, record.BasedOnLength), out int parent)
                     ? parent
                     : -1;
             if (record.IsDefault)

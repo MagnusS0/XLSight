@@ -1,5 +1,4 @@
 using System.Text;
-using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
 using static DocSight.Tests.TestSupport.NotesXml;
@@ -22,15 +21,6 @@ public sealed class CodeAbuseTests
         }
 
         return oneParagraph ? PWith(CodeTests.UseCode, text.ToString()) : text.ToString();
-    }
-
-    private static long Allocated(byte[] docx)
-    {
-        using var stream = new MemoryStream(docx);
-        var sink = new DiscardingWriter();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        DocxMarkdown.Convert(stream, sink);
-        return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
     [Theory]

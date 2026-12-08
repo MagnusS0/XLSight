@@ -1,6 +1,7 @@
 using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Tables;
 using DocSight.Internal.Xml;
+using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
 

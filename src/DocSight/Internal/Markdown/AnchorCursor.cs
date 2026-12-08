@@ -158,15 +158,6 @@ internal ref struct AnchorCursor
         return false;
     }
 
-    /// <summary>Writes the anchors that are left inside the current run of text.</summary>
-    public void WriteInsideRest(UnitBuffer unit)
-    {
-        while (_next < _marks.Length && _marks[_next].ItemIndex < _insideLimit && !Held(_marks[_next].Offset))
-        {
-            WriteMark(_marks[_next++], unit);
-        }
-    }
-
     /// <summary>Writes all anchors that are left.</summary>
     public void WriteAll(UnitBuffer unit)
     {

@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
+using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Markdown;
 
@@ -381,23 +382,6 @@ internal static class MarkdownEscaper
         }
 
         return IsAllWhiteSpace(text[end..]);
-    }
-
-    private static bool IsAllWhiteSpace(ReadOnlySpan<byte> text)
-    {
-        int position = 0;
-        while (position < text.Length)
-        {
-            Rune.DecodeFromUtf8(text[position..], out Rune rune, out int consumed);
-            if (!Rune.IsWhiteSpace(rune))
-            {
-                return false;
-            }
-
-            position += consumed;
-        }
-
-        return true;
     }
 
     // A line after a hard break that holds only '-', ':', '|', spaces and tabs, with a '-' and a '|' or a ':', would be the delimiter row of a table, with

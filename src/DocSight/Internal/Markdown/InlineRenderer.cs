@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Styles;
+using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Markdown;
 
@@ -1567,27 +1568,6 @@ internal sealed class InlineRenderer : IDisposable
         }
 
         _runs[count++] = new Run { Kind = RunKind.Text, Start = item.Start, Length = item.Length, Style = style, WhiteSpaceOnly = whiteSpaceOnly, FirstItem = index, EndItem = index + 1 };
-    }
-
-    private static bool IsAllWhiteSpace(ReadOnlySpan<byte> text) => IndexOfNonWhiteSpace(text) == text.Length;
-
-    private static ReadOnlySpan<byte> TrimStartWhiteSpace(ReadOnlySpan<byte> text) => text[IndexOfNonWhiteSpace(text)..];
-
-    private static int IndexOfNonWhiteSpace(ReadOnlySpan<byte> text)
-    {
-        int position = 0;
-        while (position < text.Length)
-        {
-            Rune.DecodeFromUtf8(text[position..], out Rune rune, out int consumed);
-            if (!Rune.IsWhiteSpace(rune))
-            {
-                break;
-            }
-
-            position += consumed;
-        }
-
-        return position;
     }
 
     private static int LastIndexOfNonWhiteSpaceEnd(ReadOnlySpan<byte> text)

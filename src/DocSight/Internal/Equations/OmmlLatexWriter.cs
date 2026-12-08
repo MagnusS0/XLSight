@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using DocSight.Internal.Xml;
 using static DocSight.Internal.Equations.LatexSymbols;
+using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Equations;
 
@@ -300,15 +301,6 @@ internal sealed class OmmlLatexWriter : IDisposable
         while (n > 0 && char.IsAsciiLetter((char)s[n - 1])) { n--; }
 
         return n > 0 && n < s.Length && s[n - 1] == '\\';
-    }
-
-    private static ReadOnlySpan<byte> TrimWhiteSpace(ReadOnlySpan<byte> s)
-    {
-        while (Rune.DecodeFromUtf8(s, out Rune r, out int n) == OperationStatus.Done && Rune.IsWhiteSpace(r)) { s = s[n..]; }
-
-        while (Rune.DecodeLastFromUtf8(s, out Rune r, out int n) == OperationStatus.Done && Rune.IsWhiteSpace(r)) { s = s[..^n]; }
-
-        return s;
     }
 
     private void Overflow()

@@ -16,9 +16,7 @@ public sealed class NoteInvarianceTests
 {
     private static readonly (string Id, string Target)[] s_links = [("rId1", "https://example.com/a")];
 
-    private static string Footnotes(params string[] notes) => NotesXml.Footnotes(Separators() + string.Concat(notes));
 
-    private static string Endnotes(params string[] notes) => NotesXml.Endnotes(Separators(endnote: true) + string.Concat(notes));
 
     private static readonly string s_numbering = NumberingXml.Part(NumberingXml.Abstract(0, NumberingXml.Levels()) + NumberingXml.Num(1, 0));
 
@@ -31,36 +29,36 @@ public sealed class NoteInvarianceTests
     {
         {
             P(R("plain "), FootnoteRef(2), R("(text) and "), EndnoteRef(1), R(" more ", "<w:b/>"), FootnoteRef(1)),
-            Footnotes(TextNote(1, "one"), Note("2", PT("two") + PT("two b") + P(R("c"), "<w:r><w:br/></w:r>", R("d")))),
-            Endnotes(TextNote(1, "end", endnote: true))
+            SeparatedFootnotes(TextNote(1, "one"), Note("2", PT("two") + PT("two b") + P(R("c"), "<w:r><w:br/></w:r>", R("d")))),
+            SeparatedEndnotes(TextNote(1, "end", endnote: true))
         },
         {
             P(Link("rId1", R("link "), FootnoteRef(1), R(" text")), FootnoteRef(2), R(": colon")) + Tbl.Table(Tbl.Row("h", "i"), Tbl.Tr(Tbl.Tc(P(R("cell"), FootnoteRef(3))), Tbl.Cell("x"))),
-            Footnotes(TextNote(1, "one"), TextNote(2, "two"), TextNote(3, "three")),
-            Endnotes()
+            SeparatedFootnotes(TextNote(1, "one"), TextNote(2, "two"), TextNote(3, "three")),
+            SeparatedEndnotes()
         },
         {
             PWith(NumberingXml.NumPr(1, 0), R("item"), FootnoteRef(1)) + PWith(NumberingXml.NumPr(1, 0), R("item two")),
-            Footnotes(Note("1", PWith(NumberingXml.NumPr(1, 0), R("note item")) + PWith(NumberingXml.NumPr(1, 0), R("note item two")) + PT("tail"))),
-            Endnotes(Note("1", PWith(NumberingXml.NumPr(1, 0), R("end item")), endnote: true))
+            SeparatedFootnotes(Note("1", PWith(NumberingXml.NumPr(1, 0), R("note item")) + PWith(NumberingXml.NumPr(1, 0), R("note item two")) + PT("tail"))),
+            SeparatedEndnotes(Note("1", PWith(NumberingXml.NumPr(1, 0), R("end item")), endnote: true))
         },
         {
             P(R("a "), FootnoteRef(1, "<w:vanish/>"), R("b "), FootnoteRef(2), FootnoteRef(9)),
-            Footnotes(TextNote(1, "suppressed only"), Note("2", P(R("see "), Link("rId7", R("link")), FootnoteRef(1))), BlankNote(3), Note("4", Hidden("hidden note"))),
-            Endnotes(TextNote(5, "unreferenced end", endnote: true))
+            SeparatedFootnotes(TextNote(1, "suppressed only"), Note("2", P(R("see "), Link("rId7", R("link")), FootnoteRef(1))), BlankNote(3), Note("4", Hidden("hidden note"))),
+            SeparatedEndnotes(TextNote(5, "unreferenced end", endnote: true))
         },
         {
             P(R("a"), FootnoteRef(1), FootnoteRef(2)) + Tbl.Table(Tbl.Row("h", "i"), Tbl.Tr(Tbl.Tc(P(R("cell"), FootnoteRef(3))), Tbl.Cell("x"))),
-            Footnotes(
+            SeparatedFootnotes(
                 Note("1", PT("intro") + Tbl.Table(Tbl.Row("h1", "h2"), Tbl.Row("a", "b"), Tbl.Row("c", "d")) + PWith(NumberingXml.NumPr(1, 0), R("item")) + PT("tail")),
                 Note("2", P(R("outer "), StoryHarness.Box(PT("in box") + Tbl.Table(Tbl.Row("p", "q")) + P(R("deep"), FootnoteRef(3))), R(" after"))),
                 TextNote(3, "inner")),
-            Endnotes(Note("1", Tbl.Table(Tbl.Tr(Tbl.Tc(PT("outer") + Tbl.Table(Tbl.Row("a", "b"))), Tbl.Cell("x"))), endnote: true))
+            SeparatedEndnotes(Note("1", Tbl.Table(Tbl.Tr(Tbl.Tc(PT("outer") + Tbl.Table(Tbl.Row("a", "b"))), Tbl.Cell("x"))), endnote: true))
         },
         {
             P(R(string.Join(' ', Enumerable.Repeat("long text", 150))), FootnoteRef(1), R(string.Join(' ', Enumerable.Repeat("(more) text", 100))), FootnoteRef(2)),
-            Footnotes(Note("1", PT(string.Join(' ', Enumerable.Repeat("note words", 200)))), TextNote(2, "short")),
-            Endnotes()
+            SeparatedFootnotes(Note("1", PT(string.Join(' ', Enumerable.Repeat("note words", 200)))), TextNote(2, "short")),
+            SeparatedEndnotes()
         },
     };
 

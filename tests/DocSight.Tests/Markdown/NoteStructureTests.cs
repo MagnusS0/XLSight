@@ -21,9 +21,7 @@ public sealed class NoteStructureTests
 
     private static readonly string s_styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1"));
 
-    private static string Footnotes(params string[] notes) => NotesXml.Footnotes(Separators() + string.Concat(notes));
 
-    private static string Endnotes(params string[] notes) => NotesXml.Endnotes(Separators(endnote: true) + string.Concat(notes));
 
     private static string Item(int numId, int level, string text) => PWith(NumberingXml.NumPr(numId, level), R(text));
 
@@ -33,7 +31,7 @@ public sealed class NoteStructureTests
 
     // The body is one paragraph that references the note with the given content.
     private static byte[] OneNote(string noteContent, string bodyBefore = "") =>
-        DocxWithNotes(bodyBefore + P(R("a"), FootnoteRef(1)), Footnotes(Note("1", noteContent)), numbering: s_numbering, styles: s_styles);
+        DocxWithNotes(bodyBefore + P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", noteContent)), numbering: s_numbering, styles: s_styles);
 
     private static string Convert(string noteContent, string bodyBefore = "", DocxLimits? limits = null) =>
         Md.Convert(OneNote(noteContent, bodyBefore), limits is null ? null : Options(limits));
@@ -74,8 +72,8 @@ public sealed class NoteStructureTests
         // One numbering instance is one counter for the body, the footnotes and the endnotes, in the order in which DocSight writes them.
         byte[] docx = DocxWithNotes(
             Ordered(0, "body one") + Ordered(0, "body two") + P(R("a"), FootnoteRef(1), EndnoteRef(1)),
-            Footnotes(Note("1", Ordered(0, "foot one") + Ordered(0, "foot two"))),
-            Endnotes(Note("1", Ordered(0, "end one"), endnote: true)),
+            SeparatedFootnotes(Note("1", Ordered(0, "foot one") + Ordered(0, "foot two"))),
+            SeparatedEndnotes(Note("1", Ordered(0, "end one"), endnote: true)),
             numbering: s_numbering);
 
         string markdown = Md.Convert(docx);
@@ -86,7 +84,7 @@ public sealed class NoteStructureTests
     [Fact]
     public void MD_LST_08_ListAtTheEndOfTheBodyDoesNotContinueIntoTheDefinition()
     {
-        byte[] docx = DocxWithNotes(Bullet(0, "body item") + P(R("a"), FootnoteRef(1)), Footnotes(Note("1", Bullet(0, "note item"))), numbering: s_numbering);
+        byte[] docx = DocxWithNotes(Bullet(0, "body item") + P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", Bullet(0, "note item"))), numbering: s_numbering);
 
         string markdown = Md.Convert(docx);
 
@@ -98,7 +96,7 @@ public sealed class NoteStructureTests
     {
         byte[] docx = DocxWithNotes(
             P(R("a"), FootnoteRef(1), FootnoteRef(2)),
-            Footnotes(Note("1", Bullet(0, "one")), Note("2", Bullet(0, "two"))),
+            SeparatedFootnotes(Note("1", Bullet(0, "one")), Note("2", Bullet(0, "two"))),
             numbering: s_numbering);
 
         string markdown = Md.Convert(docx);
@@ -265,7 +263,7 @@ public sealed class NoteStructureTests
     {
         byte[] docx = DocxWithNotes(
             P(R("a"), FootnoteRef(1), FootnoteRef(2)),
-            Footnotes(Note("1", P(R("one "), Box(PT("box one")))), Note("2", PT("two"))));
+            SeparatedFootnotes(Note("1", P(R("one "), Box(PT("box one")))), Note("2", PT("two"))));
 
         string markdown = Md.Convert(docx);
 
@@ -275,7 +273,7 @@ public sealed class NoteStructureTests
     [Fact]
     public void MD_NOTE_01_ReferenceToAnotherNoteInANoteGivesItsNumberWhenTheHostIsWritten()
     {
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", P(R("see"), FootnoteRef(2))), TextNote(2, "inner")));
+        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", P(R("see"), FootnoteRef(2))), TextNote(2, "inner")));
 
         string markdown = Md.Convert(docx);
 
@@ -288,7 +286,7 @@ public sealed class NoteStructureTests
         // The corpus has no such note, so this case is synthetic.
         byte[] docx = DocxWithNotes(
             P(R("a"), FootnoteRef(1)),
-            Footnotes(Note("1", P(R("outer "), Box(P(R("boxed"), FootnoteRef(2))))), TextNote(2, "inner")));
+            SeparatedFootnotes(Note("1", P(R("outer "), Box(P(R("boxed"), FootnoteRef(2))))), TextNote(2, "inner")));
 
         string markdown = Md.Convert(docx);
 
@@ -299,7 +297,7 @@ public sealed class NoteStructureTests
     public void MD_NOTE_01_NoteEarlierInTheFileThanItsHostIsNumberedWhenItIsWritten()
     {
         // Note 2 comes first in the file but only note 1 refers to it, so note 2 has no number when DocSight reaches it and takes the next one.
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(TextNote(2, "inner"), Note("1", P(R("see"), FootnoteRef(2)))));
+        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(TextNote(2, "inner"), Note("1", P(R("see"), FootnoteRef(2)))));
 
         string markdown = Md.Convert(docx);
 
@@ -313,7 +311,7 @@ public sealed class NoteStructureTests
     {
         byte[] docx = DocxWithNotes(
             Table(Tr(Tc(P(R("cell"), FootnoteRef(2))), Cell("x")), Row("p", "q")) + PT("after"),
-            Footnotes(TextNote(1, "first in file"), TextNote(2, "second in file")));
+            SeparatedFootnotes(TextNote(1, "first in file"), TextNote(2, "second in file")));
 
         string markdown = Md.Convert(docx);
 
@@ -328,7 +326,7 @@ public sealed class NoteStructureTests
         byte[] docx = DocxWithNotes(
             Table(Tr(Tc(PT("outer") + Table(Row("a", "b"), Tr(Tc(P(R("deep"), FootnoteRef(1))), Cell("d")))), Cell("x")), Row("p", "q"))
             + Table(Tr(Tc(P(R("layout"), FootnoteRef(2)) + PT("second")))),
-            Footnotes(TextNote(1, "one"), TextNote(2, "two")));
+            SeparatedFootnotes(TextNote(1, "one"), TextNote(2, "two")));
 
         string markdown = Md.Convert(docx);
 
@@ -342,7 +340,7 @@ public sealed class NoteStructureTests
     {
         byte[] docx = DocxWithNotes(
             Table(Tr(Tc(P(R("anchor "), Box(P(R("boxed"), FootnoteRef(1))))), Cell("x")), Row("p", "q")),
-            Footnotes(TextNote(1, "one")));
+            SeparatedFootnotes(TextNote(1, "one")));
 
         string markdown = Md.Convert(docx);
 
@@ -354,7 +352,7 @@ public sealed class NoteStructureTests
     [Fact]
     public void MD_DOC_05_ReferenceInASuppressedTextBoxIsDroppedAndSoIsItsNote()
     {
-        byte[] docx = DocxWithNotes(P(R("a"), HiddenBox(P(R("boxed"), FootnoteRef(1)))), Footnotes(TextNote(1, "only in the hidden box")));
+        byte[] docx = DocxWithNotes(P(R("a"), HiddenBox(P(R("boxed"), FootnoteRef(1)))), SeparatedFootnotes(TextNote(1, "only in the hidden box")));
 
         (string markdown, string[] lines) = WithSidecar(docx);
 
@@ -366,7 +364,7 @@ public sealed class NoteStructureTests
     [Fact]
     public void MD_DOC_05_ReferenceInASuppressedTextBoxAndAShownReferenceKeepTheNote()
     {
-        byte[] docx = DocxWithNotes(P(R("a"), HiddenBox(P(R("boxed"), FootnoteRef(1))), R(" b"), FootnoteRef(1)), Footnotes(TextNote(1, "kept")));
+        byte[] docx = DocxWithNotes(P(R("a"), HiddenBox(P(R("boxed"), FootnoteRef(1))), R(" b"), FootnoteRef(1)), SeparatedFootnotes(TextNote(1, "kept")));
 
         Assert.Equal("a b[^1]\n\n[^1]: kept\n", Md.Convert(docx));
     }
@@ -375,7 +373,7 @@ public sealed class NoteStructureTests
     public void MD_SPC_02_ReferenceInAPlaceholderIsKeptWithItsNoteAndIsNotReported()
     {
         string placeholder = Sdt("<w:showingPlcHdr/>", P(R("Click here"), FootnoteRef(1)));
-        byte[] docx = DocxWithNotes(P(R("a")) + placeholder, Footnotes(TextNote(1, "placeholder note")));
+        byte[] docx = DocxWithNotes(P(R("a")) + placeholder, SeparatedFootnotes(TextNote(1, "placeholder note")));
 
         (string markdown, string[] lines) = WithSidecar(docx);
 
@@ -388,7 +386,7 @@ public sealed class NoteStructureTests
     {
         byte[] docx = DocxWithNotes(
             Table(Row("keep", "x"), TrWith(DeletedRow, Tc(P(R("gone"), FootnoteRef(1))), Cell("y"))),
-            Footnotes(TextNote(1, "deleted row note")));
+            SeparatedFootnotes(TextNote(1, "deleted row note")));
 
         (string markdown, string[] lines) = WithSidecar(docx);
 
@@ -403,7 +401,7 @@ public sealed class NoteStructureTests
         // that nothing refers to, as anydoc writes it.
         byte[] docx = DocxWithNotes(
             P(R("a "), FldBegin, FldInstr("QUOTE x"), FootnoteRef(1), FldSeparate, R("result"), FldEnd),
-            Footnotes(TextNote(1, "note")));
+            SeparatedFootnotes(TextNote(1, "note")));
 
         (string markdown, string[] lines) = WithSidecar(docx);
 
@@ -414,7 +412,7 @@ public sealed class NoteStructureTests
     [Fact]
     public void MD_SPC_05_ReferenceInTheResultOfAFieldIsWritten()
     {
-        byte[] docx = DocxWithNotes(P(R("a "), FldBegin, FldInstr("QUOTE x"), FldSeparate, R("result"), FootnoteRef(1), FldEnd), Footnotes(TextNote(1, "note")));
+        byte[] docx = DocxWithNotes(P(R("a "), FldBegin, FldInstr("QUOTE x"), FldSeparate, R("result"), FootnoteRef(1), FldEnd), SeparatedFootnotes(TextNote(1, "note")));
 
         Assert.Equal("a result[^1]\n\n[^1]: note\n", Md.Convert(docx));
     }
@@ -425,7 +423,7 @@ public sealed class NoteStructureTests
         // The only reference to note 2 is in a hidden box in note 1. Note 1 is shown, note 2 never had a shown reference, so DocSight drops it.
         byte[] docx = DocxWithNotes(
             P(R("a"), FootnoteRef(1)),
-            Footnotes(Note("1", P(R("host "), HiddenBox(P(R("boxed"), FootnoteRef(2))))), TextNote(2, "hidden target")));
+            SeparatedFootnotes(Note("1", P(R("host "), HiddenBox(P(R("boxed"), FootnoteRef(2))))), TextNote(2, "hidden target")));
 
         string markdown = Md.Convert(docx);
 
@@ -439,7 +437,7 @@ public sealed class NoteStructureTests
     {
         // The picture has no description and no image source, so it writes nothing: the note shows nothing and is dropped with its references.
         string picture = "<w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>";
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", P(picture))));
+        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", P(picture))));
 
         Assert.Equal("a\n", Md.Convert(docx));
     }
@@ -451,7 +449,7 @@ public sealed class NoteStructureTests
 
     private static byte[] NoteWithTables() => DocxWithNotes(
         P(R("body text"), FootnoteRef(1)),
-        Footnotes(Note("1", PT("intro text" + Pad) + Table(Row("h1" + Pad, "h2"), Row("a", "b"), Row("c", "d")) + Bullet(0, "item" + Pad) + PT("tail text" + Pad))),
+        SeparatedFootnotes(Note("1", PT("intro text" + Pad) + Table(Row("h1" + Pad, "h2"), Row("a", "b"), Row("c", "d")) + Bullet(0, "item" + Pad) + PT("tail text" + Pad))),
         numbering: s_numbering);
 
     // The output at a limit is a prefix of the full output that ends at a flush unit, then a blank line and the notice. A row that is cut inside is
@@ -517,7 +515,7 @@ public sealed class NoteStructureTests
         DocxLimits small = new() { TableBufferRows = 2, TableBufferBytes = 300 };
         byte[] docx = DocxWithNotes(
             P(R("body"), FootnoteRef(1)),
-            Footnotes(Note("1", PT("intro" + Pad) + Table(2, Row("h1", "h2"), Row("1" + Pad, "a"), Row("2" + Pad, "b"), Row("3" + Pad, "c"), Row("4" + Pad, "d")) + PT("tail" + Pad))));
+            SeparatedFootnotes(Note("1", PT("intro" + Pad) + Table(2, Row("h1", "h2"), Row("1" + Pad, "a"), Row("2" + Pad, "b"), Row("3" + Pad, "c"), Row("4" + Pad, "d")) + PT("tail" + Pad))));
         string full = Encoding.UTF8.GetString(Run(docx, long.MaxValue, small).Bytes);
         var cuts = new HashSet<string>(StringComparer.Ordinal);
 
@@ -541,7 +539,7 @@ public sealed class NoteStructureTests
     [Fact]
     public void MD_DOC_08_RecorderChangesNothingForNotesWithStructure()
     {
-        string notes = Footnotes(
+        string notes = SeparatedFootnotes(
             Note("1", PT("intro") + Table(Row("h1", "h2"), Row("a", "b")) + Bullet(0, "x") + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head"))),
             Note("2", P(R("outer "), Box(PT("in box") + Ordered(0, "n")))),
             Note("3", Table(Tr(Tc(P(R("hidden"), "<w:r><w:rPr><w:vanish/></w:rPr><w:t>v</w:t></w:r>")), Cell("")))),

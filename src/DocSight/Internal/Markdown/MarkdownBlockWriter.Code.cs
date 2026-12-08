@@ -48,9 +48,6 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
     private int _codeAnydocBlocks;
     private int _codeDefaultParagraphs;
 
-    /// <summary>Gets a value indicating whether a code block is open.</summary>
-    public bool CodeOpen => _codeOpen;
-
     /// <summary>Renders the code of a table cell as a code span (MD-TBL-05). Line ends are spaces. The span stays valid until the next call.</summary>
     /// <param name="code">The content of the block, trimmed.</param>
     /// <returns>The span.</returns>

@@ -52,15 +52,6 @@ public sealed class AllocationTests
     private static byte[] Document(int paragraphs) =>
         Docx(Paragraphs(paragraphs), StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")), relationships: HyperlinkRelationships(("rId1", "https://example.com/a")));
 
-    private static long Allocated(byte[] docx)
-    {
-        using var stream = new MemoryStream(docx);
-        var sink = new DiscardingWriter();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        DocxMarkdown.Convert(stream, sink);
-        return GC.GetAllocatedBytesForCurrentThread() - before;
-    }
-
     // The smallest of a few runs. A collection that trims the shared array pool makes the next conversion allocate its buffers again, which adds
     // the size of those buffers to one run (the "long paragraph" test saw 168,320 against 37,224 bytes under load). That is GC timing, not a
     // per-conversion cost, and the minimum leaves it out without widening the bound.

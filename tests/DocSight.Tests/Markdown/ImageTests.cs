@@ -826,15 +826,6 @@ public sealed class ImageTests
         return Docx(body.ToString(), relationships: StandardRels());
     }
 
-    private static long Allocated(byte[] docx)
-    {
-        using var stream = new MemoryStream(docx);
-        var sink = new DiscardingWriter();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        DocxMarkdown.Convert(stream, sink);
-        return GC.GetAllocatedBytesForCurrentThread() - before;
-    }
-
     private static long Measured(byte[] docx)
     {
         long smallest = long.MaxValue;

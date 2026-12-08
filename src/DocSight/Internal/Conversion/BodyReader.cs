@@ -6,6 +6,7 @@ using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Tables;
 using DocSight.Internal.Xml;
+using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
 
@@ -1038,23 +1039,6 @@ internal sealed partial class BodyReader : IDisposable
                 return;
             }
         }
-    }
-
-    private static bool HasNonWhiteSpace(ReadOnlySpan<byte> text)
-    {
-        int position = 0;
-        while (position < text.Length)
-        {
-            Rune.DecodeFromUtf8(text[position..], out Rune rune, out int consumed);
-            if (!Rune.IsWhiteSpace(rune))
-            {
-                return true;
-            }
-
-            position += consumed;
-        }
-
-        return false;
     }
 
     private static bool IsAsciiWhiteSpace(byte value) => value is (byte)' ' or (byte)'\t';

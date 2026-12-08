@@ -26,8 +26,6 @@ namespace DocSight.Internal.Package;
 /// </remarks>
 internal sealed class RelationshipTable
 {
-    private const int MinIndexSize = 8;
-
     private readonly byte[] _arena;
     private readonly Record[] _records;
     private readonly int[] _index;
@@ -38,7 +36,7 @@ internal sealed class RelationshipTable
         _records = records;
         IsIncomplete = isIncomplete;
         DroppedCount = droppedCount;
-        _index = BuildIndex(arena, records);
+        _index = IdIndex.Build(arena, records);
     }
 
     /// <summary>Gets a table with no relationships.</summary>
@@ -136,28 +134,7 @@ internal sealed class RelationshipTable
     /// <returns><see langword="true"/> when the table has a relationship with this id.</returns>
     public bool TryFind(ReadOnlySpan<byte> id, out int record)
     {
-        if (_records.Length > 0)
-        {
-            int mask = _index.Length - 1;
-            for (int slot = (int)(Hash(id) & (uint)mask); ; slot = (slot + 1) & mask)
-            {
-                int entry = _index[slot];
-                if (entry == 0)
-                {
-                    break;
-                }
-
-                ref readonly Record candidate = ref _records[entry - 1];
-                if (_arena.AsSpan(candidate.IdStart, candidate.IdLength).SequenceEqual(id))
-                {
-                    record = entry - 1;
-                    return true;
-                }
-            }
-        }
-
-        record = -1;
-        return false;
+        return IdIndex.TryFind(_arena, _records, _index, id, out record);
     }
 
     /// <summary>Gets the relationship at a position that <see cref="TryFind"/> returned.</summary>
@@ -237,56 +214,6 @@ internal sealed class RelationshipTable
         };
     }
 
-    // FNV-1a. The table holds at most a few thousand ids, so a simple hash is enough.
-    private static uint Hash(ReadOnlySpan<byte> id)
-    {
-        uint hash = 2166136261;
-        foreach (byte b in id)
-        {
-            hash = (hash ^ b) * 16777619;
-        }
-
-        return hash;
-    }
-
-    // Open addressing with at most half the slots used. A slot holds a record index plus one, and
-    // zero means empty. A duplicate id is not indexed, so the first record wins.
-    private static int[] BuildIndex(byte[] arena, Record[] records)
-    {
-        int size = MinIndexSize;
-        while (size < records.Length * 2)
-        {
-            size *= 2;
-        }
-
-        int[] index = new int[size];
-        int mask = size - 1;
-        for (int i = 0; i < records.Length; i++)
-        {
-            ReadOnlySpan<byte> id = arena.AsSpan(records[i].IdStart, records[i].IdLength);
-            int slot = (int)(Hash(id) & (uint)mask);
-            bool duplicate = false;
-            while (index[slot] != 0)
-            {
-                Record other = records[index[slot] - 1];
-                if (arena.AsSpan(other.IdStart, other.IdLength).SequenceEqual(id))
-                {
-                    duplicate = true;
-                    break;
-                }
-
-                slot = (slot + 1) & mask;
-            }
-
-            if (!duplicate)
-            {
-                index[slot] = i + 1;
-            }
-        }
-
-        return index;
-    }
-
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Record(int IdStart, int IdLength, int TargetStart, int TargetLength, RelationshipKind Kind, bool IsExternal);
+    private readonly record struct Record(int IdStart, int IdLength, int TargetStart, int TargetLength, RelationshipKind Kind, bool IsExternal) : IIdRecord;
 }

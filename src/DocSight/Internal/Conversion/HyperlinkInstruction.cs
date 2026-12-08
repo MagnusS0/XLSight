@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
+using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
 
@@ -56,7 +57,7 @@ internal static class HyperlinkInstruction
         {
             if (token.Kind == TokenKind.Word)
             {
-                ReadOnlySpan<byte> trimmed = Trim(word[..token.Length]);
+                ReadOnlySpan<byte> trimmed = TrimWhiteSpace(word[..token.Length]);
                 if (urlLength < 0 && !trimmed.IsEmpty)
                 {
                     trimmed.CopyTo(url);
@@ -79,7 +80,7 @@ internal static class HyperlinkInstruction
                 continue;
             }
 
-            ReadOnlySpan<byte> trimmedArgument = Trim(word[..argument.Length]);
+            ReadOnlySpan<byte> trimmedArgument = TrimWhiteSpace(word[..argument.Length]);
             if (token.Switch == (byte)'l' && !trimmedArgument.IsEmpty)
             {
                 trimmedArgument.CopyTo(fragment);
@@ -232,35 +233,6 @@ internal static class HyperlinkInstruction
         }
 
         return length;
-    }
-
-    private static ReadOnlySpan<byte> Trim(ReadOnlySpan<byte> text)
-    {
-        int start = 0;
-        while (start < text.Length)
-        {
-            Rune.DecodeFromUtf8(text[start..], out Rune rune, out int consumed);
-            if (!Rune.IsWhiteSpace(rune))
-            {
-                break;
-            }
-
-            start += consumed;
-        }
-
-        int end = text.Length;
-        while (end > start)
-        {
-            Rune.DecodeLastFromUtf8(text[start..end], out Rune rune, out int consumed);
-            if (!Rune.IsWhiteSpace(rune))
-            {
-                break;
-            }
-
-            end -= consumed;
-        }
-
-        return text[start..end];
     }
 
     private enum TokenKind : byte

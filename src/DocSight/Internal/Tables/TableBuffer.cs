@@ -111,29 +111,8 @@ internal sealed class TableBuffer : IDisposable
         ByteLength += bytes.Length;
     }
 
-    /// <summary>Inserts bytes into the arena before <paramref name="position"/>, which moves the bytes after it. The caller has checked <see cref="Fits"/>.</summary>
-    public void Insert(int position, ReadOnlySpan<byte> bytes)
-    {
-        EnsureArena(ByteLength + bytes.Length);
-        _arena.AsSpan(position, ByteLength - position).CopyTo(_arena.AsSpan(position + bytes.Length));
-        bytes.CopyTo(_arena.AsSpan(position));
-        ByteLength += bytes.Length;
-    }
-
     /// <summary>Removes the bytes after <paramref name="length"/>.</summary>
     public void TruncateBytes(int length) => ByteLength = length;
-
-    /// <summary>Removes the last row and its cells, and the bytes of those cells.</summary>
-    public void RemoveLastRow()
-    {
-        RowRecord row = _rows[--RowCount];
-        if (row.CellCount > 0)
-        {
-            ByteLength = _cells[row.FirstCell].Start;
-        }
-
-        CellCount = row.FirstCell;
-    }
 
     /// <summary>Removes the first rows with their cells and text, and moves what is left to the start of the arrays.</summary>
     /// <param name="count">The number of rows to remove.</param>

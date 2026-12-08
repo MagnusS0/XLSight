@@ -40,6 +40,12 @@ internal static class NotesXml
     public static string Separators(bool endnote = false) =>
         Note("-1", "<w:p><w:r><w:separator/></w:r></w:p>", endnote, "separator") + Note("0", "<w:p><w:r><w:continuationSeparator/></w:r></w:p>", endnote, "continuationSeparator");
 
+    /// <summary>The footnotes part with the two separator notes first.</summary>
+    public static string SeparatedFootnotes(params string[] notes) => Footnotes(Separators() + string.Concat(notes));
+
+    /// <summary>The endnotes part with the two separator notes first.</summary>
+    public static string SeparatedEndnotes(params string[] notes) => Endnotes(Separators(endnote: true) + string.Concat(notes));
+
     /// <summary>The relationships of the main part: the notes parts and, optionally, the styles and the numbering.</summary>
     private static string MainRelationships(string? footnotesTarget, string? endnotesTarget, (string Id, string Target)[]? links)
     {

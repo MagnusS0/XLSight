@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using DocSight.Internal.Package;
 
 namespace DocSight.Internal.Styles;
 
@@ -7,7 +8,7 @@ namespace DocSight.Internal.Styles;
 /// says. The other fields hold the value after the link step, which folds in the <c>basedOn</c> chain.
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
-internal struct StyleRecord
+internal struct StyleRecord : IIdRecord
 {
     /// <summary>The value of <see cref="OwnNumId"/> and <see cref="NumId"/> when no <c>numId</c> is specified.</summary>
     public const int NoNumId = -1;
@@ -98,4 +99,8 @@ internal struct StyleRecord
 
     /// <summary>Whether the chain ended early because of a cycle or because it was longer than the chain limit.</summary>
     public bool IsChainCut;
+
+    readonly int IIdRecord.IdStart => IdStart;
+
+    readonly int IIdRecord.IdLength => IdLength;
 }

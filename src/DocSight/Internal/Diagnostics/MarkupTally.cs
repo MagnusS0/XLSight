@@ -79,9 +79,6 @@ internal sealed class MarkupTally
         }
     }
 
-    /// <summary>Gets the counts of everything that is part of the output.</summary>
-    internal Counts Total => _total;
-
     private ref Counts Target => ref (_inCell ? ref _piece : ref (_capturing ? ref _blocks : ref _total));
 
     /// <summary>Starts to keep the two renderings of a layout candidate apart.</summary>

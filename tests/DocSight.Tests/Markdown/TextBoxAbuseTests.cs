@@ -233,20 +233,6 @@ public sealed class TextBoxAbuseTests
 
     // ---- Very large content ----
 
-    private static long Allocated(byte[] docx)
-    {
-        using var stream = new MemoryStream(docx);
-        return Allocated(stream);
-    }
-
-    private static long Allocated(Stream stream)
-    {
-        var sink = new DiscardingWriter();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        DocxMarkdown.Convert(stream, sink);
-        return GC.GetAllocatedBytesForCurrentThread() - before;
-    }
-
     // A package whose main part is streamed into the archive, so a test can make a box of any size without holding the XML.
     // The words come from a pool, so that the part compresses by a ratio that real text has, and stays under the inflate limit.
     private static byte[] BoxPackage(long boxBytes, bool oneParagraph, bool inBox = true)

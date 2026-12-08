@@ -102,6 +102,22 @@ internal static class Md
         return DocxMarkdown.ConvertToString(stream, options);
     }
 
+    /// <summary>The bytes that one conversion allocates on the calling thread. The output is discarded.</summary>
+    public static long Allocated(byte[] docx)
+    {
+        using var stream = new MemoryStream(docx);
+        return Allocated(stream);
+    }
+
+    /// <inheritdoc cref="Allocated(byte[])"/>
+    public static long Allocated(Stream stream)
+    {
+        var sink = new DiscardingWriter();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        DocxMarkdown.Convert(stream, sink);
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
     public static DocxMarkdownOptions Options(DocxLimits? limits = null, long maxOutputBytes = long.MaxValue, IBlockObserver? observer = null, DeviationRecorder? deviations = null) =>
         new() { MaxOutputBytes = maxOutputBytes, Limits = limits, BlockObserver = observer, Deviations = deviations };
 

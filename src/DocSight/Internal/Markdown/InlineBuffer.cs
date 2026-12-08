@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using DocSight.Internal.Styles;
+using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Markdown;
 
@@ -954,23 +955,6 @@ internal sealed class InlineBuffer : IDisposable
         {
             ArrayPool<byte>.Shared.Return(continued);
         }
-    }
-
-    private static bool IsAllWhiteSpace(ReadOnlySpan<byte> text)
-    {
-        int position = 0;
-        while (position < text.Length)
-        {
-            Rune.DecodeFromUtf8(text[position..], out Rune rune, out int consumed);
-            if (!Rune.IsWhiteSpace(rune))
-            {
-                return false;
-            }
-
-            position += consumed;
-        }
-
-        return true;
     }
 
     private bool TryAddMarker(InlineKind kind, InlineFlags flags)

@@ -192,15 +192,6 @@ public sealed class NoteAbuseTests
         return text.ToString();
     }
 
-    private static long Allocated(byte[] docx)
-    {
-        using var stream = new MemoryStream(docx);
-        var sink = new DiscardingWriter();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        DocxMarkdown.Convert(stream, sink);
-        return GC.GetAllocatedBytesForCurrentThread() - before;
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

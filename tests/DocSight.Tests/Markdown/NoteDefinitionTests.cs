@@ -19,7 +19,6 @@ public sealed class NoteDefinitionTests
 {
     private const string Pad = " lorem ipsum dolor sit amet consectetur";
 
-    private static string Footnotes(params string[] notes) => NotesXml.Footnotes(Separators() + string.Concat(notes));
 
     // ---- The line prefix in the gate ----
 
@@ -133,7 +132,7 @@ public sealed class NoteDefinitionTests
     {
         // The probe reads the covered cell and finds text. The writer skips it, so the definition has no output of its own.
         string covered = Table(Tr(Cell("", VMergeRestart), Cell("")), Tr(Cell("covered text", VMergeContinue), Cell("")));
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", covered)));
+        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", covered)));
         using var stream = new MemoryStream(docx);
         using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream), new DocxMarkdownOptions());
         var sink = new ArrayBufferWriter<byte>();
@@ -150,7 +149,7 @@ public sealed class NoteDefinitionTests
     [Fact]
     public void MD_NOTE_03_NoteThatWritesTextIsNotCountedAsWithoutOutput()
     {
-        using var stream = new MemoryStream(DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(TextNote(1, "text"))));
+        using var stream = new MemoryStream(DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(TextNote(1, "text"))));
         using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream), new DocxMarkdownOptions());
         var sink = new ArrayBufferWriter<byte>();
         while (conversion.Pump(sink) == ConversionStatus.MoreOutput)
@@ -167,7 +166,7 @@ public sealed class NoteDefinitionTests
         string body = P(R("ONE" + Pad), FootnoteRef(2)) + P(R("TWO" + Pad), FootnoteRef(1), EndnoteRef(1)) + PT("THREE" + Pad);
         return DocxWithNotes(
             body,
-            Footnotes(TextNote(1, "FIRST" + Pad), Note("2", PT("SECOND" + Pad) + PT("SECONDB" + Pad) + P(R("SECONDC"), "<w:r><w:br/></w:r>", R("SECONDD" + Pad))), TextNote(3, "UNREFERENCED" + Pad)),
+            SeparatedFootnotes(TextNote(1, "FIRST" + Pad), Note("2", PT("SECOND" + Pad) + PT("SECONDB" + Pad) + P(R("SECONDC"), "<w:r><w:br/></w:r>", R("SECONDD" + Pad))), TextNote(3, "UNREFERENCED" + Pad)),
             NotesXml.Endnotes(Separators(endnote: true) + TextNote(1, "ENDNOTE" + Pad, endnote: true)));
     }
 
@@ -202,7 +201,7 @@ public sealed class NoteDefinitionTests
     public void MD_DOC_06_BodyThatIsCutHasNoDefinitions()
     {
         string body = string.Concat(Enumerable.Range(0, 30).Select(static i => P(R("paragraph " + i + Pad), FootnoteRef(1))));
-        byte[] docx = DocxWithNotes(body, Footnotes(TextNote(1, "the note")));
+        byte[] docx = DocxWithNotes(body, SeparatedFootnotes(TextNote(1, "the note")));
         string full = Encoding.UTF8.GetString(Run(docx, long.MaxValue).Bytes);
 
         (byte[] bytes, DocxMarkdownResult result) = Run(docx, full.Length - 20);
@@ -257,7 +256,7 @@ public sealed class NoteDefinitionTests
     [Fact]
     public void MD_DOC_05_ReferenceThatIsNotShownIsReportedAsOneLessReference()
     {
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1, "<w:vanish/>"), R(" b"), FootnoteRef(1)), Footnotes(TextNote(1, "kept")));
+        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1, "<w:vanish/>"), R(" b"), FootnoteRef(1)), SeparatedFootnotes(TextNote(1, "kept")));
 
         (_, string[] lines) = WithSidecar(docx);
 
@@ -267,7 +266,7 @@ public sealed class NoteDefinitionTests
     [Fact]
     public void MD_DOC_05_NoteWhoseEveryReferenceIsDroppedIsReportedWithItsTextAndOneLessDefinition()
     {
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1, "<w:vanish/>")), Footnotes(TextNote(1, "gone note text")));
+        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1, "<w:vanish/>")), SeparatedFootnotes(TextNote(1, "gone note text")));
 
         (string markdown, string[] lines) = WithSidecar(docx);
 
@@ -280,7 +279,7 @@ public sealed class NoteDefinitionTests
     public void MD_NOTE_02_NoteWithOnlyHiddenTextIsReportedWithItsTextItsReferencesAndItsDefinition()
     {
         string hidden = Note("1", P(R("hidden note words", "<w:vanish/>")));
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1), R(" b"), FootnoteRef(1)), Footnotes(hidden));
+        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1), R(" b"), FootnoteRef(1)), SeparatedFootnotes(hidden));
 
         (string markdown, string[] lines) = WithSidecar(docx);
 
@@ -294,7 +293,7 @@ public sealed class NoteDefinitionTests
     {
         byte[] docx = DocxWithNotes(
             P(R("a"), FootnoteRef(1), FootnoteRef(2), FootnoteRef(9), FootnoteRef(3)),
-            Footnotes(BlankNote(1), Note("2", "<w:p/><w:p/>"), TextNote(3, "first"), TextNote(3, "duplicate")));
+            SeparatedFootnotes(BlankNote(1), Note("2", "<w:p/><w:p/>"), TextNote(3, "first"), TextNote(3, "duplicate")));
 
         (string markdown, string[] lines) = WithSidecar(docx);
 
@@ -305,7 +304,7 @@ public sealed class NoteDefinitionTests
     [Fact]
     public void MD_NOTE_02_MarkdownIsTheSameWithAndWithoutARecorderWhenNotesAreBlankSuppressedAndHidden()
     {
-        string notes = Footnotes(
+        string notes = SeparatedFootnotes(
             TextNote(1, "kept"),
             Note("2", P(R("hidden", "<w:vanish/>"))),
             TextNote(3, "only suppressed refs"),
