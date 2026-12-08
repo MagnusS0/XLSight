@@ -9,6 +9,12 @@ internal sealed class ListItemMarker
     /// <summary>The most bytes of a label. A longer label is cut at a character boundary.</summary>
     public const int MaxLabelBytes = 64;
 
+    /// <summary>
+    /// The <see cref="NumId"/> of the bullets of a SmartArt diagram (MD-SPC-09). A <c>w:numId</c> is never negative, so no list of the document has it, and
+    /// <see cref="ListNumbering"/> never resolves it.
+    /// </summary>
+    public const int SmartArtNumId = -1;
+
     private readonly byte[] _label = new byte[MaxLabelBytes];
 
     /// <summary>Gets the kind of the marker.</summary>

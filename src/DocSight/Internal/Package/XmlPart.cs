@@ -26,11 +26,15 @@ internal sealed class XmlPart : IDisposable
     {
         _path = path;
         _stream = XmlEncoding.OpenUtf8(limitedStream);
+        Source = limitedStream as LimitedPartStream;
         Lexer = new XmlLexer(_stream, readSize);
     }
 
     /// <summary>Gets the part name, as given to the constructor.</summary>
     public string PartPath => _path;
+
+    /// <summary>Gets the limited stream that the part reads, or <see langword="null"/> when the part was created over another stream.</summary>
+    public LimitedPartStream? Source { get; }
 
     /// <summary>Gets the lexer. Call <see cref="Read"/> instead of <see cref="XmlLexer.Read"/> for the first token.</summary>
     public XmlLexer Lexer { get; }

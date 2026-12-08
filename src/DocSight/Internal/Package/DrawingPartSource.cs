@@ -1,0 +1,101 @@
+using System.Text;
+using DocSight.Internal.Xml;
+
+namespace DocSight.Internal.Package;
+
+/// <summary>
+/// Opens chart and diagram parts while the main part is open, and keeps the budget of MD-LIM-08. It owns a second <see cref="OoxmlReader"/> that
+/// it creates at the first part and points at each later part. One part is open at a time.
+/// </summary>
+/// <remarks>
+/// A drawing is charged the bytes that were inflated for its part, never the size that the zip directory declares, because a hostile package can
+/// declare any size. A part that passes the auxiliary limit or the inflate ratio is a limit error, as for any part. A part that passes the
+/// budget ends at the budget instead, and the drawing is counted in <see cref="DroppedDrawings"/>.
+/// </remarks>
+internal sealed class DrawingPartSource : IDisposable
+{
+    /// <summary>The least that a drawing is charged, so that many drawings of one small part cannot make the conversion read the part without end.</summary>
+    public const long MinimumCharge = 4 * 1024;
+
+    private readonly DocxPackage _package;
+    private OoxmlReader? _reader;
+    private XmlPart? _part;
+
+    /// <summary>Creates a source over <paramref name="package"/>, which the caller keeps.</summary>
+    /// <param name="package">The package. Its limits give the budget.</param>
+    public DrawingPartSource(DocxPackage package)
+    {
+        _package = package;
+        Remaining = package.Limits.MaxDrawingPartBytes;
+    }
+
+    /// <summary>Gets the number of drawings that the budget or a cap of the reader cut short, or that the spent budget left without a part.</summary>
+    public int DroppedDrawings { get; private set; }
+
+    /// <summary>Gets the bytes of the budget that no drawing has been charged.</summary>
+    public long Remaining { get; private set; }
+
+    /// <summary>Opens the target of a relationship, resolved against the part that holds the relationship.</summary>
+    /// <param name="ownerPartPath">The name of the part that holds the drawing: the main part or a notes part.</param>
+    /// <param name="relationship">An internal relationship of the right kind.</param>
+    /// <returns>
+    /// The reader, bound to the part. It is <see langword="null"/> when the target is missing, when the part cannot be opened,
+    /// or when the budget is spent. Call <see cref="Close"/> after reading a part.
+    /// </returns>
+    /// <exception cref="DocSightException">The part exceeds a limit.</exception>
+    public OoxmlReader? Open(string ownerPartPath, in Relationship relationship)
+    {
+        string? path = PartPath.Resolve(ownerPartPath, Encoding.UTF8.GetString(relationship.Target));
+        if (path is null)
+        {
+            return null;
+        }
+
+        if (Remaining <= 0)
+        {
+            DroppedDrawings++;
+            return null;
+        }
+
+        try
+        {
+            _part = _package.OpenDrawingPart(path, Remaining);
+        }
+        catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
+        {
+            return null;
+        }
+
+        if (_part is null)
+        {
+            return null;
+        }
+
+        _reader = OoxmlReader.Bind(_reader, _part);
+        return _reader;
+    }
+
+    /// <summary>Closes the open part and charges the budget with the bytes that were inflated, and at least <see cref="MinimumCharge"/>.</summary>
+    /// <param name="stoppedEarly">The reader stopped before the end of the part, because of a cap of its own.</param>
+    public void Close(bool stoppedEarly = false)
+    {
+        XmlPart? part = _part;
+        if (part is null)
+        {
+            return;
+        }
+
+        _part = null;
+        LimitedPartStream source = part.Source!;
+        Remaining -= Math.Max(MinimumCharge, source.BytesRead);
+        if (stoppedEarly || source.BudgetEnded)
+        {
+            DroppedDrawings++;
+        }
+
+        part.Dispose();
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => Close();
+}

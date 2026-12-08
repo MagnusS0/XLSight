@@ -6,7 +6,7 @@ DocSight is under development. It writes headings, paragraphs, hard breaks, emph
 links with bookmark anchors (DocSight reads once, so a bookmark gets an anchor only when a link that comes before it names it, and a link that comes after its bookmark is plain text, MD-LNK-04), fields, check boxes, tables (as GFM pipe tables) and the accepted view of
 tracked changes, lists (bullets, numbers, and roman, alphabetic and composite markers), the content of text boxes (MD-SPC-01)
 and footnotes and endnotes (`[^n]` references and definitions after the body, MD-NOTE-01 to MD-NOTE-03), and it drops hidden text. It keeps the entries and page numbers of a table of contents as internal links (MD-SPC-07), and the text of content-control placeholders between `<!-- placeholder -->` and `<!-- /placeholder -->` comments (MD-SPC-02). It writes the alt text of images, linked images as `![alt](url)` and the line for an embedded object
-(MD-LNK-05, MD-SPC-10); it never opens a picture. It does not yet write charts, SmartArt or math. It writes block quotes (MD-BLK-11) and code blocks (MD-BLK-12, always fenced, with a streaming fence for large blocks).
+(MD-LNK-05, MD-SPC-10); it never opens a picture. It writes the points of a SmartArt diagram as a bullet list (MD-SPC-09, MD-LIM-08). It does not yet write charts. It writes block quotes (MD-BLK-11) and code blocks (MD-BLK-12, always fenced, with a streaming fence for large blocks).
 The planned output format is described in `docs/docsight-markdown.md` in the repository, and the API in `docs/docsight-reading.md`.
 
 ## Usage

@@ -127,6 +127,9 @@ internal sealed class OoxmlReader
         PrefixRebindingCount = 0;
     }
 
+    /// <summary>Gets the name of the part that the reader reads.</summary>
+    public string PartPath => _part.PartPath;
+
     /// <summary>Gets the kind of the current event.</summary>
     public OoxmlEventKind Kind { get; private set; }
 

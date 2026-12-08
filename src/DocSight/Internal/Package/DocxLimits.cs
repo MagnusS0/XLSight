@@ -37,6 +37,12 @@ internal sealed record DocxLimits
     public long MaxAuxiliaryPartBytes { get; init; } = 32L * 1024 * 1024;
 
     /// <summary>
+    /// Gets the most inflated bytes that one conversion reads from chart and diagram parts together (MD-LIM-08). A drawing is charged the
+    /// bytes that were inflated for it, and at least 4 KiB.
+    /// </summary>
+    public long MaxDrawingPartBytes { get; init; } = 64L * 1024 * 1024;
+
+    /// <summary>
     /// Gets the inflated size above which the ratio check starts. Small parts can have a high
     /// ratio without harm, for example a part with a long run of spaces.
     /// </summary>

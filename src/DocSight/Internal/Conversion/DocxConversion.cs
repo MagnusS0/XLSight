@@ -54,6 +54,7 @@ internal sealed class DocxConversion : IDisposable
     private readonly TextCleaner _cleaner = new();
     private readonly MarkdownBlockWriter _writer;
     private readonly BodyReader _body;
+    private readonly DrawingPartSource _drawingParts;
 
     // One OOXML reader for every part of the conversion: the styles, the numbering, the notes and the main part. Its buffers are about 14 KiB,
     // so a part is read with Rebind, not with a new reader.
@@ -72,7 +73,8 @@ internal sealed class DocxConversion : IDisposable
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver) { Tally = options.Deviations?.Tally };
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, options.Deviations, _limits.ParagraphBufferBytes);
-        _body = new BodyReader(styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), _writer, _buffer, _cleaner, _limits, options.Deviations, _notes);
+        _drawingParts = new DrawingPartSource(package);
+        _body = new BodyReader(styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), _writer, _buffer, _cleaner, _limits, options.Deviations, _notes, _drawingParts);
         DroppedRelationships = relationships.DroppedCount;
         DroppedStyles = styles.DroppedCount;
         if (options.Deviations is { } recorder)
@@ -97,6 +99,9 @@ internal sealed class DocxConversion : IDisposable
     /// <summary>Gets the number of styles that the cap on the style table dropped (MD-LIM-01). The conversion counts it; it is not a public signal.</summary>
     internal int DroppedStyles { get; }
 
+    /// <summary>Gets the number of drawings that the budget for drawing parts, or a cap of the reader, cut short (MD-LIM-08). It is not a public signal.</summary>
+    internal int DroppedDrawings => _drawingParts.DroppedDrawings;
+
     /// <summary>Gets the number of bookmark names that the full link target table refused so far (MD-LIM-01). It is not a public signal.</summary>
     internal int DroppedLinkTargets => _body.DroppedLinkTargets;
 
@@ -106,6 +111,15 @@ internal sealed class DocxConversion : IDisposable
         if (_deviations is not null && DroppedLinkTargets > 0)
         {
             _deviations.Structure("MD-LIM-01", "link_targets", DroppedLinkTargets);
+        }
+    }
+
+    // A drawing that the budget cut short writes less than anydoc. The entry only tells the parity report that the document is out of the ordinary.
+    private void ReportDroppedDrawings()
+    {
+        if (_deviations is not null && DroppedDrawings > 0)
+        {
+            _deviations.Structure("MD-LIM-08", "drawing_parts", DroppedDrawings);
         }
     }
 
@@ -309,6 +323,7 @@ internal sealed class DocxConversion : IDisposable
                     _writer.EndStyledRun();
                     _writer.ReportListShape();
                     ReportDroppedLinkTargets();
+                    ReportDroppedDrawings();
                     _gate.Finish();
                     return _status = _gate.Truncated ? ConversionStatus.Truncated : ConversionStatus.Completed;
                 }
@@ -381,6 +396,7 @@ internal sealed class DocxConversion : IDisposable
         _gate.Dispose();
         _buffer.Dispose();
         _cleaner.Dispose();
+        _drawingParts.Dispose();
         _package.Dispose();
     }
 }

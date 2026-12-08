@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using DocSight.Internal.Diagnostics;
@@ -72,6 +73,7 @@ internal sealed class ListNumbering
             AnydocMarker = _anydoc.Resolve(directNumId, directLevel, anydocStyle == int.MinValue ? paragraphStyle : anydocStyle);
         }
 
+        Debug.Assert(marker is not { NumId: ListItemMarker.SmartArtNumId }, "A SmartArt marker is not a numbering slot.");
         int numId = directNumId;
         if (numId < 0 && paragraphStyle >= 0)
         {

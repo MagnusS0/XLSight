@@ -13,8 +13,9 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > the text and a definition after the body ([MD-NOTE-01](docsight-markdown.md#md-note-01) to
 > [MD-NOTE-03](docsight-markdown.md#md-note-03)). It drops hidden text. It marks the placeholder text of content
 > controls ([MD-SPC-02](docsight-markdown.md#md-spc-02)). It writes images ([MD-LNK-05](docsight-markdown.md#md-lnk-05)) and the line for an embedded
-> object ([MD-SPC-10](docsight-markdown.md#md-spc-10)); it does not yet write charts, SmartArt or math, and a
-> drawing that holds one gives nothing. A text box nested
+> object ([MD-SPC-10](docsight-markdown.md#md-spc-10)). It writes the points of a SmartArt diagram as a bullet list
+> ([MD-SPC-09](docsight-markdown.md#md-spc-09)), reading the data part of the package within a budget
+> ([MD-LIM-08](docsight-markdown.md#md-lim-08)). It does not yet write charts, and a drawing that holds one gives nothing. A text box nested
 > deeper than eight levels is a `LimitExceeded` error. A document with more than 16,384 notes that show
 > something keeps the first 16,384 and drops the rest with their references ([MD-LIM-04](docsight-markdown.md#md-lim-04)).
 > A note that holds only a chart, or only an image with no alt text, is dropped ([MD-NOTE-02](docsight-markdown.md#md-note-02)). A limit error in a footnotes or endnotes part comes

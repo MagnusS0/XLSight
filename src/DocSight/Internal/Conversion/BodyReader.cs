@@ -107,8 +107,10 @@ internal sealed partial class BodyReader : IDisposable
         TextCleaner cleaner,
         DocxLimits limits,
         DeviationRecorder? recorder,
-        NoteTable? notes = null)
+        NoteTable? notes = null,
+        DrawingPartSource? drawingParts = null)
     {
+        _drawingParts = drawingParts;
         _styles = styles;
         _trackTabs = styles.HasCodeStyle;
         _numbering = numbering;

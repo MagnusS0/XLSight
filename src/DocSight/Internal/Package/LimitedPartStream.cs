@@ -14,6 +14,10 @@ namespace DocSight.Internal.Package;
 /// passes the ratio-check threshold and exceeds the compressed size multiplied by the ratio limit.
 /// </para>
 /// <para>
+/// A stream can also share a byte budget with other streams. When the part has more bytes than the budget, the stream ends at the budget
+/// and sets <see cref="BudgetEnded"/>. That end is not an error, so the reader can keep what it has read (MD-LIM-08).
+/// </para>
+/// <para>
 /// The stream owns the inner stream. It does not support seeking.
 /// </para>
 /// </remarks>
@@ -23,20 +27,30 @@ internal sealed class LimitedPartStream : Stream
     private readonly long _maxBytes;
     private readonly long _ratioThreshold;
     private readonly long _maxRatioBytes;
+    private readonly long _budget;
     private long _count;
+    private bool _budgetEnded;
 
     /// <summary>Creates a stream over <paramref name="inner"/> with the limits that apply to <paramref name="entry"/>.</summary>
     /// <param name="inner">The inflating stream of the entry.</param>
     /// <param name="entry">The entry. Its compressed size sets the inflate-ratio limit.</param>
     /// <param name="maxBytes">The most inflated bytes the part may have.</param>
     /// <param name="limits">The ratio settings.</param>
-    public LimitedPartStream(Stream inner, ZipArchiveEntry entry, long maxBytes, DocxLimits limits)
+    /// <param name="budgetBytes">The bytes that the stream may still return for a shared budget. The stream ends there without an error (MD-LIM-08).</param>
+    public LimitedPartStream(Stream inner, ZipArchiveEntry entry, long maxBytes, DocxLimits limits, long budgetBytes = long.MaxValue)
     {
         _inner = inner;
         _maxBytes = maxBytes;
+        _budget = budgetBytes;
         _ratioThreshold = limits.RatioCheckThresholdBytes;
         _maxRatioBytes = entry.CompressedLength * limits.MaxInflateRatio;
     }
+
+    /// <summary>Gets the number of bytes the stream has returned.</summary>
+    public long BytesRead => _count;
+
+    /// <summary>Gets a value indicating whether the stream ended at the budget while the part had more bytes.</summary>
+    public bool BudgetEnded => _budgetEnded;
 
     /// <inheritdoc/>
     public override bool CanRead => true;
@@ -67,6 +81,11 @@ internal sealed class LimitedPartStream : Stream
     /// <inheritdoc/>
     public override int Read(Span<byte> buffer)
     {
+        if (_budgetEnded)
+        {
+            return 0;
+        }
+
         int read;
         try
         {
@@ -93,6 +112,15 @@ internal sealed class LimitedPartStream : Stream
             throw new DocSightException(
                 DocSightErrorKind.LimitExceeded,
                 "A part of the package inflates by more than the allowed ratio of its compressed size.");
+        }
+
+        if (_count > _budget)
+        {
+            // The part has more bytes than the shared budget allows. The stream ends here: this is not an error (MD-LIM-08).
+            int beyond = (int)(_count - _budget);
+            _count = _budget;
+            _budgetEnded = true;
+            return read - beyond;
         }
 
         return read;

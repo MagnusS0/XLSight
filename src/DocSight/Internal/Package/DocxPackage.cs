@@ -171,6 +171,13 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
     public XmlPart? OpenPart(string path) => OpenPart(path, Limits.MaxAuxiliaryPartBytes);
 
+    /// <summary>Opens a chart or diagram part for reading as XML, with the auxiliary part-size limit and a share of the drawing budget (MD-LIM-08).</summary>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <param name="budgetBytes">The bytes that the part may still inflate for the budget. The part ends there without an error.</param>
+    /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
+    /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
+    public XmlPart? OpenDrawingPart(string path, long budgetBytes) => OpenPart(_package, path, Limits.MaxAuxiliaryPartBytes, Limits, budgetBytes);
+
     /// <summary>Opens the main document part for reading as XML, with the main part-size limit.</summary>
     /// <returns>The part. The caller disposes it.</returns>
     /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
@@ -429,7 +436,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
 
     private XmlPart? OpenPart(string path, long maxBytes) => OpenPart(_package, path, maxBytes, Limits);
 
-    private static XmlPart? OpenPart(OpcPackage package, string path, long maxBytes, DocxLimits limits)
+    private static XmlPart? OpenPart(OpcPackage package, string path, long maxBytes, DocxLimits limits, long budgetBytes = long.MaxValue)
     {
         ZipArchiveEntry? entry = package.GetEntry(path);
         if (entry is null)
@@ -449,7 +456,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
 
         try
         {
-            return new XmlPart(path, new LimitedPartStream(inflated, entry, maxBytes, limits), limits.LexerReadSize);
+            return new XmlPart(path, new LimitedPartStream(inflated, entry, maxBytes, limits, budgetBytes), limits.LexerReadSize);
         }
         catch
         {

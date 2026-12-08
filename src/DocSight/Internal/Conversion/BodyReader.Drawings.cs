@@ -44,16 +44,16 @@ internal sealed partial class BodyReader
 
                 break;
             case NsClass.Chart when Is(local, "chart"u8):
-                if (_reader.TryGetAttribute(NsClass.R, "id"u8, out _))
+                if (_reader.TryGetAttribute(NsClass.R, "id"u8, out ReadOnlySpan<byte> chartId))
                 {
-                    _drawing.Flags |= DrawingFlags.Chart;
+                    SetPartRelationship(chartId, DrawingFlags.Chart);
                 }
 
                 break;
             case NsClass.Dgm when Is(local, "relIds"u8):
-                if (_reader.TryGetAttribute(NsClass.R, "dm"u8, out _))
+                if (_reader.TryGetAttribute(NsClass.R, "dm"u8, out ReadOnlySpan<byte> dataId))
                 {
-                    _drawing.Flags |= DrawingFlags.Diagram;
+                    SetPartRelationship(dataId, DrawingFlags.Diagram);
                 }
 
                 break;
@@ -117,6 +117,17 @@ internal sealed partial class BodyReader
         _drawing.ImageRecord = _relationships.TryFind(id, out int record) ? record : -1;
     }
 
+    // The first chart or diagram of the drawing names the part that it writes from.
+    private void SetPartRelationship(ReadOnlySpan<byte> id, DrawingFlags flag)
+    {
+        if (!_drawing.Has(DrawingFlags.Chart | DrawingFlags.Diagram))
+        {
+            _drawing.PartRecord = _relationships.TryFind(id, out int record) ? record : -1;
+        }
+
+        _drawing.Flags |= flag;
+    }
+
     private void ReadObject()
     {
         _drawing.Flags |= DrawingFlags.Object;
@@ -139,9 +150,16 @@ internal sealed partial class BodyReader
     {
         DrawingState drawing = _drawing;
         _drawing = DrawingState.Closed;
-        if (SawTextBox || drawing.Has(DrawingFlags.Chart | DrawingFlags.Diagram))
+        if (SawTextBox || drawing.Has(DrawingFlags.Chart))
         {
-            // A drawing with a text box writes only the box. A chart or a diagram writes nothing yet, also no alt text (MD-SPC-08, MD-SPC-09).
+            // A drawing with a text box writes only the box. A chart writes nothing yet, also no alt text (MD-SPC-08).
+            return;
+        }
+
+        if (drawing.Has(DrawingFlags.Diagram))
+        {
+            // A diagram writes the list of its points and no alt text (MD-SPC-09).
+            WriteDiagram(drawing.PartRecord);
             return;
         }
 
