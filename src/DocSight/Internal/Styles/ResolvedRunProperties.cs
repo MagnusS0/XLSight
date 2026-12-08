@@ -11,19 +11,15 @@ namespace DocSight.Internal.Styles;
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct ResolvedRunProperties(RunToggles Effective, RunToggles ParagraphBase)
 {
-    /// <summary>Gets a value indicating whether the run is bold.</summary>
     public bool IsBold => (Effective & RunToggles.Bold) != RunToggles.None;
 
-    /// <summary>Gets a value indicating whether the run is italic.</summary>
     public bool IsItalic => (Effective & RunToggles.Italic) != RunToggles.None;
 
     /// <summary>Gets a value indicating whether the run is struck through (<c>w:strike</c> or <c>w:dstrike</c>).</summary>
     public bool IsStrike => (Effective & RunToggles.Strike) != RunToggles.None;
 
-    /// <summary>Gets a value indicating whether the run is in capitals.</summary>
     public bool IsCaps => (Effective & RunToggles.Caps) != RunToggles.None;
 
-    /// <summary>Gets a value indicating whether the run is hidden.</summary>
     public bool IsHidden => (Effective & RunToggles.Vanish) != RunToggles.None;
 
     /// <summary>Gets a value indicating whether the run is bold because the paragraph style or <c>docDefaults</c> make it bold.</summary>

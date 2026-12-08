@@ -56,13 +56,11 @@ internal sealed class StyleTable
         Link();
     }
 
-    /// <summary>Gets a table with no styles.</summary>
     public static StyleTable Empty { get; } = new([], [], RunToggles.None, isIncomplete: false);
 
     /// <summary>Gets an empty table for a part that could not be read.</summary>
     public static StyleTable Unreadable { get; } = new([], [], RunToggles.None, isIncomplete: true);
 
-    /// <summary>Gets the number of styles in the table.</summary>
     public int Count => _records.Length;
 
     /// <summary>

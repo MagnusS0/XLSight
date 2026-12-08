@@ -23,6 +23,5 @@ internal struct NoteRecord
     /// <summary>Reserved. It keeps the record at 12 bytes.</summary>
     public byte Reserved;
 
-    /// <summary>Gets a value indicating whether the note is an endnote.</summary>
     public readonly bool IsEndnote => (Flags & NoteFlags.Endnote) != NoteFlags.None;
 }

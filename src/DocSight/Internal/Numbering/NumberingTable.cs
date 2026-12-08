@@ -70,19 +70,15 @@ internal sealed class NumberingTable
         Link(styles);
     }
 
-    /// <summary>Gets a table with no definitions.</summary>
     public static NumberingTable Empty { get; } = new([], [], [], [], [], [], isIncomplete: false, StyleTable.Empty);
 
     /// <summary>Gets an empty table for a part that could not be read.</summary>
     public static NumberingTable Unreadable { get; } = new([], [], [], [], [], [], isIncomplete: true, StyleTable.Empty);
 
-    /// <summary>Gets the number of abstract definitions.</summary>
     public int AbstractCount => _abstracts.Length;
 
-    /// <summary>Gets the number of numbering instances.</summary>
     public int NumCount => _nums.Length;
 
-    /// <summary>Gets the number of level overrides.</summary>
     public int OverrideCount => _overrides.Length;
 
     /// <summary>Gets a value indicating whether definitions may be missing, because the part ended inside markup, a start tag was too large to read, or the part could not be read.</summary>
@@ -153,7 +149,6 @@ internal sealed class NumberingTable
         return ref _levels[(_abstracts[num.Abstract].Source * LevelCount) + level];
     }
 
-    /// <summary>Gets an override.</summary>
     public ref readonly OverrideRecord Override(int index) => ref _overrides[index];
 
     /// <summary>Gets the <c>w:lvlText</c> of a level.</summary>

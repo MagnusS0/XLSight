@@ -53,7 +53,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <summary>Gets the part name of the main document part, without a leading slash.</summary>
     public string MainPartPath { get; }
 
-    /// <summary>Gets the reading limits of this package.</summary>
     public DocxLimits Limits { get; }
 
     /// <summary>Opens the package at <paramref name="path"/>.</summary>

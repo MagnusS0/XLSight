@@ -58,7 +58,6 @@ internal sealed class MarkupTally
         /// <summary>Literal <c>*</c>, <c>_</c>, <c>~</c>, <c>`</c>, <c>[</c> and <c>$</c> written as text, escaped or not.</summary>
         public int Star, Underscore, Tilde, Backtick, Bracket, Dollar;
 
-        /// <summary>Adds <paramref name="other"/> to these counts.</summary>
         public void Add(in Counts other)
         {
             Strong += other.Strong;
@@ -140,7 +139,6 @@ internal sealed class MarkupTally
     /// <param name="snapshot">The value that <see cref="Snapshot"/> returned.</param>
     public void Restore(in Counts snapshot) => Target = snapshot;
 
-    /// <summary>Counts an opening emphasis marker.</summary>
     /// <param name="strong"><see langword="true"/> for <c>**</c>.</param>
     /// <param name="strike"><see langword="true"/> for <c>~~</c>. A marker that is neither is <c>*</c>.</param>
     public void Emphasis(bool strong, bool strike)
@@ -164,19 +162,14 @@ internal sealed class MarkupTally
     /// <param name="runs">The number of runs.</param>
     public void EmphasisDropped(int runs) => Target.EmphasisDropped += runs;
 
-    /// <summary>Counts a link.</summary>
     public void Link() => Target.Links++;
 
-    /// <summary>Counts an image.</summary>
     public void Image() => Target.Images++;
 
-    /// <summary>Counts an inline equation.</summary>
     public void MathInline() => Target.MathInline++;
 
-    /// <summary>Counts a display equation.</summary>
     public void MathDisplay() => Target.MathDisplay++;
 
-    /// <summary>Counts a code span.</summary>
     public void CodeSpan() => Target.CodeSpans++;
 
     /// <summary>Counts the literal delimiters in text that is written as text.</summary>

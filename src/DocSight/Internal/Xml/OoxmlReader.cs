@@ -127,13 +127,10 @@ internal sealed class OoxmlReader
         PrefixRebindingCount = 0;
     }
 
-    /// <summary>Gets the name of the part that the reader reads.</summary>
     public string PartPath => _part.PartPath;
 
-    /// <summary>Gets the kind of the current event.</summary>
     public OoxmlEventKind Kind { get; private set; }
 
-    /// <summary>Gets the namespace class of the current start or end event.</summary>
     public NsClass Namespace { get; private set; }
 
     /// <summary>Gets the nesting depth of the current event, counting only elements that were reported. The root element starts at depth 0.</summary>
@@ -151,7 +148,6 @@ internal sealed class OoxmlReader
     /// <summary>Gets a value indicating whether the current text event came from a CDATA section.</summary>
     public bool IsCData => Kind == OoxmlEventKind.Text && _lexer.IsCData;
 
-    /// <summary>Gets the local name of the current start or end event.</summary>
     public ReadOnlySpan<byte> LocalName => Kind switch
     {
         OoxmlEventKind.Start => _lexer.LocalName,

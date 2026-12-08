@@ -23,7 +23,6 @@ internal sealed class NamespaceScope
     private readonly NsClass[] _cacheClasses = new NsClass[CacheSize];
     private uint _cacheValid;
 
-    /// <summary>Gets the number of bindings in scope.</summary>
     public int Count { get; private set; }
 
     /// <summary>Adds a binding. The empty prefix (key 0) is the default namespace.</summary>

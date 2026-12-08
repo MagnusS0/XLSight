@@ -17,10 +17,8 @@ internal sealed class ListItemMarker
 
     private readonly byte[] _label = new byte[MaxLabelBytes];
 
-    /// <summary>Gets the kind of the marker.</summary>
     public MarkerKind Kind { get; internal set; }
 
-    /// <summary>Gets the <c>numId</c> of the list.</summary>
     public int NumId { get; internal set; }
 
     /// <summary>Gets the level 0 to 8.</summary>

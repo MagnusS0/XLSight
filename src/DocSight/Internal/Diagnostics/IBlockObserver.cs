@@ -6,7 +6,6 @@ namespace DocSight.Internal.Diagnostics;
 /// </summary>
 internal interface IBlockObserver
 {
-    /// <summary>Reports a block.</summary>
     /// <param name="ordinal">The 0-based block ordinal.</param>
     /// <param name="kind">The kind of the block.</param>
     /// <param name="outputOffset">The offset in the output of the first byte of the block, after the blank line that precedes it.</param>

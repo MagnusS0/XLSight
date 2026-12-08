@@ -3,10 +3,8 @@ namespace DocSight.Internal.Diagnostics;
 /// <summary>The kind of an output block that <see cref="IBlockObserver"/> reports.</summary>
 internal enum BlockKind : byte
 {
-    /// <summary>A paragraph.</summary>
     Paragraph,
 
-    /// <summary>A heading.</summary>
     Heading,
 
     /// <summary>A list item at any depth (MD-ORD-02). Its further blocks belong to it.</summary>

@@ -31,7 +31,6 @@ internal struct StyleRecord : IIdRecord
     /// <summary>The length of the <c>basedOn</c> id in bytes. Zero when the style has none.</summary>
     public byte BasedOnLength;
 
-    /// <summary>The style type.</summary>
     public StyleKind Kind;
 
     /// <summary>Whether the style has <c>w:default</c> set.</summary>

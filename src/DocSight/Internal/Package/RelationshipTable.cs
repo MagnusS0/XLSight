@@ -39,13 +39,11 @@ internal sealed class RelationshipTable
         _index = IdIndex.Build(arena, records);
     }
 
-    /// <summary>Gets a table with no relationships.</summary>
     public static RelationshipTable Empty { get; } = new([], [], isIncomplete: false);
 
     /// <summary>Gets an empty table for a part that could not be read.</summary>
     public static RelationshipTable Unreadable { get; } = new([], [], isIncomplete: true);
 
-    /// <summary>Gets the number of relationships in the table.</summary>
     public int Count => _records.Length;
 
     /// <summary>

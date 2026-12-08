@@ -30,7 +30,6 @@ internal struct LevelRecord
     /// <summary>The value of <c>w:lvlRestart</c> from 0 to 9, or <see cref="NoRestart"/>.</summary>
     public sbyte Restart;
 
-    /// <summary>The number format.</summary>
     public NumberFormat Format;
 
     /// <summary>Whether <c>w:isLgl</c> is on.</summary>

@@ -46,7 +46,6 @@ internal sealed class LimitedPartStream : Stream
         _maxRatioBytes = entry.CompressedLength * limits.MaxInflateRatio;
     }
 
-    /// <summary>Gets the number of bytes the stream has returned.</summary>
     public long BytesRead => _count;
 
     /// <summary>Gets a value indicating whether the stream ended at the budget while the part had more bytes.</summary>

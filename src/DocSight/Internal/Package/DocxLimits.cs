@@ -9,7 +9,6 @@ namespace DocSight.Internal.Package;
 /// </summary>
 internal sealed record DocxLimits
 {
-    /// <summary>Gets the product limits.</summary>
     public static DocxLimits Default { get; } = new();
 
     /// <summary>

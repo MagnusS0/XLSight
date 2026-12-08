@@ -23,7 +23,6 @@ internal sealed class TextInsertions
     /// <param name="rule">The contract rule that causes the difference.</param>
     public void Add(int start, int length, string rule) => _insertions.Add((start, length, rule));
 
-    /// <summary>Forgets all insertions.</summary>
     public void Clear() => _insertions.Clear();
 
     /// <summary>Writes one entry for each run of word characters that contains an insertion, then forgets the insertions.</summary>

@@ -17,7 +17,6 @@ internal readonly ref struct Relationship
         Target = target;
     }
 
-    /// <summary>Gets the kind of the relationship.</summary>
     public RelationshipKind Kind { get; }
 
     /// <summary>Gets a value indicating whether the target is outside the package, such as a web address.</summary>

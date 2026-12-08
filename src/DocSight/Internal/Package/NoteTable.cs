@@ -34,13 +34,11 @@ internal sealed class NoteTable : IDisposable
         _records = [];
     }
 
-    /// <summary>Gets the number of records.</summary>
     public int Count => _count;
 
     /// <summary>Gets a value indicating whether a note was left out because the table was full.</summary>
     public bool Capped { get; private set; }
 
-    /// <summary>Gets a value indicating whether the table has no record.</summary>
     public bool IsEmpty => _count == 0;
 
     /// <summary>Gets the record at <paramref name="index"/>, from <see cref="TryFind"/> or from the range of <see cref="Count"/>.</summary>
