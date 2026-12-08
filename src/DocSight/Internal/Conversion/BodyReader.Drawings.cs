@@ -473,7 +473,6 @@ internal sealed partial class BodyReader
         return Encoding.UTF8.GetString(text[start..]);
     }
 
-    // The letters and digits at the start of the text.
     private static string LeadingWord(ReadOnlySpan<byte> text)
     {
         int end = 0;
@@ -491,7 +490,6 @@ internal sealed partial class BodyReader
         return Encoding.UTF8.GetString(text[..end]);
     }
 
-    // The largest length that is at most the limit and ends at a code point boundary.
     private static int CodePointBoundary(ReadOnlySpan<byte> text, int limit)
     {
         if (text.Length <= limit)

@@ -10,7 +10,6 @@ internal sealed partial class BodyReader
 {
     private readonly NoteTable? _notes;
 
-    // What the reader does with the note that is open.
     private enum NoteRole : byte
     {
         None,
@@ -25,7 +24,6 @@ internal sealed partial class BodyReader
         Report,
     }
 
-    // The kind of part that is bound.
     private StoryRoot _root;
 
     // The reader writes nothing and keeps no state outside the note table: it probes a notes part, or reads a note only to report it.

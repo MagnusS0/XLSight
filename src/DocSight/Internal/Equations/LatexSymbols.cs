@@ -100,7 +100,6 @@ internal static class LatexSymbols
         _ => default,
     };
 
-    /// <summary>Gets whether LaTeX predefines the function name (<c>\sin</c>).</summary>
     public static bool IsKnownFunction(ReadOnlySpan<byte> name) => Chars(name, stackalloc char[8]) is
         "arccos" or "arcsin" or "arctan" or "arg" or "cos" or "cosh" or "cot" or "coth" or "csc" or "deg" or "det" or "dim" or "exp" or
         "gcd" or "hom" or "inf" or "ker" or "lg" or "lim" or "liminf" or "limsup" or "ln" or "log" or "max" or "min" or "Pr" or "sec" or

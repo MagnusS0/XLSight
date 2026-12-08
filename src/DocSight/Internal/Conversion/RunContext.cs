@@ -7,7 +7,6 @@ namespace DocSight.Internal.Conversion;
 [StructLayout(LayoutKind.Auto)]
 internal struct RunContext
 {
-    /// <summary>The index of the style from <c>w:rStyle</c>, or -1.</summary>
     public int CharacterStyle;
 
     /// <summary>The properties that the run sets itself.</summary>
@@ -26,7 +25,6 @@ internal struct RunContext
         CharacterStyle = -1;
     }
 
-    /// <summary>Starts the next run.</summary>
     public void Begin()
     {
         CharacterStyle = -1;

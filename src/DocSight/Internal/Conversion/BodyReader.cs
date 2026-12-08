@@ -17,8 +17,7 @@ namespace DocSight.Internal.Conversion;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The mode of an element decides how its children are read. An element that the current slice does
-/// not render (lists, notes and drawings are later slices) gets the skip mode,
+/// The mode of an element decides how its children are read. An element that the reader does not render gets the skip mode,
 /// and the OOXML reader hides its whole subtree.
 /// </para>
 /// <para>
@@ -86,7 +85,7 @@ internal sealed partial class BodyReader : IDisposable
     // because the numbering code reuses one marker for every paragraph (see ListNumbering.Resolve).
     private ListItemMarker?[]? _markers;
 
-    // The story that is read: 0 is the body. A story selects the marker slot. A later slice reads other stories.
+    // The story that is read: 0 is the body. A story selects the marker slot.
     private const int BodyStory = 0;
 
     // Recorder state for the current paragraph. This field and the other recorder scratch fields point into the set of the current story (RecorderScratch.cs).
@@ -99,7 +98,6 @@ internal sealed partial class BodyReader : IDisposable
     private readonly bool _trackTabs;
     private bool _tabPending;
 
-    /// <summary>Creates a body reader.</summary>
     public BodyReader(
         StyleTable styles,
         ListNumbering numbering,
@@ -219,7 +217,6 @@ internal sealed partial class BodyReader : IDisposable
     /// <summary>Gets a value indicating whether the output gate refused a unit, so reading stopped.</summary>
     public bool Stopped { get; private set; }
 
-    /// <summary>Gets a value indicating whether the part has no more events.</summary>
     public bool Ended { get; private set; }
 
     /// <summary>Handles the next event of the part.</summary>
@@ -261,7 +258,6 @@ internal sealed partial class BodyReader : IDisposable
         }
     }
 
-    /// <summary>Returns the pooled arrays.</summary>
     public void Dispose()
     {
         _tables.Dispose();
@@ -907,7 +903,7 @@ internal sealed partial class BodyReader : IDisposable
         return true;
     }
 
-    // Tests whether content of the current run is shown, and reports the reason when it is not. A probe reads the same rules.
+    // Tests whether content of the current run is shown. A probe applies the same rules.
     private bool IsShown(ReadOnlySpan<byte> text, bool blockLevel = false)
     {
         if (!blockLevel)
@@ -916,7 +912,7 @@ internal sealed partial class BodyReader : IDisposable
         }
         if (_hiddenStories > 0)
         {
-            // The anchor of an open story is not shown, so nothing in the story is (2.4 of the design).
+            // The anchor of an open story is not shown, so nothing in the story is.
             RecordDropped(SuppressedRule(), text);
             return false;
         }

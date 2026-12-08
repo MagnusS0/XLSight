@@ -22,13 +22,11 @@ namespace DocSight.Internal.Equations;
 /// </remarks>
 internal sealed class OmmlLatexWriter : IDisposable
 {
-    /// <summary>The size of the arena in bytes.</summary>
     public const int ArenaBytes = 16 * 1024;
 
     /// <summary>The longest LaTeX of one equation in bytes.</summary>
     public const int MaxLatexBytes = 8 * 1024;
 
-    /// <summary>The most elements that can be open at one time.</summary>
     public const int MaxDepth = 64;
 
     // A property is stored as 0 (absent) or as 1 plus its code. A character property stores 1 plus the code point, and 1 means no character.
@@ -64,7 +62,6 @@ internal sealed class OmmlLatexWriter : IDisposable
         _afterMacro = _overflowed = HasHiddenRun = false;
     }
 
-    /// <summary>Reports the start of a child element.</summary>
     public void StartElement(NsClass ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
     {
         if (_overflowed) { return; }
@@ -216,7 +213,6 @@ internal sealed class OmmlLatexWriter : IDisposable
         return fragments;
     }
 
-    /// <summary>Returns the arena to the pool.</summary>
     public void Dispose()
     {
         if (_arena.Length > 0)

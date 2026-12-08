@@ -79,8 +79,7 @@ internal sealed class DocxConversion : IDisposable
         DroppedStyles = styles.DroppedCount;
         if (options.Deviations is { } recorder)
         {
-            // A table that reached its cap lost its later entries. A link through a dropped relationship is its text, an image is its alt text, and
-            // a paragraph with a dropped style has no style (MD-LIM-01). The entry only tells the parity report that the document is out of the ordinary.
+            // A link through a dropped relationship is its text, an image is its alt text, and a paragraph with a dropped style has no style (MD-LIM-01).
             if (DroppedRelationships > 0)
             {
                 recorder.Structure("MD-LIM-01", "relationships", DroppedRelationships);
@@ -93,19 +92,19 @@ internal sealed class DocxConversion : IDisposable
         }
     }
 
-    /// <summary>Gets the number of relationships that the cap on the relationship table dropped (MD-LIM-01). The conversion counts it; it is not a public signal.</summary>
+    /// <summary>Gets the number of relationships that the table cap dropped (MD-LIM-01).</summary>
     internal int DroppedRelationships { get; }
 
-    /// <summary>Gets the number of styles that the cap on the style table dropped (MD-LIM-01). The conversion counts it; it is not a public signal.</summary>
+    /// <summary>Gets the number of styles that the table cap dropped (MD-LIM-01).</summary>
     internal int DroppedStyles { get; }
 
-    /// <summary>Gets the number of drawings that the budget for drawing parts, or a cap of the reader, cut short (MD-LIM-08). It is not a public signal.</summary>
+    /// <summary>Gets the number of drawings that the drawing-part budget or a reader cap cut short (MD-LIM-08).</summary>
     internal int DroppedDrawings => _drawingParts.DroppedDrawings;
 
-    /// <summary>Gets the number of bookmark names that the full link target table refused so far (MD-LIM-01). It is not a public signal.</summary>
+    /// <summary>Gets the number of bookmark names that the full link target table refused so far (MD-LIM-01).</summary>
     internal int DroppedLinkTargets => _body.DroppedLinkTargets;
 
-    // A bookmark name that the table refused gets no anchor, and a link to it stays a link. The entry only tells the parity report that the document is out of the ordinary.
+    // A bookmark name that the table refused gets no anchor, and a link to it stays a link.
     private void ReportDroppedLinkTargets()
     {
         if (_deviations is not null && DroppedLinkTargets > 0)
@@ -114,7 +113,7 @@ internal sealed class DocxConversion : IDisposable
         }
     }
 
-    // A drawing that the budget cut short writes less than anydoc. The entry only tells the parity report that the document is out of the ordinary.
+    // A drawing that the budget cut short writes less than anydoc.
     private void ReportDroppedDrawings()
     {
         if (_deviations is not null && DroppedDrawings > 0)
@@ -123,10 +122,9 @@ internal sealed class DocxConversion : IDisposable
         }
     }
 
-    /// <summary>Gets the notes that have visible content. The table is complete after <see cref="Open"/>.</summary>
+    /// <summary>Gets the notes that show something. The table is complete after <see cref="Open"/>.</summary>
     internal NoteTable Notes => _notes;
 
-    /// <summary>Gets the phase that the conversion reads now.</summary>
     internal ConversionPhase Phase => _phase;
 
     /// <summary>
@@ -185,7 +183,6 @@ internal sealed class DocxConversion : IDisposable
         }
     }
 
-    // The probe: one pass over each notes part, before the body, to find the notes that show something.
     private void ProbeNotes()
     {
         ProbeNotesPart(endnotes: false);
@@ -364,7 +361,6 @@ internal sealed class DocxConversion : IDisposable
             // A second failure while the gate closes the output hides nothing: the error that ended the conversion is the one to report.
         }
 
-        // A conversion that failed takes no more output.
         _status = ConversionStatus.Truncated;
     }
 
@@ -378,7 +374,6 @@ internal sealed class DocxConversion : IDisposable
         exception is not (DocSightException or OperationCanceledException or IOException or OutOfMemoryException)
         && !ReferenceEquals(exception, sinkFailure);
 
-    /// <summary>Wraps a defect in a typed exception that keeps the original as its inner exception.</summary>
     /// <param name="exception">The exception that <see cref="IsDefect"/> accepted.</param>
     internal static DocSightException WrapDefect(Exception exception) =>
         new(
@@ -386,7 +381,6 @@ internal sealed class DocxConversion : IDisposable
             $"DocSight failed unexpectedly ({exception.GetType().Name}) while it converted the document. This is a defect in DocSight, not in the document.",
             exception);
 
-    /// <summary>Releases the part, the pooled arrays and the package.</summary>
     public void Dispose()
     {
         _part?.Dispose();

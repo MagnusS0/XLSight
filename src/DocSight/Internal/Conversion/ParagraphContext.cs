@@ -14,7 +14,6 @@ internal struct ParagraphContext
     /// <summary>The serial number of the paragraph, from a counter that only grows. A field uses it to find the paragraph where it began.</summary>
     public int Serial;
 
-    /// <summary>The index of the style from <c>w:pStyle</c>, or -1.</summary>
     public int Style;
 
     /// <summary>The heading level that a direct <c>w:outlineLvl</c> gives, or -1.</summary>
@@ -38,7 +37,6 @@ internal struct ParagraphContext
     /// <summary>A placeholder start marker is in the paragraph buffer and its end marker is not (MD-SPC-02).</summary>
     public bool PlaceholderOpen;
 
-    /// <summary>The paragraph mark has a tracked deletion.</summary>
     public bool MarkDeleted;
 
     /// <summary>The slot in the marker table of the paragraph's list marker, or -1. A heading has a label and no marker.</summary>
@@ -77,7 +75,6 @@ internal struct ParagraphContext
     /// <summary>Recorder state: the text at the end of the buffer was added by DocSight in place of text that anydoc drops, so it does not end the word of anydoc.</summary>
     public bool GlueAddedAtEnd;
 
-    /// <summary>Recorder state: whether text came before the hard breaks.</summary>
     public bool TextBeforeBreaks;
 
     /// <summary>Recorder state: what the sidecar needs to compare the marker of the paragraph with the marker that anydoc writes.</summary>

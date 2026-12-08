@@ -64,7 +64,6 @@ internal sealed partial class BodyReader
         }
     }
 
-    // Starts the table, row or cell that the element is.
     private void BeginRole(int depth)
     {
         switch (_roles[depth])
@@ -99,7 +98,6 @@ internal sealed partial class BodyReader
         }
     }
 
-    // Ends the table, row or cell that the element is.
     private void EndRole(int depth, byte flags)
     {
         switch (_roles[depth])

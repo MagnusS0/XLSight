@@ -48,7 +48,6 @@ internal sealed class FieldStack : IDisposable
     private int _floor;
     private int _arenaFloor;
 
-    /// <summary>Gets the number of open fields.</summary>
     public int Count => _count;
 
     /// <summary>The state of the outer story that <see cref="PushStory"/> hides, and that <see cref="PopStory"/> restores.</summary>
@@ -71,7 +70,6 @@ internal sealed class FieldStack : IDisposable
     /// <summary>Gets a value indicating whether the instruction of the top field did not fit the arena.</summary>
     public bool TopInstructionIsCut => _count > _floor && _frames[_count - 1].IsCut;
 
-    /// <summary>Forgets every open field, so that the stack starts a new part.</summary>
     public void Reset()
     {
         _count = 0;
@@ -163,7 +161,6 @@ internal sealed class FieldStack : IDisposable
         return top.Kind;
     }
 
-    /// <summary>Records that the top field opened a link, which its end must close.</summary>
     public void MarkLinkOpened() => _frames[_count - 1].LinkOpened = true;
 
     /// <summary>Records that the link of every open field ended with the paragraph, so the end of the field has no link to close.</summary>
@@ -240,7 +237,6 @@ internal sealed class FieldStack : IDisposable
         }
     }
 
-    /// <summary>Returns the pooled array.</summary>
     public void Dispose()
     {
         byte[] arena = _arena;
@@ -260,7 +256,7 @@ internal sealed class FieldStack : IDisposable
     private int ArenaEndBelow(int count) =>
         count == _floor ? _arenaFloor : _frames[count - 1].InstructionStart + _frames[count - 1].InstructionLength;
 
-    // The first word is the run of ASCII letters at the start of the instruction, after white space.
+    // The first word is the run of ASCII letters after leading white space.
     private static FieldKind Classify(ReadOnlySpan<byte> instruction)
     {
         int start = 0;

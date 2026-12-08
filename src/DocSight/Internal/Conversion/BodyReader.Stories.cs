@@ -77,7 +77,7 @@ internal sealed partial class BodyReader
         _snippet = scratch.Snippet;
     }
 
-    // Tests whether the story of a drawing is shown, from the state of the anchor paragraph and run (2.4 of the design). This is not
+    // Tests whether the story of a drawing is shown, from the state of the anchor paragraph and run. This is not
     // Accepts: a field instruction, a page number of a table of contents, a table of contents and a check box control do not hide a story.
     // Evaluating it resolves the anchor paragraph, so the anchor steps its list counter before the paragraphs of the story do.
     private bool AnchorShown(out string? rule)
@@ -152,8 +152,8 @@ internal sealed partial class BodyReader
     }
 
     // Pushes a story frame for blocks that are written in the middle of the open paragraph. The caller has decided whether the blocks are shown
-    // (a drawing: AnchorShown; an equation: IsShown) and passes the result with the rule that hides them. The story reads in a state of its own:
-    // see the table of story state in the design (2.3). Returns the index of the frame for EndAttachedBlocks.
+    // (a drawing: AnchorShown; an equation: IsShown) and passes the result with the rule that hides them. The story reads in a state of its own.
+    // Returns the index of the frame for EndAttachedBlocks.
     private int BeginAttachedBlocks(bool shown, string? rule, int depth = -1)
     {
         if (_storyTop == MaxStoryDepth)
@@ -213,7 +213,7 @@ internal sealed partial class BodyReader
         return index;
     }
 
-    // The state that a story starts with, and that the anchor paragraph keeps in its frame (2.3 of the design).
+    // The state that a story starts with, and that the anchor paragraph keeps in its frame.
     private void ClearStoryBarrierState()
     {
         _checkboxDepth = 0;
@@ -240,7 +240,6 @@ internal sealed partial class BodyReader
         EndAttachedBlocks(_storyTop - 1);
     }
 
-    // Pops the frame at the given index.
     private void EndAttachedBlocks(int index)
     {
         ref StoryFrame frame = ref _stories![index];

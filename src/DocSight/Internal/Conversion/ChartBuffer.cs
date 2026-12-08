@@ -28,7 +28,7 @@ internal sealed class ChartBuffer : IDisposable
     private Slot[] _slots = ArrayPool<Slot>.Shared.Rent(CellSlots + TitleSlots);
     private int _used;
 
-    /// <summary>Gets the number of series that the part has, at most <see cref="MaxSeries"/>.</summary>
+    /// <summary>Gets the number of series, at most <see cref="MaxSeries"/>.</summary>
     public int Series { get; private set; }
 
     /// <summary>Gets or sets the number of rows of the table: the highest category index plus one, at most <see cref="MaxRows"/>.</summary>
@@ -40,7 +40,6 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>The slot of a cell. Column 0 holds the categories, column <c>n</c> the series <c>n</c>. Row <see cref="MaxRows"/> holds the series name.</summary>
     public static int Cell(int column, int row) => column * CellsPerColumn + row;
 
-    /// <summary>Forgets the last chart.</summary>
     public void Reset()
     {
         _slots.AsSpan(0, CellSlots).Fill(new Slot(0, -1));
@@ -54,7 +53,6 @@ internal sealed class ChartBuffer : IDisposable
         Rows = 0;
     }
 
-    /// <summary>Adds a series.</summary>
     /// <returns>The column of the series, or -1 when the chart has <see cref="MaxSeries"/> series already.</returns>
     public int AddSeries() => Series < MaxSeries ? ++Series : -1;
 
@@ -86,10 +84,8 @@ internal sealed class ChartBuffer : IDisposable
         }
     }
 
-    /// <summary>Gets the text of a slot, empty when it has none.</summary>
     public ReadOnlySpan<byte> Text(int slot) => _slots[slot] is { Length: > 0 } value ? _text.AsSpan(value.Offset, value.Length) : default;
 
-    /// <summary>Tests whether any column of the row has text.</summary>
     public bool RowHasText(int row)
     {
         for (int column = 0; column <= Series; column++)
@@ -103,10 +99,8 @@ internal sealed class ChartBuffer : IDisposable
         return false;
     }
 
-    /// <summary>Cuts a title text back to <paramref name="length"/> bytes.</summary>
     public void Cut(int slot, int length) => _slots[slot] = _slots[slot] with { Length = length };
 
-    /// <summary>Gets the length of a title text.</summary>
     public int Length(int slot) => _slots[slot].Length;
 
     /// <inheritdoc/>

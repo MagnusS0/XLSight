@@ -24,7 +24,6 @@ internal struct StoryFrame
     /// <summary>The anchor text was too long to wait, so it was written when the story started.</summary>
     public bool EagerSplit;
 
-    /// <summary>The story wrote a block.</summary>
     public bool WroteBlock;
 
     /// <summary>The story wrote a block, so the anchor paragraph was split and the Markdown list that is open must end with the story.</summary>
@@ -33,7 +32,6 @@ internal struct StoryFrame
     /// <summary>The split ended a link of the anchor paragraph, so the field that opened it has no link to close.</summary>
     public bool LinkEndedBySplit;
 
-    /// <summary>The anchor paragraph.</summary>
     public ParagraphContext Paragraph;
 
     /// <summary>The run that holds the story.</summary>

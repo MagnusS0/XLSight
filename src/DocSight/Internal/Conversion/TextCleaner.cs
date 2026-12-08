@@ -21,7 +21,6 @@ internal sealed class TextCleaner : IDisposable
     private byte[] _cleaned = ArrayPool<byte>.Shared.Rent(4096);
     private bool _skipLineFeed;
 
-    /// <summary>Forgets a CR at the end of the previous element.</summary>
     public void Reset() => _skipLineFeed = false;
 
     /// <summary>Cleans a chunk of text.</summary>
@@ -56,7 +55,6 @@ internal sealed class TextCleaner : IDisposable
         return _cleaned.AsSpan(0, CleanSlow(source, _cleaned));
     }
 
-    /// <summary>Returns the pooled arrays.</summary>
     public void Dispose()
     {
         byte[] decoded = _decoded;

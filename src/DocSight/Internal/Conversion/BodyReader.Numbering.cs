@@ -9,7 +9,6 @@ namespace DocSight.Internal.Conversion;
 // The numbering of paragraphs: list items (MD-LST-01 to MD-LST-14) and the labels of numbered headings (MD-BLK-04).
 internal sealed partial class BodyReader
 {
-    // The marker of the current paragraph when it is a list item.
     private ListItemMarker? ParagraphMarker => _para.MarkerSlot < 0 ? null : _markers![_para.MarkerSlot];
 
     // The label that the current numbered heading still has to write before its first text.

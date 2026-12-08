@@ -7,7 +7,6 @@ using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
 
-// Fields, links, content controls, check boxes and bookmark anchors.
 internal sealed partial class BodyReader
 {
 
