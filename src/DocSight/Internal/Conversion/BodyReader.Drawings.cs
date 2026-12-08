@@ -150,9 +150,16 @@ internal sealed partial class BodyReader
     {
         DrawingState drawing = _drawing;
         _drawing = DrawingState.Closed;
-        if (SawTextBox || drawing.Has(DrawingFlags.Chart))
+        if (SawTextBox)
         {
-            // A drawing with a text box writes only the box. A chart writes nothing yet, also no alt text (MD-SPC-08).
+            // A drawing with a text box writes only the box.
+            return;
+        }
+
+        if (drawing.Has(DrawingFlags.Chart))
+        {
+            // A chart writes its title and table, and no alt text (MD-SPC-08).
+            WriteChart(drawing.PartRecord);
             return;
         }
 

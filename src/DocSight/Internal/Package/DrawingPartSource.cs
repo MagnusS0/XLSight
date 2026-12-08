@@ -32,6 +32,9 @@ internal sealed class DrawingPartSource : IDisposable
     /// <summary>Gets the number of drawings that the budget or a cap of the reader cut short, or that the spent budget left without a part.</summary>
     public int DroppedDrawings { get; private set; }
 
+    /// <summary>Gets a value indicating whether the open part stopped because the budget ended, not because the part ended.</summary>
+    public bool BudgetEnded => _part?.Source?.BudgetEnded == true;
+
     /// <summary>Gets the bytes of the budget that no drawing has been charged.</summary>
     public long Remaining { get; private set; }
 

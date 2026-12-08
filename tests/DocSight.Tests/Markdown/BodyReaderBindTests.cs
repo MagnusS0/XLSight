@@ -162,6 +162,7 @@ public sealed class BodyReaderBindTests
         ["_noteOrdinal"] = "part (the note elements read so far)",
         ["_drawingParts"] = "document (the source of chart and diagram parts and their budget)",
         ["_diagramMarker"] = "document (the marker of every item of a diagram)",
+        ["_chart"] = "document (the text of the chart that is read, rented at the first chart)",
         ["_math"] = "document (the converter, created at the first equation)",
         ["_mathText"] = "document (a scratch buffer for the entities of one text chunk)",
         ["_mathDepth"] = "part (the open equation)",

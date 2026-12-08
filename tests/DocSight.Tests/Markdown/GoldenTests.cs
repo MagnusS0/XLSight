@@ -22,6 +22,7 @@ public sealed class GoldenTests
         "handmade-math",
         "handmade-ole",
         "handmade-outline",
+        "handmade-rich",
         "handmade-strict",
         "handmade-tables",
         "mismatched--recovers",

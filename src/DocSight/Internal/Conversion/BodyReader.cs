@@ -268,6 +268,7 @@ internal sealed partial class BodyReader : IDisposable
         _linkTargets?.Dispose();
         _linkTargets = null;
         DisposeStashes();
+        _chart?.Dispose();
         _math?.Dispose();
         _mathText?.Dispose();
         if (_drawingText is not null)
