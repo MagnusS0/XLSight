@@ -32,6 +32,12 @@ public sealed class DisplayMathTests
 
     private static string Block(string latex) => "$$\n" + latex + "\n$$\n";
 
+    [Fact]
+    public void MD_MTH_02_LatexThatEndsInEscapedDollarsDoesNotCloseTheBlockEarly()
+    {
+        Assert.Equal(Block("a\\$\\$") + "\nb\n", Out(Para(Eq("a$$")) + PT("b")));
+    }
+
     // ---- At block level (B1) ----
 
     [Fact]

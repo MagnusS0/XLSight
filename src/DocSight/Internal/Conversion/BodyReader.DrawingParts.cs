@@ -1,3 +1,4 @@
+// Chart and SmartArt text follow the behavior of anydoc (MIT): https://github.com/firecrawl/anydoc/blob/0a6a4fd/src/shared/drawingml.rs. See THIRD-PARTY-NOTICES.txt in the package.
 using System.Buffers.Text;
 using System.Runtime.InteropServices;
 using DocSight.Internal.Numbering;

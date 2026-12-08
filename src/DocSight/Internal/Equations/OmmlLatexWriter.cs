@@ -1,4 +1,4 @@
-// Ported from anydoc: https://github.com/firecrawl/anydoc/blob/0a6a4fd/src/shared/math/omml.rs and tex.rs (MIT)
+// Derived from anydoc (MIT): https://github.com/firecrawl/anydoc/blob/0a6a4fd/src/shared/math/omml.rs and tex.rs. See THIRD-PARTY-NOTICES.txt in the package.
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;

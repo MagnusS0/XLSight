@@ -1,4 +1,4 @@
-// Ported from anydoc: https://github.com/firecrawl/anydoc/blob/0a6a4fd/src/shared/math/omml.rs (MIT)
+// Derived from anydoc (MIT): https://github.com/firecrawl/anydoc/blob/0a6a4fd/src/shared/math/omml.rs. See THIRD-PARTY-NOTICES.txt in the package.
 namespace DocSight.Internal.Equations;
 
 /// <summary>What an open element of an equation is. The kind decides how its children and its end tag are handled. The kinds from <see cref="Fraction"/> on compose their arguments at the end tag.</summary>

@@ -223,6 +223,39 @@ The set of five files drops by about 8 MB, so the retained arrays are a verified
 of the runs (the sets differ by 1 to 5 MB between runs), so the retained arrays are not the whole cause, and the rest of the rise
 (the table and the other state that a conversion with many bookmarks holds) was not isolated. The first row of the left column agrees with the 129 to 131 MB that the table above gives for the tree before this change. The rise of the set of five files over the baseline of the exit of M2a (115 to 118 MB) is therefore about 6 MB smaller now, and is still above it. The price is that a conversion with many bookmarks now allocates its hash arrays on the heap: at most 256 KiB in all for a table that grows to the cap of 8,192 names, once per conversion, and none for a document without internal links.
 
+## Equations, charts and SmartArt (M2c)
+
+M2c adds equations, chart tables and SmartArt lists. The measured tree is the head of the M2c work.
+A document with none of them rents no new buffer. An equation rents one 16 KiB arena for the conversion.
+A chart or diagram opens a second reader, with a 64 KiB lexer buffer, while its part is open.
+
+**Corpus driver.** `DocSight.Corpus --fresh` converted 4,290 of the 4,321 documents (31 are typed errors).
+The whole run took 9.4 s of wall time. The conversion time summed over all files was 8.1 s, 8.1 s, 8.4 s and 6.5 s
+in four runs, and the median file took 0.4 ms. Each file is converted once, so the times include JIT warm-up. The
+three slowest documents with equations or charts:
+
+| Document | Feature | Size | Time |
+|---|---|---:|---:|
+| `zenodo/23397046/CGD Rojas Gallardo.docx` | equations (128 files have them) | 46 MB | 65.8 ms |
+| `zenodo/7929737/AzerbaijanEconomy_Book_AZ_Designed.docx` | charts (113 files have them) | 2.3 MB | 45.6 ms |
+| `govuk/assets.publishing.service.gov.uk/6b6afd05909f-Collated_Review_Board_Minutes.docx` | charts and SmartArt | 0.7 MB | 35.6 ms |
+
+The slowest document of the corpus has no equation or chart (`bug65649`, 356 ms).
+
+**Peak RSS under 64 concurrent conversions**, with the command of the section above (`--rss --set real --parallel 64 --rounds 10`,
+cgroup limit 256 MB, no swap). Every run converted 640 documents with no unexpected failure.
+
+| Set | Peak RSS | Throughput |
+|---|---:|---|
+| equation build, development run | 114 MB | |
+| SmartArt build, development run | 119 MB | |
+| chart build, development run | 119 MB | |
+| 4 documents with equations (46, 18, 18 and 0.5 MB) | 126 MB | 320 conversions/s |
+| 5 documents with charts or SmartArt (24, 2.3, 2.1, 1.0 and 0.7 MB) | 152 MB | 157 conversions/s |
+| the five real documents of the M2b table | 133 MB | 150 conversions/s |
+
+The five real documents measured 129 MB before M2c. The 4 MB difference is inside the spread between runs. The chart and SmartArt set has the highest peak. It holds a 24 MB package. Each set stays below the 256 MB limit.
+
 ## Input stream kind: `MemoryStream` and `FileStream`
 
 64 concurrent conversions on the thread pool of one real document (`Task.Run` per conversion),

@@ -13,7 +13,8 @@ the [DocSight Markdown output contract](docsight-markdown.md). The public API is
 > the text and a definition after the body ([MD-NOTE-01](docsight-markdown.md#md-note-01) to
 > [MD-NOTE-03](docsight-markdown.md#md-note-03)). It drops hidden text. It marks the placeholder text of content
 > controls ([MD-SPC-02](docsight-markdown.md#md-spc-02)). It writes images ([MD-LNK-05](docsight-markdown.md#md-lnk-05)) and the line for an embedded
-> object ([MD-SPC-10](docsight-markdown.md#md-spc-10)). It writes the points of a SmartArt diagram as a bullet list
+> object ([MD-SPC-10](docsight-markdown.md#md-spc-10)). It writes equations as LaTeX: inline between single dollar signs and
+> as a `$$` block for display equations ([MD-MTH-01](docsight-markdown.md#md-mth-01) to [MD-MTH-06](docsight-markdown.md#md-mth-06)). It writes the points of a SmartArt diagram as a bullet list
 > ([MD-SPC-09](docsight-markdown.md#md-spc-09)), reading the data part of the package within a budget
 > ([MD-LIM-08](docsight-markdown.md#md-lim-08)). It writes the title and table of a chart ([MD-SPC-08](docsight-markdown.md#md-spc-08)) from the same kind of part. A text box nested
 > deeper than eight levels is a `LimitExceeded` error. A document with more than 16,384 notes that show
