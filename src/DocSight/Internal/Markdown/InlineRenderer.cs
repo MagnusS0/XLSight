@@ -524,7 +524,6 @@ internal sealed class InlineRenderer : IDisposable
         return !_isLastPiece;
     }
 
-    /// <summary>Returns the pooled arrays.</summary>
     public void Dispose()
     {
         Run[] runs = _runs;
@@ -828,7 +827,6 @@ internal sealed class InlineRenderer : IDisposable
         return mask;
     }
 
-    // Closes markers until keep of them stay open, innermost first.
     private void CloseStack(int keep, UnitBuffer unit)
     {
         while (_stackCount > keep)
@@ -1086,7 +1084,6 @@ internal sealed class InlineRenderer : IDisposable
         state.LineHasContent = true;
     }
 
-    // An image or an equation: markup that the renderer writes itself.
     private static bool IsObject(RunKind kind) => kind is RunKind.Image or RunKind.Math;
 
     // An equation: $latex$, with each bare '$' escaped (MD-MTH-04). The earlier block of a table cell may have left a '$' that opens, and the '$' of a span cannot
@@ -1203,7 +1200,6 @@ internal sealed class InlineRenderer : IDisposable
         return _urlText.AsSpan(0, length);
     }
 
-    // Writes the hard break or the space that waited for content.
     private static void WriteDeferred(ref State state, UnitBuffer unit)
     {
         if (state.PendingBreak)
@@ -1229,7 +1225,6 @@ internal sealed class InlineRenderer : IDisposable
         }
     }
 
-    // Merges the first itemCount items into runs. Returns the number of runs.
     private int Normalize(InlineBuffer buffer, int itemCount)
     {
         int needed = itemCount + 1;

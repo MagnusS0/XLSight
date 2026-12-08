@@ -7,25 +7,18 @@ namespace DocSight.Internal.Markdown;
 [Flags]
 internal enum Delims : byte
 {
-    /// <summary>No delimiter.</summary>
     None = 0,
 
-    /// <summary><c>*</c>.</summary>
     Star = 1,
 
-    /// <summary><c>_</c>.</summary>
     Underscore = 2,
 
-    /// <summary><c>~</c>.</summary>
     Tilde = 4,
 
-    /// <summary>A backtick.</summary>
     Backtick = 8,
 
-    /// <summary><c>]</c>.</summary>
     CloseBracket = 16,
 
-    /// <summary><c>$</c>.</summary>
     Dollar = 32,
 
     /// <summary>

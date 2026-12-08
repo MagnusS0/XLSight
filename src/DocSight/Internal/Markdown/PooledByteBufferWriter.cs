@@ -14,7 +14,6 @@ internal sealed class PooledByteBufferWriter : IBufferWriter<byte>, IDisposable
     /// <summary>Gets the bytes written since the last <see cref="Clear"/>.</summary>
     public ReadOnlyMemory<byte> WrittenMemory => _data.AsMemory(0, _length);
 
-    /// <summary>Forgets the bytes written, keeping the array.</summary>
     public void Clear() => _length = 0;
 
     /// <inheritdoc/>
@@ -39,7 +38,6 @@ internal sealed class PooledByteBufferWriter : IBufferWriter<byte>, IDisposable
         return _data.AsSpan(_length);
     }
 
-    /// <summary>Returns the array to the pool.</summary>
     public void Dispose()
     {
         byte[] data = _data;

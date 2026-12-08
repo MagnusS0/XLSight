@@ -9,6 +9,5 @@ internal enum Neighbour : byte
     /// <summary>Unicode white space, or the start or the end of the line.</summary>
     Space,
 
-    /// <summary>Punctuation.</summary>
     Punctuation,
 }

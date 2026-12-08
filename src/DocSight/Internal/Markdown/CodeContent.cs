@@ -43,10 +43,8 @@ internal sealed class CodeContent : IDisposable
     /// <summary>Gets a value indicating whether any entry has begun since the last <see cref="Reset"/>.</summary>
     public bool HasEntries { get; private set; }
 
-    /// <summary>Gets a value indicating whether a non-blank entry has been seen.</summary>
     public bool HasText => _started;
 
-    /// <summary>Gets a value indicating whether the current entry has shown text.</summary>
     public bool EntryHasText => _entryHasText;
 
     /// <summary>Starts the next entry: a paragraph of the run.</summary>
@@ -173,7 +171,6 @@ internal sealed class CodeContent : IDisposable
         HasEntries = false;
     }
 
-    /// <summary>Returns the pooled array.</summary>
     public void Dispose()
     {
         byte[] waiting = _waiting;

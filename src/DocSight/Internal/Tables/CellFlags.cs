@@ -4,7 +4,6 @@ namespace DocSight.Internal.Tables;
 [Flags]
 internal enum CellFlags : byte
 {
-    /// <summary>No flag is set.</summary>
     None = 0,
 
     /// <summary>A vertical merge continues into this cell (MD-TBL-03). The cell renders empty.</summary>

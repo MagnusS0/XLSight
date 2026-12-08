@@ -100,7 +100,6 @@ internal sealed class OutputGate : IDisposable
     /// <summary>Gets the number of definitions that had no output and got the bare line <c>[^n]:</c> (the safety net of MD-NOTE-03). A non-zero value is a defect of the probe.</summary>
     public int NotesWithoutOutput { get; private set; }
 
-    /// <summary>Gets the number of blocks whose first byte is committed.</summary>
     public int CommittedBlocks { get; private set; }
 
     /// <summary>Gets or sets the tally that learns of the truncation notice, whose markup is part of the output, or <see langword="null"/>.</summary>
@@ -112,10 +111,8 @@ internal sealed class OutputGate : IDisposable
     /// <summary>Gets the exception that the caller's writer threw, or <see langword="null"/>. It tells a failure of the caller from a failure of the converter.</summary>
     public Exception? SinkFailure { get; private set; }
 
-    /// <summary>Gets a value indicating whether the gate cut the output.</summary>
     public bool Truncated { get; private set; }
 
-    /// <summary>Sets the writer that receives the next units.</summary>
     public void Attach(IBufferWriter<byte> sink)
     {
         _sink = sink;
@@ -165,7 +162,6 @@ internal sealed class OutputGate : IDisposable
         return pending;
     }
 
-    /// <summary>Counts a definition that got no output of its own.</summary>
     public void CountNoteWithoutOutput() => NotesWithoutOutput++;
 
     /// <summary>Offers a flush unit.</summary>
@@ -265,7 +261,6 @@ internal sealed class OutputGate : IDisposable
         }
     }
 
-    /// <summary>Returns the pooled array.</summary>
     public void Dispose()
     {
         byte[] held = _heldBytes;

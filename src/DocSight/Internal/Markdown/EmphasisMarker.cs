@@ -6,7 +6,6 @@ namespace DocSight.Internal.Markdown;
 [StructLayout(LayoutKind.Auto)]
 internal struct EmphasisMarker
 {
-    /// <summary>The offset of the marker in the unit buffer.</summary>
     public int Position;
 
     /// <summary>The marker character, <c>*</c> or <c>~</c>.</summary>
@@ -15,7 +14,6 @@ internal struct EmphasisMarker
     /// <summary>The length of the marker, 1 or 2.</summary>
     public byte Width;
 
-    /// <summary>Whether the marker closes emphasis.</summary>
     public bool Closing;
 
     /// <summary>The index of the run that wrote the marker.</summary>

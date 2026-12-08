@@ -24,11 +24,6 @@ namespace DocSight.Internal.Markdown;
 /// is one block: the first unit that DocSight writes for a table carries the ordinal of the table, and the
 /// other units of the table, including the blocks of an unwrapped layout table (MD-TBL-08), carry none.
 /// </para>
-/// <para>
-/// The text of a table cell is rendered by <see cref="RenderCellPiece"/>, which returns the text for the table writer to
-/// place in a row. The table writer can also divert the units of the normal path into a <see cref="UnitLog"/> while it does not
-/// yet know whether a table is a layout container. <see cref="ReplayCapture"/> then sends the logged units to the gate.
-/// </para>
 /// </remarks>
 internal sealed partial class MarkdownBlockWriter : IDisposable
 {
@@ -123,19 +118,15 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         }
     }
 
-    /// <summary>Gets the tally of the diagnostics path, or <see langword="null"/>.</summary>
     public MarkupTally? Tally => _recorder?.Tally;
 
-    /// <summary>Gets the number of blocks written so far.</summary>
     public int BlockCount => _nextOrdinal;
 
     /// <summary>Gets the number of bytes that the gate accepted, plus the bytes in the capture log.</summary>
     public long Position => _gate.Position + (_capture?.Length ?? 0);
 
-    /// <summary>Gets a value indicating whether a note definition is open.</summary>
     public bool NoteOpen => _noteOpen;
 
-    /// <summary>Gets a value indicating whether the units of the normal path go to a log instead of the gate.</summary>
     public bool IsCapturing => _capture is not null;
 
     /// <summary>
@@ -233,7 +224,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         EndStyledRun();
     }
 
-    /// <summary>Marks the end of a table.</summary>
     public void ExitTable()
     {
         BreakList();
@@ -516,7 +506,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         return _markerUnit.Written;
     }
 
-    /// <summary>Releases pooled arrays.</summary>
     public void Dispose()
     {
         _renderer.Dispose();
@@ -838,7 +827,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct UnitStart(long Offset, bool ContinuesQuote, BlockStyle Style);
 
-    // Logs the unit while the table writer captures, and offers it to the gate otherwise.
     private bool SendUnit(ReadOnlySpan<byte> unit, in ParagraphInfo info, bool isLast, UnitStart? starts)
     {
         if (_capture is { } log)

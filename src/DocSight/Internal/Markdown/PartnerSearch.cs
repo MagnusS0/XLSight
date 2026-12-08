@@ -28,7 +28,6 @@ internal static class PartnerSearch
 
     private static readonly SearchValues<byte> s_delimiters = SearchValues.Create("*_~`]$"u8);
 
-    /// <summary>Returns whether the text holds a byte that can be a partner.</summary>
     public static bool HasDelimiter(ReadOnlySpan<byte> text) => text.ContainsAny(s_delimiters);
 
     /// <summary>Returns the partners that the text supplies to an earlier delimiter.</summary>
@@ -140,11 +139,9 @@ internal static class PartnerSearch
         }
     }
 
-    /// <summary>Returns whether the run of delimiter characters at <paramref name="start"/> to <paramref name="end"/> can be a partner.</summary>
     public static bool RunCanPartner(ReadOnlySpan<byte> text, int start, int end, ReadOnlySpan<int> anchors, byte before) =>
         CanPartner(text, start, end, anchors, before);
 
-    /// <summary>Returns the set that holds the delimiter character, or <see cref="Delims.None"/>.</summary>
     public static Delims SlotOf(byte c) => c switch
     {
         (byte)'*' => Delims.Star,

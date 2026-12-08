@@ -17,7 +17,6 @@ namespace DocSight.Internal.Markdown;
 /// </remarks>
 internal sealed class LinkTargetTable : IDisposable
 {
-    /// <summary>The default of the most names that the table holds.</summary>
     public const int DefaultMaxNames = 8192;
 
     private const int InitialSlots = 256;
@@ -38,7 +37,6 @@ internal sealed class LinkTargetTable : IDisposable
         _maxNames = maxNames;
     }
 
-    /// <summary>Gets the number of names in the table.</summary>
     public int Count => _count;
 
     /// <summary>Gets the number of slots that the table uses now. It is 0 until the first name.</summary>
@@ -55,13 +53,10 @@ internal sealed class LinkTargetTable : IDisposable
     /// <returns><see langword="false"/> when the name is new and the table is full.</returns>
     public bool MarkPassed(ReadOnlySpan<byte> name) => Mark(name, Passed);
 
-    /// <summary>Tests whether a link has named the name.</summary>
     public bool IsLinked(ReadOnlySpan<byte> name) => Has(name, Linked);
 
-    /// <summary>Tests whether the reader has passed a bookmark with this name without writing an anchor.</summary>
     public bool IsPassed(ReadOnlySpan<byte> name) => Has(name, Passed);
 
-    /// <summary>Returns the arrays to the pool.</summary>
     public void Dispose()
     {
         if (_slots > 0)

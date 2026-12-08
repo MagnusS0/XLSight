@@ -19,7 +19,6 @@ internal struct InlineItem
     /// <summary>For a link start: the length of its destination in bytes. For an image: the length of its alt text. For an equation: the length of its LaTeX.</summary>
     public int AuxLength;
 
-    /// <summary>The kind of the item.</summary>
     public InlineKind Kind;
 
     /// <summary>The emphasis of a text item: <see cref="RunToggles.Bold"/>, <see cref="RunToggles.Italic"/> and <see cref="RunToggles.Strike"/>.</summary>

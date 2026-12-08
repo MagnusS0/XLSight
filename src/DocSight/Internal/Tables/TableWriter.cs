@@ -7,10 +7,9 @@ using DocSight.Internal.Package;
 namespace DocSight.Internal.Tables;
 
 /// <summary>
-/// Turns the table elements of the document into Markdown. The body reader reports each table, row and cell, and each paragraph that
-/// lies in a cell. The writer buffers a table up to the limits of the <see cref="TableBuffer"/>, chooses the header, trims blank rows
-/// and columns, and writes a GFM pipe table (MD-TBL-01 to MD-TBL-09). A table that exceeds the buffer is written row by row, and a row
-/// that exceeds it cell block by cell block (MD-LIM-03).
+/// Writes the tables of the document as GFM pipe tables (MD-TBL-01 to MD-TBL-09). The body reader reports each table, row, cell and
+/// cell paragraph. The writer buffers a table up to the limits of the <see cref="TableBuffer"/>. A larger table goes out row by row,
+/// and a larger row cell block by cell block (MD-LIM-03).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -61,10 +60,6 @@ internal sealed partial class TableWriter : IDisposable
     // The current cell of a real table already holds text or a nested table, so the next block follows a <br>.
     private bool _cellHasText;
 
-    /// <summary>Creates a table writer.</summary>
-    /// <param name="writer">The block writer of the conversion.</param>
-    /// <param name="limits">The limits that size the table buffer.</param>
-    /// <param name="recorder">The deviation recorder, or <see langword="null"/>.</param>
     public TableWriter(MarkdownBlockWriter writer, DocxLimits limits, DeviationRecorder? recorder)
     {
         _writer = writer;
@@ -91,7 +86,6 @@ internal sealed partial class TableWriter : IDisposable
     /// <summary>Gets a value indicating whether the gate refused a unit, so the conversion stops.</summary>
     public bool Stopped { get; private set; }
 
-    /// <summary>Gets the number of open tables.</summary>
     public int Depth => _count;
 
     /// <summary>
@@ -102,7 +96,6 @@ internal sealed partial class TableWriter : IDisposable
 
     private ref Frame Top => ref _frames[_count - 1];
 
-    /// <summary>Starts a table.</summary>
     public void BeginTable()
     {
         if (_count > 0)
@@ -152,7 +145,6 @@ internal sealed partial class TableWriter : IDisposable
         }
     }
 
-    /// <summary>Starts a row.</summary>
     public void BeginRow()
     {
         ref Frame frame = ref Top;
@@ -199,7 +191,6 @@ internal sealed partial class TableWriter : IDisposable
     /// <summary>Reports that the current row is not a direct child of its table. anydoc does not read such a row (MD-SPC-02).</summary>
     public void MarkRowWrapped() => Top.RowWrapped = true;
 
-    /// <summary>Starts a cell.</summary>
     public void BeginCell()
     {
         ref Frame frame = ref Top;
@@ -245,7 +236,6 @@ internal sealed partial class TableWriter : IDisposable
         return frame.CellCovered;
     }
 
-    /// <summary>Ends the current cell.</summary>
     public void EndCell()
     {
         int index = _count - 1;
@@ -274,7 +264,6 @@ internal sealed partial class TableWriter : IDisposable
         frame.CellOpen = false;
     }
 
-    /// <summary>Ends the current row.</summary>
     public void EndRow()
     {
         int index = _count - 1;
@@ -303,7 +292,6 @@ internal sealed partial class TableWriter : IDisposable
         frame.RowOpen = false;
     }
 
-    /// <summary>Ends the table.</summary>
     public void EndTable()
     {
         int index = _count - 1;
@@ -317,7 +305,6 @@ internal sealed partial class TableWriter : IDisposable
         _count--;
     }
 
-    /// <summary>Releases the pooled arrays.</summary>
     public void Dispose()
     {
         if (_frames.Length > 0)

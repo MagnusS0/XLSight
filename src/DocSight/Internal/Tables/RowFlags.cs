@@ -4,7 +4,6 @@ namespace DocSight.Internal.Tables;
 [Flags]
 internal enum RowFlags : byte
 {
-    /// <summary>No flag is set.</summary>
     None = 0,
 
     /// <summary>The row has <c>trPr/tblHeader</c> (MD-TBL-02).</summary>

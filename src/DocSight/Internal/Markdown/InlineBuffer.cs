@@ -111,10 +111,8 @@ internal sealed class InlineBuffer : IDisposable
         _aux = ArrayPool<byte>.Shared.Rent(InitialAuxBytes);
     }
 
-    /// <summary>Gets the number of bytes of text.</summary>
     public int TextLength { get; private set; }
 
-    /// <summary>Gets the number of items.</summary>
     public int ItemCount => _itemCount;
 
     /// <summary>
@@ -132,10 +130,8 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Gets the bytes of link destinations and anchor names that were appended since the last <see cref="Clear"/>. A piece does not reduce the count.</summary>
     public int TotalAuxBytes => _totalAuxBytes;
 
-    /// <summary>Gets the text of all items.</summary>
     public ReadOnlySpan<byte> Text => _text.AsSpan(0, TextLength);
 
-    /// <summary>Gets the items.</summary>
     public ReadOnlySpan<InlineItem> Items => _items.AsSpan(0, _itemCount);
 
     /// <summary>Gets the link destinations and anchor names that items and anchors refer to.</summary>
@@ -161,7 +157,6 @@ internal sealed class InlineBuffer : IDisposable
         return true;
     }
 
-    /// <summary>Gets the number of anchors.</summary>
     public int AnchorCount => _anchorCount;
 
     /// <summary>Gets a value indicating whether a link is open at the end of the items.</summary>
@@ -921,7 +916,6 @@ internal sealed class InlineBuffer : IDisposable
         CompactAux();
     }
 
-    /// <summary>Returns the arrays to the pool.</summary>
     public void Dispose()
     {
         byte[] text = _text;
@@ -1032,7 +1026,6 @@ internal sealed class InlineBuffer : IDisposable
         return start;
     }
 
-    // Moves the destinations and names that items and anchors still use to the front of the auxiliary area.
     private void CompactAux()
     {
         int lowest = int.MaxValue;

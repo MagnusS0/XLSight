@@ -16,16 +16,12 @@ internal sealed class UnitBuffer : IDisposable
     /// <summary>Gets or sets the tally that counts the markup and the literal delimiters written to this buffer, or <see langword="null"/> outside the diagnostics path.</summary>
     public MarkupTally? Tally { get; set; }
 
-    /// <summary>Gets the number of bytes written.</summary>
     public int Length { get; private set; }
 
-    /// <summary>Gets the bytes written.</summary>
     public ReadOnlySpan<byte> Written => _data.AsSpan(0, Length);
 
-    /// <summary>Removes all bytes.</summary>
     public void Clear() => Length = 0;
 
-    /// <summary>Appends <paramref name="bytes"/>.</summary>
     public void Write(ReadOnlySpan<byte> bytes)
     {
         Ensure(bytes.Length);
@@ -33,14 +29,12 @@ internal sealed class UnitBuffer : IDisposable
         Length += bytes.Length;
     }
 
-    /// <summary>Appends one byte.</summary>
     public void WriteByte(byte value)
     {
         Ensure(1);
         _data[Length++] = value;
     }
 
-    /// <summary>Appends <paramref name="count"/> spaces.</summary>
     public void WriteSpaces(int count)
     {
         Ensure(count);
@@ -48,14 +42,12 @@ internal sealed class UnitBuffer : IDisposable
         Length += count;
     }
 
-    /// <summary>Appends a rune as UTF-8.</summary>
     public void Write(Rune rune)
     {
         Ensure(4);
         Length += rune.EncodeToUtf8(_data.AsSpan(Length));
     }
 
-    /// <summary>Removes the last <paramref name="count"/> bytes.</summary>
     public void Shrink(int count) => Length -= count;
 
     /// <summary>Appends <paramref name="count"/> zero bytes, for the caller to overwrite with <see cref="Overwrite"/>.</summary>
@@ -65,7 +57,6 @@ internal sealed class UnitBuffer : IDisposable
         Length += count;
     }
 
-    /// <summary>Overwrites bytes that were written earlier.</summary>
     public void Overwrite(int offset, ReadOnlySpan<byte> bytes) => bytes.CopyTo(_data.AsSpan(offset));
 
     /// <summary>Removes trailing white space, but never below <paramref name="floor"/> bytes.</summary>
@@ -88,7 +79,6 @@ internal sealed class UnitBuffer : IDisposable
         return removed;
     }
 
-    /// <summary>Returns the array to the pool.</summary>
     public void Dispose()
     {
         byte[] data = _data;

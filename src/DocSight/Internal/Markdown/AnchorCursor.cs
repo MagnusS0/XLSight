@@ -39,7 +39,6 @@ internal ref struct AnchorCursor
         _insideLimit = 0;
     }
 
-    /// <summary>Gets the number of anchors that the cursor has written or passed.</summary>
     public readonly int Passed => _next;
 
     /// <summary>
@@ -106,7 +105,6 @@ internal ref struct AnchorCursor
         return wrote;
     }
 
-    /// <summary>Gets a value indicating whether an anchor is still to be written inside the current run of text.</summary>
     public readonly bool HasInside => _next < _marks.Length && _marks[_next].ItemIndex < _insideLimit && !Held(_marks[_next].Offset);
 
     /// <summary>
@@ -158,7 +156,6 @@ internal ref struct AnchorCursor
         return false;
     }
 
-    /// <summary>Writes all anchors that are left.</summary>
     public void WriteAll(UnitBuffer unit)
     {
         while (_next < _marks.Length)

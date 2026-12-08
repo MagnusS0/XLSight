@@ -27,19 +27,14 @@ internal sealed class UnitLog : IDisposable
     [StructLayout(LayoutKind.Auto)]
     public readonly record struct Entry(int Offset, int Length, bool EndsLine, bool StartsBlock, long BlockOffset, int HeadingLevel, MarkerKind? ListKind, BlockStyle Style, byte[]? Closing);
 
-    /// <summary>Gets the number of logged bytes.</summary>
     public int Length { get; private set; }
 
-    /// <summary>Gets the number of logged units.</summary>
     public int Count { get; private set; }
 
-    /// <summary>Gets the unit at <paramref name="index"/>.</summary>
     public Entry this[int index] => _entries[index];
 
-    /// <summary>Gets the bytes of the unit at <paramref name="index"/>.</summary>
     public ReadOnlySpan<byte> BytesOf(int index) => _bytes.AsSpan(_entries[index].Offset, _entries[index].Length);
 
-    /// <summary>Appends a unit.</summary>
     public void Add(ReadOnlySpan<byte> unit, bool endsLine, bool startsBlock, long blockOffset, int headingLevel, MarkerKind? listKind, BlockStyle style = BlockStyle.None, byte[]? closing = null)
     {
         if (Length + unit.Length > _bytes.Length)
@@ -67,14 +62,12 @@ internal sealed class UnitLog : IDisposable
         Length += unit.Length;
     }
 
-    /// <summary>Forgets all units and keeps the arrays.</summary>
     public void Clear()
     {
         Length = 0;
         Count = 0;
     }
 
-    /// <summary>Returns the arrays to the pool.</summary>
     public void Dispose()
     {
         Return(ref _bytes);

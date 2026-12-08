@@ -16,7 +16,6 @@ internal sealed class PendingAnchors
     private readonly byte[] _data = new byte[CapacityBytes];
     private int _length;
 
-    /// <summary>Gets a value indicating whether the store holds no names.</summary>
     public bool IsEmpty => _length == 0;
 
     /// <summary>Adds a name.</summary>
@@ -58,6 +57,5 @@ internal sealed class PendingAnchors
         _length = 0;
     }
 
-    /// <summary>Forgets all names.</summary>
     public void Clear() => _length = 0;
 }
