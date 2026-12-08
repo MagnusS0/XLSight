@@ -60,6 +60,7 @@ internal sealed class InlineRenderer : IDisposable
 
     // The length of the unit when the piece began: the bytes before it are the reserved headroom, not text.
     private int _pieceStart;
+    private bool _afterDigit;
 
     // Whether the piece that is rendered ends the paragraph. Text at the end of an earlier piece is followed by
     // text that this piece cannot see.
@@ -117,6 +118,9 @@ internal sealed class InlineRenderer : IDisposable
 
         /// <summary>The piece ended directly after an emphasis marker of this character (<c>*</c> or <c>~</c>) or after an equation (<c>$</c>), or 0.</summary>
         public byte AfterMarker;
+
+        /// <summary>The last byte written before this piece is an ASCII digit. An equation that starts the piece then gets a separating space (MD-MTH-01).</summary>
+        public bool AfterDigit;
 
         /// <summary>
         /// In a table cell: the openers that the earlier text of the cell left unescaped. The table writer keeps the value from one block of the
@@ -341,6 +345,7 @@ internal sealed class InlineRenderer : IDisposable
         _refLeading = state.AfterLeadingReference;
         _markerEnd = state.AfterMarker != 0 ? unit.Length : -1;
         _markerChar = state.AfterMarker;
+        _afterDigit = state.AfterDigit;
         _anchorStartsLine = false;
         var anchors = new AnchorCursor(buffer.Anchors, buffer.Aux) { InTableCell = context == InlineContext.Cell };
         if (context == InlineContext.Block)
@@ -379,6 +384,7 @@ internal sealed class InlineRenderer : IDisposable
         state.AfterReference = _refEnd >= 0 && unit.Length == _refEnd;
         state.AfterLeadingReference = state.AfterReference && _refLeading;
         state.AfterMarker = _markerEnd >= 0 && unit.Length == _markerEnd ? _markerChar : (byte)0;
+        state.AfterDigit = unit.Length > _pieceStart ? char.IsAsciiDigit((char)unit.Written[^1]) : _afterDigit;
     }
 
     // Renders the run at index. Returns the index of the last run that it consumed, which is later than index when a link without text is skipped.
@@ -1096,7 +1102,7 @@ internal sealed class InlineRenderer : IDisposable
         else
         {
             // A digit before the opening '$' keeps the parser from reading a span, so a space separates them. The text after the span does the same (MD-MTH-01).
-            if (unit.Length > _pieceStart && char.IsAsciiDigit((char)unit.Written[^1]))
+            if (unit.Length > _pieceStart ? char.IsAsciiDigit((char)unit.Written[^1]) : _afterDigit)
             {
                 unit.WriteByte((byte)' ');
             }

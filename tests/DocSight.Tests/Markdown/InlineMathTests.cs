@@ -169,6 +169,38 @@ public sealed class InlineMathTests
         Assert.Equal(whole, pieces);
     }
 
+    [Theory]
+    [InlineData(512)]
+    [InlineData(777)]
+    [InlineData(1024)]
+    public void MD_MTH_01_DigitBeforeAnEquationAtThePieceBoundaryIsSeparatedFromItByASpace(int bufferBytes)
+    {
+        string runs = string.Concat(Enumerable.Range(0, 400).Select(static i => R("w" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + " a1") + X));
+        string body = P(runs);
+
+        string whole = Convert(Docx(body));
+        string pieces = StoryHarness.Output(body, limits: DocxLimits.Default with { ParagraphBufferBytes = bufferBytes });
+
+        Assert.Equal(400, whole.Split("a1 $x$").Length - 1);
+        Assert.DoesNotContain("1$x$", pieces, StringComparison.Ordinal);
+        Assert.Equal(whole, pieces);
+    }
+
+    [Theory]
+    [InlineData(512)]
+    [InlineData(1024)]
+    public void MD_MTH_01_DigitAfterAnEquationAtThePieceBoundaryIsSeparatedFromItByASpace(int bufferBytes)
+    {
+        string runs = string.Concat(Enumerable.Range(0, 400).Select(static i => X + R("1b w" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ")));
+        string body = P(runs);
+
+        string whole = Convert(Docx(body));
+        string pieces = StoryHarness.Output(body, limits: DocxLimits.Default with { ParagraphBufferBytes = bufferBytes });
+
+        Assert.Equal(400, whole.Split("$x$ 1b").Length - 1);
+        Assert.Equal(whole, pieces);
+    }
+
     [Fact]
     public void MD_MTH_01_MathItemKeepsItsLatexInTheAuxiliaryAreaAndCountsAsContent()
     {
