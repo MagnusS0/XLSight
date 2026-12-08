@@ -11,4 +11,7 @@ internal enum BlockStyle : byte
 
     /// <summary>A paragraph of a code block (MD-BLK-12).</summary>
     Code,
+
+    /// <summary>A display equation: the paragraph holds one math item and is written as a <c>$$</c> block (MD-MTH-02). A table cell writes it as an inline span.</summary>
+    Math,
 }

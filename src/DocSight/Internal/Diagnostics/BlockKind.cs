@@ -23,4 +23,7 @@ internal enum BlockKind : byte
 
     /// <summary>A footnote or endnote definition (MD-NOTE-03). The first unit of the definition carries the block, whatever blocks the definition holds.</summary>
     NoteDefinition,
+
+    /// <summary>A display equation, written as a <c>$$</c> block (MD-MTH-02).</summary>
+    Math,
 }

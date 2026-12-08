@@ -164,6 +164,8 @@ public sealed class BodyReaderBindTests
         ["_mathText"] = "document (a scratch buffer for the entities of one text chunk)",
         ["_mathDepth"] = "part (the open equation)",
         ["_mathFallback"] = "part (the open equation)",
+        ["_mathDisplay"] = "part (the open equation)",
+        ["_mathBlockLevel"] = "part (the open equation)",
         ["<Stopped>k__BackingField"] = "document",
         ["<Ended>k__BackingField"] = "part",
 

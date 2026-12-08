@@ -1102,18 +1102,7 @@ internal sealed class InlineRenderer : IDisposable
             }
 
             unit.WriteByte((byte)'$');
-            int backslashes = 0;
-            foreach (byte b in latex)
-            {
-                if (backslashes % 2 == 0 && (b == (byte)'$' || (b == (byte)'|' && context == InlineContext.Cell)))
-                {
-                    unit.WriteByte((byte)'\\');
-                }
-
-                unit.WriteByte(b is (byte)'\n' or (byte)'\r' ? (byte)' ' : b);
-                backslashes = b == (byte)'\\' ? backslashes + 1 : 0;
-            }
-
+            WriteLatex(latex, context == InlineContext.Cell, unit);
             unit.WriteByte((byte)'$');
             unit.Tally?.MathInline();
             _markerChar = (byte)'$';
@@ -1121,6 +1110,32 @@ internal sealed class InlineRenderer : IDisposable
         }
 
         state.LineHasContent = true;
+    }
+
+    /// <summary>Writes the LaTeX of a display equation as the lines of a <c>$$</c> block. The LaTeX is not escaped as Markdown (MD-MTH-02).</summary>
+    public static void WriteMathBlock(InlineBuffer buffer, UnitBuffer unit)
+    {
+        InlineItem item = buffer.Items[0];
+        unit.Write("$$\n"u8);
+        WriteLatex(buffer.Aux.Slice(item.AuxStart, item.AuxLength), inCell: false, unit);
+        unit.Write("\n$$"u8);
+        unit.Tally?.MathDisplay();
+    }
+
+    // The LaTeX between the dollar signs: a '$' that an even number of backslashes precedes is escaped, and so is a '|' in a table cell. A line end is a space.
+    private static void WriteLatex(ReadOnlySpan<byte> latex, bool inCell, UnitBuffer unit)
+    {
+        int backslashes = 0;
+        foreach (byte b in latex)
+        {
+            if (backslashes % 2 == 0 && (b == (byte)'$' || (b == (byte)'|' && inCell)))
+            {
+                unit.WriteByte((byte)'\\');
+            }
+
+            unit.WriteByte(b is (byte)'\n' or (byte)'\r' ? (byte)' ' : b);
+            backslashes = b == (byte)'\\' ? backslashes + 1 : 0;
+        }
     }
 
     private void WriteCheckbox(int index, int count, ReadOnlySpan<byte> text, ref State state, UnitBuffer unit)

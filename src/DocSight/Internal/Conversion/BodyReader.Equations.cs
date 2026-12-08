@@ -6,8 +6,8 @@ using Sight.Common.Xml;
 
 namespace DocSight.Internal.Conversion;
 
-// Inline equations (MD-MTH-01, MD-MTH-03, MD-MTH-06). An m:oMath in a paragraph is converted element by element, and the finished LaTeX becomes one item of the paragraph.
-// An equation has no run, so it is shown where text without run properties is shown. Display equations are not read yet.
+// Equations (MD-MTH-01, MD-MTH-02, MD-MTH-03, MD-MTH-06). An m:oMath is converted element by element, and the finished LaTeX becomes one item of the paragraph (inline)
+// or a math block (display). An equation has no run, so it is shown where text without run properties is shown.
 internal sealed partial class BodyReader
 {
     // The longest val attribute that a property reads.
@@ -24,18 +24,41 @@ internal sealed partial class BodyReader
     // The equation passed a limit, so its text goes to the paragraph as it is.
     private bool _mathFallback;
 
-    // Decides the mode of an m:oMath, and starts the equation when it is shown.
+    // The open equation is a display equation, and its root is a child of a container of blocks, not of a paragraph.
+    private bool _mathDisplay;
+    private bool _mathBlockLevel;
+
+    // Decides the mode of an m:oMath or m:oMathPara, and starts the equation when it is shown. An equation in a paragraph is shown where the text of
+    // the paragraph is. One in a container of blocks has no run, so the run state of the paragraph before it must not decide.
     private Mode ClassifyMath(Mode parent, ReadOnlySpan<byte> local, int depth)
     {
-        if (!Is(local, "oMath"u8) || parent is not (Mode.Paragraph or Mode.Inline or Mode.Hyperlink or Mode.SimpleField))
+        Mode container = parent == Mode.MathPara ? _modes[depth - 2] : parent;
+        bool blockLevel = container is Mode.Blocks or Mode.Note;
+        bool root = parent != Mode.MathPara;
+        if (!blockLevel && container is not (Mode.Paragraph or Mode.Inline or Mode.Hyperlink or Mode.SimpleField))
         {
             return Mode.Skip;
         }
 
-        _run.Begin();
-        if (!IsShown(default))
+        if (root && Is(local, "oMathPara"u8))
         {
-            ReportMath(DroppedSink, "MD-MTH-01", "dropped");
+            return blockLevel && CellContentSkipped() ? Mode.Skip : Mode.MathPara;
+        }
+
+        if (!Is(local, "oMath"u8) || (blockLevel && CellContentSkipped()))
+        {
+            return Mode.Skip;
+        }
+
+        bool display = !root || blockLevel;
+        if (!blockLevel)
+        {
+            _run.Begin();
+        }
+
+        if (!IsShown(default, blockLevel))
+        {
+            ReportMath(DroppedSink, "dropped", display);
             return Mode.Skip;
         }
 
@@ -43,6 +66,8 @@ internal sealed partial class BodyReader
         _math.Begin();
         _mathDepth = depth;
         _mathFallback = false;
+        _mathDisplay = display;
+        _mathBlockLevel = blockLevel;
         return Mode.Math;
     }
 
@@ -71,20 +96,76 @@ internal sealed partial class BodyReader
         }
 
         _mathDepth = -1;
-        if (_mathFallback)
+        if (!_mathFallback)
         {
-            return;
-        }
+            ReadOnlySpan<byte> latex = _math!.Finish();
+            if (!_math.Overflowed)
+            {
+                if (!latex.IsEmpty)
+                {
+                    FinishEquation(latex);
+                }
+                else if (_math.HasHiddenRun)
+                {
+                    // Every run of the equation is hidden: anydoc writes it and DocSight writes nothing (MD-MTH-03).
+                    ReportMath(_recorder, "hidden-run", _mathDisplay);
+                }
 
-        ReadOnlySpan<byte> latex = _math!.Finish();
-        if (_math.Overflowed)
-        {
+                return;
+            }
+
             CheckMathOverflow(default);
         }
-        else if (!latex.IsEmpty)
+
+        if (_mathBlockLevel && _mathDisplay)
+        {
+            // The text of an equation outside a paragraph went to a paragraph of its own.
+            FinishParagraph();
+        }
+    }
+
+    // A display equation in a code paragraph is its LaTeX as text. A probe reads the equation as content and writes nothing.
+    private void FinishEquation(ReadOnlySpan<byte> latex)
+    {
+        if (_mathDisplay && !_probe && (_mathBlockLevel || BlockStyleOf(in _para) != BlockStyle.Code))
+        {
+            WriteDisplayMath(latex);
+        }
+        else
         {
             AppendMath(latex);
         }
+    }
+
+    // A display equation is a block of its own. Outside a paragraph the held paragraphs come first (a paragraph with a deleted mark waits for the next paragraph,
+    // and an equation ends the wait), and no frame opens, because there is no paragraph to split. Inside a paragraph the text before the equation is written first and
+    // the text after it starts a new block, as for a text box (MD-SPC-01).
+    private void WriteDisplayMath(ReadOnlySpan<byte> latex)
+    {
+        int frame = -1;
+        if (_mathBlockLevel)
+        {
+            FlushHeldParagraphs();
+        }
+        else
+        {
+            frame = BeginAttachedBlocks(shown: true, rule: null);
+        }
+
+        EnsureAnchorsWritten();
+        _buffer.AppendMath(latex);
+        var info = new ParagraphInfo(0, Block: BlockStyle.Math);
+        if (!(_tables.RoutesToCell ? _tables.WriteParagraphEnd(_buffer, info) : _writer.WriteParagraphEnd(_buffer, info)))
+        {
+            Stopped = true;
+        }
+
+        if (frame >= 0)
+        {
+            EndAttachedBlocks(frame);
+        }
+
+        ReportMath(_recorder, null, display: true, latex);
     }
 
     private void OnMathText()
@@ -117,7 +198,14 @@ internal sealed partial class BodyReader
         }
 
         _mathFallback = true;
-        ReportMath(_recorder, "MD-MTH-06", "limit");
+        ReportMath(_recorder, "limit", _mathDisplay);
+        if (_mathBlockLevel && _mathDisplay)
+        {
+            FlushHeldParagraphs();
+            BeginParagraph();
+            _run.Begin();
+        }
+
         EmitMathText(_math.TakeFragments());
         EmitMathText(own);
     }
@@ -138,7 +226,7 @@ internal sealed partial class BodyReader
             _probeContent = true;
             if (_noteRole == NoteRole.Report)
             {
-                ReportMath(_outputRecorder, "MD-MTH-01", "dropped");
+                ReportMath(_outputRecorder, "dropped", _mathDisplay);
             }
 
             return;
@@ -166,23 +254,25 @@ internal sealed partial class BodyReader
             // In a code block the LaTeX is text, in anydoc too, so it is no equation for the diff.
             if (BlockStyleOf(in _para) != BlockStyle.Code)
             {
-                ReportMath(_recorder, "MD-MTH-01", _math!.HasHiddenRun ? "hidden-run" : null, latex);
+                ReportMath(_recorder, _math!.HasHiddenRun ? "hidden-run" : null, _mathDisplay, latex);
             }
         }
     }
 
     // The math line for the equation diff. An equation that anydoc writes and DocSight does not write as math also changes the count of written equations.
-    private static void ReportMath(DeviationRecorder? recorder, string rule, string? caseName, ReadOnlySpan<byte> latex = default)
+    // anydoc writes a display equation in a table cell as an inline span.
+    private void ReportMath(DeviationRecorder? recorder, string? caseName, bool display, ReadOnlySpan<byte> latex = default)
     {
         if (recorder is null)
         {
             return;
         }
 
-        recorder.Math(rule, latex, caseName);
-        if (caseName is "dropped" or "limit")
+        string rule = caseName is "limit" ? "MD-MTH-06" : display ? "MD-MTH-02" : "MD-MTH-01";
+        recorder.Math(rule, latex, caseName, display);
+        if (caseName is "dropped" or "limit" || (caseName is "hidden-run" && latex.IsEmpty))
         {
-            recorder.Structure(rule, "math_inline", -1);
+            recorder.Structure(rule, display && !_tables.RoutesToCell ? "math_display" : "math_inline", -1);
         }
     }
 }

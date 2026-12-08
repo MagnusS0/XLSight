@@ -12,7 +12,7 @@ using static DocSight.Tests.TestSupport.Tbl;
 
 namespace DocSight.Tests.Markdown;
 
-// Inline equations and the rules for a literal `$` next to them (MD-MTH-01, MD-MTH-03 to MD-MTH-06, MD-ESC-03, MD-ESC-08). Display math is not read yet.
+// Inline equations and the rules for a literal `$` next to them (MD-MTH-01, MD-MTH-03 to MD-MTH-06, MD-ESC-03, MD-ESC-08). Display equations are in DisplayMathTests.
 public sealed class InlineMathTests
 {
     private static readonly string s_styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1") + StyleXml.Style("Code", name: "Source Code"));

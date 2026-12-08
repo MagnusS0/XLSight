@@ -19,6 +19,7 @@ public sealed class GoldenTests
         "handmade-altpath",
         "handmade-blockstyle",
         "handmade-manyrefs",
+        "handmade-math",
         "handmade-ole",
         "handmade-outline",
         "handmade-strict",

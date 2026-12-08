@@ -576,7 +576,7 @@ The first table is the output for a first row that has `tblHeader`. Without the 
 | List item | `• text` (bullet), `3. text` (decimal), or the escaped literal marker followed by a space, such as `iv. text` or `1.2 text`; one line per item |
 | Nested table | one line per non-empty row, cells joined with ` / `. A cell that is empty, or covered by a span or merge, stays in the line as an empty slot, so that values keep their columns. The blocks of a nested cell are joined with `<br>`. |
 | Code block | one code span |
-| Math block | inline math ([MD-MTH-01](#md-mth-01)) |
+| Math block | inline math ([MD-MTH-02](#md-mth-02)) |
 | Block quote | its blocks flattened |
 | Rule | nothing |
 
@@ -761,7 +761,15 @@ $$
 $$
 ```
 
-An `m:oMathPara` with several `m:oMath` children produces one `$$` block per equation. Text that comes before or after an `m:oMathPara` in the same paragraph stays in its own paragraph.
+An `m:oMathPara` with several `m:oMath` children produces one `$$` block per equation. The runs between them (the `w:r` with `w:br` that Word writes) are not read, and an `m:oMathPara` with no `m:oMath` child writes nothing. The LaTeX line has no Markdown escaping: a `$` is `\$` as in [MD-MTH-01](#md-mth-01), and nothing else changes. An equation with empty LaTeX writes no block.
+
+- **Between blocks.** A display equation outside a paragraph is written after the paragraph with a deleted mark that comes before it, as a paragraph of its own ([MD-SPC-04](#md-spc-04)). An anchor that waits for the next block ([MD-LNK-04](#md-lnk-04)) goes to the next paragraph, not to the math block.
+- **In a paragraph.** The text before the equation is a block of its own, and the text after it starts a new block. A heading or list item keeps its kind for the first block only, and the list does not continue across the equation ([MD-SPC-01](#md-spc-01)). A paragraph that has only the equation writes no list item ([MD-LST-10](#md-lst-10)). An equation in a quote paragraph is a math block with no `>`, and it ends the quote. In a code paragraph it is its LaTeX as text. The equation is not nested in a list item ([MD-LST-06](#md-lst-06)).
+- **In a table cell** it is a block of the cell, written as `$latex$` ([MD-TBL-05](#md-tbl-05)). In a note definition the lines of the block are indented with the definition ([MD-NOTE-03](#md-note-03)). In an unwrapped layout table it is a `$$` block ([MD-TBL-08](#md-tbl-08)).
+- **Shown.** As for an inline equation ([MD-MTH-01](#md-mth-01)): the state of the context decides, and the run before the equation does not. An equation that is not shown writes nothing and does not split its paragraph. A hidden-run equation whose runs are all hidden writes nothing ([MD-MTH-03](#md-mth-03)).
+- **Count.** A display block is one block ([MD-ORD-02](#md-ord-02)).
+
+**Deviation from anydoc:** anydoc nests the block in a list item, and it shows an equation in a field instruction.
 
 <a id="md-mth-03"></a>**MD-MTH-03 Conversion.** DocSight converts OMML to LaTeX with these mappings:
 
@@ -795,7 +803,7 @@ A structure takes the first child of each name (`m:num`, `m:e`, ...), in any ord
 
 <a id="md-mth-05"></a>**MD-MTH-05 Unknown or invalid equation markup.** An unknown `m:` element, and an element of another namespace, renders the LaTeX of its children where it stands in an equation or in an argument. Property elements (`*Pr`), `w:rPr`, `w:pPr`, `w:del` and `m:moveFrom` render nothing. Inside `m:r` only `m:t` and the run properties are read. A bookmark inside an equation gets no anchor ([MD-LNK-04](#md-lnk-04)). An equation that converts to empty LaTeX produces no output. DocSight never throws on unknown OMML.
 
-<a id="md-mth-06"></a>**MD-MTH-06 Equation limits.** DocSight converts one equation in a buffer of 16 KiB, with at most 64 open elements, and writes at most 8 KiB of LaTeX for it. An equation that passes a limit is written as plain text in its paragraph: the fragments converted so far, then the text of its remaining runs, in document order, escaped as text. It is not math. The largest equation of the test corpus has 3,667 bytes of LaTeX and 16 levels. **Deviation from anydoc:** anydoc has no limit for one equation.
+<a id="md-mth-06"></a>**MD-MTH-06 Equation limits.** DocSight converts one equation in a buffer of 16 KiB, with at most 64 open elements, and writes at most 8 KiB of LaTeX for it. An equation that passes a limit is written as plain text in its paragraph (inline or display), or as a paragraph of its own when a display equation stands outside a paragraph: the fragments converted so far, then the text of its remaining runs, in document order, escaped as text. It is not math. The largest equation of the test corpus has 3,667 bytes of LaTeX and 16 levels. **Deviation from anydoc:** anydoc has no limit for one equation.
 
 ## 8. Block ordinal
 
@@ -803,7 +811,7 @@ A structure takes the first child of each name (`m:num`, `m:e`, ...), in any ord
 
 <a id="md-ord-02"></a>**MD-ORD-02 What counts.** These count as one block each:
 - a paragraph, a heading, a block quote, and a code block (after the merges in [MD-BLK-11](#md-blk-11) and [MD-BLK-12](#md-blk-12));
-- a display math block ([MD-MTH-01](#md-mth-01));
+- a display math block ([MD-MTH-02](#md-mth-02));
 - a list item at any depth, in document order. A list is not a block, and a nested item counts as an item of its own. The further blocks inside an item ([MD-LST-06](#md-lst-06)) belong to that item;
 - a table, including a one-cell layout table ([MD-TBL-08](#md-tbl-08)). The blocks inside a table, and the blocks that DocSight writes for an unwrapped layout table, do not count;
 - a block from a text box ([MD-SPC-01](#md-spc-01)) or from a chart ([MD-SPC-08](#md-spc-08)), when DocSight writes it at the top level. A text box is not a block itself. The pieces of an anchor paragraph that a text box splits count as blocks when they write one. The blocks in a cell, in an unwrapped layout table, and in a note definition do not count;
@@ -826,6 +834,7 @@ DocSight converts in one streaming pass. It holds one paragraph at a time and on
 | Paragraph buffer | Bytes of one paragraph, code block, or paragraph-merge chain | Partner search of the last piece, conservative escaping in the other pieces, pieces, streamed code (the fence is chosen on the first held bytes), split merge chain | [MD-LIM-02](#md-lim-02), [MD-ESC-03](#md-esc-03), [MD-BLK-12](#md-blk-12), [MD-SPC-04](#md-spc-04) |
 | Table buffer | 256 rows and 256 KiB of one table | Row streaming with fixed decisions, cell-by-cell streaming of a row that is too large | [MD-LIM-03](#md-lim-03), [MD-TBL-02](#md-tbl-02), [MD-TBL-04](#md-tbl-04), [MD-TBL-08](#md-tbl-08) |
 | `MaxOutputBytes` | Total output bytes | Truncation at a flush unit, then a notice | [MD-DOC-06](#md-doc-06) |
+| Equation | 16 KiB buffer, 64 open elements, 8 KiB of LaTeX for one equation | The equation is written as plain text | [MD-MTH-06](#md-mth-06) |
 | Notes table | Notes recorded by the notes pre-pass | A note beyond the limit is dropped with its references | [MD-LIM-04](#md-lim-04), [MD-NOTE-02](#md-note-02) |
 | Relationship table | 4096 relationships, 256 KiB of ids and targets | Later relationships are dropped: a link through one is its text, and a dropped target is no usable destination | [MD-LIM-01](#md-lim-01) |
 | Drawing text | 4096 bytes of alt text and 64 bytes of `ProgID` for the open drawing | Alt text is cut at a code point, and the `ProgID` too | [MD-LNK-05](#md-lnk-05), [MD-SPC-10](#md-spc-10) |

@@ -17,6 +17,7 @@ Every fixture also converts to the same output with lexer read sizes of 1, 16, 6
 | `handmade-altpath` | equal | |
 | `handmade-blockstyle` | equal | |
 | `handmade-manyrefs` | equal | |
+| `handmade-math` | equal | |
 | `handmade-ole` | equal | |
 | `handmade-outline` | equal | |
 | `handmade-strict` | equal | |
@@ -33,5 +34,4 @@ a reason that no rule of the contract describes. They join the set when the feat
 
 | Fixture | Missing feature |
 |---|---|
-| `handmade-math` | math |
 | `handmade-rich` | images, charts |

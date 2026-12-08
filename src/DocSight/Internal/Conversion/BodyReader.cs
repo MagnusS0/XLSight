@@ -189,6 +189,8 @@ internal sealed partial class BodyReader : IDisposable
         _drawing = DrawingState.Closed;
         _mathDepth = -1;
         _mathFallback = false;
+        _mathDisplay = false;
+        _mathBlockLevel = false;
         _fieldLinkOpen = false;
         _fields.Reset();
         _para.Reset();
@@ -902,9 +904,12 @@ internal sealed partial class BodyReader : IDisposable
     }
 
     // Tests whether content of the current run is shown, and reports the reason when it is not. A probe reads the same rules.
-    private bool IsShown(ReadOnlySpan<byte> text)
+    private bool IsShown(ReadOnlySpan<byte> text, bool blockLevel = false)
     {
-        EnsureRun();
+        if (!blockLevel)
+        {
+            EnsureRun();
+        }
         if (_hiddenStories > 0)
         {
             // The anchor of an open story is not shown, so nothing in the story is (2.4 of the design).
@@ -912,7 +917,7 @@ internal sealed partial class BodyReader : IDisposable
             return false;
         }
 
-        if (_run.Value.IsHidden)
+        if (!blockLevel && _run.Value.IsHidden)
         {
             RecordDropped("MD-DOC-05", text);
             return false;
@@ -1090,6 +1095,9 @@ internal sealed partial class BodyReader : IDisposable
         // An equation (m:oMath) and everything inside it. An m:t inside an equation has its own mode, because its text is read.
         Math,
         MathText,
+
+        // An m:oMathPara. Only a direct m:oMath child is read.
+        MathPara,
 
         // The root of a footnotes or endnotes part, and a note in it. The children of a note are read as blocks.
         NotesRoot,

@@ -174,13 +174,14 @@ internal sealed class DeviationRecorder : IDisposable
     /// <param name="rule">The contract rule of the equation or of its case.</param>
     /// <param name="latex">The LaTeX that DocSight wrote, or empty when it wrote none.</param>
     /// <param name="caseName">What differs from a written equation: <c>hidden-run</c>, <c>dropped</c> or <c>limit</c>. <see langword="null"/> for a written equation.</param>
-    public void Math(string rule, ReadOnlySpan<byte> latex, string? caseName = null)
+    /// <param name="display">Whether it is a display equation.</param>
+    public void Math(string rule, ReadOnlySpan<byte> latex, string? caseName = null, bool display = false)
     {
         FlushPending(feature: null, delta: 0);
         _writer.WriteStartObject();
         _writer.WriteString("rule", rule);
         _writer.WriteString("kind", "math");
-        _writer.WriteBoolean("display", false);
+        _writer.WriteBoolean("display", display);
         if (!latex.IsEmpty)
         {
             // The parser of the output reads the source of the span: a bare '$' has a backslash and a line end is a space.

@@ -759,7 +759,15 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         _headroom = reserve;
         _unit.Clear();
         _unit.Reserve(reserve);
-        _renderer.Render(buffer, itemCount, isLast && itemCount == buffer.ItemCount, context, ref _state, _unit);
+        if (info.Block == BlockStyle.Math)
+        {
+            InlineRenderer.WriteMathBlock(buffer, _unit);
+        }
+        else
+        {
+            _renderer.Render(buffer, itemCount, isLast && itemCount == buffer.ItemCount, context, ref _state, _unit);
+        }
+
         int trimmed = _unit.TrimEndWhiteSpace(reserve);
         int bodyLength = _unit.Length - reserve;
 
@@ -811,7 +819,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
             _unit.WriteByte((byte)'\n');
         }
 
-        BlockStyle startedStyle = quote && !continuesQuote ? BlockStyle.Quote : BlockStyle.None;
+        BlockStyle startedStyle = quote && !continuesQuote ? BlockStyle.Quote : info.Block == BlockStyle.Math ? BlockStyle.Math : BlockStyle.None;
         if (!SendUnit(_unit.Written[firstByte..], info, isLast, startsBlock ? new UnitStart(blockOffset, continuesQuote, startedStyle) : null))
         {
             return false;
@@ -986,7 +994,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
             return null;
         }
 
-        BlockKind kind = info.IsListItem ? BlockKind.ListItem : info.HeadingLevel > 0 ? BlockKind.Heading : info.Block == BlockStyle.Quote ? BlockKind.Quote : info.Block == BlockStyle.Code ? BlockKind.Code : BlockKind.Paragraph;
+        BlockKind kind = info.IsListItem ? BlockKind.ListItem : info.HeadingLevel > 0 ? BlockKind.Heading : info.Block == BlockStyle.Quote ? BlockKind.Quote : info.Block == BlockStyle.Code ? BlockKind.Code : info.Block == BlockStyle.Math ? BlockKind.Math : BlockKind.Paragraph;
         if (_tableDepth > 0)
         {
             if (_tableCounted)
@@ -1007,6 +1015,14 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     {
         if (_recorder is null || _tableDepth == 0)
         {
+            return;
+        }
+
+        if (style == BlockStyle.Math)
+        {
+            // anydoc writes a display equation in a cell as an inline span.
+            _recorder.Structure("MD-TBL-08", "math_display", 1);
+            _recorder.Structure("MD-TBL-08", "math_inline", -1);
             return;
         }
 
