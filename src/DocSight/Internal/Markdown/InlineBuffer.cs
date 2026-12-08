@@ -349,6 +349,24 @@ internal sealed class InlineBuffer : IDisposable
         return true;
     }
 
+    /// <summary>Appends an inline equation (MD-MTH-01). Inside link text it is part of the link text.</summary>
+    /// <param name="latex">The LaTeX, at most 8 KiB.</param>
+    /// <returns><see langword="false"/> when the item cap or the auxiliary area is full. The caller writes a piece and tries again.</returns>
+    public bool AppendMath(ReadOnlySpan<byte> latex)
+    {
+        if (_itemCount == _maxItems || AuxLength + latex.Length > AuxCapacity)
+        {
+            return false;
+        }
+
+        AddItem(new InlineItem { Start = TextLength, Kind = InlineKind.Math, AuxStart = AppendAux(latex), AuxLength = latex.Length });
+        _totalItemAppends++;
+        _linkHasContent |= _linkOpen;
+        _endsWord = false;
+        _afterAltWord = false;
+        return true;
+    }
+
     /// <summary>Opens link text. The caller opens no link while one is open.</summary>
     /// <param name="destination">The destination. At most <see cref="MaxDestinationBytes"/> bytes.</param>
     /// <param name="flags">The link properties.</param>
@@ -807,7 +825,7 @@ internal sealed class InlineBuffer : IDisposable
         for (int i = 0; i < _itemCount; i++)
         {
             InlineItem item = _items[i];
-            if (item.Kind is InlineKind.Checkbox or InlineKind.NoteRef or InlineKind.Image)
+            if (item.Kind is InlineKind.Checkbox or InlineKind.NoteRef or InlineKind.Image or InlineKind.Math)
             {
                 return true;
             }
@@ -1036,7 +1054,7 @@ internal sealed class InlineBuffer : IDisposable
         int lowest = int.MaxValue;
         for (int i = 0; i < _itemCount; i++)
         {
-            if (_items[i].Kind is InlineKind.LinkStart or InlineKind.Image)
+            if (_items[i].Kind is InlineKind.LinkStart or InlineKind.Image or InlineKind.Math)
             {
                 lowest = Math.Min(lowest, _items[i].AuxStart);
             }
@@ -1065,7 +1083,7 @@ internal sealed class InlineBuffer : IDisposable
         AuxLength -= lowest;
         for (int i = 0; i < _itemCount; i++)
         {
-            if (_items[i].Kind is InlineKind.LinkStart or InlineKind.Image)
+            if (_items[i].Kind is InlineKind.LinkStart or InlineKind.Image or InlineKind.Math)
             {
                 _items[i].AuxStart -= lowest;
             }

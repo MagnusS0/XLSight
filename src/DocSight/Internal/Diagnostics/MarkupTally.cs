@@ -46,6 +46,9 @@ internal sealed class MarkupTally
         /// <summary>Links, images and code spans written.</summary>
         public int Links, Images, CodeSpans;
 
+        /// <summary>Inline equations written as <c>$...$</c>.</summary>
+        public int MathInline;
+
         /// <summary>Runs that lost all their emphasis because their markers could not pair as written (MD-INL-10). Informational: the parity check does not compare it.</summary>
         public int EmphasisDropped;
 
@@ -61,6 +64,7 @@ internal sealed class MarkupTally
             Links += other.Links;
             Images += other.Images;
             CodeSpans += other.CodeSpans;
+            MathInline += other.MathInline;
             EmphasisDropped += other.EmphasisDropped;
             Star += other.Star;
             Underscore += other.Underscore;
@@ -165,6 +169,9 @@ internal sealed class MarkupTally
     /// <summary>Counts an image.</summary>
     public void Image() => Target.Images++;
 
+    /// <summary>Counts an inline equation.</summary>
+    public void MathInline() => Target.MathInline++;
+
     /// <summary>Counts a code span.</summary>
     public void CodeSpan() => Target.CodeSpans++;
 
@@ -210,6 +217,8 @@ internal sealed class MarkupTally
         writer.WriteNumber("images", c.Images);
         writer.WriteNumber("code_spans", c.CodeSpans);
         writer.WriteNumber("emphasis_dropped", c.EmphasisDropped);
+        writer.WriteNumber("math_inline", c.MathInline);
+        writer.WriteNumber("math_display", 0);
         writer.WriteStartObject("literals");
         writer.WriteNumber("*", c.Star);
         writer.WriteNumber("_", c.Underscore);

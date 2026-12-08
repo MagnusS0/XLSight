@@ -170,6 +170,40 @@ internal sealed class DeviationRecorder : IDisposable
         EndLine();
     }
 
+    /// <summary>Reports one equation that the converter met (a <c>math</c> line, for the equation diff of the parity tool).</summary>
+    /// <param name="rule">The contract rule of the equation or of its case.</param>
+    /// <param name="latex">The LaTeX that DocSight wrote, or empty when it wrote none.</param>
+    /// <param name="caseName">What differs from a written equation: <c>hidden-run</c>, <c>dropped</c> or <c>limit</c>. <see langword="null"/> for a written equation.</param>
+    public void Math(string rule, ReadOnlySpan<byte> latex, string? caseName = null)
+    {
+        FlushPending(feature: null, delta: 0);
+        _writer.WriteStartObject();
+        _writer.WriteString("rule", rule);
+        _writer.WriteString("kind", "math");
+        _writer.WriteBoolean("display", false);
+        if (!latex.IsEmpty)
+        {
+            // The parser of the output reads the source of the span: a bare '$' has a backslash and a line end is a space.
+            var source = new StringBuilder();
+            int backslashes = 0;
+            foreach (char c in Encoding.UTF8.GetString(latex))
+            {
+                source.Append(c == '$' && backslashes % 2 == 0 ? "\\$" : c is '\n' or '\r' ? " " : c.ToString());
+                backslashes = c == '\\' ? backslashes + 1 : 0;
+            }
+
+            _writer.WriteString("latex", source.ToString());
+        }
+
+        if (caseName is not null)
+        {
+            _writer.WriteString("case", caseName);
+        }
+
+        _writer.WriteEndObject();
+        EndLine();
+    }
+
     /// <summary>Writes any pending entry and flushes the stream.</summary>
     public void Dispose()
     {

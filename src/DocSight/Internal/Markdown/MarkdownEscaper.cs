@@ -214,7 +214,8 @@ internal static class MarkdownEscaper
             case ']':
                 return ToAction(options.InLabel || ((carry & Delims.OpenBracket) != Delims.None && ClosingBracketMayContinue(around)));
             case '$':
-                return ToAction((around.NextNonSpace && Paired(Delims.Dollar, options, search, index)) || ClosesCarried(Delims.Dollar, carry, text, index, ref search) || RunMateEscaped(around, current));
+                return ToAction((around.NextNonSpace && Paired(Delims.Dollar, options, search, index)) || ClosesCarried(Delims.Dollar, carry, text, index, ref search) || RunMateEscaped(around, current)
+                    || (index == 0 && options.AfterMarker == (byte)'$') || (around.StartOfLine && around.HasNext && around.Next.Value == '$'));
             case '_' when around.StartOfLine && !options.Styled && ThematicBreak(text[index..], (byte)'_'):
                 // Only this character needs the backslash: the rest of the run keeps the neighbours that the search saw.
                 return EscapeAction.BreakGuard;

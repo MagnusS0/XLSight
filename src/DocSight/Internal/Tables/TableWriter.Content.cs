@@ -254,7 +254,7 @@ internal sealed partial class TableWriter
             {
                 AppendPlain(text.Slice(items[i].Start, items[i].Length));
             }
-            else if (items[i].Kind == InlineKind.Image)
+            else if (items[i].Kind is InlineKind.Image or InlineKind.Math)
             {
                 AppendPlain(buffer.Aux.Slice(items[i].AuxStart, items[i].AuxLength));
             }

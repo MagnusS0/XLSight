@@ -31,6 +31,8 @@ public sealed class InvarianceTests
         + NumberingXml.Num(2, 1)
         + NumberingXml.Num(3, 1, NumberingXml.Override(0, 4)));
 
+    private static string Equation(string inner) => "<m:oMath>" + inner + "</m:oMath>";
+
     private static string Item(int numId, int level, string text) => PWith(NumberingXml.NumPr(numId, level), R(text));
 
     // Items of every marker kind, nesting, hard breaks, empty items, adjacent lists and the blocks that end a list.
@@ -113,6 +115,10 @@ public sealed class InvarianceTests
         P(R("hidden", "<w:vanish/>"), R("shown"), "<w:r><w:rPr><w:rStyle w:val=\"Hid\"/></w:rPr><w:t>gone</w:t></w:r>"),
         P(R("well"), "<w:r><w:noBreakHyphen/></w:r>", R("known"), "<w:r><w:sym w:font=\"Symbol\" w:char=\"F0B7\"/></w:r>", "<w:r><w:tab/></w:r>"),
         PT("1. numbered * star _ under ` tick [x] $5 \\ back") + PT("- dash"),
+        P(R("n=5"), Equation("<m:r><m:t>x</m:t></m:r>"), R("6 end"), Equation("<m:r><m:t>y</m:t></m:r>"), R(" 7")),
+        P(R("US$"), Equation("<m:sSub><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sub><m:r><m:t>\U0001D41A\U0001D41B</m:t></m:r></m:sub></m:sSub>"), R("$5 "), R("bold", "<w:b/>"), Equation("<m:r><m:t>a|b</m:t></m:r>"), R(" &amp; $$")),
+        P(Link("rId1", R("see "), Equation("<m:r><m:t>y</m:t></m:r>"), R(" end"))) + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head "), Equation("<m:r><m:t>z</m:t></m:r>")) + Table(Tr(Tc(PT("$5") + P(Equation("<m:r><m:t>a_b</m:t></m:r>"))), Cell("q"))),
+        P(string.Concat(Enumerable.Range(0, 300).Select(static i => R("w" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ") + Equation("<m:r><m:t>q</m:t></m:r>")))),
         P(R("a *"), "<w:bookmarkStart w:id=\"1\" w:name=\"x\"/>", R(" b c*"), "<w:r><w:br/></w:r>", R("-:"), "<w:r><w:br/></w:r>", R("| a | b")) + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Invoice #")),
         Table(2, Tr(Tc(PT("x_") + PT("y_ z") + PT("*a") + P(R("[b"), "<w:r><w:br/></w:r>", R("c](u) `d")) + PT("$5 and e$")), Cell("q")), Row("p", "q")),
         P(R("**a** "), R("*b", "<w:b/>"), R(" ~~c~~ "), R("~d", "<w:strike/>"), R("*e")),

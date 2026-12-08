@@ -1,8 +1,6 @@
 using System.Globalization;
-using System.Reflection;
 using System.Text;
 using System.Xml;
-using DocSight.Internal.Conversion;
 using DocSight.Internal.Equations;
 using DocSight.Internal.Xml;
 using Xunit;
@@ -271,12 +269,4 @@ public sealed class OmmlLatexWriterTests
     [InlineData("<w:vanish w:val=\"false\"/>", "ab")]
     public void D3c_RunWithVanishIsDropped(string vanish, string expected) =>
         Assert.Equal(expected, Convert($"<m:r><w:rPr>{vanish}</w:rPr><m:t>a</m:t></m:r>" + R("b")));
-
-    [Fact]
-    public void BodyReader_DoesNotHoldTheConverterYet()
-    {
-        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-
-        Assert.DoesNotContain(typeof(BodyReader).GetFields(all), static f => f.FieldType == typeof(OmmlLatexWriter));
-    }
 }

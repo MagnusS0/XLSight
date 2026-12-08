@@ -60,7 +60,7 @@ public sealed class RecorderStatsTests
 
         Assert.Equal("""{"rule":"MD-DOC-05","kind":"dropped-text","text":"secret","feature":"paragraphs","delta":-1}""", sidecar[0]);
         Assert.Equal(
-            """{"kind":"stats","rule":"MD-INL-01","strong":0,"em":0,"strike":0,"links":0,"images":0,"code_spans":0,"emphasis_dropped":0,"literals":{"*":0,"_":0,"~":0,"`":0,"[":0,"$":0}}""",
+            """{"kind":"stats","rule":"MD-INL-01","strong":0,"em":0,"strike":0,"links":0,"images":0,"code_spans":0,"emphasis_dropped":0,"math_inline":0,"math_display":0,"literals":{"*":0,"_":0,"~":0,"`":0,"[":0,"$":0}}""",
             sidecar[^1]);
     }
 

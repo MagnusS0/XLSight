@@ -83,6 +83,38 @@ public sealed partial class EmphasisPropertyTests
         return text.ToString();
     }
 
+    private const string Equation = "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>";
+
+    // Between two runs: a break, an anchor, a note reference, a check box or an equation, or nothing. Returns whether it added an anchor.
+    private static bool AppendMarkup(Random random, StringBuilder body, List<(string Text, string Style)> written)
+    {
+        switch (random.Next(100))
+        {
+            case < 8:
+                body.Append(Break);
+                written.Add((" ", ""));
+                break;
+            case < 16:
+                body.Append(BookmarkStart("x"));
+                return true;
+            case < 22:
+                body.Append(FootnoteRef(1));
+                break;
+            case < 26:
+                body.Append(Sdt("<w14:checkbox><w14:checked w14:val=\"0\"/></w14:checkbox>", R("☐")));
+                written.Add(("[ ]", ""));
+                break;
+            case < 34:
+                body.Append(Equation);
+                written.Add(("$x$", ""));
+                break;
+            default:
+                break;
+        }
+
+        return false;
+    }
+
     // A paragraph (or heading) of runs with styles, and between them breaks, anchors, note references, check boxes and links. Returns the XML and the text that it holds.
     private static Case MakeCase(Random random)
     {
@@ -93,26 +125,7 @@ public sealed partial class EmphasisPropertyTests
         int linkLeft = 0;
         for (int i = 0; i < runs; i++)
         {
-            switch (random.Next(100))
-            {
-                case < 8:
-                    body.Append(Break);
-                    written.Add((" ", ""));
-                    break;
-                case < 16:
-                    body.Append(BookmarkStart("x"));
-                    anchor = true;
-                    break;
-                case < 22:
-                    body.Append(FootnoteRef(1));
-                    break;
-                case < 26:
-                    body.Append(Sdt("<w14:checkbox><w14:checked w14:val=\"0\"/></w14:checkbox>", R("☐")));
-                    written.Add(("[ ]", ""));
-                    break;
-                default:
-                    break;
-            }
+            anchor |= AppendMarkup(random, body, written);
 
             if (linkLeft == 0 && random.Next(100) < 14)
             {

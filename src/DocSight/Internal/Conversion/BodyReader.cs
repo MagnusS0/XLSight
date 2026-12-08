@@ -187,6 +187,8 @@ internal sealed partial class BodyReader : IDisposable
         _wrappedRows = 0;
         _deletedRows = 0;
         _drawing = DrawingState.Closed;
+        _mathDepth = -1;
+        _mathFallback = false;
         _fieldLinkOpen = false;
         _fields.Reset();
         _para.Reset();
@@ -262,6 +264,8 @@ internal sealed partial class BodyReader : IDisposable
         _linkTargets?.Dispose();
         _linkTargets = null;
         DisposeStashes();
+        _math?.Dispose();
+        _mathText?.Dispose();
         if (_drawingText is not null)
         {
             System.Buffers.ArrayPool<byte>.Shared.Return(_drawingText);
@@ -287,6 +291,10 @@ internal sealed partial class BodyReader : IDisposable
         {
             mode = ClassifyDrawingChild(depth);
         }
+        else if (parent == Mode.Math)
+        {
+            mode = ClassifyMathChild();
+        }
         else if (parent != Mode.Skip)
         {
             if (_reader.Namespace == NsClass.W)
@@ -296,6 +304,10 @@ internal sealed partial class BodyReader : IDisposable
             else if (_reader.Namespace == NsClass.W14)
             {
                 mode = ClassifyW14(parent, _reader.LocalName);
+            }
+            else if (_reader.Namespace == NsClass.M)
+            {
+                mode = ClassifyMath(parent, _reader.LocalName, depth);
             }
         }
 
@@ -388,6 +400,9 @@ internal sealed partial class BodyReader : IDisposable
             case Mode.Drawing when depth == _drawing.RootDepth:
                 EndDrawing();
                 break;
+            case Mode.Math or Mode.MathText:
+                EndMathElement(depth);
+                break;
             case Mode.Inline when depth > 0 && _modes[depth - 1] == Mode.Ruby:
                 _rubyBaseDepth--;
                 break;
@@ -416,6 +431,10 @@ internal sealed partial class BodyReader : IDisposable
         if (parent == Mode.InstrText)
         {
             _fields.AppendInstruction(_cleaner.Clean(_reader.Text, _reader.IsCData));
+        }
+        else if (parent == Mode.MathText)
+        {
+            OnMathText();
         }
         else if (parent == Mode.Text)
         {
@@ -1067,6 +1086,10 @@ internal sealed partial class BodyReader : IDisposable
 
         // A drawing, a picture or an object, and everything below it that can lead to a text box.
         Drawing,
+
+        // An equation (m:oMath) and everything inside it. An m:t inside an equation has its own mode, because its text is read.
+        Math,
+        MathText,
 
         // The root of a footnotes or endnotes part, and a note in it. The children of a note are read as blocks.
         NotesRoot,

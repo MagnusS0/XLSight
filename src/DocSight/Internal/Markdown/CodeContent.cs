@@ -155,7 +155,7 @@ internal sealed class CodeContent : IDisposable
                 case InlineKind.Checkbox:
                     Add((item.Flags & InlineFlags.Checked) != InlineFlags.None ? "[x]"u8 : "[ ]"u8);
                     break;
-                case InlineKind.Image:
+                case InlineKind.Image or InlineKind.Math:
                     Add(buffer.Aux.Slice(item.AuxStart, item.AuxLength));
                     break;
             }

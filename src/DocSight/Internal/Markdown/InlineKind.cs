@@ -23,4 +23,7 @@ internal enum InlineKind : byte
 
     /// <summary>An image with an external source (MD-LNK-05). The alt text and the target are in the auxiliary area.</summary>
     Image,
+
+    /// <summary>An inline equation (MD-MTH-01). Its LaTeX is in the auxiliary area.</summary>
+    Math,
 }

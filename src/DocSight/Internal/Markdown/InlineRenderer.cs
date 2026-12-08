@@ -115,7 +115,7 @@ internal sealed class InlineRenderer : IDisposable
         /// <summary>The reference was also the first thing on its output line.</summary>
         public bool AfterLeadingReference;
 
-        /// <summary>The piece ended directly after an emphasis marker of this character (<c>*</c> or <c>~</c>), or 0.</summary>
+        /// <summary>The piece ended directly after an emphasis marker of this character (<c>*</c> or <c>~</c>) or after an equation (<c>$</c>), or 0.</summary>
         public byte AfterMarker;
 
         /// <summary>
@@ -139,6 +139,7 @@ internal sealed class InlineRenderer : IDisposable
         Checkbox,
         NoteRef,
         Image,
+        Math,
     }
 
     /// <summary>Appends the Markdown of the first <paramref name="itemCount"/> items of <paramref name="buffer"/> to <paramref name="unit"/>.</summary>
@@ -406,6 +407,9 @@ internal sealed class InlineRenderer : IDisposable
             case RunKind.Image:
                 WriteImage(run, buffer, context, ref state, unit);
                 return index;
+            case RunKind.Math:
+                WriteMath(run, buffer, context, ref state, unit);
+                return index;
             case RunKind.NoteRef:
                 if (_openRun < 0)
                 {
@@ -445,9 +449,9 @@ internal sealed class InlineRenderer : IDisposable
         Run run = _runs[index];
         RunKind next = index + 1 < count ? _runs[index + 1].Kind : RunKind.Text;
         bool hasNext = index + 1 < count;
-        bool nextIsStyled = hasNext && (next == RunKind.LinkStart || next == RunKind.NoteRef || next == RunKind.Image || (next == RunKind.Text && _runs[index + 1].Style != RunToggles.None));
+        bool nextIsStyled = hasNext && (next == RunKind.LinkStart || next == RunKind.NoteRef || IsObject(next) || (next == RunKind.Text && _runs[index + 1].Style != RunToggles.None));
         bool nextIsBreak = hasNext && next == RunKind.Break && context != InlineContext.Heading;
-        bool nextIsMarkup = hasNext && (next == RunKind.Checkbox || next == RunKind.Image || (_openRun >= 0 && next == RunKind.LinkEnd));
+        bool nextIsMarkup = hasNext && (next == RunKind.Checkbox || IsObject(next) || (_openRun >= 0 && next == RunKind.LinkEnd));
         anchors.SetRunEnd(run.EndItem);
 
         // The next piece starts right after this run. Its first item may be a link or text, so the end of this run
@@ -504,7 +508,7 @@ internal sealed class InlineRenderer : IDisposable
         for (int i = breakIndex + 1; i < count; i++)
         {
             Run run = _runs[i];
-            if ((run.Kind == RunKind.Text && !run.WhiteSpaceOnly) || run.Kind is RunKind.Checkbox or RunKind.Image or RunKind.NoteRef)
+            if ((run.Kind == RunKind.Text && !run.WhiteSpaceOnly) || run.Kind is RunKind.Checkbox or RunKind.NoteRef || IsObject(run.Kind))
             {
                 return true;
             }
@@ -574,6 +578,12 @@ internal sealed class InlineRenderer : IDisposable
         WriteDeferred(ref state, unit);
         if (run.Style == RunToggles.None)
         {
+            if (unit.Length == _markerEnd && _markerChar == (byte)'$' && char.IsAsciiDigit((char)text[0]))
+            {
+                // A digit after the closing '$' of a math span keeps the parser from reading the span, so a space separates them.
+                unit.WriteByte((byte)' ');
+            }
+
             bool hasContent = !IsAllWhiteSpace(text);
             bool afterReference = unit.Length == _refEnd;
             var options = new EscapeOptions(
@@ -1069,6 +1079,50 @@ internal sealed class InlineRenderer : IDisposable
         state.LineHasContent = true;
     }
 
+    // An image or an equation: markup that the renderer writes itself.
+    private static bool IsObject(RunKind kind) => kind is RunKind.Image or RunKind.Math;
+
+    // An equation: $latex$, with each bare '$' escaped (MD-MTH-04). The earlier block of a table cell may have left a '$' that opens, and the '$' of a span cannot
+    // be escaped, so the cell gets the LaTeX as text (MD-MTH-06).
+    private void WriteMath(in Run run, InlineBuffer buffer, InlineContext context, ref State state, UnitBuffer unit)
+    {
+        WriteDeferred(ref state, unit);
+        ReadOnlySpan<byte> latex = buffer.Aux.Slice(run.AuxStart, run.AuxLength);
+        if (context == InlineContext.Cell && (state.CellCarry & Delims.Dollar) != Delims.None)
+        {
+            var noAnchors = new AnchorCursor(default, default);
+            MarkdownEscaper.Escape(latex, context, new EscapeOptions(AtLineStart: false, Styled: false, TrailingActive: true, TrailingNonSpace: false, InLabel: _openRun >= 0), unit, ref noAnchors, 0, ref state.CellCarry);
+        }
+        else
+        {
+            // A digit before the opening '$' keeps the parser from reading a span, so a space separates them. The text after the span does the same (MD-MTH-01).
+            if (unit.Length > _pieceStart && char.IsAsciiDigit((char)unit.Written[^1]))
+            {
+                unit.WriteByte((byte)' ');
+            }
+
+            unit.WriteByte((byte)'$');
+            int backslashes = 0;
+            foreach (byte b in latex)
+            {
+                if (backslashes % 2 == 0 && (b == (byte)'$' || (b == (byte)'|' && context == InlineContext.Cell)))
+                {
+                    unit.WriteByte((byte)'\\');
+                }
+
+                unit.WriteByte(b is (byte)'\n' or (byte)'\r' ? (byte)' ' : b);
+                backslashes = b == (byte)'\\' ? backslashes + 1 : 0;
+            }
+
+            unit.WriteByte((byte)'$');
+            unit.Tally?.MathInline();
+            _markerChar = (byte)'$';
+            _markerEnd = unit.Length;
+        }
+
+        state.LineHasContent = true;
+    }
+
     private void WriteCheckbox(int index, int count, ReadOnlySpan<byte> text, ref State state, UnitBuffer unit)
     {
         WriteDeferred(ref state, unit);
@@ -1211,7 +1265,7 @@ internal sealed class InlineRenderer : IDisposable
                         end = j;
                         break;
                     case RunKind.Text when !_runs[j].WhiteSpaceOnly:
-                    case RunKind.Image or RunKind.Checkbox:
+                    case RunKind.Image or RunKind.Math or RunKind.Checkbox:
                         hasText = true;
                         break;
                     default:
@@ -1382,7 +1436,7 @@ internal sealed class InlineRenderer : IDisposable
                     scan.LeaveLink(DestinationSupplies(buffer, run));
                     run.Ahead = Delims.None;
                     break;
-                case RunKind.Text or RunKind.Image:
+                case RunKind.Text or RunKind.Image or RunKind.Math:
                     run.Ahead = scan.Add(Supplies(buffer, run));
                     break;
                 default:
@@ -1396,6 +1450,11 @@ internal sealed class InlineRenderer : IDisposable
     // What one run supplies to the delimiters before it.
     private static Delims Supplies(InlineBuffer buffer, in Run run)
     {
+        if (run.Kind == RunKind.Math)
+        {
+            return Delims.Dollar;
+        }
+
         if (run.Kind == RunKind.Image)
         {
             // A linked image keeps its alt text in the auxiliary area. Only a backtick of it pairs with a code span.
@@ -1447,6 +1506,7 @@ internal sealed class InlineRenderer : IDisposable
             InlineKind.LinkEnd => RunKind.LinkEnd,
             InlineKind.NoteRef => RunKind.NoteRef,
             InlineKind.Image => RunKind.Image,
+            InlineKind.Math => RunKind.Math,
             _ => RunKind.Checkbox,
         },
         FirstItem = index,

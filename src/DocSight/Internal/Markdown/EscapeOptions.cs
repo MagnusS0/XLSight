@@ -12,7 +12,7 @@ namespace DocSight.Internal.Markdown;
 /// <param name="AfterReference">A note reference <c>[^n]</c> ends directly before the first character of the run. A <c>(</c> there would turn the reference into a link (MD-ESC-07).</param>
 /// <param name="AfterLeadingReference">The reference is also the first thing on its output line, so a <c>:</c> after it would turn the line into a definition (MD-ESC-07).</param>
 /// <param name="Ahead">The partners that the later runs of the paragraph supply (MD-ESC-03). A piece of a long paragraph that is not the last has <see cref="Delims.Partners"/>.</param>
-/// <param name="AfterMarker">The byte of the emphasis marker (<c>*</c> or <c>~</c>) that the renderer wrote directly before the run, or 0. A literal of that character would join the marker into one delimiter run (MD-ESC-03).</param>
+/// <param name="AfterMarker">The byte of the emphasis marker (<c>*</c> or <c>~</c>) or of the equation (<c>$</c>) that the renderer wrote directly before the run, or 0. A literal of that character would join it into one delimiter run (MD-ESC-03).</param>
 /// <param name="EndsLine">Nothing but the end of the output line follows the run: the paragraph ends, or a hard break comes next.</param>
 /// <param name="AfterBreak">The run starts the line after a hard break, so the line could be the delimiter row of a table (MD-ESC-04).</param>
 /// <param name="TrailingSpace">The next item is a styled run whose text starts with white space. The white space is written before the markers, so the character that follows this run is white space, not a marker.</param>

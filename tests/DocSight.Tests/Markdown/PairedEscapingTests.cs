@@ -523,6 +523,10 @@ public sealed class PairedEscapingTests
 
         string d = RandomText(random);
         Dump(seed, "cellstyled", [a, b, c, d], Convert(TwoColumns(P(R(a + " "), R(b, style), R(" " + c)), PT(d))));
+
+        const string Equation = "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>";
+        Dump(seed, "math", [a, "$x$", c], Convert(P(R(a + " "), Equation, R(" " + c))));
+        Dump(seed, "cellmath", [a, "$x$", c, d], Convert(TwoColumns(P(R(a + " "), Equation, R(" " + c)), PT(d))));
     }
 
     [Theory]
