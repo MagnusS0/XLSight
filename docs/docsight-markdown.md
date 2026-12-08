@@ -533,7 +533,7 @@ One more blank line is needed for the first item of a nested list. That item dir
 
 <a id="md-tbl-02"></a>**MD-TBL-02 Header row.** DocSight chooses the header row in this order:
 1. If the first row has `trPr/tblHeader`, that row is the header. A value of `0`, `false`, `off` or `none` switches the marker off. Only the first row can be a header, also when Word marks more rows.
-2. If the first row has no marker, DocSight promotes it when all of these are true. The checks read the plain text of the cells. A cell with a heading, a list item or a nested table has no plain text.
+2. If the first row has no marker, DocSight promotes it when all of these are true. The checks read the plain text of the cells. A cell with a heading, a list item, a display equation or a nested table has no plain text.
    - The table has at least two rows (after [MD-TBL-04](#md-tbl-04)). The first row has no cell with a span, and no vertical merge reaches the second row from it.
    - The first row has the most common width of the next 50 rows. Fills and spans count as columns. If two widths are equally common, the wider one counts.
    - The last column with text in the 51 rows is not past the last column of the first row. Every label in the columns up to it has text (the first column can be empty, as in an index column), has one line, and differs from the labels before it (compared in lower case).

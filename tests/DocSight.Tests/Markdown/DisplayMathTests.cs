@@ -117,6 +117,14 @@ public sealed class DisplayMathTests
     }
 
     [Fact]
+    public void MD_TBL_02_LabelThatIsADisplayEquationHasNoPlainTextSoTheRowIsNotPromoted()
+    {
+        string markdown = Out(Table(Tr(Cell("Item"), Tc(X)), Row("a", "1"), Row("b", "2")));
+
+        Assert.StartsWith("|  |  |\n| --- | --- |\n| Item | $x$ |\n", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MD_MTH_02_EquationInAnAnchorParagraphOfACellOrANoteIsABlockOfThatContainer()
     {
         Assert.Contains("| a<br>$x$ | c |", Out(Table(Tr(Tc(P(R("a "), X)), Cell("c")))), StringComparison.Ordinal);

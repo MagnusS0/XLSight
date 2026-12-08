@@ -240,9 +240,9 @@ internal sealed partial class TableWriter
             _plainInBlock = true;
         }
 
-        if (info.HeadingLevel > 0 || info.IsListItem)
+        if (info.HeadingLevel > 0 || info.IsListItem || info.Block == BlockStyle.Math)
         {
-            // A heading or a list item is not a paragraph, so the cell has no plain text (MD-TBL-02).
+            // A heading, a list item or a display equation is not a paragraph, so the cell has no plain text (MD-TBL-02).
             _plainNonParagraph = true;
         }
 
