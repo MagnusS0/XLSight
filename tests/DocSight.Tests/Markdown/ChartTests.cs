@@ -131,17 +131,20 @@ public sealed class ChartTests
     }
 
     [Fact]
-    public void MD_SPC_08_ChartAtTheCapsStaysInTheTableBufferAndTrimsItsTrailingBlankRow()
+    public void MD_SPC_08_ChartAtTheCapsWritesNoRowWithoutTextWhetherTheTableBufferHoldsItOrNot()
     {
-        // The overflow path of MD-LIM-03 keeps trailing blank rows. A table that fits the buffer trims them.
+        // Row 127 has no text, so neither the buffered path nor the overflow path of MD-LIM-03 writes it.
         string categories = Points([.. Enumerable.Range(0, 127).Select(static i => $"row-{i:D3}-xxxx"), ""]);
         string values = Points([.. Enumerable.Range(0, 127).Select(static i => $"{i:D3}-yyyyyyyy")]);
         string chart = Part("", "", [.. Enumerable.Range(0, 32).Select(s => Ser($"s{s}", s == 0 ? categories : "", values))]);
 
-        string[] lines = Out(ChartXml.Para(), chart).TrimEnd('\n').Split('\n');
+        string buffered = Out(ChartXml.Para(), chart);
+        string overflowed = Out(ChartXml.Para(), chart, new DocxLimits { TableBufferBytes = 4 * 1024 });
 
+        string[] lines = buffered.TrimEnd('\n').Split('\n');
         Assert.Equal(2 + 127, lines.Length);
         Assert.StartsWith("| row-126-xxxx | 126-yyyyyyyy |", lines[^1], StringComparison.Ordinal);
+        Assert.Equal(buffered, overflowed);
     }
 
     [Fact]

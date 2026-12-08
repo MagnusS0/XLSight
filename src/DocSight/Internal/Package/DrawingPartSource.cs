@@ -66,6 +66,8 @@ internal sealed class DrawingPartSource : IDisposable
         }
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
         {
+            // A damaged entry costs a header parse for every drawing that names it, so it is charged like a small part.
+            Remaining -= MinimumCharge;
             return null;
         }
 

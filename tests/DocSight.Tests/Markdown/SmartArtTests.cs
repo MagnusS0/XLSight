@@ -207,6 +207,30 @@ public sealed class SmartArtTests
         Assert.Contains(deviations, line => IsStructure(line, "MD-SPC-09", "list_items_unordered") && line.Contains($"\"delta\":{items.Length}", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void MD_SPC_09_PartDamagedInsideAnItemEndsTheListWithoutAPartialLineOrAStrayBlock()
+    {
+        string complete = Data([.. Enumerable.Range(1, 400).Select(static i => Pt(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Point {i}")))]);
+        string prefix = complete[..complete.IndexOf("</dgm:ptLst>", StringComparison.Ordinal)]
+            + "<dgm:pt modelId=\"{9}\"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:p><a:r><a:t>Unfinished";
+        byte[] docx = RawZip.Write(
+        [
+            ("_rels/.rels", Encoding.UTF8.GetBytes(DocxBuilder.PackageRelationshipsXml()), false, 0),
+            ("word/document.xml", Encoding.UTF8.GetBytes(DocumentXml(PT("a") + Para() + PT("b"))), false, 0),
+            ("word/_rels/document.xml.rels", Encoding.UTF8.GetBytes(Rels()), false, 0),
+            (DataPath, RawZip.DeflateThenDamage(Encoding.UTF8.GetBytes(prefix)), true, prefix.Length * 2),
+        ]);
+
+        string markdown = Convert(docx, Options(new DocxLimits { LexerReadSize = 1024 }));
+
+        string[] lines = markdown.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("a", lines[0]);
+        Assert.Equal("- Point 1", lines[1]);
+        Assert.Equal("b", lines[^1]);
+        Assert.All(lines[1..^1], static line => Assert.Matches(@"^- Point \d+$", line));
+        Assert.DoesNotContain("Unfinished", markdown, StringComparison.Ordinal);
+    }
+
     // ---- The budget (MD-LIM-08) ----
 
     [Fact]

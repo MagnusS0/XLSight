@@ -13,7 +13,7 @@ internal enum DrawingFlags : byte
     /// <summary>An <c>a:blip</c> element was read. Only the first one gives the image relationship.</summary>
     HasBlip = 2,
 
-    /// <summary>A chart (<c>c:chart</c> with <c>r:id</c>). A chart writes nothing yet.</summary>
+    /// <summary>A chart (<c>c:chart</c> with <c>r:id</c>). A chart is written as a title and a data table.</summary>
     Chart = 4,
 
     /// <summary>A SmartArt diagram (<c>dgm:relIds</c> with <c>r:dm</c>).</summary>
