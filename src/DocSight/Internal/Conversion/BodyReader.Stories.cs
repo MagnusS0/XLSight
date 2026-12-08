@@ -141,12 +141,21 @@ internal sealed partial class BodyReader
         return string.Empty;
     }
 
-    // Starts a story at the current element, which becomes a container of blocks. The story reads in a state of its own: see the
-    // table of story state in the design (2.3).
+    // Starts a story at the current element, which becomes a container of blocks.
     private Mode EnterStory()
     {
         int depth = _reader.Depth;
         bool shown = AnchorShown(out string? rule);
+        BeginAttachedBlocks(shown, rule, depth);
+        _depthFlags[depth] |= FlagContainer | FlagStory;
+        return Mode.Blocks;
+    }
+
+    // Pushes a story frame for blocks that are written in the middle of the open paragraph. The caller has decided whether the blocks are shown
+    // (a drawing: AnchorShown; an equation: IsShown) and passes the result with the rule that hides them. The story reads in a state of its own:
+    // see the table of story state in the design (2.3). Returns the index of the frame for EndAttachedBlocks.
+    private int BeginAttachedBlocks(bool shown, string? rule, int depth = -1)
+    {
         if (_storyTop == MaxStoryDepth)
         {
             throw new DocSightException(DocSightErrorKind.LimitExceeded, "Stories nest deeper than the story limit.");
@@ -196,13 +205,12 @@ internal sealed partial class BodyReader
             frame.WroteBlock = false;
         }
 
-        _depthFlags[depth] |= FlagContainer | FlagStory;
         if (!shown)
         {
             _hiddenStories++;
         }
 
-        return Mode.Blocks;
+        return index;
     }
 
     // The state that a story starts with, and that the anchor paragraph keeps in its frame (2.3 of the design).
@@ -229,7 +237,12 @@ internal sealed partial class BodyReader
     private void LeaveStory(int depth)
     {
         Debug.Assert(_storyTop > 0 && _stories![_storyTop - 1].Depth == depth, "The end of a story matches its start.");
-        int index = _storyTop - 1;
+        EndAttachedBlocks(_storyTop - 1);
+    }
+
+    // Pops the frame at the given index.
+    private void EndAttachedBlocks(int index)
+    {
         ref StoryFrame frame = ref _stories![index];
 
         FlushHeldParagraphs();
