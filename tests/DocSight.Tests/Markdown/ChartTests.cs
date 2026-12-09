@@ -21,57 +21,51 @@ public sealed class ChartTests
 
     // ---- What a chart writes ----
 
-    [Fact]
-    public void MD_SPC_08_ChartWritesABoldTitleAndATableWithTheAxisTitleAndTheSeriesNamesInTheHeader()
+    public static TheoryData<string, string, string> ChartCases => new()
     {
-        Assert.Equal(SalesTable, Out(ChartXml.Para(), s_sales));
-    }
+        // A chart writes a bold title and a table with the axis title and the series names in the header.
+        { ChartXml.Para(), s_sales, SalesTable },
+        // A chart with a title and no series writes the title only.
+        { ChartXml.Para(), Part(Title("Only"), ""), "**Only**\n" },
+        // A series without categories writes the title only.
+        { ChartXml.Para(), Part(Title("T"), "", Ser("S", "", Points("1"))), "**T**\n" },
+        // A scatter chart writes the title only.
+        {
+            ChartXml.Para(),
+            Part(Title("T"), "").Replace("</c:barChart>", "<c:ser><c:xVal><c:numRef><c:numCache><c:pt idx=\"0\"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:xVal></c:ser></c:barChart>", StringComparison.Ordinal),
+            "**T**\n"
+        },
+        // A chart with neither title nor table writes nothing, and no alt text.
+        { PT("a") + ChartXml.Para() + PT("b"), Part("", ""), "a\n\nb\n" },
+        // A value stays under its category when a point is missing. anydoc appends the values in file order, so the 12 would sit in the row of Q2.
+        { ChartXml.Para(), Part("", "", Ser("S", Points("Q1", "Q2", "Q3"), Points((0, "10"), (2, "12")))), "|  | S |\n| --- | --- |\n| Q1 | 10 |\n| Q2 |  |\n| Q3 | 12 |\n" },
+        // A row without any text is not written.
+        { ChartXml.Para(), Part("", "", Ser("S", Points((0, "Q1"), (3, "Q4")), Points((0, "10"), (3, "13")))), "|  | S |\n| --- | --- |\n| Q1 | 10 |\n| Q4 | 13 |\n" },
+        // The axis title is the title when the chart has none.
+        { ChartXml.Para(), Part("", Title("Axis"), Ser("S", Points("a"), Points("1"))), "**Axis**\n\n| Axis | S |\n| --- | --- |\n| a | 1 |\n" },
+        // The first series with categories gives the rows, and later series fill their columns.
+        {
+            ChartXml.Para(),
+            Part("", "", Ser("A", "", Points("1")), Ser("B", Points("x", "y"), Points("2", "3")), Ser("C", Points("z"), Points("4", "5"))),
+            "|  | A | B | C |\n| --- | --- | --- | --- |\n| x | 1 | 2 | 4 |\n| y |  | 3 | 5 |\n"
+        },
+        // A point index with the chart prefix is read.
+        { ChartXml.Para(), s_sales.Replace("idx=", "c:idx=", StringComparison.Ordinal), SalesTable },
+        // A chart splits the paragraph that holds it.
+        { P(R("before"), Run(), R("after")), s_sales, "before\n\n" + SalesTable + "\nafter\n" },
+        // A chart in a cell is one flat line.
+        {
+            Table(Tr(Tc(P(R("before"), Run(), R("after"))), Cell("other"))),
+            s_sales,
+            "|  |  |\n| --- | --- |\n| before<br>**Sales**<br>Quarter / Widgets<br>Q1 / 10<br>Q2 / 14<br>after | other |\n"
+        },
+    };
 
-    [Fact]
-    public void MD_SPC_08_ChartWithATitleAndNoSeriesWritesTheTitleOnly()
+    [Theory]
+    [MemberData(nameof(ChartCases))]
+    public void MD_SPC_08_ChartWritesABoldTitleAndATableOfItsCachedValues(string body, string chartPart, string expected)
     {
-        Assert.Equal("**Only**\n", Out(ChartXml.Para(), Part(Title("Only"), "")));
-    }
-
-    [Fact]
-    public void MD_SPC_08_SeriesWithoutCategoriesAndScatterChartWriteTheTitleOnly()
-    {
-        string noCategories = Part(Title("T"), "", Ser("S", "", Points("1")));
-        string scatter = Part(Title("T"), "").Replace("</c:barChart>", "<c:ser><c:xVal><c:numRef><c:numCache><c:pt idx=\"0\"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:xVal></c:ser></c:barChart>", StringComparison.Ordinal);
-
-        Assert.Equal("**T**\n", Out(ChartXml.Para(), noCategories));
-        Assert.Equal("**T**\n", Out(ChartXml.Para(), scatter));
-    }
-
-    [Fact]
-    public void MD_SPC_08_ChartWithNeitherTitleNorTableWritesNothingAndNoAltText()
-    {
-        Assert.Equal("a\n\nb\n", Out(PT("a") + ChartXml.Para() + PT("b"), Part("", "")));
-    }
-
-    [Fact]
-    public void MD_SPC_08_ValueStaysUnderItsCategoryWhenAPointIsMissing()
-    {
-        // anydoc appends the values in file order, so the 12 would sit in the row of Q2.
-        string chart = Part("", "", Ser("S", Points("Q1", "Q2", "Q3"), Points((0, "10"), (2, "12"))));
-
-        Assert.Equal("|  | S |\n| --- | --- |\n| Q1 | 10 |\n| Q2 |  |\n| Q3 | 12 |\n", Out(ChartXml.Para(), chart));
-    }
-
-    [Fact]
-    public void MD_SPC_08_RowWithoutAnyTextIsNotWritten()
-    {
-        string chart = Part("", "", Ser("S", Points((0, "Q1"), (3, "Q4")), Points((0, "10"), (3, "13"))));
-
-        Assert.Equal("|  | S |\n| --- | --- |\n| Q1 | 10 |\n| Q4 | 13 |\n", Out(ChartXml.Para(), chart));
-    }
-
-    [Fact]
-    public void MD_SPC_08_AxisTitleIsTheTitleWhenTheChartHasNone()
-    {
-        string chart = Part("", Title("Axis"), Ser("S", Points("a"), Points("1")));
-
-        Assert.Equal("**Axis**\n\n| Axis | S |\n| --- | --- |\n| a | 1 |\n", Out(ChartXml.Para(), chart));
+        Assert.Equal(expected, Out(body, chartPart));
     }
 
     [Fact]
@@ -81,22 +75,6 @@ public sealed class ChartTests
 
         string loose = Part("<c:title><c:tx><c:rich><a:p/>text<a:p><a:r><a:t> </a:t></a:r></a:p></c:rich></c:tx></c:title>", "");
         Assert.StartsWith("**text", Out(ChartXml.Para(), loose), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_SPC_08_FirstSeriesWithCategoriesGivesTheRowsAndLaterSeriesFillTheirColumns()
-    {
-        string chart = Part("", "", Ser("A", "", Points("1")), Ser("B", Points("x", "y"), Points("2", "3")), Ser("C", Points("z"), Points("4", "5")));
-
-        Assert.Equal("|  | A | B | C |\n| --- | --- | --- | --- |\n| x | 1 | 2 | 4 |\n| y |  | 3 | 5 |\n", Out(ChartXml.Para(), chart));
-    }
-
-    [Fact]
-    public void MD_SPC_08_PointIndexWithTheChartPrefixIsRead()
-    {
-        string chart = s_sales.Replace("idx=", "c:idx=", StringComparison.Ordinal);
-
-        Assert.Equal(SalesTable, Out(ChartXml.Para(), chart));
     }
 
     [Fact]
@@ -159,26 +137,12 @@ public sealed class ChartTests
     // ---- Position ----
 
     [Fact]
-    public void MD_SPC_08_ChartSplitsTheParagraphThatHoldsIt()
-    {
-        Assert.Equal("before\n\n" + SalesTable + "\nafter\n", Out(P(R("before"), Run(), R("after")), s_sales));
-    }
-
-    [Fact]
     public void MD_SPC_08_ChartIsNotNestedInTheItemOfItsParagraph()
     {
         string body = PWith(NumberingXml.NumPr(1, 0), R("a"), Run());
         byte[] docx = DiagramXml.Pack(body, [(ChartPath, Encoding.UTF8.GetBytes(s_sales)), ("word/numbering.xml", Encoding.UTF8.GetBytes(NumberingXml.BulletAndDecimal()))], Rels());
 
         Assert.StartsWith("- a\n\n**Sales**\n\n| Quarter", Convert(docx), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_SPC_08_ChartInACellIsOneFlatLine()
-    {
-        string body = Table(Tr(Tc(P(R("before"), Run(), R("after"))), Cell("other")));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| before<br>**Sales**<br>Quarter / Widgets<br>Q1 / 10<br>Q2 / 14<br>after | other |\n", Out(body, s_sales));
     }
 
     [Fact]

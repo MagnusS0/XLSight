@@ -35,52 +35,31 @@ public sealed class SmartArtTests
 
     // ---- The points ----
 
-    [Fact]
-    public void MD_SPC_09_PointsWithTextAreBulletsBetweenTheTextAroundTheDrawing()
+    public static TheoryData<string, string?, string> DiagramCases => new()
     {
-        Assert.Equal("before\n\n- One\n- Two\n\nafter\n", Out(P(R("before"), Run(), R("after"))));
-    }
+        // The points with text are bullets between the text around the drawing.
+        { P(R("before"), Run(), R("after")), null, "before\n\n- One\n- Two\n\nafter\n" },
+        // A drawing that holds only the diagram writes the list and no alt text.
+        { Para(), null, "- One\n- Two\n" },
+        // A point without text and a point of white space are skipped.
+        { Para(), Data(PtWithoutText, Pt("   "), Pt("Kept"), PtOf("<a:p/>")), "- Kept\n" },
+        // Points without any text write no list.
+        { PT("a") + Para() + PT("b"), Data(PtWithoutText, Pt(" ")), "a\n\nb\n" },
+        // The paragraphs of one point are joined without a separator.
+        { Para(), Data(PtOf("<a:p><a:r><a:t>One</a:t></a:r></a:p><a:p><a:r><a:t>Two</a:t></a:r></a:p>")), "- OneTwo\n" },
+        // The text of a point is cleaned as text.
+        { Para(), Data(Pt("a&b c")), "- a&b c\n" },
+        // The point text is cut at one KiB.
+        { Para(), Data(Pt(new string('a', 1500))), "- " + new string('a', 1024) + "\n" },
+        // A list in a cell is one line with a bullet for each point.
+        { Table(Tr(Tc(P(R("before"), Run(), R("after"))), Cell("other"))), null, "|  |  |\n| --- | --- |\n| before<br>• One<br>• Two<br>after | other |\n" },
+    };
 
-    [Fact]
-    public void MD_SPC_09_DrawingThatHoldsOnlyTheDiagramWritesTheListAndNoAltText()
+    [Theory]
+    [MemberData(nameof(DiagramCases))]
+    public void MD_SPC_09_PointsWithTextAreBulletsAtThePositionOfTheDrawing(string body, string? data, string expected)
     {
-        Assert.Equal("- One\n- Two\n", Out(Para()));
-    }
-
-    [Fact]
-    public void MD_SPC_09_PointWithoutTextAndPointOfWhiteSpaceAreSkipped()
-    {
-        string data = Data(PtWithoutText, Pt("   "), Pt("Kept"), PtOf("<a:p/>"));
-
-        Assert.Equal("- Kept\n", Out(Para(), data));
-    }
-
-    [Fact]
-    public void MD_SPC_09_PointWithoutAnyTextWritesNoList()
-    {
-        Assert.Equal("a\n\nb\n", Out(PT("a") + Para() + PT("b"), Data(PtWithoutText, Pt(" "))));
-    }
-
-    [Fact]
-    public void MD_SPC_09_ParagraphsOfOnePointAreJoinedWithoutASeparator()
-    {
-        string data = Data(PtOf("<a:p><a:r><a:t>One</a:t></a:r></a:p><a:p><a:r><a:t>Two</a:t></a:r></a:p>"));
-
-        Assert.Equal("- OneTwo\n", Out(Para(), data));
-    }
-
-    [Fact]
-    public void MD_SPC_09_TextOfAPointIsCleanedAsText()
-    {
-        Assert.Equal("- a&b c\n", Out(Para(), Data(Pt("a&b c"))));
-    }
-
-    [Fact]
-    public void MD_SPC_09_PointTextIsCutAtOneKiB()
-    {
-        string markdown = Out(Para(), Data(Pt(new string('a', 1500))));
-
-        Assert.Equal("- " + new string('a', 1024) + "\n", markdown);
+        Assert.Equal(expected, Out(body, data));
     }
 
     [Fact]
@@ -110,14 +89,6 @@ public sealed class SmartArtTests
             .Add(DataPath, Data(Pt("One"), Pt("Two")))
             .Add("word/numbering.xml", s_numbering);
         return builder.ToBytes();
-    }
-
-    [Fact]
-    public void MD_SPC_09_ListInACellIsOneLineWithABulletForEachPoint()
-    {
-        string body = Table(Tr(Tc(P(R("before"), Run(), R("after"))), Cell("other")));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| before<br>• One<br>• Two<br>after | other |\n", Out(body));
     }
 
     [Fact]
@@ -162,16 +133,23 @@ public sealed class SmartArtTests
 
     // ---- Where the part comes from (3.1 rule 2) ----
 
-    [Fact]
-    public void MD_SPC_09_RelationshipThatIsMissingExternalOrOfAnotherKindWritesNothing()
+    public static TheoryData<string, string?> UnusableRelationshipCases => new()
     {
-        string body = P(R("text"), Run());
-        string data = Data(Pt("One"));
+        // The relationship is missing.
+        { P(R("text"), Run("rIdOther")), null },
+        // The relationship is external.
+        { P(R("text"), Run()), Rels(external: true, target: "https://example.com/data1.xml") },
+        // The relationship is of another kind.
+        { P(R("text"), Run()), Rels(type: Md.RelationshipNamespace + "/image") },
+        // The target part is missing.
+        { P(R("text"), Run()), Rels(target: "diagrams/missing.xml") },
+    };
 
-        Assert.Equal("text\n", Convert(Doc(P(R("text"), Run("rIdOther")), data), Options()));
-        Assert.Equal("text\n", Convert(Doc(body, data, Rels(external: true, target: "https://example.com/data1.xml")), Options()));
-        Assert.Equal("text\n", Convert(Doc(body, data, Rels(type: Md.RelationshipNamespace + "/image")), Options()));
-        Assert.Equal("text\n", Convert(Doc(body, data, Rels(target: "diagrams/missing.xml")), Options()));
+    [Theory]
+    [MemberData(nameof(UnusableRelationshipCases))]
+    public void MD_SPC_09_RelationshipThatIsMissingExternalOrOfAnotherKindWritesNothing(string body, string? relationships)
+    {
+        Assert.Equal("text\n", Convert(Doc(body, Data(Pt("One")), relationships), Options()));
     }
 
     [Fact]
