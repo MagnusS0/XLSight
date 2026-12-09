@@ -6,10 +6,10 @@ using static DocSight.Tests.TestSupport.Tbl;
 namespace DocSight.Tests.Markdown;
 
 // The escaper decides once for each run of identical delimiters, so a run of 60,000 bytes (what one paragraph buffer of 64 KiB holds) costs a linear scan
-// (MD-LIM-02). A quadratic scan would take 16 times as long for a run that is 4 times as long.
+// (MD-LIM-02). The long run is 8 times as long as the short one, so a linear scan takes about 8 times as long and a quadratic scan about 64 times as long.
 public sealed class EscapingAbuseTests
 {
-    private const int ShortRun = 15_000;
+    private const int ShortRun = 7_500;
     private const int LongRun = 60_000;
     private const int Paragraphs = 2;
     private const int Attempts = 5;
@@ -33,8 +33,9 @@ public sealed class EscapingAbuseTests
         double shortTime = Fastest(shortRun);
         double longTime = Fastest(longRun);
 
-        // The input is 4 times as long, so a linear scan takes about 4 times as long; the margin is for timer noise on a short run.
-        Assert.True(longTime < 8 * Math.Max(shortTime, 1.0), $"{ShortRun} bytes: {shortTime:F1} ms, {LongRun} bytes: {longTime:F1} ms");
+        // The threshold of 22 is near the geometric middle between 8 (linear) and 64 (quadratic). A loaded machine can slow the long run
+        // by almost 3 times before the test fails, and a quadratic scan still fails by a factor of almost 3. The 1 ms floor covers timer noise on the short run.
+        Assert.True(longTime < 22 * Math.Max(shortTime, 1.0), $"{ShortRun} bytes: {shortTime:F1} ms, {LongRun} bytes: {longTime:F1} ms");
         Assert.True(longTime < 2000, $"{LongRun} bytes took {longTime:F1} ms");
     }
 
