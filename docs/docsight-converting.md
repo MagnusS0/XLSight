@@ -101,7 +101,7 @@ an exception, the counts are lost.
 | Property | Meaning |
 |----------|---------|
 | `BytesWritten` | The number of bytes written, including a truncation notice. |
-| `BlockCount` | The number of blocks written: headings, paragraphs, lists, tables, quotes, code blocks and math blocks. The blocks have the ordinals 0 to `BlockCount - 1` ([MD-ORD-01](docsight-markdown.md#md-ord-01)). |
+| `BlockCount` | The number of blocks written. Each list item and each note definition counts as a block, not the whole list ([MD-ORD-02](docsight-markdown.md#md-ord-02)). The blocks have the ordinals 0 to `BlockCount - 1` ([MD-ORD-01](docsight-markdown.md#md-ord-01)). |
 | `IsTruncated` | Whether `MaxOutputBytes` stopped the output before the end of the document. |
 
 ## Errors
@@ -111,7 +111,7 @@ tells the causes apart:
 
 | `DocSightErrorKind` | Meaning |
 |---------------------|---------|
-| `InvalidPackage` | The input is not a readable Word package: it is not a zip archive, it has no main document part, the root element of the main part is not a Word `document`, a part is damaged, or the main part has an encoding other than UTF-8 or UTF-16. |
+| `InvalidPackage` | The input is not a readable Word package: it is not a zip archive, it has no main document part, the root element of the main part is not a Word `document`, the main part is damaged, or the main part has an encoding other than UTF-8 or UTF-16. |
 | `Encrypted` | The file is encrypted or protected with a password. DocSight cannot decrypt it. |
 | `LimitExceeded` | The file passes a reading limit. See the list below. |
 | `InternalError` | A defect in DocSight raised an unexpected exception. The `InnerException` holds the original. Report it with the document that caused it. |
@@ -120,8 +120,8 @@ A `LimitExceeded` error has one of these causes:
 
 - A part is larger than the part-size limit: 128 MiB for the main part, 32 MiB for other parts.
 - A part that inflates to more than 8 MiB has an inflate ratio above 512 to 1.
-- Elements nest deeper than 256 levels, text boxes nest deeper than eight levels, or more than 64
-  fields are open at once.
+- Elements nest deeper than 256 levels, more than 256 namespace prefixes are in scope at once,
+  text boxes nest deeper than eight levels, or more than 64 fields are open at once.
 - The package has more than 4,096 zip entries, or its zip directory is larger than 1 MiB. A typical
   Word document has fewer than 200 entries.
 - The numbering part passes a size limit ([MD-LIM-07](docsight-markdown.md#md-lim-07)).
@@ -129,9 +129,10 @@ A `LimitExceeded` error has one of these causes:
 
 [MD-LIM-01](docsight-markdown.md#md-lim-01) lists the limits that change the output without an error.
 
-A damaged styles, numbering or relationships part does not stop the conversion. DocSight reads the
-document without that part. This includes a part with an unsupported XML encoding. DocSight repairs
-damaged markup in the main part where possible.
+Only damage to the package or to the main part stops the conversion. A damaged styles, numbering or
+relationships part, a damaged footnotes or endnotes part, and a damaged chart or diagram part do not.
+DocSight reads the document without that part. This includes a part with an unsupported XML
+encoding. DocSight repairs damaged markup in the main part where possible.
 
 ### Which exceptions you see
 
