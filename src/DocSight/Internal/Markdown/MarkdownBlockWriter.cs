@@ -194,13 +194,22 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         line[length++] = (byte)']';
         line[length++] = (byte)':';
         line[length++] = (byte)'\n';
-        BlockStart start = new(_nextOrdinal, BlockKind.NoteDefinition, offset);
-        if (!_gate.Submit(line[..length], endsLine: true, start))
+        return Submit(line[..length], endsLine: true, new BlockStart(_nextOrdinal, BlockKind.NoteDefinition, offset));
+    }
+
+    // Passes the bytes to the gate. A unit that starts a block takes the next ordinal once the gate accepts it.
+    private bool Submit(ReadOnlySpan<byte> unit, bool endsLine, BlockStart? start, bool opensCell = false)
+    {
+        if (!_gate.Submit(unit, endsLine, start, opensCell))
         {
             return false;
         }
 
-        _nextOrdinal++;
+        if (start is not null)
+        {
+            _nextOrdinal++;
+        }
+
         return true;
     }
 
@@ -269,25 +278,12 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
             BlockStart? start = null;
             if (entry.StartsBlock)
             {
-                if (_noteOpen)
-                {
-                    start = ClaimNoteBlock(entry.BlockOffset);
-                }
-                else if (_tableDepth > 0 && !_tableCounted)
-                {
-                    _tableCounted = true;
-                    start = new BlockStart(_nextOrdinal, BlockKind.Table, entry.BlockOffset);
-                }
-
+                start = ClaimContainerBlock(entry.BlockOffset);
                 ReportUnwrappedBlock(entry.HeadingLevel, entry.ListKind, entry.Style);
             }
 
             _gate.SetClosing(entry.Closing);
-            accepted = _gate.Submit(log.BytesOf(i), entry.EndsLine, start);
-            if (accepted && start is not null)
-            {
-                _nextOrdinal++;
-            }
+            accepted = Submit(log.BytesOf(i), entry.EndsLine, start);
         }
 
         _gate.SetClosing(_closing);
@@ -424,28 +420,8 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
             offset++;
         }
 
-        BlockStart? start = null;
-        if (_noteOpen)
-        {
-            start = opensTable ? ClaimNoteBlock(offset) : null;
-        }
-        else if (opensTable && _tableDepth > 0 && !_tableCounted)
-        {
-            _tableCounted = true;
-            start = new BlockStart(_nextOrdinal, BlockKind.Table, offset);
-        }
-
-        if (!_gate.Submit(unit.Written[firstByte..], endsLine, start, opensCell))
-        {
-            return false;
-        }
-
-        if (start is not null)
-        {
-            _nextOrdinal++;
-        }
-
-        return true;
+        BlockStart? start = opensTable ? ClaimContainerBlock(offset) : null;
+        return Submit(unit.Written[firstByte..], endsLine, start, opensCell);
     }
 
     /// <summary>
@@ -837,14 +813,9 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
 
         BlockStart? start = starts is null ? null : NextBlock(info, starts.Value.Offset, starts.Value.ContinuesQuote);
         _gate.SetClosing(_closing);
-        if (!_gate.Submit(unit, endsLine: isLast, start))
+        if (!Submit(unit, endsLine: isLast, start))
         {
             return false;
-        }
-
-        if (start is not null)
-        {
-            _nextOrdinal++;
         }
 
         if (starts is not null)
@@ -971,30 +942,36 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     // Describes the block that starts here, or returns null for a paragraph inside a table that already has the table's ordinal.
     private BlockStart? NextBlock(in ParagraphInfo info, long offset, bool continuesQuote)
     {
-        if (_noteOpen)
+        if (_noteOpen || _tableDepth > 0)
         {
-            return ClaimNoteBlock(offset);
+            return ClaimContainerBlock(offset);
         }
 
-        if (continuesQuote && _tableDepth == 0)
+        if (continuesQuote)
         {
             // A later paragraph of a quote belongs to the block of its first paragraph.
             return null;
         }
 
         BlockKind kind = info.IsListItem ? BlockKind.ListItem : info.HeadingLevel > 0 ? BlockKind.Heading : info.Block == BlockStyle.Quote ? BlockKind.Quote : info.Block == BlockStyle.Code ? BlockKind.Code : info.Block == BlockStyle.Math ? BlockKind.Math : BlockKind.Paragraph;
-        if (_tableDepth > 0)
-        {
-            if (_tableCounted)
-            {
-                return null;
-            }
+        return new BlockStart(_nextOrdinal, kind, offset);
+    }
 
-            _tableCounted = true;
-            kind = BlockKind.Table;
+    // The block of the open note, or of the table that holds the unit, the first time a unit claims it. Returns null when it is claimed or when there is none.
+    private BlockStart? ClaimContainerBlock(long offset)
+    {
+        if (_noteOpen)
+        {
+            return ClaimNoteBlock(offset);
         }
 
-        return new BlockStart(_nextOrdinal, kind, offset);
+        if (_tableDepth == 0 || _tableCounted)
+        {
+            return null;
+        }
+
+        _tableCounted = true;
+        return new BlockStart(_nextOrdinal, BlockKind.Table, offset);
     }
 
     // A block that DocSight writes inside a table is the content of an unwrapped layout table. anydoc writes it inside a cell, so the

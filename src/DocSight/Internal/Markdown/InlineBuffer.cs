@@ -310,19 +310,7 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Appends a footnote or endnote reference (MD-NOTE-01). Inside link text the renderer writes it after the link.</summary>
     /// <param name="number">The number of the note in the output, at least 1.</param>
     /// <returns><see langword="false"/> when the item cap is reached.</returns>
-    public bool AppendNoteRef(int number)
-    {
-        if (_itemCount == _maxItems)
-        {
-            return false;
-        }
-
-        AddItem(new InlineItem { Start = TextLength, Kind = InlineKind.NoteRef, AuxStart = number });
-        _endsWord = false;
-        _afterAltWord = false;
-        _totalItemAppends++;
-        return true;
-    }
+    public bool AppendNoteRef(int number) => TryAddItem(new InlineItem { Start = TextLength, Kind = InlineKind.NoteRef, AuxStart = number });
 
     /// <summary>Appends an image with an external source (MD-LNK-05). Inside link text it is part of the link text.</summary>
     /// <param name="altText">The alt text. At most <see cref="MaxDestinationBytes"/> bytes.</param>
@@ -330,18 +318,12 @@ internal sealed class InlineBuffer : IDisposable
     /// <returns><see langword="false"/> when the item cap or the auxiliary area is full. The caller writes a piece and tries again.</returns>
     public bool AppendImage(ReadOnlySpan<byte> altText, ReadOnlySpan<byte> target)
     {
-        if (_itemCount == _maxItems || AuxLength + altText.Length + target.Length > AuxCapacity)
+        if (!TryAddItem(new InlineItem { Start = TextLength, Length = target.Length, Kind = InlineKind.Image, AuxStart = AuxLength, AuxLength = altText.Length }, altText, target))
         {
             return false;
         }
 
-        int auxStart = AppendAux(altText);
-        AppendAux(target);
-        AddItem(new InlineItem { Start = TextLength, Length = target.Length, Kind = InlineKind.Image, AuxStart = auxStart, AuxLength = altText.Length });
-        _totalItemAppends++;
         _linkHasContent |= _linkOpen;
-        _endsWord = false;
-        _afterAltWord = false;
         return true;
     }
 
@@ -350,16 +332,12 @@ internal sealed class InlineBuffer : IDisposable
     /// <returns><see langword="false"/> when the item cap or the auxiliary area is full. The caller writes a piece and tries again.</returns>
     public bool AppendMath(ReadOnlySpan<byte> latex)
     {
-        if (_itemCount == _maxItems || AuxLength + latex.Length > AuxCapacity)
+        if (!TryAddItem(new InlineItem { Start = TextLength, Kind = InlineKind.Math, AuxStart = AuxLength, AuxLength = latex.Length }, latex))
         {
             return false;
         }
 
-        AddItem(new InlineItem { Start = TextLength, Kind = InlineKind.Math, AuxStart = AppendAux(latex), AuxLength = latex.Length });
-        _totalItemAppends++;
         _linkHasContent |= _linkOpen;
-        _endsWord = false;
-        _afterAltWord = false;
         return true;
     }
 
@@ -369,19 +347,14 @@ internal sealed class InlineBuffer : IDisposable
     /// <returns><see langword="false"/> when the item cap or the auxiliary area is full. The caller writes a piece and tries again.</returns>
     public bool AppendLinkStart(ReadOnlySpan<byte> destination, InlineFlags flags)
     {
-        if (_itemCount == _maxItems || AuxLength + destination.Length > AuxCapacity)
+        if (!TryAddItem(new InlineItem { Start = TextLength, Kind = InlineKind.LinkStart, AuxStart = AuxLength, AuxLength = destination.Length, Flags = flags }, destination))
         {
             return false;
         }
 
-        int auxStart = AppendAux(destination);
-        AddItem(new InlineItem { Start = TextLength, Kind = InlineKind.LinkStart, AuxStart = auxStart, AuxLength = destination.Length, Flags = flags });
-        _totalItemAppends++;
         _linkOpen = true;
         _linkHasContent = false;
         _openLinkItem = _itemCount - 1;
-        _endsWord = false;
-        _afterAltWord = false;
         return true;
     }
 
@@ -933,14 +906,19 @@ internal sealed class InlineBuffer : IDisposable
         }
     }
 
-    private bool TryAddMarker(InlineKind kind, InlineFlags flags)
+    private bool TryAddMarker(InlineKind kind, InlineFlags flags) => TryAddItem(new InlineItem { Start = TextLength, Kind = kind, Flags = flags });
+
+    // Adds an item that is not text, with its auxiliary bytes. Returns false when the item cap or the auxiliary area is full.
+    private bool TryAddItem(InlineItem item, ReadOnlySpan<byte> aux = default, ReadOnlySpan<byte> moreAux = default)
     {
-        if (_itemCount == _maxItems)
+        if (_itemCount == _maxItems || AuxLength + aux.Length + moreAux.Length > AuxCapacity)
         {
             return false;
         }
 
-        AddItem(new InlineItem { Start = TextLength, Kind = kind, Flags = flags });
+        AppendAux(aux);
+        AppendAux(moreAux);
+        AddItem(item);
         _totalItemAppends++;
         _endsWord = false;
         _afterAltWord = false;
