@@ -78,7 +78,7 @@ internal sealed partial class BodyReader
         }
     }
 
-    // ---- Deviation sidecar (MD-LST-02, MD-LST-14) ----
+    // ---- Deviation report (MD-LST-02, MD-LST-14) ----
 
     private const int MaxSnippetWords = 8;
 
@@ -101,7 +101,7 @@ internal sealed partial class BodyReader
         _snippet!.Clear();
     }
 
-    // The first words of the item text. They tie the label to its item in the sidecar entry, so the entry is found in both outputs.
+    // The first words of the item text. They tie the label to its item in the deviation report entry, so the entry is found in both outputs.
     private void CollectSnippet(ReadOnlySpan<byte> text)
     {
         if (_para.MarkerReport is not null && _snippet!.Length < MaxSnippetChars)
@@ -142,7 +142,7 @@ internal sealed partial class BodyReader
         _recorder!.Replaced(rule, $"{theirs} {snippet}".Trim(), $"{ours} {snippet}".Trim());
     }
 
-    // The word characters of a label, as the parity report reads them.
+    // The word characters of a label, as the deviation report reads them.
     private static string Words(string label) => string.Concat(label.Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
     // A held paragraph with no paragraph after it is an ordinary paragraph. Its text is already in the buffer, so a

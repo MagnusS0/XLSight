@@ -47,7 +47,7 @@ internal struct StyleRecord : IIdRecord
 
     /// <summary>
     /// The level that anydoc reads from the style name: <see cref="OwnNameLevel"/>, or the number of a <c>heading N</c> name
-    /// that is not a built-in heading, such as <c>Heading 11</c>. Zero when the name gives none. Only the deviation sidecar uses it.
+    /// that is not a built-in heading, such as <c>Heading 11</c>. Zero when the name gives none. Only the deviation report uses it.
     /// </summary>
     public byte OwnAnydocNameLevel;
 
@@ -92,7 +92,7 @@ internal struct StyleRecord : IIdRecord
 
     /// <summary>
     /// For a table of contents entry style, the heading level 1 to 255 that anydoc reads from the chain, or 0 for none.
-    /// DocSight writes the paragraph as body text, so the sidecar uses this value to report the heading that anydoc writes.
+    /// DocSight writes the paragraph as body text, so the deviation report uses this value to report the heading that anydoc writes.
     /// </summary>
     public byte AnydocHeadingLevel;
 

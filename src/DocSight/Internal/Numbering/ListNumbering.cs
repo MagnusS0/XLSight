@@ -39,7 +39,7 @@ internal sealed class ListNumbering
     /// <summary>Creates the numbering state of one conversion.</summary>
     /// <param name="table">The numbering definitions.</param>
     /// <param name="styles">The styles, for numbering that a paragraph style carries.</param>
-    /// <param name="trackAnydoc">Whether to count like anydoc as well, for the deviation sidecar. The product does not.</param>
+    /// <param name="trackAnydoc">Whether to count like anydoc as well, for the deviation report. The product does not.</param>
     public ListNumbering(NumberingTable table, StyleTable styles, bool trackAnydoc = false)
     {
         _table = table;
@@ -59,7 +59,7 @@ internal sealed class ListNumbering
     /// <param name="paragraphStyle">The index of the style that applies to the paragraph (MD-BLK-13), or -1.</param>
     /// <param name="marker">The marker to fill, or <see langword="null"/> to create it. The caller keeps one marker for each paragraph that is still open, so the next call does not overwrite the marker of another paragraph.</param>
     /// <param name="anydocStyle">
-    /// The style that anydoc applies to the paragraph, for the deviation sidecar: the paragraph's own <c>pStyle</c>, or -1 when it has none, because
+    /// The style that anydoc applies to the paragraph, for the deviation report: the paragraph's own <c>pStyle</c>, or -1 when it has none, because
     /// anydoc applies no default style (MD-BLK-13). Without a value it is <paramref name="paragraphStyle"/>.
     /// </param>
     /// <returns>

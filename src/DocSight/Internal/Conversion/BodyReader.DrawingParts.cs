@@ -90,7 +90,7 @@ internal sealed partial class BodyReader
 
     // Reads the part once and writes each point with text as one item, when the text of the point ends. A point is a dgm:pt, its text is all text under
     // its first dgm:t, and the paragraphs of the text have no separator between them. Returns true when the reader stopped at the item cap.
-    // A part that is damaged after some points keeps them, and the sidecar says that DocSight has these items and anydoc has none.
+    // A part that is damaged after some points keeps them, and the deviation report says that DocSight has these items and anydoc has none.
     private bool WriteDiagramPoints(OoxmlReader part, int slot)
     {
         var state = new PointState { PointDepth = -1, TextDepth = -1 };
@@ -208,7 +208,7 @@ internal sealed partial class BodyReader
         EnsureRun();
     }
 
-    // Slots of a chart text that is not kept: Ignore for a point that anydoc does not write either, Drop for text that a cap removes (the sidecar reports it).
+    // Slots of a chart text that is not kept: Ignore for a point that anydoc does not write either, Drop for text that a cap removes (the deviation report reports it).
     private const int Ignore = -1;
     private const int Drop = -2;
 
@@ -439,7 +439,7 @@ internal sealed partial class BodyReader
         return chart.Index >= ChartBuffer.MaxRows ? Drop : SeriesSlot(category ? 0 : chart.Column, chart.Index);
     }
 
-    // Stores a chunk of text in the open slot, cut at the room of the slot. What the cut removes goes to the sidecar.
+    // Stores a chunk of text in the open slot, cut at the room of the slot. What the cut removes goes to the deviation report.
     private void StoreChartText(ReadOnlySpan<byte> cleaned, ChartBuffer chart)
     {
         int slot = chart.ValueDepth >= 0 ? chart.Target : ChartBuffer.Title(chart.TitleBase + (chart.ParaDepth >= 0 ? 0 : 1));

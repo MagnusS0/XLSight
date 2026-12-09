@@ -251,7 +251,7 @@ internal sealed class NumberingTable
 
     // Each numStyleLink names a numbering style. The style's numPr names a w:num, and that num names the definition
     // that holds the levels. When the style has no numPr, the definition whose styleLink names the style holds them.
-    // anydoc takes only the first way, so the table also keeps the definition that it would use, for the deviation sidecar.
+    // anydoc takes only the first way, so the table also keeps the definition that it would use, for the deviation report.
     private void ResolveSources(StyleTable styles)
     {
         int[] next = new int[_abstracts.Length];
@@ -342,7 +342,7 @@ internal sealed class NumberingTable
     public int RestartOf(int numIndex, int level) =>
         _levels[(_abstracts[_nums[numIndex].Abstract].Source * LevelCount) + level].Restart;
 
-    /// <summary>Gets the index of the definition that anydoc would take the levels from: the same as <see cref="SourceOf"/> without the <c>styleLink</c> fallback and without cycle handling. The deviation sidecar uses it.</summary>
+    /// <summary>Gets the index of the definition that anydoc would take the levels from: the same as <see cref="SourceOf"/> without the <c>styleLink</c> fallback and without cycle handling. The deviation report uses it.</summary>
     /// <param name="numIndex">The index from <see cref="TryFindNum"/>.</param>
     public int AnydocSourceOf(int numIndex) => _abstracts[_nums[numIndex].Abstract].AnydocSource;
 

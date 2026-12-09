@@ -29,7 +29,7 @@ internal struct AbstractRecord
 
     /// <summary>
     /// The definition that anydoc would take the levels from: it follows only the <c>numId</c> of the numbering style, and it has no
-    /// handling for a cycle. Only the deviation sidecar reads it.
+    /// handling for a cycle. Only the deviation report reads it.
     /// </summary>
     public int AnydocSource;
 }

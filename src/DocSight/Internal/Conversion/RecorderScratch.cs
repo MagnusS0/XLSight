@@ -16,6 +16,6 @@ internal sealed class RecorderScratch
     /// <summary>Gets the glyph of a check box control that DocSight replaces.</summary>
     public StringBuilder CheckboxGlyph { get; } = new();
 
-    /// <summary>Gets the first words of a list item or a numbered heading, which tie its marker to the item in the sidecar.</summary>
+    /// <summary>Gets the first words of a list item or a numbered heading, which tie its marker to the item in the deviation report.</summary>
     public StringBuilder Snippet { get; } = new();
 }

@@ -50,7 +50,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     private readonly bool[] _listAlternate = new bool[NumberingTable.LevelCount];
     private readonly int[] _listWidths = new int[NumberingTable.LevelCount];
 
-    // Deviation sidecar only: the lists that anydoc builds from the same items (MD-LST-05).
+    // Deviation report only: the lists that anydoc builds from the same items (MD-LST-05).
     private readonly AnydocListShape? _shape;
     private int _labelColumns;
     private bool _listOpen;
@@ -622,7 +622,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
 
     /// <summary>
     /// Ends the Markdown list that is open, so that the next list item starts a list of its own (MD-LST-08). A story, such as a text box,
-    /// calls this where it starts to write and where it ends: its lists do not continue the lists around it. The sidecar compares the run
+    /// calls this where it starts to write and where it ends: its lists do not continue the lists around it. The deviation report compares the run
     /// of list items that ends here with the lists that anydoc builds (MD-LST-05).
     /// </summary>
     public void BreakList()

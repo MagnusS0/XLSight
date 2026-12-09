@@ -77,7 +77,7 @@ internal struct ParagraphContext
 
     public bool TextBeforeBreaks;
 
-    /// <summary>Recorder state: what the sidecar needs to compare the marker of the paragraph with the marker that anydoc writes.</summary>
+    /// <summary>Recorder state: what the deviation report needs to compare the marker of the paragraph with the marker that anydoc writes.</summary>
     public MarkerReport? MarkerReport;
 
     /// <summary>Sets the state of a reader that has not met a paragraph.</summary>

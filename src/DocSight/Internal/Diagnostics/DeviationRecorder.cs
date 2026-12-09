@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace DocSight.Internal.Diagnostics;
 
 /// <summary>
-/// Writes the deviation sidecar: one JSON line for each place where DocSight differs from anydoc
+/// Writes the deviation report: one JSON line for each place where DocSight differs from anydoc
 /// as the Markdown contract allows. Only tests and the corpus tool use it, so product code paths
 /// hold a <see langword="null"/> recorder and call it only on rare paths.
 /// </summary>
@@ -19,7 +19,7 @@ namespace DocSight.Internal.Diagnostics;
 /// </para>
 /// <para>
 /// A recorder created with <c>writeStats</c> also counts the markup that the writer produces and writes one <c>stats</c> line when it is
-/// disposed (see <see cref="MarkupTally"/>). The line is data for the structural check of the parity tool, not a deviation.
+/// disposed (see <see cref="MarkupTally"/>). The line is data for the structural check of the corpus tool, not a deviation.
 /// </para>
 /// </remarks>
 internal sealed class DeviationRecorder : IDisposable
@@ -34,7 +34,7 @@ internal sealed class DeviationRecorder : IDisposable
     private bool _noteDropped;
 
     /// <summary>Creates a recorder that writes JSON lines to <paramref name="output"/>.</summary>
-    /// <param name="output">The sidecar stream. The caller keeps ownership.</param>
+    /// <param name="output">The deviation report stream. The caller keeps ownership.</param>
     /// <param name="writeStats">Whether to count the markup that the writer produces and to write the <c>stats</c> line at the end.</param>
     public DeviationRecorder(Stream output, bool writeStats = false)
     {
@@ -127,7 +127,7 @@ internal sealed class DeviationRecorder : IDisposable
     /// which the last pending entry carries.
     /// </summary>
     /// <param name="hasVisibleContent">Whether the paragraph produced any output.</param>
-    /// <param name="feature">The parity feature that loses one block when the paragraph vanishes, such as <c>paragraphs</c> or <c>h2</c>, or <see langword="null"/> for a paragraph in a table cell, which is no block.</param>
+    /// <param name="feature">The comparison feature that loses one block when the paragraph vanishes, such as <c>paragraphs</c> or <c>h2</c>, or <see langword="null"/> for a paragraph in a table cell, which is no block.</param>
     public void EndParagraph(bool hasVisibleContent, string? feature)
     {
         if (hasVisibleContent || _pendingRule is null || feature is null)
@@ -170,7 +170,7 @@ internal sealed class DeviationRecorder : IDisposable
         EndLine();
     }
 
-    /// <summary>Reports one equation that the converter met (a <c>math</c> line, for the equation diff of the parity tool).</summary>
+    /// <summary>Reports one equation that the converter met (a <c>math</c> line, for the equation diff of the corpus tool).</summary>
     /// <param name="rule">The contract rule of the equation or of its case.</param>
     /// <param name="latex">The LaTeX that DocSight wrote, or empty when it wrote none.</param>
     /// <param name="caseName">What differs from a written equation: <c>hidden-run</c>, <c>dropped</c> or <c>limit</c>. <see langword="null"/> for a written equation.</param>

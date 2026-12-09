@@ -5,7 +5,7 @@ namespace DocSight.Internal.Diagnostics;
 
 /// <summary>
 /// Tracks the characters that DocSight writes and anydoc does not (a no-break hyphen, a symbol), so the
-/// deviation sidecar can describe them as words. A written character changes the words around it: it
+/// deviation report can describe them as words. A written character changes the words around it: it
 /// splits <c>wellknown</c> into <c>well-known</c>, and a letter fuses with its neighbours. The report
 /// therefore names the whole whitespace-delimited word around the insertion, as anydoc and DocSight write it.
 /// A no-break hyphen that does not join two word characters changes no word, so it gets no entry.
@@ -62,7 +62,7 @@ internal sealed class TextInsertions
     }
 
     // The report names the whole whitespace-delimited word, with its punctuation and marks,
-    // because the parity comparison removes and adds whole words.
+    // because the comparison with anydoc removes and adds whole words.
     private static (int Start, int End) WordAround(ReadOnlySpan<byte> text, ReadOnlySpan<bool> inserted, int start, int length)
     {
         int runStart = start;

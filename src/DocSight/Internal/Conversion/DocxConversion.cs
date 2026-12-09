@@ -234,7 +234,7 @@ internal sealed class DocxConversion : IDisposable
                 PhaseStarted?.Invoke(_phase);
             }
 
-            // A part without a note that shows something is read only for the sidecar. It writes nothing, so the output is the same with and without a recorder.
+            // A part without a note that shows something is read only for the deviation report. It writes nothing, so the output is the same with and without a recorder.
             if (OpenNotesPhase(endnotes))
             {
                 return true;

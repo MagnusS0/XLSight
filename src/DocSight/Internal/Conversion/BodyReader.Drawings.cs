@@ -217,9 +217,9 @@ internal sealed partial class BodyReader
         WriteAltText(TrimWhiteSpace(line[..(length + progId.Length)]));
     }
 
-    // The target of an image that DocSight does not write: the alt text stands for it (MD-LNK-05). The parity parser (markdown-it) does not
-    // parse an image with the scheme file, javascript, vbscript or data, except a data URI of a picture, so the oracle's line is text there and the
-    // words of its target are words that DocSight does not have. A data URI of a picture parses: the oracle has an image that DocSight does not.
+    // The target of an image that DocSight does not write: the alt text stands for it (MD-LNK-05). The reference parser (markdown-it) does not
+    // parse an image with the scheme file, javascript, vbscript or data, except a data URI of a picture, so the reference renderer's line is text there and the
+    // words of its target are words that DocSight does not have. A data URI of a picture parses: the reference renderer has an image that DocSight does not.
     private void WriteImageWithoutTarget(ReadOnlySpan<byte> alt, ReadOnlySpan<byte> target)
     {
         bool shown = alt.IsEmpty ? IsShown(alt) : WriteAltText(alt, AltKind.OfLinkedImage);
@@ -254,7 +254,7 @@ internal sealed partial class BodyReader
     private static bool StartsWithIgnoreCase(ReadOnlySpan<byte> text, ReadOnlySpan<byte> prefix) =>
         text.Length >= prefix.Length && Ascii.EqualsIgnoreCase(text[..prefix.Length], prefix);
 
-    // A link to a file: its destination has the backslashes of a Windows path. DocSight writes them as %5C (MD-LNK-02). The parity parser does not
+    // A link to a file: its destination has the backslashes of a Windows path. DocSight writes them as %5C (MD-LNK-02). The reference parser does not
     // parse a link with the scheme file, so the destination is text there, and the two spellings are different words.
     private void ReportFileDestination(ReadOnlySpan<byte> destination)
     {
@@ -348,7 +348,7 @@ internal sealed partial class BodyReader
         }
     }
 
-    // The sidecar reports each word that anydoc glues and DocSight separates: the whole word of anydoc, as the parity tool reads it, and the words that
+    // The deviation report reports each word that anydoc glues and DocSight separates: the whole word of anydoc, as the corpus tool reads it, and the words that
     // DocSight writes instead. A word can run through several pieces of alt text and plain text, so the reader keeps the word that ends at the end of the
     // buffer while it holds a space, and reports it when the word ends. anydoc writes an image with an external source as ![alt](url), which separates the
     // words already, so a space next to such an image is not a deviation.
@@ -429,7 +429,7 @@ internal sealed partial class BodyReader
 
     private string TrailingWordOfBuffer()
     {
-        // The word can run back through several text items of different emphasis, as the parity tool reads words across emphasis markers.
+        // The word can run back through several text items of different emphasis, as the corpus tool reads words across emphasis markers.
         ReadOnlySpan<InlineItem> items = _buffer.Items;
         string word = string.Empty;
         for (int i = items.Length - 1; i >= 0 && items[i].Kind == InlineKind.Text; i--)
@@ -455,7 +455,7 @@ internal sealed partial class BodyReader
     private static bool EndsWithLetterOrDigit(ReadOnlySpan<byte> text) =>
         !text.IsEmpty && Rune.DecodeLastFromUtf8(text, out Rune last, out _) == OperationStatus.Done && Rune.IsLetterOrDigit(last);
 
-    // The word characters at the end of the text: the characters that a word of the parity tool (\w) has.
+    // The word characters at the end of the text: the characters that a word of the corpus tool (\w) has.
     private static string TrailingWord(ReadOnlySpan<byte> text)
     {
         int start = text.Length;

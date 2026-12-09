@@ -5,8 +5,8 @@ using System.Text.Json;
 namespace DocSight.Internal.Diagnostics;
 
 /// <summary>
-/// Counts the Markdown markup and the literal delimiters that the writer produces, for the <c>stats</c> line of the deviation sidecar.
-/// The parity tool compares the counts with a parse of the output (<c>emphasis_unpaired</c>, <c>markup_mismatch</c>, <c>literal_consumed</c>).
+/// Counts the Markdown markup and the literal delimiters that the writer produces, for the <c>stats</c> line of the deviation report.
+/// The corpus tool compares the counts with a parse of the output (<c>emphasis_unpaired</c>, <c>markup_mismatch</c>, <c>literal_consumed</c>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -52,7 +52,7 @@ internal sealed class MarkupTally
         /// <summary>Display equations written as <c>$$</c> blocks.</summary>
         public int MathDisplay;
 
-        /// <summary>Runs that lost all their emphasis because their markers could not pair as written (MD-INL-10). Informational: the parity check does not compare it.</summary>
+        /// <summary>Runs that lost all their emphasis because their markers could not pair as written (MD-INL-10). Informational: the comparison with anydoc does not compare it.</summary>
         public int EmphasisDropped;
 
         /// <summary>Literal <c>*</c>, <c>_</c>, <c>~</c>, <c>`</c>, <c>[</c> and <c>$</c> written as text, escaped or not.</summary>

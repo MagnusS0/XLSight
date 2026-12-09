@@ -168,7 +168,7 @@ internal sealed partial class BodyReader
     }
 
     // Recorder only: a link of a merge chain named its bookmark when its paragraph was not code, and the chain ended in a code paragraph, which writes
-    // no link. The anchor is written and nothing links to it (MD-LNK-04), so the sidecar says that DocSight has that many anchors more.
+    // no link. The anchor is written and nothing links to it (MD-LNK-04), so the deviation report says that DocSight has that many anchors more.
     private void ReportLinksOfCodeBlock(BlockStyle block)
     {
         if (_linksCounted > 0 && block == BlockStyle.Code)
@@ -348,7 +348,7 @@ internal sealed partial class BodyReader
         }
     }
 
-    // anydoc writes each paragraph of a merged chain as a block. The sidecar says which blocks DocSight does not write (MD-SPC-04).
+    // anydoc writes each paragraph of a merged chain as a block. The deviation report says which blocks DocSight does not write (MD-SPC-04).
     private void RecordChainMember()
     {
         if (_chainFeatures is not null && _recorder is not null && _para.Visible && _tables.Depth == 0 && _root == StoryRoot.Document)

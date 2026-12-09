@@ -4,7 +4,7 @@ namespace DocSight.Internal.Diagnostics;
 
 /// <summary>
 /// Builds the nested lists of a run of list items the way anydoc does, and compares the item counts and the depth with the lists that
-/// DocSight writes, for the deviation sidecar (MD-LST-05).
+/// DocSight writes, for the deviation report (MD-LST-05).
 /// </summary>
 /// <remarks>
 /// <para>

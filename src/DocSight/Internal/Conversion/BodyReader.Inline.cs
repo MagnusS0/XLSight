@@ -134,7 +134,7 @@ internal sealed partial class BodyReader
             return true;
         }
 
-        // The parity parser does not parse a link with these schemes, so the oracle's destination is text there: words that DocSight does not write.
+        // The reference parser does not parse a link with these schemes, so the reference renderer's destination is text there: words that DocSight does not write.
         _recorder?.Dropped("MD-LNK-03", _destination.AsSpan(0, length));
         return false;
     }

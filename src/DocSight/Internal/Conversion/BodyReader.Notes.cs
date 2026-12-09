@@ -20,7 +20,7 @@ internal sealed partial class BodyReader
         // The second pass writes the definition.
         Write,
 
-        // The second pass reads a note that it does not write, so that the sidecar can name the text that DocSight drops.
+        // The second pass reads a note that it does not write, so that the deviation report can name the text that DocSight drops.
         Report,
     }
 
@@ -235,7 +235,7 @@ internal sealed partial class BodyReader
 
     // ---- References in the text ----
 
-    // With a recorder, counts a reference to a note that has no record, for the sidecar. It never changes the output.
+    // With a recorder, counts a reference to a note that has no record, for the deviation report. It never changes the output.
     private void CountDroppedReference(bool endnote, int id)
     {
         if (_recorder is not null)

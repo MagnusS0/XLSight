@@ -5,7 +5,7 @@ using DocSight.Internal.Styles;
 namespace DocSight.Internal.Diagnostics;
 
 /// <summary>
-/// Counts list numbers the way anydoc does, next to the real counters, so that the deviation sidecar can name the markers whose
+/// Counts list numbers the way anydoc does, next to the real counters, so that the deviation report can name the markers whose
 /// text differs (MD-LST-02, MD-LST-14). anydoc keeps one set of counters for each <c>w:num</c>, steps them only for levels with a
 /// number format, honors <c>start</c> in a replacement level, and follows <c>numStyleLink</c> only through the numbering style.
 /// </summary>
