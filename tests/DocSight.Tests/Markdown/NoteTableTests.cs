@@ -35,18 +35,74 @@ public sealed class NoteTableTests
 
     private static Entry[] Footnotes(params string[] notes) => Probe(DocxWithNotes(PT("body"), footnotes: NotesXml.Footnotes(notes))).Records;
 
-    private static string Plain(string content) => Note("1", content);
-
     private static string Hidden(string text) => P(R(text, "<w:vanish/>"));
 
     // ---- Which notes get a record ----
 
-    [Fact]
-    public void MD_NOTE_02_NoteWithoutTextTakesNoRecord()
+    // The notes of one footnotes part, and how many records they take.
+    public static TheoryData<string, int> RecordCases => new()
     {
-        Entry[] records = Footnotes(Note("1", "<w:p/>"), Note("2", PT("   ")), Note("3", PT("")), Note("4", "<w:p><w:r><w:t/></w:r></w:p>"));
+        // A note without text takes no record.
+        { Note("1", "<w:p/>") + Note("2", PT("   ")) + Note("3", PT("")) + Note("4", "<w:p><w:r><w:t/></w:r></w:p>"), 0 },
+        // A note with only hidden text takes no record.
+        { Note("1", Hidden("secret")), 0 },
+        // A note with only deleted text takes no record.
+        { Note("1", "<w:p><w:del w:id=\"1\" w:author=\"a\"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p>"), 0 },
+        // A note with only an inserted run takes a record.
+        { Note("1", "<w:p><w:ins w:id=\"1\" w:author=\"a\"><w:r><w:t>new</w:t></w:r></w:ins></w:p>"), 1 },
+        // A note with only placeholder text takes a record.
+        { Note("1", P(Sdt("<w:showingPlcHdr/>", R("Click here to enter text")))), 1 },
+        // A note with only a check box takes a record.
+        { Note("1", P(Sdt("<w14:checkbox><w14:checked w14:val=\"0\"/></w14:checkbox>", R("☐")))), 1 },
+        // A note with only a form-field check box takes a record.
+        { Note("1", P("<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:checkBox><w:default w:val=\"0\"/></w:checkBox></w:ffData></w:fldChar></w:r>")), 1 },
+        // A note with only a field instruction takes no record.
+        { Note("1", P("<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>")), 0 },
+        // A note with only a symbol takes a record.
+        { Note("1", P("<w:r><w:sym w:font=\"Symbol\" w:char=\"F0B7\"/></w:r>")), 1 },
+        // A note with text after an empty first paragraph takes a record.
+        { Note("1", "<w:p/>" + PT("later")), 1 },
+        // A note with a paragraph whose mark is deleted, and text, takes a record.
+        { Note("1", PWith("<w:rPr><w:del w:id=\"1\" w:author=\"a\"/></w:rPr>", R("held text"))), 1 },
+        // A note with a hyperlink takes a record.
+        { Note("1", P(LinkWith("rId9", "", R("label")))), 1 },
+        // Tables in notes (review B4): a table with text takes a record.
+        { Note("1", Table(Row("a", "b"))), 1 },
+        // A table with empty cells takes no record.
+        { Note("1", Table(Row("", ""))), 0 },
+        // A table without rows takes no record.
+        { Note("1", "<w:tbl><w:tblGrid><w:gridCol w:w=\"1000\"/></w:tblGrid></w:tbl>"), 0 },
+        // A table whose text is in a deleted row takes no record.
+        { Note("1", Table(TrWith(DeletedRow, Cell("gone")))), 0 },
+        // A table with text in a row that is not deleted takes a record.
+        { Note("1", Table(TrWith(DeletedRow, Cell("gone")), Row("kept"))), 1 },
+        // A table inside a cell takes a record when the inner table has text.
+        { Note("1", Table(Tr(Tc("<w:p/>" + Table(Row("inner")))))), 1 },
+        // Text boxes in notes: text in a shown text box takes a record.
+        { Note("1", P(StoryHarness.Box(PT("in the box")))), 1 },
+        // Text in a text box with a hidden anchor takes no record.
+        { Note("1", P("<w:r><w:rPr><w:vanish/></w:rPr>" + StoryHarness.Drawing(PT("in the box")) + "</w:r>")), 0 },
+        // A note with type "normal" takes a record.
+        { Note("1", PT("x"), type: "normal"), 1 },
+        // A note without an id takes no record.
+        { Note(null, PT("x")), 0 },
+        // A note whose id is not a 32-bit integer takes no record.
+        { Note("abc", PT("x")), 0 },
+        { Note("", PT("x")), 0 },
+        { Note("1.5", PT("x")), 0 },
+        { Note("99999999999", PT("x")), 0 },
+        { Note(" 1", PT("x")), 0 },
+        // Endnotes in a footnotes part are not notes.
+        { Note("1", PT("x"), endnote: true), 0 },
+        // Notes inside a wrapper element are not notes.
+        { "<w:customXml>" + TextNote(1, "x") + "</w:customXml>", 0 },
+    };
 
-        Assert.Empty(records);
+    [Theory]
+    [MemberData(nameof(RecordCases))]
+    public void MD_NOTE_02_NoteTakesARecordOnlyWhenItShowsSomething(string notes, int expectedRecords)
+    {
+        Assert.Equal(expectedRecords, Footnotes(notes).Length);
     }
 
     [Fact]
@@ -55,130 +111,6 @@ public sealed class NoteTableTests
         Entry[] records = Footnotes(Note("7", PT("word")));
 
         Assert.Equal([new Entry(false, 7, 0)], records);
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithOnlyHiddenTextTakesNoRecord()
-    {
-        Assert.Empty(Footnotes(Note("1", Hidden("secret"))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithOnlyDeletedTextTakesNoRecord()
-    {
-        Assert.Empty(Footnotes(Note("1", "<w:p><w:del w:id=\"1\" w:author=\"a\"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p>")));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithOnlyAnInsertedRunTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", "<w:p><w:ins w:id=\"1\" w:author=\"a\"><w:r><w:t>new</w:t></w:r></w:ins></w:p>")));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithOnlyPlaceholderTextTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", P(Sdt("<w:showingPlcHdr/>", R("Click here to enter text"))))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithOnlyACheckBoxTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", P(Sdt("<w14:checkbox><w14:checked w14:val=\"0\"/></w14:checkbox>", R("☐"))))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithOnlyAFormFieldCheckBoxTakesARecord()
-    {
-        const string field = "<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:checkBox><w:default w:val=\"0\"/></w:checkBox></w:ffData></w:fldChar></w:r>";
-
-        Assert.Single(Footnotes(Note("1", P(field))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithOnlyAFieldInstructionTakesNoRecord()
-    {
-        const string field = "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
-
-        Assert.Empty(Footnotes(Note("1", P(field))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithOnlyASymbolTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", P("<w:r><w:sym w:font=\"Symbol\" w:char=\"F0B7\"/></w:r>"))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithTextAfterAnEmptyFirstParagraphTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", "<w:p/>" + PT("later"))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithAParagraphWhoseMarkIsDeletedAndTextTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", PWith("<w:rPr><w:del w:id=\"1\" w:author=\"a\"/></w:rPr>", R("held text")))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithAHyperlinkTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", P(LinkWith("rId9", "", R("label"))))));
-    }
-
-    // ---- Tables in notes (review B4) ----
-
-    [Fact]
-    public void MD_NOTE_02_NoteThatHoldsOnlyATableWithTextTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", Table(Row("a", "b")))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteThatHoldsOnlyATableWithEmptyCellsTakesNoRecord()
-    {
-        Assert.Empty(Footnotes(Note("1", Table(Row("", "")))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteThatHoldsOnlyATableWithoutRowsTakesNoRecord()
-    {
-        Assert.Empty(Footnotes(Note("1", "<w:tbl><w:tblGrid><w:gridCol w:w=\"1000\"/></w:tblGrid></w:tbl>")));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteThatHoldsOnlyATableWhoseTextIsInADeletedRowTakesNoRecord()
-    {
-        Assert.Empty(Footnotes(Note("1", Table(TrWith(DeletedRow, Cell("gone"))))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteThatHoldsATableWithTextInARowThatIsNotDeletedTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", Table(TrWith(DeletedRow, Cell("gone")), Row("kept")))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithATableInsideACellTakesARecordWhenTheInnerTableHasText()
-    {
-        Assert.Single(Footnotes(Note("1", Table(Tr(Tc("<w:p/>" + Table(Row("inner"))))))));
-    }
-
-    // ---- Text boxes in notes ----
-
-    [Fact]
-    public void MD_NOTE_02_NoteWhoseOnlyTextIsInAShownTextBoxTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", P(StoryHarness.Box(PT("in the box"))))));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWhoseOnlyTextIsInATextBoxWithAHiddenAnchorTakesNoRecord()
-    {
-        string box = "<w:r><w:rPr><w:vanish/></w:rPr>" + StoryHarness.Drawing(PT("in the box")) + "</w:r>";
-
-        Assert.Empty(Footnotes(Note("1", P(box))));
     }
 
     // ---- Types, ids and order ----
@@ -201,29 +133,6 @@ public sealed class NoteTableTests
         Entry[] records = Probe(DocxWithNotes(PT("body"), footnotes: NotesXml.Footnotes(Separators() + TextNote(1, "first")))).Records;
 
         Assert.Equal([new Entry(false, 1, 2)], records);
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithTypeNormalTakesARecord()
-    {
-        Assert.Single(Footnotes(Note("1", PT("x"), type: "normal")));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NoteWithoutAnIdTakesNoRecord()
-    {
-        Assert.Empty(Footnotes(Note(null, PT("x"))));
-    }
-
-    [Theory]
-    [InlineData("abc")]
-    [InlineData("")]
-    [InlineData("1.5")]
-    [InlineData("99999999999")]
-    [InlineData(" 1")]
-    public void MD_NOTE_02_NoteWhoseIdIsNotA32BitIntegerTakesNoRecord(string id)
-    {
-        Assert.Empty(Footnotes(Note(id, PT("x"))));
     }
 
     [Theory]
@@ -283,22 +192,6 @@ public sealed class NoteTableTests
         Assert.Equal(
             [new Entry(false, 10, 1), new Entry(false, 20, 2), new Entry(false, 30, 0), new Entry(true, 1, 1), new Entry(true, 2, 0)],
             records);
-    }
-
-    [Fact]
-    public void MD_NOTE_02_EndnotesInAFootnotesPartAreNotNotes()
-    {
-        string part = NotesXml.Footnotes(Note("1", PT("x"), endnote: true));
-
-        Assert.Empty(Probe(DocxWithNotes(PT("body"), footnotes: part)).Records);
-    }
-
-    [Fact]
-    public void MD_NOTE_02_NotesInsideAWrapperElementAreNotNotes()
-    {
-        string part = NotesXml.Footnotes("<w:customXml>" + TextNote(1, "x") + "</w:customXml>");
-
-        Assert.Empty(Probe(DocxWithNotes(PT("body"), footnotes: part)).Records);
     }
 
     // ---- The cap (D5, MD-LIM-04) ----
