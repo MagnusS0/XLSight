@@ -62,40 +62,27 @@ public sealed class AlternateContentTests
         Assert.Equal(Expected("fallback"), Dump(xml));
     }
 
-    [Fact]
-    public void ChoiceWithoutRequires_IsUnderstood()
+    public static TheoryData<string, string[]> BranchSelectionCases => new()
     {
-        string xml = InParagraph(
-            $"""<mc:AlternateContent><mc:Choice>{Branch("choice")}</mc:Choice><mc:Fallback>{Branch("fallback")}</mc:Fallback></mc:AlternateContent>""");
+        // A choice without Requires is understood.
+        { $"""<mc:AlternateContent><mc:Choice>{Branch("choice")}</mc:Choice><mc:Fallback>{Branch("fallback")}</mc:Fallback></mc:AlternateContent>""", ["choice"] },
+        // Only the first qualifying choice is taken.
+        { $"""<mc:AlternateContent><mc:Choice Requires="w14">{Branch("one")}</mc:Choice><mc:Choice Requires="wps">{Branch("two")}</mc:Choice><mc:Choice Requires="wps">{Branch("three")}</mc:Choice><mc:Fallback>{Branch("fallback")}</mc:Fallback></mc:AlternateContent>""", ["two"] },
+        // No qualifying choice and no fallback renders nothing.
+        { $"""<mc:AlternateContent><mc:Choice Requires="w14">{Branch("choice")}</mc:Choice></mc:AlternateContent>""", [] },
+        // Elements inside alternate content that are not branches are skipped.
+        { $"""<mc:AlternateContent>{Branch("stray")}text<mc:Choice>{Branch("choice")}</mc:Choice></mc:AlternateContent>""", ["choice"] },
+        // Nested alternate content selects a branch at each level.
+        { $"""<mc:AlternateContent><mc:Choice Requires="wps"><mc:AlternateContent><mc:Choice Requires="w14">{Branch("no")}</mc:Choice><mc:Fallback>{Branch("inner-fallback")}</mc:Fallback></mc:AlternateContent></mc:Choice><mc:Fallback>{Branch("outer")}</mc:Fallback></mc:AlternateContent>""", ["inner-fallback"] },
+        // A choice outside alternate content is skipped.
+        { $"<mc:Choice>{Branch("orphan")}</mc:Choice>", [] },
+    };
 
-        Assert.Equal(Expected("choice"), Dump(xml));
-    }
-
-    [Fact]
-    public void OnlyTheFirstQualifyingChoice_IsTaken()
+    [Theory]
+    [MemberData(nameof(BranchSelectionCases))]
+    public void AlternateContent_KeepsOnlyTheSelectedBranch(string alternateContent, string[] expectedTexts)
     {
-        string xml = InParagraph(
-            $"""<mc:AlternateContent><mc:Choice Requires="w14">{Branch("one")}</mc:Choice><mc:Choice Requires="wps">{Branch("two")}</mc:Choice><mc:Choice Requires="wps">{Branch("three")}</mc:Choice><mc:Fallback>{Branch("fallback")}</mc:Fallback></mc:AlternateContent>""");
-
-        Assert.Equal(Expected("two"), Dump(xml));
-    }
-
-    [Fact]
-    public void NoQualifyingChoiceAndNoFallback_RendersNothing()
-    {
-        string xml = InParagraph(
-            $"""<mc:AlternateContent><mc:Choice Requires="w14">{Branch("choice")}</mc:Choice></mc:AlternateContent>""");
-
-        Assert.Equal(Expected(), Dump(xml));
-    }
-
-    [Fact]
-    public void ElementsInsideAlternateContentThatAreNotBranches_AreSkipped()
-    {
-        string xml = InParagraph(
-            $"""<mc:AlternateContent>{Branch("stray")}text<mc:Choice>{Branch("choice")}</mc:Choice></mc:AlternateContent>""");
-
-        Assert.Equal(Expected("choice"), Dump(xml));
+        Assert.Equal(Expected(expectedTexts), Dump(InParagraph(alternateContent)));
     }
 
     [Fact]
@@ -136,24 +123,6 @@ public sealed class AlternateContentTests
                 "  </W:p>",
                 "</W:document>"),
             dump);
-    }
-
-    [Fact]
-    public void NestedAlternateContent_SelectsABranchAtEachLevel()
-    {
-        string inner = $"""<mc:AlternateContent><mc:Choice Requires="w14">{Branch("no")}</mc:Choice><mc:Fallback>{Branch("inner-fallback")}</mc:Fallback></mc:AlternateContent>""";
-        string xml = InParagraph(
-            $"""<mc:AlternateContent><mc:Choice Requires="wps">{inner}</mc:Choice><mc:Fallback>{Branch("outer")}</mc:Fallback></mc:AlternateContent>""");
-
-        Assert.Equal(Expected("inner-fallback"), Dump(xml));
-    }
-
-    [Fact]
-    public void ChoiceOutsideAlternateContent_IsSkipped()
-    {
-        string xml = InParagraph($"<mc:Choice>{Branch("orphan")}</mc:Choice>");
-
-        Assert.Equal(Expected(), Dump(xml));
     }
 
     [Fact]

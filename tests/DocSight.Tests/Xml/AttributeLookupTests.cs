@@ -29,20 +29,25 @@ public sealed class AttributeLookupTests
         throw new InvalidOperationException($"No element {element}.");
     }
 
-    [Fact]
-    public void TryGetAttribute_MatchesThePrefixThatIsBoundToTheClass()
+    public static TheoryData<string, string> WordValueCases => new()
     {
-        string xml = Doc("""<w:p w:val="a"/>""");
+        // The prefix that is bound to the class matches.
+        { Doc("""<w:p w:val="a"/>"""), "a" },
+        // Any prefix bound to the same class matches.
+        { $"""<ns0:document xmlns:ns0="{W}" xmlns:x="{W}"><ns0:p x:val="b"/></ns0:document>""", "b" },
+        // The raw value is returned without decoding entities.
+        { Doc("""<w:p w:val="a&amp;b"/>"""), "a&amp;b" },
+        // The first of repeated attributes is returned.
+        { Doc("""<w:p w:val="first" w:val="second"/>"""), "first" },
+        // An element inside selected alternate content has its attributes found.
+        { Doc($"""<mc:AlternateContent><mc:Choice Requires="wps"><w:p w:val="choice"/></mc:Choice></mc:AlternateContent>""", $""" xmlns:mc="{Mc}" xmlns:wps="{Wps}" """), "choice" },
+    };
 
-        Assert.Equal("a", Lookup(xml, "p", NsClass.W, "val"));
-    }
-
-    [Fact]
-    public void TryGetAttribute_MatchesAnyPrefixBoundToTheSameClass()
+    [Theory]
+    [MemberData(nameof(WordValueCases))]
+    public void TryGetAttribute_FindsTheRawValueOfTheFirstAttributeInTheWordNamespace(string xml, string expected)
     {
-        string xml = $"""<ns0:document xmlns:ns0="{W}" xmlns:x="{W}"><ns0:p x:val="b"/></ns0:document>""";
-
-        Assert.Equal("b", Lookup(xml, "p", NsClass.W, "val"));
+        Assert.Equal(expected, Lookup(xml, "p", NsClass.W, "val"));
     }
 
     [Fact]
@@ -105,46 +110,12 @@ public sealed class AttributeLookupTests
         Assert.Equal("preserve", Lookup(xml, "t", NsClass.Xml, "space"));
     }
 
-    [Fact]
-    public void TryGetAttribute_ReturnsTheRawValueWithoutDecodingEntities()
+    [Theory]
+    [InlineData("""<w:p val="plain" w:val="prefixed"/>""", "prefixed")]
+    [InlineData("""<w:p val="plain"/>""", "plain")]
+    public void TryGetWordAttribute_PrefersThePrefixedAttributeAndAcceptsAnUnprefixedOne(string element, string expected)
     {
-        string xml = Doc("""<w:p w:val="a&amp;b"/>""");
-
-        Assert.Equal("a&amp;b", Lookup(xml, "p", NsClass.W, "val"));
-    }
-
-    [Fact]
-    public void TryGetAttribute_ReturnsTheFirstOfRepeatedAttributes()
-    {
-        string xml = Doc("""<w:p w:val="first" w:val="second"/>""");
-
-        Assert.Equal("first", Lookup(xml, "p", NsClass.W, "val"));
-    }
-
-    [Fact]
-    public void TryGetAttribute_FindsAttributesOfAnElementInsideSelectedAlternateContent()
-    {
-        string xml = Doc(
-            $"""<mc:AlternateContent><mc:Choice Requires="wps"><w:p w:val="choice"/></mc:Choice></mc:AlternateContent>""",
-            $""" xmlns:mc="{Mc}" xmlns:wps="{Wps}" """);
-
-        Assert.Equal("choice", Lookup(xml, "p", NsClass.W, "val"));
-    }
-
-    [Fact]
-    public void TryGetWordAttribute_PrefersThePrefixedAttributeOverTheUnprefixedOne()
-    {
-        string xml = Doc("""<w:p val="plain" w:val="prefixed"/>""");
-
-        Assert.Equal("prefixed", Lookup(xml, "p", NsClass.W, "val", wordLookup: true));
-    }
-
-    [Fact]
-    public void TryGetWordAttribute_AcceptsAnUnprefixedAttribute()
-    {
-        string xml = Doc("""<w:p val="plain"/>""");
-
-        Assert.Equal("plain", Lookup(xml, "p", NsClass.W, "val", wordLookup: true));
+        Assert.Equal(expected, Lookup(Doc(element), "p", NsClass.W, "val", wordLookup: true));
     }
 
     [Fact]
