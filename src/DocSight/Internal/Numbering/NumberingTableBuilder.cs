@@ -43,11 +43,9 @@ internal sealed class NumberingTableBuilder
     private byte[] _arena = new byte[512];
     private int _arenaLength;
 
-    private bool _abstractActive;
-    private bool _numActive;
-    private int _overrideIndex = -1;
+    private int _overrideIndex;
     private LevelRecord _level;
-    private int _levelIndex = -1;
+    private int _levelIndex;
     private int _seenMask;
 
     public NumberingTableBuilder(XmlPart part, DocxLimits limits, StyleTable styles, OoxmlReader? reader)
@@ -166,15 +164,6 @@ internal sealed class NumberingTableBuilder
 
         switch (_sections[depth])
         {
-            case Section.Abstract:
-                _abstractActive = false;
-                break;
-            case Section.Num:
-                _numActive = false;
-                break;
-            case Section.Override:
-                _overrideIndex = -1;
-                break;
             case Section.AbstractLevel:
                 FinishAbstractLevel();
                 break;
@@ -218,7 +207,7 @@ internal sealed class NumberingTableBuilder
             case Section.Override:
                 if (name.SequenceEqual("lvl"u8))
                 {
-                    BeginReplacementLevel();
+                    BeginLevelFields();
                     return Section.OverrideLevel;
                 }
 
@@ -234,7 +223,6 @@ internal sealed class NumberingTableBuilder
 
     private bool BeginAbstract()
     {
-        _abstractActive = false;
         if (!_reader.TryGetWordAttribute("abstractNumId"u8, out ReadOnlySpan<byte> raw) || !OoxmlValues.TryParseNonNegative(raw, out int id))
         {
             return false;
@@ -254,7 +242,6 @@ internal sealed class NumberingTableBuilder
         _abstracts[_abstractCount] = new AbstractRecord { Id = id };
         _levels.AsSpan(_abstractCount * NumberingTable.LevelCount, NumberingTable.LevelCount).Fill(LevelRecord.Default);
         _abstractCount++;
-        _abstractActive = true;
         _seenMask = 0;
         return true;
     }
@@ -262,7 +249,7 @@ internal sealed class NumberingTableBuilder
     private void ReadAbstractLink(ReadOnlySpan<byte> name)
     {
         bool numStyleLink = name.SequenceEqual("numStyleLink"u8);
-        if (!_abstractActive || !(numStyleLink || name.SequenceEqual("styleLink"u8)) || !_reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> raw))
+        if (!(numStyleLink || name.SequenceEqual("styleLink"u8)) || !_reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> raw))
         {
             return;
         }
@@ -287,7 +274,6 @@ internal sealed class NumberingTableBuilder
 
     private bool BeginAbstractLevel()
     {
-        _levelIndex = -1;
         int ilvl = 0;
         if (_reader.TryGetWordAttribute("ilvl"u8, out ReadOnlySpan<byte> raw) && !OoxmlValues.TryParseNonNegative(raw, out ilvl))
         {
@@ -304,18 +290,10 @@ internal sealed class NumberingTableBuilder
         return true;
     }
 
-    private void FinishAbstractLevel()
-    {
-        if (_levelIndex >= 0)
-        {
-            _levels[_levelIndex] = _level;
-            _levelIndex = -1;
-        }
-    }
+    private void FinishAbstractLevel() => _levels[_levelIndex] = _level;
 
     private bool BeginNum()
     {
-        _numActive = false;
         if (!_reader.TryGetWordAttribute("numId"u8, out ReadOnlySpan<byte> raw) || !OoxmlValues.TryParseNonNegative(raw, out int id))
         {
             return false;
@@ -332,14 +310,13 @@ internal sealed class NumberingTableBuilder
         }
 
         _nums[_numCount++] = new NumRecord { Id = id, AbstractId = -1, FirstOverride = _overrideCount };
-        _numActive = true;
         return true;
     }
 
     private void ReadAbstractNumId(ReadOnlySpan<byte> name)
     {
         ref NumRecord current = ref _nums[_numCount - 1];
-        if (_numActive && current.AbstractId < 0 && name.SequenceEqual("abstractNumId"u8)
+        if (current.AbstractId < 0 && name.SequenceEqual("abstractNumId"u8)
             && _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> raw) && OoxmlValues.TryParseNonNegative(raw, out int id))
         {
             current.AbstractId = id;
@@ -349,9 +326,7 @@ internal sealed class NumberingTableBuilder
     // One override for each level: a second override of the same level adds to the first.
     private bool BeginOverride()
     {
-        _overrideIndex = -1;
-        if (!_numActive
-            || !_reader.TryGetWordAttribute("ilvl"u8, out ReadOnlySpan<byte> raw)
+        if (!_reader.TryGetWordAttribute("ilvl"u8, out ReadOnlySpan<byte> raw)
             || !OoxmlValues.TryParseNonNegative(raw, out int ilvl)
             || ilvl >= NumberingTable.LevelCount)
         {
@@ -386,22 +361,15 @@ internal sealed class NumberingTableBuilder
 
     private void ReadStartOverride(ReadOnlySpan<byte> name)
     {
-        if (_overrideIndex >= 0 && name.SequenceEqual("startOverride"u8)
+        if (name.SequenceEqual("startOverride"u8)
             && _reader.TryGetWordAttribute("val"u8, out ReadOnlySpan<byte> raw) && TryParseStart(raw, out int start))
         {
             _overrides[_overrideIndex].StartOverride = start;
         }
     }
 
-    private void BeginReplacementLevel() => BeginLevelFields();
-
     private void FinishReplacementLevel()
     {
-        if (_overrideIndex < 0)
-        {
-            return;
-        }
-
         int replacement = _overrides[_overrideIndex].Replacement;
         if (replacement < 0)
         {
