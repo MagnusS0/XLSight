@@ -147,7 +147,7 @@ internal static class Md
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
-    public static DocxMarkdownOptions Options(DocxLimits? limits = null, long maxOutputBytes = long.MaxValue, IBlockObserver? observer = null, DeviationRecorder? deviations = null) =>
+    public static DocxMarkdownOptions Options(DocxLimits? limits = null, long? maxOutputBytes = null, IBlockObserver? observer = null, DeviationRecorder? deviations = null) =>
         new() { MaxOutputBytes = maxOutputBytes, Limits = limits, BlockObserver = observer, Deviations = deviations };
 
     /// <summary>Converts with a deviation recorder and returns the Markdown and the sidecar lines.</summary>

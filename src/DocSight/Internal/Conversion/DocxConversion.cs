@@ -68,7 +68,7 @@ internal sealed class DocxConversion : IDisposable
         _limits = package.Limits;
         _notes = new NoteTable(_limits.MaxNotes);
         _deviations = options.Deviations;
-        _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver) { Tally = options.Deviations?.Tally };
+        _gate = new OutputGate(options.MaxOutputBytes ?? long.MaxValue, options.BlockObserver) { Tally = options.Deviations?.Tally };
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, options.Deviations, _limits.ParagraphBufferBytes);
         _drawingParts = new DrawingPartSource(package);
@@ -123,7 +123,7 @@ internal sealed class DocxConversion : IDisposable
     internal int NotesWithoutOutput => _gate.NotesWithoutOutput;
 
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
-    public DocxMarkdownResult Result => new(_gate.Committed, _gate.CommittedBlocks, _gate.Truncated);
+    public DocxMarkdownResult Result => new() { BytesWritten = _gate.Committed, BlockCount = _gate.CommittedBlocks, IsTruncated = _gate.Truncated };
 
     /// <summary>Starts a conversion.</summary>
     /// <param name="package">The open package. The conversion owns it and disposes it, also when this method throws.</param>

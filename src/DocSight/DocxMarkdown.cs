@@ -49,7 +49,7 @@ public static class DocxMarkdown
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(output);
-        options ??= new DocxMarkdownOptions();
+        options ??= DocxMarkdownOptions.Default;
         return Run(DocxPackage.Open(path, options.Limits), output, options);
     }
 
@@ -66,8 +66,24 @@ public static class DocxMarkdown
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
-        options ??= new DocxMarkdownOptions();
+        options ??= DocxMarkdownOptions.Default;
         return Run(DocxPackage.Open(input, options.Limits), output, options);
+    }
+
+    /// <summary>Converts the document in a file and writes the Markdown to a stream.</summary>
+    /// <param name="path">The path of a .docx, .docm or .dotx file.</param>
+    /// <param name="output">The stream that receives the UTF-8 Markdown. The method leaves it open and does not flush it.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The totals of the conversion.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
+    /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
+    /// <exception cref="IOException">The file cannot be read or the stream cannot be written.</exception>
+    public static DocxMarkdownResult Convert(string path, Stream output, DocxMarkdownOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(output);
+        options ??= DocxMarkdownOptions.Default;
+        return Run(DocxPackage.Open(path, options.Limits), output, options);
     }
 
     /// <summary>Converts a document in a stream and writes the Markdown to another stream.</summary>
@@ -83,29 +99,8 @@ public static class DocxMarkdown
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
-        options ??= new DocxMarkdownOptions();
-        using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(input, options.Limits), options);
-        using var buffer = new PooledByteBufferWriter();
-        ConversionStatus status;
-        do
-        {
-            try
-            {
-                status = conversion.Pump(buffer);
-            }
-            catch
-            {
-                // The units that the conversion completed before the error are valid Markdown, so the caller keeps them.
-                output.Write(buffer.WrittenSpan);
-                throw;
-            }
-
-            output.Write(buffer.WrittenSpan);
-            buffer.Clear();
-        }
-        while (status == ConversionStatus.MoreOutput);
-
-        return conversion.Result;
+        options ??= DocxMarkdownOptions.Default;
+        return Run(DocxPackage.Open(input, options.Limits), output, options);
     }
 
     /// <summary>Converts the document in a file and returns the Markdown as a string.</summary>
@@ -147,7 +142,7 @@ public static class DocxMarkdown
     /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>. A stream that cannot seek and is larger than 64 MiB fails with <see cref="DocSightErrorKind.LimitExceeded"/>.</exception>
     /// <exception cref="IOException">A stream cannot be read or written.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
-    public static async ValueTask<DocxMarkdownResult> ConvertAsync(
+    public static async Task<DocxMarkdownResult> ConvertAsync(
         Stream input,
         Stream output,
         DocxMarkdownOptions? options = null,
@@ -155,7 +150,7 @@ public static class DocxMarkdown
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
-        options ??= new DocxMarkdownOptions();
+        options ??= DocxMarkdownOptions.Default;
         DocxPackage package = await DocxPackage.OpenAsync(input, options.Limits, cancellationToken).ConfigureAwait(false);
         return await RunAsync(package, output, options, cancellationToken).ConfigureAwait(false);
     }
@@ -170,7 +165,7 @@ public static class DocxMarkdown
     /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
-    public static async ValueTask<DocxMarkdownResult> ConvertAsync(
+    public static async Task<DocxMarkdownResult> ConvertAsync(
         string path,
         Stream output,
         DocxMarkdownOptions? options = null,
@@ -178,9 +173,35 @@ public static class DocxMarkdown
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(output);
-        options ??= new DocxMarkdownOptions();
+        options ??= DocxMarkdownOptions.Default;
         DocxPackage package = await DocxPackage.OpenAsync(path, options.Limits, cancellationToken).ConfigureAwait(false);
         return await RunAsync(package, output, options, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static DocxMarkdownResult Run(DocxPackage package, Stream output, DocxMarkdownOptions options)
+    {
+        using DocxConversion conversion = DocxConversion.Open(package, options);
+        using var buffer = new PooledByteBufferWriter();
+        ConversionStatus status;
+        do
+        {
+            try
+            {
+                status = conversion.Pump(buffer);
+            }
+            catch
+            {
+                // The units that the conversion completed before the error are valid Markdown, so the caller keeps them.
+                output.Write(buffer.WrittenSpan);
+                throw;
+            }
+
+            output.Write(buffer.WrittenSpan);
+            buffer.Clear();
+        }
+        while (status == ConversionStatus.MoreOutput);
+
+        return conversion.Result;
     }
 
     private static DocxMarkdownResult Run(DocxPackage package, IBufferWriter<byte> output, DocxMarkdownOptions options)
@@ -193,7 +214,7 @@ public static class DocxMarkdown
         return conversion.Result;
     }
 
-    private static async ValueTask<DocxMarkdownResult> RunAsync(
+    private static async Task<DocxMarkdownResult> RunAsync(
         DocxPackage package,
         Stream output,
         DocxMarkdownOptions options,

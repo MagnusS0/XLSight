@@ -63,7 +63,7 @@ public sealed class DocxMarkdownApiTests
 
             Assert.Equal(Expected, Encoding.UTF8.GetString(fromStream.ToArray()));
             Assert.Equal(Expected, Encoding.UTF8.GetString(fromPath.ToArray()));
-            Assert.Equal(new DocxMarkdownResult(Expected.Length, 2, IsTruncated: false), result);
+            AssertTotals(result);
         }
         finally
         {
@@ -78,7 +78,27 @@ public sealed class DocxMarkdownApiTests
 
         DocxMarkdownResult result = DocxMarkdown.Convert(input, new ArrayBufferWriter<byte>());
 
-        Assert.Equal(new DocxMarkdownResult(Expected.Length, 2, IsTruncated: false), result);
+        AssertTotals(result);
+    }
+
+    [Fact]
+    public void Convert_WritesTheSameMarkdownForPathAndStreamOutputs()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "docsight-api-" + Guid.NewGuid().ToString("N") + ".docx");
+        File.WriteAllBytes(path, Sample());
+        try
+        {
+            using var output = new MemoryStream();
+
+            DocxMarkdownResult result = DocxMarkdown.Convert(path, output);
+
+            Assert.Equal(Expected, Encoding.UTF8.GetString(output.ToArray()));
+            AssertTotals(result);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]
@@ -104,7 +124,8 @@ public sealed class DocxMarkdownApiTests
     [Fact]
     public void Options_DefaultHasNoOutputLimit()
     {
-        Assert.Equal(long.MaxValue, new DocxMarkdownOptions().MaxOutputBytes);
+        Assert.Null(new DocxMarkdownOptions().MaxOutputBytes);
+        Assert.Null(DocxMarkdownOptions.Default.MaxOutputBytes);
     }
 
     [Fact]
@@ -193,6 +214,13 @@ public sealed class DocxMarkdownApiTests
     {
         // The limit seam is internal; the product limits must also let a normal document through.
         Assert.Equal(Expected, Convert(Sample(), Options(DocxLimits.Default)));
+    }
+
+    private static void AssertTotals(DocxMarkdownResult result)
+    {
+        Assert.Equal(Expected.Length, result.BytesWritten);
+        Assert.Equal(2, result.BlockCount);
+        Assert.False(result.IsTruncated);
     }
 
     private static string WithLatin1(string xml) => xml.Replace("UTF-8", "ISO-8859-1", StringComparison.Ordinal);

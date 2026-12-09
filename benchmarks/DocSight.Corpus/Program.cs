@@ -117,7 +117,7 @@ foreach (string rel in relatives)
         using var recorder = new DeviationRecorder(sidecar, writeStats: !noRecorder);
         try
         {
-            long limit = maxOutput ?? long.MaxValue;
+            long? limit = maxOutput;
             if (maxOutputPercent is { } percent)
             {
                 var probe = new ArrayBufferWriter<byte>();

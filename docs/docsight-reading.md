@@ -69,7 +69,7 @@ Console.WriteLine($"{result.BytesWritten} bytes, {result.BlockCount} blocks");
 The asynchronous overloads await the writes to the output stream:
 
 ```csharp
-DocxMarkdownResult result = await DocxMarkdown.ConvertAsync("report.docx", output, cancellationToken: ct);
+DocxMarkdownResult result = await DocxMarkdown.ConvertAsync("report.docx", output, cancellationToken: cancellationToken);
 ```
 
 ## Overloads
@@ -78,11 +78,12 @@ DocxMarkdownResult result = await DocxMarkdown.ConvertAsync("report.docx", outpu
 |--------|-------|--------|
 | `Convert(string path, IBufferWriter<byte> output, options)` | file | buffer writer |
 | `Convert(Stream input, IBufferWriter<byte> output, options)` | seekable stream | buffer writer |
+| `Convert(string path, Stream output, options)` | file | stream |
 | `Convert(Stream input, Stream output, options)` | seekable stream | stream |
 | `ConvertToString(string path, options)` | file | `string` |
 | `ConvertToString(Stream input, options)` | seekable stream | `string` |
-| `ConvertAsync(string path, Stream output, options, ct)` | file | stream |
-| `ConvertAsync(Stream input, Stream output, options, ct)` | any stream | stream |
+| `ConvertAsync(string path, Stream output, options, cancellationToken)` | file | stream |
+| `ConvertAsync(Stream input, Stream output, options, cancellationToken)` | any stream | stream |
 
 - Every method leaves the streams you pass open. It does not flush the output stream.
 - A zip archive is read from its end, so the synchronous methods need a seekable input stream and throw
@@ -96,11 +97,11 @@ DocxMarkdownResult result = await DocxMarkdown.ConvertAsync("report.docx", outpu
 
 ## Options
 
-`DocxMarkdownOptions` has one setting.
+`DocxMarkdownOptions` has one setting. `DocxMarkdownOptions.Default` is a shared instance that has the default values.
 
 | Property | Default | Meaning |
 |----------|---------|---------|
-| `MaxOutputBytes` | no limit | The most bytes of Markdown, including the truncation notice. |
+| `MaxOutputBytes` | `null` (no limit) | The most bytes of Markdown, including the truncation notice. A value must not be negative. |
 
 When the output reaches the limit, DocSight stops after the last complete unit that fits. A unit is
 a whole heading, a whole paragraph, one list item without its nested items, or a whole table that fits
@@ -121,7 +122,7 @@ Markdown output, and without a limit the converter writes all of it.
 
 ## Result
 
-`DocxMarkdownResult` reports the totals of a conversion.
+`DocxMarkdownResult` is a sealed class that reports the totals of a conversion. `ConvertAsync` returns it in a `Task<DocxMarkdownResult>`.
 
 | Property | Meaning |
 |----------|---------|
