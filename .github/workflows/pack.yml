@@ -39,6 +39,20 @@ jobs:
       - name: Test
         run: dotnet test --solution XLSight.slnx --no-build -c Release --max-parallel-test-modules 1
 
+      - name: Check that the tag matches the package version
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          case "$tag" in
+            docsight-v*) version="${tag#docsight-v}"; project=src/DocSight/DocSight.csproj ;;
+            v*)          version="${tag#v}";          project=src/XLSight/XLSight.csproj ;;
+            *) echo "::error::Unexpected tag '$tag'"; exit 1 ;;
+          esac
+          actual="$(dotnet msbuild "$project" -getProperty:Version | tr -d '[:space:]')"
+          if [ "$actual" != "$version" ]; then
+            echo "::error::Tag '$tag' says version '$version', but $project has Version '$actual'."
+            exit 1
+          fi
+
       # Package versions come from the csproj files, not from the tag.
       - name: Pack XLSight packages
         if: startsWith(github.ref_name, 'v')
