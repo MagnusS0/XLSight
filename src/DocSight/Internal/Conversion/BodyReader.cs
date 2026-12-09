@@ -965,7 +965,7 @@ internal sealed partial class BodyReader : IDisposable
         if (_recorder is not null && HasNonWhiteSpace(cleaned))
         {
             _para.Visible = true;
-            _recorder.VisibleText();
+            _recorder.EndSpan();
 
             // Two breaks in a row between words: anydoc writes a line with only a backslash, which splits the paragraph (MD-BLK-08).
             if (_para.BreakRun >= 2 && _para.TextBeforeBreaks)

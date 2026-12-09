@@ -452,7 +452,7 @@ internal sealed class OoxmlReader
         flags = FrameFlags.Skip | FrameFlags.Silent;
         if (parentRole == FrameRole.AlternateContent)
         {
-            if (ns == NsClass.MC && SelectBranch(_lexer.LocalName, ref _frames[_count - 1], out role))
+            if (ns == NsClass.MC && SelectBranch(_lexer.LocalName, ref _frames[_count - 1]))
             {
                 flags = FrameFlags.Silent;
             }
@@ -517,13 +517,11 @@ internal sealed class OoxmlReader
     }
 
     // Decides whether an mc:Choice or mc:Fallback child of mc:AlternateContent is the selected branch.
-    private bool SelectBranch(ReadOnlySpan<byte> local, ref ElementFrame alternateContent, out FrameRole role)
+    private bool SelectBranch(ReadOnlySpan<byte> local, ref ElementFrame alternateContent)
     {
         bool isChoice = local.SequenceEqual("Choice"u8);
-        role = isChoice ? FrameRole.Choice : FrameRole.Fallback;
         if (!isChoice && !local.SequenceEqual("Fallback"u8))
         {
-            role = FrameRole.Other;
             return false;
         }
 
@@ -732,8 +730,6 @@ internal sealed class OoxmlReader
         // The root of a story: a paragraph, row or cell cannot close an element beyond it.
         Barrier,
         AlternateContent,
-        Choice,
-        Fallback,
     }
 
     [StructLayout(LayoutKind.Sequential)]

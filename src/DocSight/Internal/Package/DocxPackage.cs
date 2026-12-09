@@ -219,7 +219,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
 
         try
         {
-            using XmlPart? part = OpenStylesPart(mainRelationships);
+            using XmlPart? part = OpenRelatedPart(mainRelationships, RelationshipKind.Styles, "styles.xml");
             return part is null ? StyleTable.Empty : StyleTable.Read(part, Limits, reader);
         }
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
@@ -274,29 +274,18 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     public XmlPart? OpenNotesPart(RelationshipTable mainRelationships, RelationshipKind kind)
     {
         ArgumentNullException.ThrowIfNull(mainRelationships);
-        if (!mainRelationships.TryGetFirst(kind, internalOnly: true, out Relationship relationship))
-        {
-            return null;
-        }
-
-        string? target = PartPath.Resolve(MainPartPath, System.Text.Encoding.UTF8.GetString(relationship.Target));
+        string? target = ResolveFirst(mainRelationships, kind, MainPartPath);
         return target is null || string.Equals(target, MainPartPath, StringComparison.OrdinalIgnoreCase)
             ? null
             : OpenPart(target, Limits.MaxMainPartBytes);
     }
 
-    private XmlPart? OpenStylesPart(RelationshipTable mainRelationships) =>
-        OpenRelatedPart(mainRelationships, RelationshipKind.Styles, "styles.xml");
-
     private XmlPart? OpenRelatedPart(RelationshipTable mainRelationships, RelationshipKind kind, string siblingName)
     {
-        if (mainRelationships.TryGetFirst(kind, internalOnly: true, out Relationship relationship))
+        string? target = ResolveFirst(mainRelationships, kind, MainPartPath);
+        if (target is not null && OpenPart(target) is { } part)
         {
-            string? target = PartPath.Resolve(MainPartPath, System.Text.Encoding.UTF8.GetString(relationship.Target));
-            if (target is not null && OpenPart(target) is { } part)
-            {
-                return part;
-            }
+            return part;
         }
 
         string? sibling = PartPath.Resolve(MainPartPath, siblingName);
@@ -405,16 +394,14 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
             : throw new DocSightException(DocSightErrorKind.InvalidPackage, "The package has no main document part.");
     }
 
-    private static string? ReadMainPartTarget(OpcPackage package, DocxLimits limits)
-    {
-        RelationshipTable table = ReadRelationshipsPart(package, PackageRelationshipsPath, limits);
-        if (!table.TryGetFirst(RelationshipKind.OfficeDocument, internalOnly: true, out Relationship relationship))
-        {
-            return null;
-        }
+    private static string? ReadMainPartTarget(OpcPackage package, DocxLimits limits) =>
+        ResolveFirst(ReadRelationshipsPart(package, PackageRelationshipsPath, limits), RelationshipKind.OfficeDocument, string.Empty);
 
-        return PartPath.Resolve(string.Empty, System.Text.Encoding.UTF8.GetString(relationship.Target));
-    }
+    // The path of the target of the first internal relationship of the kind, or null when there is none or the target does not resolve.
+    private static string? ResolveFirst(RelationshipTable table, RelationshipKind kind, string sourcePath) =>
+        table.TryGetFirst(kind, internalOnly: true, out Relationship relationship)
+            ? PartPath.Resolve(sourcePath, System.Text.Encoding.UTF8.GetString(relationship.Target))
+            : null;
 
     private RelationshipTable ReadRelationshipsPart(string relationshipsPath, DocxLimits limits) =>
         ReadRelationshipsPart(_package, relationshipsPath, limits);

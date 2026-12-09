@@ -304,7 +304,7 @@ internal sealed partial class BodyReader
         if (_recorder is not null)
         {
             _para.Visible = true;
-            _recorder.VisibleText();
+            _recorder.EndSpan();
         }
     }
 }

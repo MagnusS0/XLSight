@@ -51,8 +51,7 @@ internal sealed class AnydocListShape
     }
 
     /// <summary>Ends the run: adds how many items anydoc has more or fewer than DocSight to the totals of the document, and forgets the run.</summary>
-    /// <param name="recorder">The recorder that receives the entries.</param>
-    public void EndRun(DeviationRecorder recorder)
+    public void EndRun()
     {
         if (_entries.Count == 0)
         {
@@ -74,7 +73,7 @@ internal sealed class AnydocListShape
     /// <param name="recorder">The recorder that receives the entry.</param>
     public void EndDocument(DeviationRecorder recorder)
     {
-        EndRun(recorder);
+        EndRun();
         if (_orderedDelta != 0)
         {
             recorder.Structure("MD-LST-05", "list_items_ordered", _orderedDelta);

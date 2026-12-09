@@ -12,7 +12,7 @@ namespace DocSight.Internal.Diagnostics;
 /// <remarks>
 /// <para>
 /// Each line is a JSON object with the rule, the kind of deviation and the text it concerns. Consecutive dropped spans of
-/// one rule join into one entry until <see cref="VisibleText"/> or <see cref="EndParagraph"/>.
+/// one rule join into one entry until <see cref="EndSpan"/> or <see cref="EndParagraph"/>.
 /// An entry holds at most <see cref="MaxEntryTextBytes"/> bytes of text, so a longer span becomes
 /// several entries. A span joins its fragments as they are, so two runs that the document splits inside a word give one word, and a
 /// space appears only where the text has one.
@@ -116,10 +116,10 @@ internal sealed class DeviationRecorder : IDisposable
         return true;
     }
 
-    /// <summary>Reports that DocSight appended visible text, which ends the joining of dropped spans.</summary>
-    public void VisibleText() => FlushPending(feature: null, delta: 0);
-
-    /// <summary>Ends the joining of dropped spans without reporting text. A story break calls it, so that a dropped span before the break does not join one after it.</summary>
+    /// <summary>
+    /// Ends the joining of dropped spans. DocSight calls it when it appends visible text, and at a story break, so that a dropped span
+    /// before the break does not join one after it.
+    /// </summary>
     public void EndSpan() => FlushPending(feature: null, delta: 0);
 
     /// <summary>

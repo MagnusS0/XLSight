@@ -249,7 +249,7 @@ internal sealed partial class BodyReader
         if (_recorder is not null)
         {
             _para.Visible = true;
-            _recorder.VisibleText();
+            _recorder.EndSpan();
 
             // In a code block the LaTeX is text, in anydoc too, so it is no equation for the diff.
             if (BlockStyleOf(in _para) != BlockStyle.Code)

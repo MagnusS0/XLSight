@@ -629,7 +629,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     {
         _listOpen = false;
         _adjacentListKnown = false;
-        _shape?.EndRun(_recorder!);
+        _shape?.EndRun();
     }
 
     /// <summary>
@@ -647,7 +647,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         }
 
         _listOpen = false;
-        _shape?.EndRun(_recorder!);
+        _shape?.EndRun();
         EndStyledRun();
     }
 
