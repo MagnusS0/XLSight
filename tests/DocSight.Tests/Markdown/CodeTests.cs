@@ -34,10 +34,61 @@ public sealed class CodeTests
 
     private static string Convert(string body, string? styles = null, string? numbering = null) => Md.Convert(body, styles ?? s_styles, numbering: numbering);
 
-    [Fact]
-    public void MD_BLK_12_OneCodeParagraphIsAFencedBlock()
+    public static TheoryData<string, string> FencedBlockCases => new()
     {
-        Assert.Equal("```\nA\n```\n", Convert(C("A")));
+        // One code paragraph is a fenced block.
+        { C("A"), "```\nA\n```\n" },
+        // Adjacent code paragraphs are one block.
+        { C("A") + C("B"), "```\nA\nB\n```\n" },
+        // A blank line separates the block from the blocks around it.
+        { PT("before") + C("A") + PT("after"), "before\n\n```\nA\n```\n\nafter\n" },
+        // Blank paragraphs at the edges are dropped, and inside are kept.
+        { C("  ") + PWith(UseCode) + C("a") + PWith(UseCode) + C(" ") + C("b") + PWith(UseCode) + C(""), "```\na\n\n \nb\n```\n" },
+        // Code that holds only blank paragraphs writes nothing.
+        { PWith(UseCode) + C(" ") + PT("after"), "after\n" },
+        // The leading spaces of the first line are kept.
+        { C("    indented") + C("  less"), "```\n    indented\n  less\n```\n" },
+        // A hard break is a line end.
+        { C(R("one"), Break, R("two")) + C("three"), "```\none\ntwo\nthree\n```\n" },
+        // Line ends at the end of the block are dropped.
+        { C(R("one"), Break, Break), "```\none\n```\n" },
+        { C(R("one"), Break, Break, R("two"), Break), "```\none\n\ntwo\n```\n" },
+        // A tab is a tab.
+        { C(Tab, R("x"), Tab, R("a")), "```\n\tx\ta\n```\n" },
+        // A tab character in text stays a tab.
+        { C("a\tb"), "```\na\tb\n```\n" },
+        // A tab in prose stays a space.
+        { P(R("a"), Tab, R("b")), "a b\n" },
+        // The content is not escaped.
+        { C("# not a heading * _ [x](y) <b> &amp; \\ |"), "```\n# not a heading * _ [x](y) <b> &amp; \\ |\n```\n" },
+        // An anchor is dropped.
+        { C("<w:bookmarkStart w:id=\"1\" w:name=\"mark\"/>", R("text")), "```\ntext\n```\n" },
+        // A check box is written with no space after it.
+        {
+            C(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☒")), R("a "), Sdt("<w14:checkbox><w14:checked w14:val=\"0\"/></w14:checkbox>", R("☐")), R("b")),
+            "```\n[x]a [ ]b\n```\n"
+        },
+        // A quote and code end each other.
+        {
+            PWith(QuoteTests.UseQuote, R("q1")) + C("c1") + PWith(QuoteTests.UseQuote, R("q2")) + PWith(QuoteTests.UseQuote, R("q3")) + C("c2") + PT("p"),
+            "> q1\n\n```\nc1\n```\n\n> q2\n>\n> q3\n\n```\nc2\n```\n\np\n"
+        },
+        // A plain paragraph ends the block, also when it is empty.
+        { C("a") + "<w:p/>" + C("b"), "```\na\n```\n\n```\nb\n```\n" },
+        { C("a") + PT("  ") + C("b"), "```\na\n```\n\n```\nb\n```\n" },
+        // A block-level content control does not end the block.
+        { C("a") + Sdt(string.Empty, C("b")) + "<w:customXml w:element=\"c\">" + C("c") + "</w:customXml>", "```\na\nb\nc\n```\n" },
+        // A text box in a code paragraph splits the block.
+        { C("first") + PWith(UseCode, R("before "), Box(PT("boxed")), R("after")) + C("last"), "```\nfirst\nbefore \n```\n\nboxed\n\n```\nafter\nlast\n```\n" },
+        // Code in a text box is a fenced block.
+        { P(R("lead "), Box(C("boxed") + C("more")), R("tail")), "lead\n\n```\nboxed\nmore\n```\n\ntail\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(FencedBlockCases))]
+    public void MD_BLK_12_CodeParagraphsAreOneFencedBlockOfPlainText(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
     }
 
     [Theory]
@@ -50,38 +101,6 @@ public sealed class CodeTests
         Assert.Equal("```\nA\n```\n", Convert(PWith($"<w:pStyle w:val=\"{styleId}\"/>", R("A"))));
     }
 
-    [Fact]
-    public void MD_BLK_12_AdjacentCodeParagraphsAreOneBlock()
-    {
-        Assert.Equal("```\nA\nB\n```\n", Convert(C("A") + C("B")));
-    }
-
-    [Fact]
-    public void MD_BLK_12_BlankLineSeparatesTheBlockFromTheBlocksAroundIt()
-    {
-        Assert.Equal("before\n\n```\nA\n```\n\nafter\n", Convert(PT("before") + C("A") + PT("after")));
-    }
-
-    [Fact]
-    public void MD_BLK_12_BlankParagraphsAtTheEdgesAreDroppedAndInsideAreKept()
-    {
-        string body = C("  ") + PWith(UseCode) + C("a") + PWith(UseCode) + C(" ") + C("b") + PWith(UseCode) + C("");
-
-        Assert.Equal("```\na\n\n \nb\n```\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_BLK_12_CodeThatHoldsOnlyBlankParagraphsWritesNothing()
-    {
-        Assert.Equal("after\n", Convert(PWith(UseCode) + C(" ") + PT("after")));
-    }
-
-    [Fact]
-    public void MD_BLK_12_LeadingSpacesOfTheFirstLineAreKept()
-    {
-        Assert.Equal("```\n    indented\n  less\n```\n", Convert(C("    indented") + C("  less")));
-    }
-
     [Theory]
     [InlineData("a ``` b", "````")]
     [InlineData("``", "```")]
@@ -89,31 +108,6 @@ public sealed class CodeTests
     public void MD_BLK_12_FenceIsLongerThanTheLongestBacktickRun(string text, string fence)
     {
         Assert.Equal($"{fence}\n{text}\n{fence}\n", Convert(C(text)));
-    }
-
-    [Fact]
-    public void MD_BLK_12_HardBreakIsALineEnd()
-    {
-        Assert.Equal("```\none\ntwo\nthree\n```\n", Convert(C(R("one"), Break, R("two")) + C("three")));
-    }
-
-    [Fact]
-    public void MD_BLK_12_LineEndsAtTheEndOfTheBlockAreDropped()
-    {
-        Assert.Equal("```\none\n```\n", Convert(C(R("one"), Break, Break)));
-        Assert.Equal("```\none\n\ntwo\n```\n", Convert(C(R("one"), Break, Break, R("two"), Break)));
-    }
-
-    [Fact]
-    public void MD_BLK_12_TabIsATab()
-    {
-        Assert.Equal("```\n\tx\ta\n```\n", Convert(C(Tab, R("x"), Tab, R("a"))));
-    }
-
-    [Fact]
-    public void MD_BLK_12_TabCharacterInTextStaysATab()
-    {
-        Assert.Equal("```\na\tb\n```\n", Convert(C("a\tb")));
     }
 
     [Fact]
@@ -128,12 +122,6 @@ public sealed class CodeTests
     }
 
     [Fact]
-    public void MD_BLK_12_TabInProseStaysASpace()
-    {
-        Assert.Equal("a b\n", Convert(P(R("a"), Tab, R("b"))));
-    }
-
-    [Fact]
     public void MD_BLK_12_EmphasisIsDroppedAndLinkTextIsKept()
     {
         string body = C(R("bold", "<w:b/>"), R(" and "), Link("rId1", R("link text")), R(" end", "<w:i/>"));
@@ -141,29 +129,6 @@ public sealed class CodeTests
         string markdown = Md.Convert(Docx(body, s_styles, relationships: HyperlinkRelationships(("rId1", "https://example.com/"))));
 
         Assert.Equal("```\nbold and link text end\n```\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_12_ContentIsNotEscaped()
-    {
-        Assert.Equal("```\n# not a heading * _ [x](y) <b> &amp; \\ |\n```\n", Convert(C("# not a heading * _ [x](y) <b> &amp; \\ |")));
-    }
-
-    [Fact]
-    public void MD_BLK_12_AnchorIsDropped()
-    {
-        string body = C("<w:bookmarkStart w:id=\"1\" w:name=\"mark\"/>", R("text")) + Link("", string.Empty);
-
-        Assert.Equal("```\ntext\n```\n", Convert(body.Replace(Link("", string.Empty), string.Empty, StringComparison.Ordinal)));
-    }
-
-    [Fact]
-    public void MD_BLK_12_CheckBoxIsWrittenWithNoSpaceAfterIt()
-    {
-        string checkedBox = Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☒"));
-        string uncheckedBox = Sdt("<w14:checkbox><w14:checked w14:val=\"0\"/></w14:checkbox>", R("☐"));
-
-        Assert.Equal("```\n[x]a [ ]b\n```\n", Convert(C(checkedBox, R("a "), uncheckedBox, R("b"))));
     }
 
     [Fact]
@@ -202,47 +167,12 @@ public sealed class CodeTests
     }
 
     [Fact]
-    public void MD_BLK_12_QuoteAndCodeEndEachOther()
-    {
-        string body = PWith(QuoteTests.UseQuote, R("q1")) + C("c1") + PWith(QuoteTests.UseQuote, R("q2")) + PWith(QuoteTests.UseQuote, R("q3")) + C("c2") + PT("p");
-
-        Assert.Equal("> q1\n\n```\nc1\n```\n\n> q2\n>\n> q3\n\n```\nc2\n```\n\np\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_BLK_12_PlainParagraphEndsTheBlockAlsoWhenItIsEmpty()
-    {
-        Assert.Equal("```\na\n```\n\n```\nb\n```\n", Convert(C("a") + "<w:p/>" + C("b")));
-        Assert.Equal("```\na\n```\n\n```\nb\n```\n", Convert(C("a") + PT("  ") + C("b")));
-    }
-
-    [Fact]
-    public void MD_BLK_12_BlockLevelContentControlDoesNotEndTheBlock()
-    {
-        Assert.Equal("```\na\nb\nc\n```\n", Convert(C("a") + Sdt(string.Empty, C("b")) + "<w:customXml w:element=\"c\">" + C("c") + "</w:customXml>"));
-    }
-
-    [Fact]
     public void MD_BLK_12_TableEndsTheBlock()
     {
         string markdown = Convert(C("a") + Table(Row("x", "y"), Row("1", "2")) + C("b"));
 
         Assert.StartsWith("```\na\n```\n\n|", markdown, StringComparison.Ordinal);
         Assert.EndsWith("|\n\n```\nb\n```\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_BLK_12_TextBoxInACodeParagraphSplitsTheBlock()
-    {
-        string markdown = Convert(C("first") + PWith(UseCode, R("before "), Box(PT("boxed")), R("after")) + C("last"));
-
-        Assert.Equal("```\nfirst\nbefore \n```\n\nboxed\n\n```\nafter\nlast\n```\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_12_CodeInATextBoxIsAFencedBlock()
-    {
-        Assert.Equal("lead\n\n```\nboxed\nmore\n```\n\ntail\n", Convert(P(R("lead "), Box(C("boxed") + C("more")), R("tail"))));
     }
 
     [Fact]
