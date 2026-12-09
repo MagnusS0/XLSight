@@ -92,6 +92,32 @@ public sealed class ErrorContractTests
     }
 
     [Fact]
+    public void Convert_PathToStreamOverloadKeepsTheCompletedOutputWhenALimitErrorEndsTheConversion()
+    {
+        byte[] docx = Docx(Paragraphs(400) + TooDeep);
+        string path = Path.Combine(Path.GetTempPath(), "docsight-error-" + Guid.NewGuid().ToString("N") + ".docx");
+        File.WriteAllBytes(path, docx);
+        try
+        {
+            var toWriter = new ArrayBufferWriter<byte>();
+            Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(new MemoryStream(docx), toWriter));
+            using var toStream = new MemoryStream();
+
+            DocSightException ex = Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(path, toStream));
+
+            Assert.Equal(DocSightErrorKind.LimitExceeded, ex.Kind);
+            string kept = Encoding.UTF8.GetString(toStream.ToArray());
+            Assert.NotEmpty(kept);
+            Assert.Equal(Encoding.UTF8.GetString(toWriter.WrittenSpan), kept);
+            Assert.EndsWith("\n", kept, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task ConvertAsync_KeepsTheCompletedOutputWhenALimitErrorEndsTheConversion()
     {
         byte[] docx = Docx(Paragraphs(400) + TooDeep);

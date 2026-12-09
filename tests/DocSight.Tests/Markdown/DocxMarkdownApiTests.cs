@@ -136,6 +136,8 @@ public sealed class DocxMarkdownApiTests
         Assert.Throws<ArgumentNullException>(() => DocxMarkdown.Convert("x.docx", (IBufferWriter<byte>)null!));
         Assert.Throws<ArgumentNullException>(static () => DocxMarkdown.Convert((Stream)null!, new ArrayBufferWriter<byte>()));
         Assert.Throws<ArgumentNullException>(() => DocxMarkdown.Convert(stream, (Stream)null!));
+        Assert.Throws<ArgumentNullException>(static () => DocxMarkdown.Convert((string)null!, new MemoryStream()));
+        Assert.Throws<ArgumentNullException>(static () => DocxMarkdown.Convert("x.docx", (Stream)null!));
         Assert.Throws<ArgumentNullException>(static () => DocxMarkdown.ConvertToString((string)null!));
         await Assert.ThrowsAsync<ArgumentNullException>(async () => await DocxMarkdown.ConvertAsync((Stream)null!, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken));
     }
