@@ -1,15 +1,21 @@
 # DocSight
 
-Streaming Word (.docx) to Markdown converter for .NET 10.
+[![NuGet](https://img.shields.io/nuget/v/DocSight)](https://www.nuget.org/packages/DocSight/)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/MagnusS0/XLSight/blob/master/LICENSE)
 
-DocSight is under development. It writes headings, paragraphs, hard breaks, emphasis and escaping,
-links with bookmark anchors (DocSight reads once, so a bookmark gets an anchor only when a link that comes before it names it, and a link that comes after its bookmark is plain text, MD-LNK-04), fields, check boxes, tables (as GFM pipe tables) and the accepted view of
-tracked changes, lists (bullets, numbers, and roman, alphabetic and composite markers), the content of text boxes (MD-SPC-01)
-and footnotes and endnotes (`[^n]` references and definitions after the body, MD-NOTE-01 to MD-NOTE-03), and it drops hidden text. It keeps the entries and page numbers of a table of contents as internal links (MD-SPC-07), and the text of content-control placeholders between `<!-- placeholder -->` and `<!-- /placeholder -->` comments (MD-SPC-02). It writes the alt text of images, linked images as `![alt](url)` and the line for an embedded object
-(MD-LNK-05, MD-SPC-10); it never opens a picture. It writes equations as LaTeX between dollar signs, inline as `$x$` and display as a `$$` block (MD-MTH-01 to MD-MTH-06). It writes the points of a SmartArt diagram as a bullet list (MD-SPC-09, MD-LIM-08) and the title and table of a chart (MD-SPC-08). It writes block quotes (MD-BLK-11) and code blocks (MD-BLK-12, always fenced, with a streaming fence for large blocks).
-The output format is described in `docs/docsight-markdown.md` in the repository, and the API in `docs/docsight-reading.md`.
+DocSight converts Word documents (`.docx`, `.docm`, and `.dotx`) to GitHub-flavored Markdown in one
+streaming pass. Memory use is bounded by fixed buffers and does not grow with the document. It has
+no dependencies and supports Native AOT and trimming. It is version 0.x: the output format can change
+between minor versions.
 
-## Usage
+## Installation
+
+```bash
+dotnet add package DocSight
+```
+
+## Quick start
 
 ```csharp
 using DocSight;
@@ -22,29 +28,62 @@ using FileStream input = File.OpenRead("report.docx");
 using FileStream output = File.Create("report.md");
 DocxMarkdownResult result = DocxMarkdown.Convert(input, output, new DocxMarkdownOptions { MaxOutputBytes = 1_000_000 });
 
+Console.WriteLine($"{result.BytesWritten} bytes, {result.BlockCount} blocks");
 if (result.IsTruncated)
 {
-    Console.WriteLine($"Stopped after {result.BlockCount} blocks.");
+    Console.WriteLine("The output reached MaxOutputBytes.");
 }
 ```
 
-`DocxMarkdown` also writes to an `IBufferWriter<byte>` and has asynchronous overloads that write to a
-stream (`ConvertAsync`, which returns a `Task<DocxMarkdownResult>`). The synchronous overloads need a seekable input stream. `ConvertAsync` copies a stream that
-cannot seek into memory, up to 64 MiB. `MaxOutputBytes` cuts the output at a unit boundary (a heading, a paragraph, a list item
-or a table, or a piece of a very long one) and ends it with a truncation notice. When a conversion fails after it wrote
-output, every overload keeps the output that it completed before the error.
+`DocxMarkdown` also writes to an `IBufferWriter<byte>` and has `ConvertAsync` overloads. See
+[Converting Word documents](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md).
+
+## What it writes
+
+| Word content | Markdown |
+|---|---|
+| Headings, including numbered headings | `#` to `######` |
+| Paragraphs, hard breaks, bold, italic, strikethrough | Paragraphs with escaped text |
+| Lists with bullet, numeric, roman, alphabetic, and composite markers | Nested lists with the Word markers |
+| Tables | GFM pipe tables |
+| Links, bookmarks, fields, table of contents entries | Links and anchors |
+| Footnotes and endnotes | `[^n]` references and definitions after the body |
+| Text boxes, check boxes, content controls | The text, at the position of the object |
+| Tracked changes | The accepted view: insertions stay, deletions go |
+| Quote and code styles, equations | Block quotes, fenced code blocks, LaTeX between `$` or `$$` |
+| Images, charts, SmartArt diagrams, embedded objects | Alt text, a chart table, a bullet list, a one-line description |
+
+The [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-markdown.md) defines each rule.
+
+## Limits
+
+- DocSight reads the document once. A bookmark gets an anchor only when a link that comes before it
+  names it. A link that comes after its bookmark is plain text.
+- DocSight drops hidden text, headers, footers, and comments. It writes no destination for unsafe
+  schemes such as `javascript:` and `data:`.
+- DocSight never opens a picture. It writes the alt text of an image, and alt text is untrusted
+  document content.
+- `MaxOutputBytes` truncates the output after the last complete unit that fits and ends it with a
+  truncation notice. Set it for untrusted input.
+- Fixed limits protect memory, such as 16,384 notes. The
+  [contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-markdown.md#md-lim-01) lists them.
 
 ## Errors
 
-DocSight reports a document it cannot read with `DocSightException`. Its `Kind` property tells the causes apart:
+DocSight reports a document that it cannot read as a `DocSightException`. Its `Kind` property tells
+the causes apart:
 
 | `DocSightErrorKind` | Meaning |
 |---------------------|---------|
-| `InvalidPackage` | The input is not a readable Word package: not a zip archive, no main document part, a root element that is not a Word `document`, a damaged part, or a part with an encoding other than UTF-8 or UTF-16. |
-| `Encrypted` | The file is encrypted or password-protected. DocSight cannot decrypt it. |
-| `LimitExceeded` | A part is larger than the part-size limit (128 MiB for the main part, 32 MiB for others), it inflates by more than 512 times its compressed size, its elements nest deeper than 256 levels, more than 64 fields are open at once, the package has more than 4096 zip entries or a zip directory larger than 1 MiB, the numbering part passes a size limit, or `ConvertAsync` gets a stream that cannot seek and is larger than 64 MiB. |
-| `InternalError` | A defect in DocSight raised an unexpected exception. The `InnerException` holds the original. |
+| `InvalidPackage` | The input is not a readable Word package. |
+| `Encrypted` | The file is encrypted or protected with a password. |
+| `LimitExceeded` | The file passes a reading limit, such as part size, inflate ratio, or nesting depth. |
+| `InternalError` | A defect in DocSight. The `InnerException` holds the original. |
 
-DocSight wraps every unexpected exception of a conversion in a `DocSightException`, so a host that catches that type never sees an
-untyped failure from a document. Argument errors, `OperationCanceledException`, I/O errors on your own stream or file, and exceptions
-that your own `IBufferWriter<byte>` throws keep their usual .NET types.
+Catch `DocSightException` to handle every failure that comes from a document. Output written before
+an error stays in the stream. See [Errors](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#errors).
+
+## License
+
+[MIT](https://github.com/MagnusS0/XLSight/blob/master/LICENSE). Third-party license notices ship in
+the package as `THIRD-PARTY-NOTICES.txt`.
