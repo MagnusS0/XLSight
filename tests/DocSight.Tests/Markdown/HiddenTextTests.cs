@@ -8,62 +8,41 @@ public sealed class HiddenTextTests
 {
     private const string Hidden = "<w:vanish/>";
 
-    [Fact]
-    public void MD_DOC_05_RunWithVanishIsDropped()
+    private static readonly string s_hiddenParagraphStyle = StyleXml.StylesPart(StyleXml.Style("Hid", name: "Hid", runProperties: Hidden));
+
+    public static TheoryData<string, string?, string> HiddenCases => new()
     {
-        Assert.Equal("visible  end\n", Convert(P(R("visible "), R("secret", Hidden), R(" end"))));
-    }
+        // A run with vanish is dropped.
+        { P(R("visible "), R("secret", Hidden), R(" end")), null, "visible  end\n" },
+        // Vanish set to false keeps the run.
+        { P(R("shown", "<w:vanish w:val=\"0\"/>")), null, "shown\n" },
+        // A paragraph with only hidden runs produces no output.
+        { P(R("a", Hidden), R("b", Hidden)) + PT("after"), null, "after\n" },
+        // Vanish from a paragraph style hides the text.
+        { PWith("<w:pStyle w:val=\"Hid\"/>", R("secret")) + PT("after"), s_hiddenParagraphStyle, "after\n" },
+        // Vanish from a character style hides the run.
+        {
+            P(R("a"), R("secret", "<w:rStyle w:val=\"Hid\"/>")),
+            StyleXml.StylesPart(StyleXml.Style("Hid", type: "character", name: "Hid", runProperties: Hidden)),
+            "a\n"
+        },
+        // A direct vanish set to false overrides a hidden style.
+        { PWith("<w:pStyle w:val=\"Hid\"/>", R("shown", "<w:vanish w:val=\"0\"/>")), s_hiddenParagraphStyle, "shown\n" },
+        // Vanish from the default paragraph style hides unstyled paragraphs.
+        { PT("secret"), StyleXml.StylesPart(StyleXml.Style("Normal", name: "Normal", isDefault: true, runProperties: Hidden)), string.Empty },
+        // Tabs, breaks, symbols and hyphens in a hidden run are dropped.
+        {
+            P(R("a"), $"<w:r><w:rPr>{Hidden}</w:rPr><w:tab/><w:br/><w:noBreakHyphen/><w:sym w:font=\"Symbol\" w:char=\"F0B7\"/><w:t>x</w:t></w:r>", R("b")),
+            null,
+            "ab\n"
+        },
+    };
 
-    [Fact]
-    public void MD_DOC_05_VanishFalseKeepsTheRun()
+    [Theory]
+    [MemberData(nameof(HiddenCases))]
+    public void MD_DOC_05_RunThatIsHiddenDirectlyOrByAStyleIsDropped(string body, string? styles, string expected)
     {
-        Assert.Equal("shown\n", Convert(P(R("shown", "<w:vanish w:val=\"0\"/>"))));
-    }
-
-    [Fact]
-    public void MD_DOC_05_ParagraphWithOnlyHiddenRunsProducesNoOutput()
-    {
-        Assert.Equal("after\n", Convert(P(R("a", Hidden), R("b", Hidden)) + PT("after")));
-    }
-
-    [Fact]
-    public void MD_DOC_05_VanishFromAParagraphStyleHidesTheText()
-    {
-        string styles = StyleXml.StylesPart(StyleXml.Style("Hid", name: "Hid", runProperties: Hidden));
-
-        Assert.Equal("after\n", Convert(PWith("<w:pStyle w:val=\"Hid\"/>", R("secret")) + PT("after"), styles));
-    }
-
-    [Fact]
-    public void MD_DOC_05_VanishFromACharacterStyleHidesTheRun()
-    {
-        string styles = StyleXml.StylesPart(StyleXml.Style("Hid", type: "character", name: "Hid", runProperties: Hidden));
-
-        Assert.Equal("a\n", Convert(P(R("a"), R("secret", "<w:rStyle w:val=\"Hid\"/>")), styles));
-    }
-
-    [Fact]
-    public void MD_DOC_05_DirectVanishFalseOverridesAHiddenStyle()
-    {
-        string styles = StyleXml.StylesPart(StyleXml.Style("Hid", name: "Hid", runProperties: Hidden));
-
-        Assert.Equal("shown\n", Convert(PWith("<w:pStyle w:val=\"Hid\"/>", R("shown", "<w:vanish w:val=\"0\"/>")), styles));
-    }
-
-    [Fact]
-    public void MD_DOC_05_VanishFromTheDefaultParagraphStyleHidesUnstyledParagraphs()
-    {
-        string styles = StyleXml.StylesPart(StyleXml.Style("Normal", name: "Normal", isDefault: true, runProperties: Hidden));
-
-        Assert.Equal(string.Empty, Convert(PT("secret"), styles));
-    }
-
-    [Fact]
-    public void MD_DOC_05_TabsBreaksSymbolsAndHyphensInAHiddenRunAreDropped()
-    {
-        string hiddenRun = $"<w:r><w:rPr>{Hidden}</w:rPr><w:tab/><w:br/><w:noBreakHyphen/><w:sym w:font=\"Symbol\" w:char=\"F0B7\"/><w:t>x</w:t></w:r>";
-
-        Assert.Equal("ab\n", Convert(P(R("a"), hiddenRun, R("b"))));
+        Assert.Equal(expected, Convert(body, styles));
     }
 
     [Fact]

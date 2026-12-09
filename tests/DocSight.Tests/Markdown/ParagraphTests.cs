@@ -6,29 +6,46 @@ namespace DocSight.Tests.Markdown;
 public sealed class ParagraphTests
 {
     private const string Break = "<w:r><w:br/></w:r>";
+    private const string PageBreak = "<w:r><w:br w:type=\"page\"/></w:r>";
 
-    [Fact]
-    public void MD_BLK_07_OneParagraphElementIsOneParagraphBlock()
+    public static TheoryData<string, string> ParagraphCases => new()
     {
-        Assert.Equal("a b\n\nc\n", Convert(P(R("a "), R("b")) + PT("c")));
+        // One paragraph element is one paragraph block.
+        { P(R("a "), R("b")) + PT("c"), "a b\n\nc\n" },
+        // Leading white space is removed and never makes a code block.
+        { PT("        indented text"), "indented text\n" },
+        // Trailing white space is removed.
+        { PT("text   \t"), "text\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ParagraphCases))]
+    public void MD_BLK_07_ParagraphElementIsOneBlockWithoutEdgeWhiteSpace(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
     }
 
-    [Fact]
-    public void MD_BLK_07_LeadingWhiteSpaceIsRemovedAndNeverMakesACodeBlock()
+    public static TheoryData<string, string> BreakCases => new()
     {
-        Assert.Equal("indented text\n", Convert(PT("        indented text")));
-    }
+        // A break without a type renders a backslash and a newline.
+        { P(R("Line one"), Break, R("line two")), "Line one\\\nline two\n" },
+        // A break at the start or the end of a paragraph is dropped.
+        { P(Break, R("text"), Break), "text\n" },
+        // A paragraph that has only breaks produces no output.
+        { P(Break, Break), string.Empty },
+        // Consecutive breaks collapse to one, so paragraphs stay one block.
+        { P(R("a"), Break, Break, Break, R("b")), "a\\\nb\n" },
+        // The leading white space of a line after a break is removed.
+        { P(R("a"), Break, R("   b")), "a\\\nb\n" },
+        // Trailing white space before a break is kept, so the backslash stays.
+        { P(R("a "), Break, R("b")), "a \\\nb\n" },
+    };
 
-    [Fact]
-    public void MD_BLK_07_TrailingWhiteSpaceIsRemoved()
+    [Theory]
+    [MemberData(nameof(BreakCases))]
+    public void MD_BLK_08_LineBreakInsideTextIsOneBackslashHardBreak(string body, string expected)
     {
-        Assert.Equal("text\n", Convert(PT("text   \t")));
-    }
-
-    [Fact]
-    public void MD_BLK_08_BreakWithoutTypeRendersBackslashAndNewline()
-    {
-        Assert.Equal("Line one\\\nline two\n", Convert(P(R("Line one"), Break, R("line two"))));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Theory]
@@ -40,68 +57,25 @@ public sealed class ParagraphTests
         Assert.Equal("a\\\nb\n", Convert(P(R("a"), breakRun, R("b"))));
     }
 
-    [Fact]
-    public void MD_BLK_08_BreakAtTheStartOrTheEndOfAParagraphIsDropped()
+    public static TheoryData<string, string> LayoutBreakCases => new()
     {
-        Assert.Equal("text\n", Convert(P(Break, R("text"), Break)));
-    }
+        // A page break alone produces no output.
+        { P(PageBreak), string.Empty },
+        // A page break between two words leaves a single space.
+        { P(R("one"), PageBreak, R("two")), "one two\n" },
+        // A page break after a space adds no second space.
+        { P(R("one "), PageBreak, R("two")), "one two\n" },
+        // A column break and a rendered page break are not line breaks.
+        { P(R("a"), "<w:r><w:br w:type=\"column\"/></w:r>", R("b"), "<w:r><w:lastRenderedPageBreak/></w:r>", R("c")), "a bc\n" },
+        // Section properties produce no output.
+        { PT("a") + "<w:sectPr><w:pgSz w:w=\"1\"/></w:sectPr>" + PWith("<w:sectPr/>") + PT("b"), "a\n\nb\n" },
+    };
 
-    [Fact]
-    public void MD_BLK_08_ParagraphThatHasOnlyBreaksProducesNoOutput()
+    [Theory]
+    [MemberData(nameof(LayoutBreakCases))]
+    public void MD_BLK_09_PageColumnAndSectionBreaksWriteNoBlock(string body, string expected)
     {
-        Assert.Equal(string.Empty, Convert(P(Break, Break)));
-    }
-
-    [Fact]
-    public void MD_BLK_08_ConsecutiveBreaksCollapseToOneSoParagraphsStayOneBlock()
-    {
-        Assert.Equal("a\\\nb\n", Convert(P(R("a"), Break, Break, Break, R("b"))));
-    }
-
-    [Fact]
-    public void MD_BLK_08_LeadingWhiteSpaceOfALineAfterABreakIsRemoved()
-    {
-        Assert.Equal("a\\\nb\n", Convert(P(R("a"), Break, R("   b"))));
-    }
-
-    [Fact]
-    public void MD_BLK_08_TrailingWhiteSpaceBeforeABreakIsKeptSoTheBackslashStays()
-    {
-        Assert.Equal("a \\\nb\n", Convert(P(R("a "), Break, R("b"))));
-    }
-
-    [Fact]
-    public void MD_BLK_09_PageBreakAloneProducesNoOutput()
-    {
-        Assert.Equal(string.Empty, Convert(P("<w:r><w:br w:type=\"page\"/></w:r>")));
-    }
-
-    [Fact]
-    public void MD_BLK_09_PageBreakBetweenTwoWordsLeavesASingleSpace()
-    {
-        Assert.Equal("one two\n", Convert(P(R("one"), "<w:r><w:br w:type=\"page\"/></w:r>", R("two"))));
-    }
-
-    [Fact]
-    public void MD_BLK_09_PageBreakAfterASpaceAddsNoSecondSpace()
-    {
-        Assert.Equal("one two\n", Convert(P(R("one "), "<w:r><w:br w:type=\"page\"/></w:r>", R("two"))));
-    }
-
-    [Fact]
-    public void MD_BLK_09_ColumnBreakAndRenderedPageBreakAreNotLineBreaks()
-    {
-        string markdown = Convert(P(R("a"), "<w:r><w:br w:type=\"column\"/></w:r>", R("b"), "<w:r><w:lastRenderedPageBreak/></w:r>", R("c")));
-
-        Assert.Equal("a bc\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_09_SectionPropertiesProduceNoOutput()
-    {
-        string markdown = Convert(PT("a") + "<w:sectPr><w:pgSz w:w=\"1\"/></w:sectPr>" + PWith("<w:sectPr/>") + PT("b"));
-
-        Assert.Equal("a\n\nb\n", markdown);
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
