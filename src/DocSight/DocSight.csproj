@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Streaming Word (.docx) to Markdown converter for .NET 10</Description>
     <!-- XML docs — required for NuGet consumers and enables IDE0005 on build -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- AOT and trimming compatibility — enforced from day one -->
