@@ -17,8 +17,6 @@ public sealed partial class LinkTargetTests
 {
     private static string Mark(string name, int id = 1) => BookmarkStart(name, id);
 
-
-
     [GeneratedRegex("<a id=\"(?<id>[^\"]*)\"></a>", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex AnchorPattern();
 
@@ -31,65 +29,56 @@ public sealed partial class LinkTargetTests
 
     // ---- Forward and backward links ----
 
-    [Fact]
-    public void MD_LNK_04_LinkThatEndedBeforeTheBookmarkWritesTheAnchor()
+    public static TheoryData<string, string> BodyCases => new()
     {
-        string markdown = Convert(P(BookmarkLink("t", R("go"))) + P(R("x "), Mark("t"), R("target")));
-
-        Assert.Equal("[go](#t)\n\nx <a id=\"t\"></a>target\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_04_LinkAfterTheBookmarkIsPlainTextAndTheBookmarkGetsNoAnchor()
-    {
-        string markdown = Convert(P(R("x "), Mark("t"), R("target")) + P(BookmarkLink("t", R("go"))));
-
-        Assert.Equal("x target\n\ngo\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_04_LinkToAnUnknownNameStaysALink()
-    {
-        Assert.Equal("[go](#nowhere)\n\nx\n", Convert(P(BookmarkLink("nowhere", R("go"))) + PT("x")));
-    }
-
-    [Fact]
-    public void MD_LNK_04_BookmarkNoLinkNamesGetsNoAnchor()
-    {
-        Assert.Equal("x target\n", Convert(P(R("x "), Mark("lonely"), R("target"))));
-    }
-
-    [Fact]
-    public void MD_LNK_04_OneLinkAnchorsEveryBookmarkWithThatName()
-    {
-        string markdown = Convert(RefTo("d") + P(R("a "), Mark("d", 1), R("b ")) + P(R("c "), Mark("d", 2), R("e")));
-
-        Assert.Equal(RefToLine("d") + "a <a id=\"d\"></a>b\n\nc <a id=\"d\"></a>e\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_04_BookmarkOfWordAndOfTheTableOfContentsNeedNoSpecialCase()
-    {
+        // A link that ended before the bookmark writes the anchor.
+        { P(BookmarkLink("t", R("go"))) + P(R("x "), Mark("t"), R("target")), "[go](#t)\n\nx <a id=\"t\"></a>target\n" },
+        // A link after the bookmark is plain text, and the bookmark gets no anchor.
+        { P(R("x "), Mark("t"), R("target")) + P(BookmarkLink("t", R("go"))), "x target\n\ngo\n" },
+        // A link to an unknown name stays a link.
+        { P(BookmarkLink("nowhere", R("go"))) + PT("x"), "[go](#nowhere)\n\nx\n" },
+        // A bookmark that no link names gets no anchor.
+        { P(R("x "), Mark("lonely"), R("target")), "x target\n" },
+        // One link anchors every bookmark with that name.
+        { RefTo("d") + P(R("a "), Mark("d", 1), R("b ")) + P(R("c "), Mark("d", 2), R("e")), RefToLine("d") + "a <a id=\"d\"></a>b\n\nc <a id=\"d\"></a>e\n" },
         // _GoBack and _Toc names are ordinary names: a link from the body to one of them gets its anchor, and without a link they get none.
-        string body = P(BookmarkLink("_Toc7", R("see"))) + P(Mark("_Toc7"), R("Head")) + P(Mark("_GoBack", 2), R("tail"));
+        { P(BookmarkLink("_Toc7", R("see"))) + P(Mark("_Toc7"), R("Head")) + P(Mark("_GoBack", 2), R("tail")), "[see](#_Toc7)\n\n<a id=\"_Toc7\"></a>Head\n\ntail\n" },
+        // A field link names the bookmark when its result ends.
+        { P(Field("HYPERLINK \\l \"fld\"", R("go"))) + P(Mark("fld"), R("target")), "[go](#fld)\n\n<a id=\"fld\"></a>target\n" },
+        // A field link that the paragraph ends still names the bookmark.
+        { "<w:p>" + FldBegin + FldInstr("HYPERLINK \\l \"open\"") + FldSeparate + R("go") + "</w:p>" + P(Mark("open"), R("target")), "[go](#open)\n\n<a id=\"open\"></a>target\n" },
+        // A bookmark inside its own link text gets no anchor, and later links to it are text.
+        { P(BookmarkLink("t", Mark("t") + R("go"))) + P(BookmarkLink("t", R("again"))), "[go](#t)\n\nagain\n" },
+        // A link with empty or white-space text does not count.
+        { P(BookmarkLink("e1", "")) + P(BookmarkLink("e2", R("  "))) + P(Mark("e1", 1), Mark("e2", 2), R("target")), "target\n" },
+        // A link with only hidden text does not count.
+        { P(R("a "), BookmarkLink("h", R("hidden", "<w:vanish/>"))) + P(Mark("h"), R("target")), "a\n\ntarget\n" },
+        // A link inside the text of another link does not count, but the outer link does.
+        {
+            P(BookmarkLink("outer", R("a ") + BookmarkLink("inner", R("b")))) + P(Mark("inner", 1), R("x ")) + P(Mark("outer", 2), R("y")),
+            "[a b](#outer)\n\nx\n\n<a id=\"outer\"></a>y\n"
+        },
+        // A link in a table of contents counts and anchors the heading after it.
+        {
+            "<w:p>" + FldBegin + FldInstr("TOC \\o \"1-3\"") + FldSeparate + "</w:p>"
+                + P(Field("HYPERLINK \\l \"_Toc9\"", R("Entry"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc9 \\h", R("8"))))
+                + "<w:p>" + FldEnd + "</w:p>" + P(Mark("_Toc9"), R("Head")),
+            "[Entry 8](#_Toc9)\n\n<a id=\"_Toc9\"></a>Head\n"
+        },
+        // The XML text of the name decodes to a&b|\u00E9 c in the link and in the bookmark; it matches, and the fragment is percent-encoded.
+        {
+            "<w:p><w:hyperlink w:anchor=\"a&amp;b|\u00E9 c\">" + R("go") + "</w:hyperlink></w:p>" + P(Mark("a&amp;b|\u00E9 c"), R("t")),
+            "[go](#a%26b%7C%C3%A9%20c)\n\n<a id=\"a&amp;b|\u00E9 c\"></a>t\n"
+        },
+        // A percent sign in a name is a percent sign in the anchor and %25 in the fragment.
+        { P(BookmarkLink("a%20b", R("go"))) + P(R("x "), Mark("a%20b"), R("y")), "[go](#a%2520b)\n\nx <a id=\"a%20b\"></a>y\n" },
+    };
 
-        Assert.Equal("[see](#_Toc7)\n\n<a id=\"_Toc7\"></a>Head\n\ntail\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_LNK_04_FieldLinkNamesTheBookmarkWhenItsResultEnds()
+    [Theory]
+    [MemberData(nameof(BodyCases))]
+    public void MD_LNK_04_BookmarkGetsAnAnchorOnlyWhenALinkThatShowedTextEndedBeforeIt(string body, string expected)
     {
-        string body = P(Field("HYPERLINK \\l \"fld\"", R("go"))) + P(Mark("fld"), R("target"));
-
-        Assert.Equal("[go](#fld)\n\n<a id=\"fld\"></a>target\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_LNK_04_FieldLinkThatTheParagraphEndsStillNamesTheBookmark()
-    {
-        string body = "<w:p>" + FldBegin + FldInstr("HYPERLINK \\l \"open\"") + FldSeparate + R("go") + "</w:p>" + P(Mark("open"), R("target"));
-
-        Assert.Equal("[go](#open)\n\n<a id=\"open\"></a>target\n", Convert(body));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -100,31 +89,7 @@ public sealed partial class LinkTargetTests
         Assert.Equal("[t](file.docx#frag)\n\nx\n", markdown);
     }
 
-    [Fact]
-    public void MD_LNK_04_BookmarkInsideItsOwnLinkTextGetsNoAnchorAndLaterLinksToItAreText()
-    {
-        string body = P(BookmarkLink("t", Mark("t") + R("go"))) + P(BookmarkLink("t", R("again")));
-
-        Assert.Equal("[go](#t)\n\nagain\n", Convert(body));
-    }
-
     // ---- Links that do not count ----
-
-    [Fact]
-    public void MD_LNK_04_LinkWithEmptyOrWhiteSpaceTextDoesNotCount()
-    {
-        string body = P(BookmarkLink("e1", "")) + P(BookmarkLink("e2", R("  "))) + P(Mark("e1", 1), Mark("e2", 2), R("target"));
-
-        Assert.Equal("target\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_LNK_04_LinkWithOnlyHiddenTextDoesNotCount()
-    {
-        string body = P(R("a "), BookmarkLink("h", R("hidden", "<w:vanish/>"))) + P(Mark("h"), R("target"));
-
-        Assert.Equal("a\n\ntarget\n", Convert(body));
-    }
 
     [Fact]
     public void MD_LNK_04_LinkWithOnlyANoteReferenceDoesNotCount()
@@ -135,28 +100,11 @@ public sealed partial class LinkTargetTests
     }
 
     [Fact]
-    public void MD_LNK_04_LinkInsideTheTextOfAnotherLinkDoesNotCountButTheOuterLinkDoes()
-    {
-        string body = P(BookmarkLink("outer", R("a ") + BookmarkLink("inner", R("b")))) + P(Mark("inner", 1), R("x ")) + P(Mark("outer", 2), R("y"));
-
-        Assert.Equal("[a b](#outer)\n\nx\n\n<a id=\"outer\"></a>y\n", Convert(body));
-    }
-
-    [Fact]
     public void MD_LNK_04_LinkInACodeParagraphDoesNotCount()
     {
         string body = CodeTests.C(R("see "), BookmarkLink("c", R("code link"))) + P(Mark("c"), R("target"));
 
         Assert.Equal("```\nsee code link\n```\n\ntarget\n", Md.Convert(body, CodeTests.s_styles));
-    }
-
-    [Fact]
-    public void MD_LNK_04_LinkInATableOfContentsCountsAndAnchorsTheHeadingAfterIt()
-    {
-        string entry = P(Field("HYPERLINK \\l \"_Toc9\"", R("Entry"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc9 \\h", R("8"))));
-        string body = "<w:p>" + FldBegin + FldInstr("TOC \\o \"1-3\"") + FldSeparate + "</w:p>" + entry + "<w:p>" + FldEnd + "</w:p>" + P(Mark("_Toc9"), R("Head"));
-
-        Assert.Equal("[Entry 8](#_Toc9)\n\n<a id=\"_Toc9\"></a>Head\n", Convert(body));
     }
 
     // ---- Notes ----
@@ -212,49 +160,26 @@ public sealed partial class LinkTargetTests
 
     // ---- Text boxes ----
 
-    [Fact]
-    public void MD_LNK_04_LinkBeforeATextBoxAnchorsTheBookmarkInTheBox()
+    public static TheoryData<string, string> TextBoxCases => new()
     {
-        string body = P(BookmarkLink("bx", R("see"))) + P(R("host "), Box(P(R("in "), Mark("bx"), R("box"))));
+        // A link before a text box anchors the bookmark in the box.
+        { P(BookmarkLink("bx", R("see"))) + P(R("host "), Box(P(R("in "), Mark("bx"), R("box")))), "[see](#bx)\n\nhost\n\nin <a id=\"bx\"></a>box\n" },
+        // A link after a text box to its bookmark is text.
+        { P(R("host "), Box(P(R("in "), Mark("bx"), R("box")))) + P(BookmarkLink("bx", R("see"))), "host\n\nin box\n\nsee\n" },
+        // A link in a text box names a bookmark of the body that follows.
+        { P(R("host "), Box(P(BookmarkLink("after", R("l"))))) + P(Mark("after"), R("target")), "host\n\n[l](#after)\n\n<a id=\"after\"></a>target\n" },
+        // A link in a text box to an earlier bookmark of the body is text.
+        { P(Mark("before"), R("target ")) + P(R("host "), Box(P(BookmarkLink("before", R("l"))))), "target\n\nhost\n\nl\n" },
+    };
 
-        Assert.Equal("[see](#bx)\n\nhost\n\nin <a id=\"bx\"></a>box\n", Output(body));
-    }
-
-    [Fact]
-    public void MD_LNK_04_LinkAfterATextBoxToItsBookmarkIsText()
+    [Theory]
+    [MemberData(nameof(TextBoxCases))]
+    public void MD_LNK_04_TextBoxIsReadInBodyOrderForLinksAndBookmarks(string body, string expected)
     {
-        string body = P(R("host "), Box(P(R("in "), Mark("bx"), R("box")))) + P(BookmarkLink("bx", R("see")));
-
-        Assert.Equal("host\n\nin box\n\nsee\n", Output(body));
-    }
-
-    [Fact]
-    public void MD_LNK_04_LinkInATextBoxNamesABookmarkOfTheBodyThatFollows()
-    {
-        string body = P(R("host "), Box(P(BookmarkLink("after", R("l"))))) + P(Mark("after"), R("target"));
-
-        Assert.Equal("host\n\n[l](#after)\n\n<a id=\"after\"></a>target\n", Output(body));
-    }
-
-    [Fact]
-    public void MD_LNK_04_LinkInATextBoxToAnEarlierBookmarkOfTheBodyIsText()
-    {
-        string body = P(Mark("before"), R("target ")) + P(R("host "), Box(P(BookmarkLink("before", R("l")))));
-
-        Assert.Equal("target\n\nhost\n\nl\n", Output(body));
+        Assert.Equal(expected, Output(body));
     }
 
     // ---- Names ----
-
-    [Fact]
-    public void MD_LNK_04_NameWithEntitiesAndNonAsciiCharactersMatchesAndTheFragmentIsPercentEncoded()
-    {
-        // The XML text of the name decodes to a&b|\u00E9 c in the link and in the bookmark.
-        const string Raw = "a&amp;b|\u00E9 c";
-        string link = "<w:p><w:hyperlink w:anchor=\"" + Raw + "\">" + R("go") + "</w:hyperlink></w:p>";
-
-        Assert.Equal("[go](#a%26b%7C%C3%A9%20c)\n\n<a id=\"a&amp;b|\u00E9 c\"></a>t\n", Convert(link + P(Mark(Raw), R("t"))));
-    }
 
     [Fact]
     public void MD_LNK_04_AnchorNameWithAPipeIsAnEntityInATableCellAndPlainOutsideIt()
@@ -266,14 +191,6 @@ public sealed partial class LinkTargetTests
         Assert.Contains("<a id=\"p&#124;q\"></a>b", inCell, StringComparison.Ordinal);
         Assert.DoesNotContain("<a id=\"p|q\">", inCell, StringComparison.Ordinal);
         Assert.Equal("[go](#p%7Cq)\n\na <a id=\"p|q\"></a>b\n", outside);
-    }
-
-    [Fact]
-    public void MD_LNK_04_PercentSignInANameIsAPercentSignInTheAnchorAndPercent25InTheFragment()
-    {
-        string markdown = Convert(P(BookmarkLink("a%20b", R("go"))) + P(R("x "), Mark("a%20b"), R("y")));
-
-        Assert.Equal("[go](#a%2520b)\n\nx <a id=\"a%20b\"></a>y\n", markdown);
     }
 
     [Fact]
