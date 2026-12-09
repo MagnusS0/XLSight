@@ -10,8 +10,6 @@ namespace DocSight.Tests.Markdown;
 
 public sealed class TruncationTests
 {
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     internal static string Notice(long limit) => string.Create(CultureInfo.InvariantCulture, $"> **[DocSight: output truncated at {limit} bytes]**\n");
 
     private static byte[] Fixture(string? body = null) => Docx(
@@ -31,7 +29,7 @@ public sealed class TruncationTests
     internal static void AssertCutAtFlushUnit(string full, long limit, byte[] bytes, DocxMarkdownResult result)
     {
         Assert.True(bytes.Length <= limit, $"limit {limit}: wrote {bytes.Length} bytes");
-        string text = s_strictUtf8.GetString(bytes);
+        string text = StrictUtf8.GetString(bytes);
         Assert.Equal(bytes.Length, result.BytesWritten);
         if (limit >= Encoding.UTF8.GetByteCount(full))
         {
@@ -198,7 +196,7 @@ public sealed class TruncationTests
         {
             (byte[] bytes, DocxMarkdownResult result) = Run(docx, limit, small);
             Assert.True(bytes.Length <= limit);
-            string output = s_strictUtf8.GetString(bytes);
+            string output = StrictUtf8.GetString(bytes);
             if (result.IsTruncated && bytes.Length > 0 && !string.Equals(output, Notice(limit), StringComparison.Ordinal))
             {
                 Assert.EndsWith(Notice(limit), output, StringComparison.Ordinal);

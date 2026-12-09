@@ -14,8 +14,6 @@ namespace DocSight.Tests.Markdown;
 // error comes after the body, when the phase of the part reads the part again.
 public sealed class NotePhaseTests
 {
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     private static string Deep(int levels) => string.Concat(Enumerable.Repeat("<w:customXml>", levels)) + string.Concat(Enumerable.Repeat("</w:customXml>", levels));
 
     private static string ManyNotes(int count, bool endnote = false)
@@ -27,21 +25,6 @@ public sealed class NotePhaseTests
         }
 
         return part.ToString();
-    }
-
-    private static (string Markdown, DocSightException? Error) Run(byte[] docx, DocxLimits? limits = null, long maxOutputBytes = long.MaxValue)
-    {
-        var writer = new ArrayBufferWriter<byte>();
-        using var stream = new MemoryStream(docx);
-        try
-        {
-            DocxMarkdown.Convert(stream, writer, new DocxMarkdownOptions { Limits = limits, MaxOutputBytes = maxOutputBytes });
-            return (s_strictUtf8.GetString(writer.WrittenSpan), null);
-        }
-        catch (DocSightException error)
-        {
-            return (s_strictUtf8.GetString(writer.WrittenSpan), error);
-        }
     }
 
     private static List<ConversionPhase> Phases(byte[] docx, DocxLimits? limits = null, long maxOutputBytes = long.MaxValue)
@@ -104,7 +87,7 @@ public sealed class NotePhaseTests
 
         Assert.Equal(ConversionStatus.Completed, conversion.Pump(writer));
         Assert.Equal(ConversionPhase.Done, conversion.Phase);
-        Assert.Equal("body\n\n[^1]: f\n", s_strictUtf8.GetString(writer.WrittenSpan));
+        Assert.Equal("body\n\n[^1]: f\n", StrictUtf8.GetString(writer.WrittenSpan));
     }
 
     [Fact]
@@ -137,7 +120,7 @@ public sealed class NotePhaseTests
     [Fact]
     public void MD_LIM_06_NoteNestedTooDeepGivesTheBodyAndThenTheLimitError()
     {
-        (string markdown, DocSightException? error) = Run(DocxWithNotes(PT("body") + PT("second"), ThirdNoteTooDeep()));
+        (string markdown, DocSightException? error) = TryConvert(DocxWithNotes(PT("body") + PT("second"), ThirdNoteTooDeep()));
 
         Assert.Equal("body\n\nsecond\n\n[^1]: one\n\n[^2]: two\n\n[^3]: three\n", markdown);
         Assert.NotNull(error);
@@ -156,7 +139,7 @@ public sealed class NotePhaseTests
             Assert.True(conversion.ProbeStopped(endnotes: false));
         }
 
-        (string markdown, DocSightException? error) = Run(docx, limits);
+        (string markdown, DocSightException? error) = TryConvert(docx, Options(limits));
 
         Assert.Equal("body\n", markdown);
         Assert.NotNull(error);
@@ -169,7 +152,7 @@ public sealed class NotePhaseTests
         byte[] docx = DocxWithNotes(PT("body"), NotesXml.Footnotes(string.Concat(Enumerable.Repeat(TextNote(1, "the same note again and again"), 4000))));
         var limits = new DocxLimits { RatioCheckThresholdBytes = 16 * 1024, MaxInflateRatio = 2 };
 
-        (string markdown, DocSightException? error) = Run(docx, limits);
+        (string markdown, DocSightException? error) = TryConvert(docx, Options(limits));
 
         Assert.Equal("body\n", markdown);
         Assert.NotNull(error);
@@ -181,7 +164,7 @@ public sealed class NotePhaseTests
     {
         // The error comes after the last body unit, even when the body is longer than one flush.
         string body = string.Concat(Enumerable.Repeat(PT(new string('x', 200)), 300));
-        (string markdown, DocSightException? error) = Run(DocxWithNotes(body, ThirdNoteTooDeep()), new DocxLimits { OutputFlushBytes = 256 });
+        (string markdown, DocSightException? error) = TryConvert(DocxWithNotes(body, ThirdNoteTooDeep()), Options(new DocxLimits { OutputFlushBytes = 256 }));
 
         Assert.Equal(string.Join("\n\n", Enumerable.Repeat(new string('x', 200), 300)) + "\n\n[^1]: one\n\n[^2]: two\n\n[^3]: three\n", markdown);
         Assert.Equal(DocSightErrorKind.LimitExceeded, error?.Kind);
@@ -208,7 +191,7 @@ public sealed class NotePhaseTests
         byte[] docx = DocxWithNotes(PT("body"), NotesXml.Footnotes(TextNote(1, "f")), NotesXml.Endnotes(Note("1", "<w:p><w:r><w:t>e</w:t></w:r></w:p>" + Deep(300), endnote: true)));
 
         Assert.Equal([ConversionPhase.Footnotes, ConversionPhase.Endnotes], Phases(docx));
-        Assert.Equal(DocSightErrorKind.LimitExceeded, Run(docx).Error?.Kind);
+        Assert.Equal(DocSightErrorKind.LimitExceeded, TryConvert(docx).Error?.Kind);
     }
 
     [Fact]
@@ -227,7 +210,7 @@ public sealed class NotePhaseTests
     {
         // The output is cut inside the body, so the notes phases never run and the limit error is never reached.
         string body = string.Concat(Enumerable.Repeat(PT("a paragraph that is long enough"), 20));
-        (string markdown, DocSightException? error) = Run(DocxWithNotes(body, ThirdNoteTooDeep()), maxOutputBytes: 200);
+        (string markdown, DocSightException? error) = TryConvert(DocxWithNotes(body, ThirdNoteTooDeep()), Options(maxOutputBytes: 200));
 
         Assert.Null(error);
         Assert.StartsWith("a paragraph", markdown, StringComparison.Ordinal);
@@ -245,7 +228,7 @@ public sealed class NotePhaseTests
             .Add("word/footnotes.xml", ThirdNoteTooDeep())
             .ToBytes();
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Equal("body\n", markdown);
         Assert.Equal(DocSightErrorKind.LimitExceeded, error?.Kind);

@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Text;
 using DocSight.Internal.Conversion;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
@@ -15,7 +14,6 @@ namespace DocSight.Tests.Markdown;
 public sealed class NoteInvarianceTests
 {
     private static readonly (string Id, string Target)[] s_links = [("rId1", "https://example.com/a")];
-
 
 
     private static readonly string s_numbering = NumberingXml.Part(NumberingXml.Abstract(0, NumberingXml.Levels()) + NumberingXml.Num(1, 0));
@@ -64,31 +62,16 @@ public sealed class NoteInvarianceTests
 
     private static string Hidden(string text) => P(R(text, "<w:vanish/>"));
 
-    private static (string Markdown, string Ordinals, string Sidecar) Run(byte[] docx, DocxLimits limits)
-    {
-        var log = new BlockLog();
-        using var sidecar = new MemoryStream();
-        var output = new ArrayBufferWriter<byte>();
-        using (var recorder = new DeviationRecorder(sidecar, writeStats: true))
-        using (var input = new MemoryStream(docx))
-        {
-            DocxMarkdown.Convert(input, output, Options(limits, long.MaxValue, log, recorder));
-        }
-
-        string ordinals = string.Join(';', log.Blocks.Select(static b => $"{b.Ordinal}:{b.Kind}:{b.Offset}"));
-        return (Encoding.UTF8.GetString(output.WrittenSpan), ordinals, Encoding.UTF8.GetString(sidecar.ToArray()));
-    }
-
     [Theory]
     [MemberData(nameof(Fixtures))]
     public void MD_ORD_03_InputChunkSizeChangesNeitherTheMarkdownNorTheOrdinalsNorTheSidecarWithNotes(string body, string footnotes, string endnotes)
     {
         byte[] docx = Document(body, footnotes, endnotes);
-        var reference = Run(docx, new DocxLimits());
+        var reference = Observe(docx, new DocxLimits());
 
         foreach (int readSize in new[] { 1, 16, 64, 257 })
         {
-            Assert.Equal(reference, Run(docx, new DocxLimits { LexerReadSize = readSize }));
+            Assert.Equal(reference, Observe(docx, new DocxLimits { LexerReadSize = readSize }));
         }
     }
 
@@ -98,15 +81,15 @@ public sealed class NoteInvarianceTests
     {
         byte[] docx = Document(body, footnotes, endnotes);
         var small = new DocxLimits { ParagraphBufferBytes = 48 };
-        var reference = Run(docx, small);
+        var reference = Observe(docx, small);
 
         foreach (int readSize in new[] { 1, 64 })
         {
-            Assert.Equal(reference, Run(docx, small with { LexerReadSize = readSize }));
+            Assert.Equal(reference, Observe(docx, small with { LexerReadSize = readSize }));
         }
 
         // The pieces change where the text breaks, never the references, the definitions or their order.
-        string normal = Run(docx, new DocxLimits()).Markdown;
+        string normal = Observe(docx, new DocxLimits()).Markdown;
         Assert.Equal(Definitions(normal), Definitions(reference.Markdown));
         Assert.Equal(References(normal), References(reference.Markdown));
     }
@@ -116,7 +99,7 @@ public sealed class NoteInvarianceTests
     public void MD_DOC_06_OutputPumpSizeDoesNotChangeTheOutputWithNotes(string body, string footnotes, string endnotes)
     {
         byte[] docx = Document(body, footnotes, endnotes);
-        string reference = Run(docx, new DocxLimits()).Markdown;
+        string reference = Observe(docx, new DocxLimits()).Markdown;
 
         foreach (int flushBytes in new[] { 1, 7, 64, 1000 })
         {
@@ -137,7 +120,7 @@ public sealed class NoteInvarianceTests
     {
         byte[] docx = Document(body, footnotes, endnotes);
 
-        Assert.Equal(Convert(docx), Run(docx, new DocxLimits()).Markdown);
+        Assert.Equal(Convert(docx), Observe(docx, new DocxLimits()).Markdown);
     }
 
     private static string[] Definitions(string markdown) =>

@@ -12,8 +12,6 @@ namespace DocSight.Tests.Markdown;
 // are special: inside a box, inside a nested box, right after the anchor text that a box wrote, and after a link that a box ended.
 public sealed class TextBoxTruncationTests
 {
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     private static byte[] Document(string body) => Docx(
         body,
         StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")),
@@ -22,7 +20,7 @@ public sealed class TextBoxTruncationTests
     // The prefix of an output without its notice, for a cut that was made.
     private static string Content(byte[] bytes, long limit)
     {
-        string text = s_strictUtf8.GetString(bytes);
+        string text = StrictUtf8.GetString(bytes);
         string notice = Notice(limit);
         return text.EndsWith(notice, StringComparison.Ordinal) ? text[..^notice.Length] : text;
     }

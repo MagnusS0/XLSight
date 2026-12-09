@@ -1,9 +1,8 @@
-using System.Buffers;
-using System.Globalization;
 using System.Text;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
+using static DocSight.Tests.Markdown.TruncationTests;
 using static DocSight.Tests.TestSupport.Md;
 
 namespace DocSight.Tests.Markdown;
@@ -11,8 +10,6 @@ namespace DocSight.Tests.Markdown;
 // MD-DOC-06 for lists: a cut leaves valid Markdown that ends at a flush unit, and a list item is a unit of its own.
 public sealed class ListTruncationTests
 {
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     private static readonly string s_numbering = NumberingXml.Part(
         NumberingXml.Abstract(0, NumberingXml.Levels("bullet"))
         + NumberingXml.Abstract(1, NumberingXml.Level(0) + NumberingXml.Level(1, "lowerRoman", "%2)") + NumberingXml.Level(2, text: "%1.%2.%3"))
@@ -21,8 +18,6 @@ public sealed class ListTruncationTests
         + NumberingXml.Num(3, 1));
 
     private static string Item(int numId, int level, string text) => PWith(NumberingXml.NumPr(numId, level), R(text));
-
-    private static string Notice(long limit) => string.Create(CultureInfo.InvariantCulture, $"> **[DocSight: output truncated at {limit} bytes]**\n");
 
     // Nested items, adjacent lists, a hard break inside an item, an empty item, escaped text, and the blocks that end a list.
     private static string Body() =>
@@ -35,14 +30,6 @@ public sealed class ListTruncationTests
         + Item(2, 0, "Resumes the count")
         + PWith("<w:pStyle w:val=\"Heading1\"/>", R("A heading"))
         + Item(1, 0, "Last item");
-
-    private static (byte[] Bytes, DocxMarkdownResult Result) Run(byte[] docx, long limit, DocxLimits? limits = null)
-    {
-        var writer = new ArrayBufferWriter<byte>();
-        using var stream = new MemoryStream(docx);
-        DocxMarkdownResult result = DocxMarkdown.Convert(stream, writer, Options(limits, limit));
-        return (writer.WrittenSpan.ToArray(), result);
-    }
 
     private static byte[] Document() =>
         Docx(Body(), StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")), numbering: s_numbering);
@@ -66,7 +53,7 @@ public sealed class ListTruncationTests
         {
             (byte[] bytes, DocxMarkdownResult result) = Run(docx, limit);
             Assert.True(bytes.Length <= limit, $"limit {limit}: wrote {bytes.Length} bytes");
-            string text = s_strictUtf8.GetString(bytes);
+            string text = StrictUtf8.GetString(bytes);
             if (!result.IsTruncated)
             {
                 Assert.Equal(full, text);
@@ -102,7 +89,7 @@ public sealed class ListTruncationTests
         {
             (byte[] bytes, DocxMarkdownResult result) = Run(docx, limit, limits);
             Assert.True(bytes.Length <= limit, $"limit {limit}: wrote {bytes.Length} bytes");
-            string text = s_strictUtf8.GetString(bytes);
+            string text = StrictUtf8.GetString(bytes);
             if (!result.IsTruncated)
             {
                 Assert.Equal(full, text);

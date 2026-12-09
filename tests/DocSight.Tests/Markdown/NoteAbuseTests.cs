@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Globalization;
 using System.Text;
 using DocSight.Internal.Package;
@@ -15,23 +14,6 @@ namespace DocSight.Tests.Markdown;
 // bounded, ends with Markdown or with a typed error, never throws any other exception, and every reference it writes has a definition.
 public sealed class NoteAbuseTests
 {
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
-    private static (string Markdown, DocSightException? Error) Run(byte[] docx, DocxLimits? limits = null)
-    {
-        var writer = new ArrayBufferWriter<byte>();
-        using var stream = new MemoryStream(docx);
-        try
-        {
-            DocxMarkdown.Convert(stream, writer, new DocxMarkdownOptions { Limits = limits });
-            return (s_strictUtf8.GetString(writer.WrittenSpan), null);
-        }
-        catch (DocSightException error)
-        {
-            return (s_strictUtf8.GetString(writer.WrittenSpan), error);
-        }
-    }
-
     // Every number that a reference writes is the number of a definition, and no number has two definitions.
     private static void AssertEveryReferenceHasOneDefinition(string markdown)
     {
@@ -91,7 +73,7 @@ public sealed class NoteAbuseTests
     {
         byte[] docx = DocxWithNotes(P([.. Enumerable.Range(0, 100_000).Select(static _ => FootnoteRef(1))]), Footnotes(TextNote(1, "the one note")));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         Assert.Equal(100_000, NoteMarks.References(markdown).Length);
@@ -105,7 +87,7 @@ public sealed class NoteAbuseTests
     {
         byte[] docx = DocxWithNotes(References(1, 100_000, static i => FootnoteRef(i)), Footnotes(Numbered(100_000, Text)));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         // The notes above the cap have no record, so their references are dropped. The notes below it are written with the numbers 1 to 16384.
         Assert.Null(error);
@@ -125,7 +107,7 @@ public sealed class NoteAbuseTests
             Footnotes(Numbered(40_000, static i => "f" + i.ToString(CultureInfo.InvariantCulture))),
             NotesXml.Endnotes(Numbered(40_000, static i => "e" + i.ToString(CultureInfo.InvariantCulture), endnote: true)));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         Assert.Equal(16_384, NoteMarks.Definitions(markdown).Length);
@@ -140,7 +122,7 @@ public sealed class NoteAbuseTests
 
         foreach (string? part in new[] { blank, null })
         {
-            (string markdown, DocSightException? error) = Run(DocxWithNotes(body, part));
+            (string markdown, DocSightException? error) = TryConvert(DocxWithNotes(body, part));
 
             Assert.Null(error);
             Assert.Equal("text\n", markdown);
@@ -159,7 +141,7 @@ public sealed class NoteAbuseTests
         part.Append(TextNote(100_001, "the real note"));
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(100_001)) + References(1, 100_000, static i => FootnoteRef(i)), Footnotes(part.ToString()));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         Assert.Equal("a[^1]\n\n[^1]: the real note\n", markdown);
@@ -204,7 +186,7 @@ public sealed class NoteAbuseTests
         byte[] big = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", content)));
         byte[] small = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", PT(text[..2000]))));
 
-        (string markdown, DocSightException? error) = Run(big);
+        (string markdown, DocSightException? error) = TryConvert(big);
 
         Assert.Null(error);
         Assert.True(markdown.Length > 10 * 1024 * 1024);
@@ -227,7 +209,7 @@ public sealed class NoteAbuseTests
         string hidden = string.Concat(Enumerable.Range(0, 1000).Select(i => P(R(text.Substring(i * 10 * 1024, 10 * 1024), "<w:vanish/>"))));
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", hidden)));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         Assert.Equal("a\n", markdown);
@@ -261,7 +243,7 @@ public sealed class NoteAbuseTests
     {
         byte[] docx = DocxWithNotes(P(R("body"), FootnoteRef(1), FootnoteRef(2)), Footnotes(Numbered(2000, Text)));
 
-        (string markdown, DocSightException? error) = Run(docx, new DocxLimits { MaxMainPartBytes = 16 * 1024 });
+        (string markdown, DocSightException? error) = TryConvert(docx, Options(new DocxLimits { MaxMainPartBytes = 16 * 1024 }));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, error?.Kind);
 
@@ -277,7 +259,7 @@ public sealed class NoteAbuseTests
     {
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", P(R("self "), FootnoteRef(1)))));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         Assert.Equal("a[^1]\n\n[^1]: self [^1]\n", markdown);
@@ -290,7 +272,7 @@ public sealed class NoteAbuseTests
             P(R("a"), FootnoteRef(1)),
             Footnotes(Note("1", P(R("one "), FootnoteRef(2))), Note("2", P(R("two "), FootnoteRef(1)))));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         Assert.Equal("a[^1]\n\n[^1]: one [^2]\n\n[^2]: two [^1]\n", markdown);
@@ -306,7 +288,7 @@ public sealed class NoteAbuseTests
         }
 
         part.Append(TextNote(1001, "end"));
-        (string markdown, DocSightException? error) = Run(DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(part.ToString())));
+        (string markdown, DocSightException? error) = TryConvert(DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(part.ToString())));
 
         Assert.Null(error);
         Assert.Equal(1001, NoteMarks.Definitions(markdown).Length);
@@ -321,7 +303,7 @@ public sealed class NoteAbuseTests
             P(R("a"), FootnoteRef(1, "<w:vanish/>"), FootnoteRef(2)),
             Footnotes(TextNote(1, "one"), Note("2", P(R("two "), FootnoteRef(1)))));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
 
@@ -335,7 +317,7 @@ public sealed class NoteAbuseTests
         string box = Box(P(R("in box "), FootnoteRef(1)));
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", P(R("note "), box))));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         AssertEveryReferenceHasOneDefinition(markdown);
@@ -347,7 +329,7 @@ public sealed class NoteAbuseTests
         string inner = "<w:footnote w:id=\"2\">" + PT("inner") + "</w:footnote>";
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1), FootnoteRef(2)), Footnotes(Note("1", PT("outer") + inner)));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         AssertEveryReferenceHasOneDefinition(markdown);
@@ -370,7 +352,7 @@ public sealed class NoteAbuseTests
             styles: StyleXml.StylesPart(string.Empty),
             numbering: NumberingXml.Part(string.Empty));
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         Assert.Equal("a\n", markdown);
@@ -381,7 +363,7 @@ public sealed class NoteAbuseTests
     {
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1), EndnoteRef(1)), Footnotes(TextNote(1, "f")), endnotesTarget: "footnotes.xml");
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         Assert.Equal("a[^1]\n\n[^1]: f\n", markdown);
@@ -403,7 +385,7 @@ public sealed class NoteAbuseTests
             .Add("word/second.xml", Footnotes(TextNote(1, "second")))
             .ToBytes();
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         Assert.Null(error);
         Assert.Equal("a[^1]\n\n[^1]: first\n", markdown);
@@ -418,7 +400,7 @@ public sealed class NoteAbuseTests
             .Add("word/footnotes.xml", Footnotes(TextNote(1, "second")))
             .ToBytes();
 
-        (string markdown, DocSightException? error) = Run(docx);
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
         if (error is null)
         {

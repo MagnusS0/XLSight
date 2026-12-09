@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using DocSight.Internal.Package;
 using Xunit;
@@ -10,8 +9,6 @@ namespace DocSight.Tests.Markdown;
 public sealed partial class ParagraphBufferTests
 {
     private static readonly DocxLimits s_small = new() { ParagraphBufferBytes = 64 };
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex WordPattern();
 
@@ -61,7 +58,7 @@ public sealed partial class ParagraphBufferTests
         string markdown = ConvertSmall(PT(text));
 
         Assert.Equal(text + "\n", markdown);
-        _ = s_strictUtf8.GetBytes(markdown);
+        _ = StrictUtf8.GetBytes(markdown);
     }
 
     [Fact]

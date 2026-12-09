@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
@@ -102,6 +103,34 @@ internal static class Md
         return DocxMarkdown.ConvertToString(stream, options);
     }
 
+    /// <summary>A UTF-8 encoding that throws on invalid bytes, so that output cut inside a character fails the test.</summary>
+    public static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>Converts a document with the given limits and output cap, and decodes the output with <see cref="StrictUtf8"/>.</summary>
+    public static string ConvertStrict(byte[] docx, DocxLimits? limits, long maxOutputBytes = long.MaxValue)
+    {
+        var writer = new ArrayBufferWriter<byte>();
+        using var stream = new MemoryStream(docx);
+        DocxMarkdown.Convert(stream, writer, Options(limits, maxOutputBytes));
+        return StrictUtf8.GetString(writer.WrittenSpan);
+    }
+
+    /// <summary>Converts a document and returns the output written before a <see cref="DocSightException"/>, and the exception.</summary>
+    public static (string Markdown, DocSightException? Error) TryConvert(byte[] docx, DocxMarkdownOptions? options = null)
+    {
+        var writer = new ArrayBufferWriter<byte>();
+        using var stream = new MemoryStream(docx);
+        try
+        {
+            DocxMarkdown.Convert(stream, writer, options);
+            return (StrictUtf8.GetString(writer.WrittenSpan), null);
+        }
+        catch (DocSightException error)
+        {
+            return (StrictUtf8.GetString(writer.WrittenSpan), error);
+        }
+    }
+
     /// <summary>The bytes that one conversion allocates on the calling thread. The output is discarded.</summary>
     public static long Allocated(byte[] docx)
     {
@@ -152,6 +181,25 @@ internal static class Md
     /// <summary>Converts a body with a recorder that writes the <c>stats</c> line.</summary>
     public static (string Markdown, string[] Sidecar) ConvertWithStats(string body, string? styles = null, string? numbering = null) =>
         ConvertWithStats(Docx(body, styles, numbering: numbering));
+
+    /// <summary>
+    /// Converts a document with a block observer and a recorder that writes the <c>stats</c> line. Returns the Markdown, the reported
+    /// blocks as <c>ordinal:kind:offset</c> entries, and the sidecar text, so that two conversions can be compared as one value.
+    /// </summary>
+    public static (string Markdown, string Ordinals, string Sidecar) Observe(byte[] docx, DocxLimits limits, long maxOutputBytes = long.MaxValue)
+    {
+        var log = new BlockLog();
+        using var sidecar = new MemoryStream();
+        var output = new ArrayBufferWriter<byte>();
+        using (var recorder = new DeviationRecorder(sidecar, writeStats: true))
+        using (var input = new MemoryStream(docx))
+        {
+            DocxMarkdown.Convert(input, output, Options(limits, maxOutputBytes, log, recorder));
+        }
+
+        string ordinals = string.Join(';', log.Blocks.Select(static b => $"{b.Ordinal}:{b.Kind}:{b.Offset}"));
+        return (Encoding.UTF8.GetString(output.WrittenSpan), ordinals, Encoding.UTF8.GetString(sidecar.ToArray()));
+    }
 
     /// <summary>Collects the blocks that a conversion reports.</summary>
     public sealed class BlockLog : IBlockObserver

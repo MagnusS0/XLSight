@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Globalization;
 using System.Text;
 using DocSight.Internal.Package;
@@ -16,8 +15,6 @@ namespace DocSight.Tests.Markdown;
 //   (c) the output has no raw HTML from document text and no accidental image or entity.
 public sealed class BufferBoundaryFuzzTests
 {
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     private static readonly string s_relationships = HyperlinkRelationships(("rId1", "https://example.com/a"), ("rId2", "docs/read.docx"));
 
     // The alphabet has no '*', '~', '(' or ')': the first two are the emphasis markers that the converter writes itself,
@@ -98,14 +95,6 @@ public sealed class BufferBoundaryFuzzTests
     private static byte[] Package(string body) =>
         Docx(body, StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")), relationships: s_relationships, numbering: NumberingXml.BulletAndDecimal());
 
-    private static string Convert(byte[] docx, DocxLimits? limits, long maxBytes = long.MaxValue)
-    {
-        var writer = new ArrayBufferWriter<byte>();
-        using var stream = new MemoryStream(docx);
-        DocxMarkdown.Convert(stream, writer, Options(limits, maxBytes));
-        return s_strictUtf8.GetString(writer.WrittenSpan);
-    }
-
     private static DocxLimits TinyPieces(Random random) =>
         new() { ParagraphBufferBytes = random.Next(16, 120), ParagraphBufferItems = random.Next(InlineItemsMinimum, 30) };
 
@@ -118,8 +107,8 @@ public sealed class BufferBoundaryFuzzTests
         byte[] docx = Package(Body(seed, tables: false));
         DocxLimits tiny = TinyPieces(new Random(seed + 7));
 
-        string whole = Convert(docx, new DocxLimits());
-        string pieces = Convert(docx, tiny);
+        string whole = ConvertStrict(docx, new DocxLimits());
+        string pieces = ConvertStrict(docx, tiny);
 
         AssertNoRawHtml(whole);
         AssertNoRawHtml(pieces);
@@ -134,7 +123,7 @@ public sealed class BufferBoundaryFuzzTests
         var random = new Random(seed + 13);
         DocxLimits tiny = TinyPieces(random) with { TableBufferRows = random.Next(2, 6), TableBufferBytes = random.Next(256, 2000) };
 
-        string markdown = Convert(docx, tiny);
+        string markdown = ConvertStrict(docx, tiny);
 
         AssertNoRawHtml(markdown);
     }
@@ -146,12 +135,12 @@ public sealed class BufferBoundaryFuzzTests
         byte[] docx = Package(Body(seed));
         var random = new Random(seed + 29);
         DocxLimits tiny = TinyPieces(random);
-        string full = Convert(docx, tiny);
+        string full = ConvertStrict(docx, tiny);
 
         for (int i = 0; i < 6; i++)
         {
             long limit = random.NextInt64(0, full.Length + 80);
-            string cut = Convert(docx, tiny, limit);
+            string cut = ConvertStrict(docx, tiny, limit);
 
             Assert.True(Encoding.UTF8.GetByteCount(cut) <= limit);
             AssertNoRawHtml(cut);
@@ -164,7 +153,7 @@ public sealed class BufferBoundaryFuzzTests
     {
         byte[] docx = Docx(PT(new string('a', 40) + "&amp; x"));
 
-        string markdown = Convert(docx, new DocxLimits { ParagraphBufferBytes = 42 });
+        string markdown = ConvertStrict(docx, new DocxLimits { ParagraphBufferBytes = 42 });
 
         Assert.Equal(new string('a', 40) + "&amp;amp; x\n", markdown);
     }
@@ -175,7 +164,7 @@ public sealed class BufferBoundaryFuzzTests
         string link = Link("rId1", R("one two three four five six seven eight nine ten"));
         byte[] docx = Docx(P(R("start "), link, R(" after")), relationships: s_relationships);
 
-        string pieces = Convert(docx, new DocxLimits { ParagraphBufferBytes = 20 });
+        string pieces = ConvertStrict(docx, new DocxLimits { ParagraphBufferBytes = 20 });
 
         Assert.Equal("start one two three four five six seven eight nine ten after", PlainText(pieces));
         Assert.EndsWith("](https://example.com/a) after\n", pieces, StringComparison.Ordinal);
@@ -187,7 +176,7 @@ public sealed class BufferBoundaryFuzzTests
     {
         byte[] docx = Docx(P(R("abcdefghijklmnopqrst "), Link("rId1", R("link text"))), relationships: s_relationships);
 
-        string markdown = Convert(docx, new DocxLimits { ParagraphBufferBytes = 20 });
+        string markdown = ConvertStrict(docx, new DocxLimits { ParagraphBufferBytes = 20 });
 
         Assert.Equal("abcdefghijklmnopqrst link text", PlainText(markdown));
     }
@@ -197,7 +186,7 @@ public sealed class BufferBoundaryFuzzTests
     {
         byte[] docx = Docx(P(R("before_"), Link("rId1", R("  " + new string('w', 40)))), relationships: s_relationships);
 
-        string pieces = Convert(docx, new DocxLimits { ParagraphBufferBytes = 28 });
+        string pieces = ConvertStrict(docx, new DocxLimits { ParagraphBufferBytes = 28 });
 
         Assert.Equal("before_ " + new string('w', 40), PlainText(pieces));
     }
@@ -207,7 +196,7 @@ public sealed class BufferBoundaryFuzzTests
     {
         string body = P(string.Concat(Enumerable.Repeat("<w:r><w:br/></w:r>", 4095)), R(string.Concat(Enumerable.Repeat("a b ", 30000))));
 
-        string markdown = Convert(Docx(body), new DocxLimits());
+        string markdown = ConvertStrict(Docx(body), new DocxLimits());
 
         Assert.Equal(30000, markdown.Count(static c => c == 'b'));
     }
@@ -217,7 +206,7 @@ public sealed class BufferBoundaryFuzzTests
     {
         string body = PT(new string('a', 65535) + "<img src=x onerror=alert(1)>");
 
-        string markdown = Convert(Docx(body), new DocxLimits());
+        string markdown = ConvertStrict(Docx(body), new DocxLimits());
 
         AssertNoRawHtml(markdown);
         Assert.Contains("\\<img", markdown, StringComparison.Ordinal);
@@ -228,7 +217,7 @@ public sealed class BufferBoundaryFuzzTests
     {
         string body = PT(new string('a', 65535) + "&lt;b&gt;");
 
-        string markdown = Convert(Docx(body), new DocxLimits());
+        string markdown = ConvertStrict(Docx(body), new DocxLimits());
 
         AssertNoRawHtml(markdown);
         Assert.Equal(new string('a', 65535) + "&amp;lt;b&amp;gt;\n", markdown);
@@ -240,7 +229,7 @@ public sealed class BufferBoundaryFuzzTests
         string body = P(R(new string('a', 40) + "!"), Link("rId1", R("link")));
         var tiny = new DocxLimits { ParagraphBufferBytes = 41 };
 
-        string markdown = Convert(Docx(body, relationships: s_relationships), tiny);
+        string markdown = ConvertStrict(Docx(body, relationships: s_relationships), tiny);
 
         AssertNoRawHtml(markdown);
     }

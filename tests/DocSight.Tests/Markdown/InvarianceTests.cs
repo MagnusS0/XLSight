@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Text;
 using DocSight.Internal.Conversion;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
@@ -144,20 +143,8 @@ public sealed class InvarianceTests
         Table(3, Tr(Cell("a"), s_bigCell, Cell("wide", Span(2))), Tr(Cell("m", VMergeRestart), Cell("c"), Cell("d")), Tr(Cell("n", VMergeContinue), Cell("e"), Cell("f"))),
     };
 
-    private static (string Markdown, string Ordinals, string Sidecar) Run(string body, DocxLimits limits, long maxBytes = long.MaxValue)
-    {
-        var log = new BlockLog();
-        using var sidecar = new MemoryStream();
-        var output = new ArrayBufferWriter<byte>();
-        using (var recorder = new DeviationRecorder(sidecar, writeStats: true))
-        using (var input = new MemoryStream(Docx(body, s_styles, relationships: s_relationships, numbering: s_numbering)))
-        {
-            DocxMarkdown.Convert(input, output, Options(limits, maxBytes, log, recorder));
-        }
-
-        string ordinals = string.Join(';', log.Blocks.Select(static b => $"{b.Ordinal}:{b.Kind}:{b.Offset}"));
-        return (Encoding.UTF8.GetString(output.WrittenSpan), ordinals, Encoding.UTF8.GetString(sidecar.ToArray()));
-    }
+    private static (string Markdown, string Ordinals, string Sidecar) Run(string body, DocxLimits limits) =>
+        Observe(Docx(body, s_styles, relationships: s_relationships, numbering: s_numbering), limits);
 
     [Theory]
     [MemberData(nameof(Fixtures))]

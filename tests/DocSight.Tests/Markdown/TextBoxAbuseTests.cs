@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -13,8 +12,6 @@ namespace DocSight.Tests.Markdown;
 // the whole converter. A conversion stays bounded, ends with Markdown or with a typed error, and never throws any other exception.
 public sealed class TextBoxAbuseTests
 {
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     private static string Nested(int levels)
     {
         string inner = PT("core");
@@ -32,27 +29,12 @@ public sealed class TextBoxAbuseTests
 
     private static string VmlPict(string blocks) => $"<w:pict><v:shape><v:textbox><w:txbxContent>{blocks}</w:txbxContent></v:textbox></v:shape></w:pict>";
 
-    private static (string Markdown, long Bytes, DocSightException? Error) Run(byte[] docx)
-    {
-        var writer = new ArrayBufferWriter<byte>();
-        using var stream = new MemoryStream(docx);
-        try
-        {
-            DocxMarkdown.Convert(stream, writer);
-            return (s_strictUtf8.GetString(writer.WrittenSpan), writer.WrittenCount, null);
-        }
-        catch (DocSightException error)
-        {
-            return (s_strictUtf8.GetString(writer.WrittenSpan), writer.WrittenCount, error);
-        }
-    }
-
     // ---- Nesting ----
 
     [Fact]
     public void MD_LIM_05_BoxesNestedEightDeepConvertWithEveryAnchorInOrder()
     {
-        (string markdown, _, DocSightException? error) = Run(Docx(Nested(8)));
+        (string markdown, DocSightException? error) = TryConvert(Docx(Nested(8)));
 
         Assert.Null(error);
         Assert.Equal("t7\n\nt6\n\nt5\n\nt4\n\nt3\n\nt2\n\nt1\n\nt0\n\ncore\n", markdown);
@@ -63,7 +45,7 @@ public sealed class TextBoxAbuseTests
     [InlineData(40)]
     public void MD_LIM_05_BoxesNestedMoreThanEightDeepGiveALimitErrorAfterValidMarkdown(int levels)
     {
-        (string markdown, _, DocSightException? error) = Run(Docx(Nested(levels)));
+        (string markdown, DocSightException? error) = TryConvert(Docx(Nested(levels)));
 
         Assert.NotNull(error);
         Assert.Equal(DocSightErrorKind.LimitExceeded, error.Kind);
@@ -78,7 +60,7 @@ public sealed class TextBoxAbuseTests
     {
         // The anchor text of the eight open boxes waits in the stash, and the ninth box's anchor is in the paragraph buffer. All of them
         // are paragraphs that are still open when the error comes, and an open paragraph is never written.
-        (string markdown, _, DocSightException? error) = Run(Docx(PT("closed") + Nested(9)));
+        (string markdown, DocSightException? error) = TryConvert(Docx(PT("closed") + Nested(9)));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, error?.Kind);
         Assert.Equal("closed\n", markdown);
@@ -96,7 +78,7 @@ public sealed class TextBoxAbuseTests
             body.Append(P(R("a" + n), Box(PT("b" + n)), R("c" + n)));
         }
 
-        (string markdown, _, DocSightException? error) = Run(Docx(body.ToString()));
+        (string markdown, DocSightException? error) = TryConvert(Docx(body.ToString()));
 
         Assert.Null(error);
         Assert.StartsWith("a0\n\nb0\n\nc0\n\na1\n\nb1\n\nc1\n", markdown, StringComparison.Ordinal);
@@ -115,7 +97,7 @@ public sealed class TextBoxAbuseTests
 
         body.Append(R("tail") + "</w:p>");
 
-        (string markdown, _, DocSightException? error) = Run(Docx(body.ToString()));
+        (string markdown, DocSightException? error) = TryConvert(Docx(body.ToString()));
 
         Assert.Null(error);
         Assert.StartsWith("lead\n\nb0\n\nb1\n\nb2\n", markdown, StringComparison.Ordinal);
@@ -161,14 +143,14 @@ public sealed class TextBoxAbuseTests
         // Every cut from before the box to inside the second paragraph of the box: the reader closes what is open, and the output is whole blocks.
         for (int length = full.IndexOf("<w:p>", StringComparison.Ordinal); length <= cut; length++)
         {
-            (string markdown, _, DocSightException? error) = Run(Docx("", documentXml: full[..length]));
+            (string markdown, DocSightException? error) = TryConvert(Docx("", documentXml: full[..length]));
 
             Assert.Null(error);
             Assert.True(markdown.Length == 0 || (markdown.EndsWith('\n') && !markdown.EndsWith("\n\n", StringComparison.Ordinal)), $"cut {length}");
             Assert.StartsWith(markdown.TrimEnd('\n'), "before\n\nfirst\n\nsecond words here", StringComparison.Ordinal);
         }
 
-        Assert.Equal("before\n\nfirst\n\nsec\n", Run(Docx("", documentXml: full[..cut])).Markdown);
+        Assert.Equal("before\n\nfirst\n\nsec\n", TryConvert(Docx("", documentXml: full[..cut])).Markdown);
     }
 
     [Fact]
@@ -177,7 +159,7 @@ public sealed class TextBoxAbuseTests
         string body = P(R("before "), Box(PT("inside")), R("after"));
         string broken = DocumentXml(body).Replace("</w:txbxContent>", string.Empty, StringComparison.Ordinal);
 
-        (string markdown, _, DocSightException? error) = Run(Docx("", documentXml: broken));
+        (string markdown, DocSightException? error) = TryConvert(Docx("", documentXml: broken));
 
         Assert.Null(error);
         Assert.Equal("before\n\ninside\n\nafter\n", markdown);

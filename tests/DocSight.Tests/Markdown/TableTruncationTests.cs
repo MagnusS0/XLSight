@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using DocSight.Internal.Package;
 using Xunit;
+using static DocSight.Tests.Markdown.TruncationTests;
 using static DocSight.Tests.TestSupport.Md;
 using static DocSight.Tests.TestSupport.Tbl;
 
@@ -10,10 +11,6 @@ namespace DocSight.Tests.Markdown;
 
 public sealed class TableTruncationTests
 {
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
-    private static string Notice(long limit) => string.Create(CultureInfo.InvariantCulture, $"> **[DocSight: output truncated at {limit} bytes]**\n");
-
     private static string BigCell(string label, int paragraphs) =>
         Tc(string.Concat(Enumerable.Range(0, paragraphs).Select(i => PT(label + " " + i.ToString(CultureInfo.InvariantCulture) + " " + new string('x', 40)))));
 
@@ -27,14 +24,6 @@ public sealed class TableTruncationTests
         + PT("after");
 
     private static readonly DocxLimits s_small = new() { TableBufferRows = 3, TableBufferBytes = 400 };
-
-    private static (byte[] Bytes, DocxMarkdownResult Result) Run(byte[] docx, long limit, DocxLimits limits)
-    {
-        var writer = new ArrayBufferWriter<byte>();
-        using var stream = new MemoryStream(docx);
-        DocxMarkdownResult result = DocxMarkdown.Convert(stream, writer, Options(limits, limit));
-        return (writer.WrittenSpan.ToArray(), result);
-    }
 
     private static void AssertTableLinesAreWhole(string content)
     {
@@ -66,7 +55,7 @@ public sealed class TableTruncationTests
         {
             (byte[] bytes, DocxMarkdownResult result) = Run(docx, limit, s_small);
             Assert.True(bytes.Length <= limit, $"limit {limit}: wrote {bytes.Length} bytes");
-            string text = s_strictUtf8.GetString(bytes);
+            string text = StrictUtf8.GetString(bytes);
             if (!result.IsTruncated)
             {
                 Assert.Equal(full, text);
@@ -136,7 +125,7 @@ public sealed class TableTruncationTests
         DocSightException exception = Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(stream, writer, Options(s_small)));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, exception.Kind);
-        string text = s_strictUtf8.GetString(writer.WrittenSpan);
+        string text = StrictUtf8.GetString(writer.WrittenSpan);
         Assert.StartsWith("before\n\n|", text, StringComparison.Ordinal);
         Assert.Contains("big 0 ", text, StringComparison.Ordinal);
         Assert.EndsWith(" |\n", text, StringComparison.Ordinal);

@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Globalization;
 using System.Text;
 using DocSight.Internal.Package;
@@ -12,8 +11,6 @@ namespace DocSight.Tests.Markdown;
 // Random tables with every kind of structure, converted with tiny table buffers so that all overflow paths run.
 public sealed class TableFuzzTests
 {
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
     private static readonly string s_styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1"));
 
     private static readonly string[] s_words = ["alpha", "beta", "a|b", "1.", "# not", "x_y", "**", "[l]", "2024-01-02", "42", "yes", "·é", "<br>", "&amp;"];
@@ -119,13 +116,8 @@ public sealed class TableFuzzTests
         }
     }
 
-    private static string Convert(string body, DocxLimits limits, long maxBytes = long.MaxValue)
-    {
-        var writer = new ArrayBufferWriter<byte>();
-        using var stream = new MemoryStream(Docx(body, s_styles, numbering: NumberingXml.BulletAndDecimal()));
-        DocxMarkdown.Convert(stream, writer, Options(limits, maxBytes));
-        return s_strictUtf8.GetString(writer.WrittenSpan);
-    }
+    private static string Convert(string body, DocxLimits limits, long maxBytes = long.MaxValue) =>
+        ConvertStrict(Docx(body, s_styles, numbering: NumberingXml.BulletAndDecimal()), limits, maxBytes);
 
     [Theory]
     [MemberData(nameof(Seeds))]

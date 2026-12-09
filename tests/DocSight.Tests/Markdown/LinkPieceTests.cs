@@ -14,7 +14,7 @@ public sealed partial class LinkPieceTests
 {
     private const string Url = "https://example.com/very/long/link";
     private static readonly DocxLimits s_small = new() { ParagraphBufferBytes = 64 };
-    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly string s_relationships = HyperlinkRelationships(("rId1", Url), ("rId2", "https://example.com/second"));
 
     [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
@@ -29,13 +29,7 @@ public sealed partial class LinkPieceTests
         PT("intro text") + P(R("before "), Link("rId1", R(Numbered("one", 30)), R(" bold part", "<w:b/>"), R(" " + Numbered("two", 20))), R(" after")) + PT("middle") + P(Link("rId2", R(Numbered("link", 40)))) + PT("outro"),
         relationships: s_relationships);
 
-    private static string Convert(byte[] docx, long maxBytes = long.MaxValue)
-    {
-        var writer = new ArrayBufferWriter<byte>();
-        using var stream = new MemoryStream(docx);
-        DocxMarkdown.Convert(stream, writer, Options(s_small, maxBytes));
-        return s_strictUtf8.GetString(writer.WrittenSpan);
-    }
+    private static string Convert(byte[] docx, long maxBytes = long.MaxValue) => ConvertStrict(docx, s_small, maxBytes);
 
     [Fact]
     public void MD_LIM_02_LinkLargerThanTheBufferIsWrittenAsSeveralCompleteLinksToTheSameDestination()

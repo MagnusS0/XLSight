@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using DocSight.Internal.Markdown;
 using Xunit;
+using static DocSight.Tests.Markdown.TruncationTests;
 
 namespace DocSight.Tests.Markdown;
 
@@ -12,8 +13,6 @@ public sealed class OutputGateClosingTests
     private static readonly byte[] s_tildes = "~~~\n"u8.ToArray();
 
     private static readonly string s_pad = new('x', 50);
-
-    private static string Notice(long limit) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"> **[DocSight: output truncated at {limit} bytes]**\n");
 
     private static (string Output, OutputGate Gate) Run(long maxBytes, Action<OutputGate> script, bool closeOpenConstructs = false)
     {
