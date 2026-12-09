@@ -11,7 +11,10 @@ namespace DocSight.Tests.Markdown;
 // The enter and leave sequences of a story (section 2.3 of the M2a design), reached through a text box in a drawing.
 public sealed class StoryMechanicsTests
 {
+    private const string Heading = "<w:outlineLvl w:val=\"0\"/>";
+
     private static readonly string s_numbering = BulletAndDecimal();
+    private static readonly string s_longText = string.Join(' ', Enumerable.Repeat("word", 1200));
 
     private static string Item(int numId, string text, params string[] more) => PWith(NumPr(numId, 0), R(text), string.Concat(more));
 
@@ -19,115 +22,80 @@ public sealed class StoryMechanicsTests
 
     // ---- Anchor paragraph ----
 
-    [Fact]
-    public void Story_InAParagraph_WritesTheAnchorTextBeforeTheStoryAndTheRestAfterIt()
+    public static TheoryData<string, string?, string> AnchorCases => new()
     {
-        string markdown = Output(P(R("before"), Box(PT("inside")), R("after")));
+        // A story in a paragraph writes the anchor text before the story and the rest after it.
+        { P(R("before"), Box(PT("inside")), R("after")), null, "before\n\ninside\n\nafter\n" },
+        // A story that writes nothing does not split the anchor paragraph.
+        { P(R("before "), Box("<w:p/>"), R("after")), null, "before after\n" },
+        // A story after an anchor with only white space writes no block for the anchor.
+        { P(R("  "), Box(PT("inside")), R("after")), null, "inside\n\nafter\n" },
+        // A story restores the anchor state for later text: the emphasis and the link of the anchor text are the anchor's own after the story.
+        { P(R("bold ", "<w:b/>"), Box(PT("inside")), R("plain")), null, "**bold**\n\ninside\n\nplain\n" },
+        // A story inside the result of a hyperlink field ends the link at the split.
+        {
+            P(FldBegin, FldInstr("HYPERLINK \"https://example.com/\""), FldSeparate, R("link"), Box(PT("inside")), R(" tail"), FldEnd, R(" after")),
+            null,
+            "[link](https://example.com/)\n\ninside\n\ntail after\n"
+        },
+        // Two stories in one paragraph give the text between them its own block.
+        { P(R("one"), Box(PT("first")), R("two"), Box(PT("second")), R("three")), null, "one\n\nfirst\n\ntwo\n\nsecond\n\nthree\n" },
+        // A story in a heading gives the heading to the first piece that starts a block: the text before the story ...
+        { PWith(Heading, R("Head"), Box(PT("inside")), R("tail")), null, "# Head\n\ninside\n\ntail\n" },
+        // ... or the text after it.
+        { PWith(Heading, Box(PT("inside")), R("Title")), null, "inside\n\n# Title\n" },
+        // A story in a list item gives the marker to the first piece that starts a block: the text before the story ...
+        { Item(2, "item", Box(PT("in")), R("rest")), s_numbering, "1. item\n\nin\n\nrest\n" },
+        // ... or the text after it.
+        { PWith(NumPr(1, 0), Box(PT("in")), R("text")), s_numbering, "in\n\n- text\n" },
+        // A story in a list item with only white space writes no bare marker and steps the counter.
+        { PWith(NumPr(2, 0), R(" "), Box(PT("in"))) + Item(2, "next"), s_numbering, "in\n\n2. next\n" },
+        // Without a story, three items are one list ...
+        { Item(2, "a") + Item(2, "b") + Item(2, "c"), s_numbering, "1. a\n2. b\n3. c\n" },
+        // ... and a story with a list of its own does not continue the list around it. The counters go on, because the numbering is
+        // shared, and the delimiter alternates, so the Markdown lists are three lists (MD-LST-09).
+        { Item(2, "a") + P(Box(Item(2, "b"))) + Item(2, "c"), s_numbering, "1. a\n\n2) b\n\n3. c\n" },
+    };
 
-        Assert.Equal("before\n\ninside\n\nafter\n", markdown);
+    [Theory]
+    [MemberData(nameof(AnchorCases))]
+    public void Story_InAnAnchorParagraph_SplitsTheAnchorIntoPiecesAroundTheStoryBlocks(string body, string? numbering, string expected)
+    {
+        Assert.Equal(expected, Output(body, numbering));
     }
 
-    [Fact]
-    public void Story_ThatWritesNothing_DoesNotSplitTheAnchorParagraph()
+    public static TheoryData<string, string?, string> StoryContentCases => new()
     {
-        string markdown = Output(P(R("before "), Box("<w:p/>"), R("after")));
+        // A story ending with a chain of held paragraphs writes the chain before the anchor is restored.
+        { PWith(NumPr(1, 0), R("item"), Box(Held("held")), R("rest")), s_numbering, "- item\n\nheld\n\nrest\n" },
+        // A story with held paragraphs before the anchor keeps the anchor paragraph whole: the chain before the anchor is merged into
+        // the anchor paragraph, which is written when the story starts.
+        { Held("held ") + P(R("anchor"), Box(PT("inside")), R("tail")), null, "held anchor\n\ninside\n\ntail\n" },
+        // A story inside a story writes the outer anchor first.
+        { P(R("outer"), Box(P(R("mid"), Box(PT("inner")), R("tail"))), R("end")), null, "outer\n\nmid\n\ninner\n\ntail\n\nend\n" },
+        // After more anchor text than the stash holds, the anchor is written at the start. The split happens whether or not the story
+        // writes anything: with an empty box ...
+        { P(R(s_longText), Box("<w:p/>"), R("tail")), null, s_longText + "\n\ntail\n" },
+        // ... and with a box.
+        { P(R(s_longText), Box(PT("inside")), R("tail")), null, s_longText + "\n\ninside\n\ntail\n" },
+        // A story with a hidden anchor run is dropped with its text.
+        { P(R("keep "), HiddenBox(PT("secret")), R("more")), null, "keep more\n" },
+        // A story that is not shown steps no list counter.
+        { Item(2, "a") + P(HiddenBox(Item(2, "b"))) + Item(2, "c"), s_numbering, "1. a\n2. c\n" },
+        // A story in a field instruction is shown and leaves the instruction open.
+        { P(FldBegin, "<w:r><w:instrText xml:space=\"preserve\"> X </w:instrText></w:r>", Box(PT("inside")), FldSeparate, R("result"), FldEnd), null, "inside\n\nresult\n" },
+        // A story with an unterminated field in it does not hide the anchor text.
+        { P(R("before "), Box(P(FldBegin, FldInstr("X"), R("never"))), R("after")), null, "before after\n" },
+    };
 
-        Assert.Equal("before after\n", markdown);
+    [Theory]
+    [MemberData(nameof(StoryContentCases))]
+    public void Story_WithHeldNestedHiddenOrFieldContent_KeepsTheAnchorAndTheStoryInOrder(string body, string? numbering, string expected)
+    {
+        Assert.Equal(expected, Output(body, numbering));
     }
 
-    [Fact]
-    public void Story_AfterAnAnchorWithOnlyWhiteSpace_WritesNoBlockForTheAnchor()
-    {
-        string markdown = Output(P(R("  "), Box(PT("inside")), R("after")));
-
-        Assert.Equal("inside\n\nafter\n", markdown);
-    }
-
-    [Fact]
-    public void Story_InAParagraph_RestoresTheAnchorStateForLaterText()
-    {
-        // The emphasis and the link of the anchor text are the anchor's own after the story.
-        string markdown = Output(P(R("bold ", "<w:b/>"), Box(PT("inside")), R("plain")));
-
-        Assert.Equal("**bold**\n\ninside\n\nplain\n", markdown);
-    }
-
-    [Fact]
-    public void Story_InsideTheResultOfAHyperlinkField_EndsTheLinkAtTheSplit()
-    {
-        string body = P(FldBegin, FldInstr("HYPERLINK \"https://example.com/\""), FldSeparate, R("link"), Box(PT("inside")), R(" tail"), FldEnd, R(" after"));
-
-        string markdown = Output(body);
-
-        Assert.Equal("[link](https://example.com/)\n\ninside\n\ntail after\n", markdown);
-    }
-
-    [Fact]
-    public void Story_TwoStoriesInOneParagraph_GiveTheTextBetweenThemItsOwnBlock()
-    {
-        string markdown = Output(P(R("one"), Box(PT("first")), R("two"), Box(PT("second")), R("three")));
-
-        Assert.Equal("one\n\nfirst\n\ntwo\n\nsecond\n\nthree\n", markdown);
-    }
-
-    // ---- Kind of the anchor paragraph ----
-
-    [Fact]
-    public void Story_InAHeading_GivesTheHeadingToTheFirstPieceThatStartsABlock()
-    {
-        const string Heading = "<w:outlineLvl w:val=\"0\"/>";
-
-        Assert.Equal("# Head\n\ninside\n\ntail\n", Output(PWith(Heading, R("Head"), Box(PT("inside")), R("tail"))));
-        Assert.Equal("inside\n\n# Title\n", Output(PWith(Heading, Box(PT("inside")), R("Title"))));
-    }
-
-    [Fact]
-    public void Story_InAListItem_GivesTheMarkerToTheFirstPieceThatStartsABlock()
-    {
-        Assert.Equal("1. item\n\nin\n\nrest\n", Output(Item(2, "item", Box(PT("in")), R("rest")), s_numbering));
-        Assert.Equal("in\n\n- text\n", Output(PWith(NumPr(1, 0), Box(PT("in")), R("text")), s_numbering));
-    }
-
-    [Fact]
-    public void Story_InAListItemWithOnlyWhiteSpace_WritesNoBareMarkerAndStepsTheCounter()
-    {
-        string body = PWith(NumPr(2, 0), R(" "), Box(PT("in"))) + Item(2, "next");
-
-        string markdown = Output(body, s_numbering);
-
-        Assert.Equal("in\n\n2. next\n", markdown);
-    }
-
-    [Fact]
-    public void Story_WithAListOfItsOwn_DoesNotContinueTheListAroundIt()
-    {
-        string joined = Output(Item(2, "a") + Item(2, "b") + Item(2, "c"), s_numbering);
-        string split = Output(Item(2, "a") + P(Box(Item(2, "b"))) + Item(2, "c"), s_numbering);
-
-        Assert.Equal("1. a\n2. b\n3. c\n", joined);
-
-        // The counters go on, because the numbering is shared, and the delimiter alternates, so the Markdown lists are three lists (MD-LST-09).
-        Assert.Equal("1. a\n\n2) b\n\n3. c\n", split);
-    }
-
-    // ---- Held paragraphs, tables ----
-
-    [Fact]
-    public void Story_EndingWithAChainOfHeldParagraphs_WritesTheChainBeforeTheAnchorIsRestored()
-    {
-        string markdown = Output(PWith(NumPr(1, 0), R("item"), Box(Held("held")), R("rest")), s_numbering);
-
-        Assert.Equal("- item\n\nheld\n\nrest\n", markdown);
-    }
-
-    [Fact]
-    public void Story_WithHeldParagraphsBeforeTheAnchor_KeepsTheAnchorParagraphWhole()
-    {
-        // The chain before the anchor is merged into the anchor paragraph, which is written when the story starts.
-        string markdown = Output(Held("held ") + P(R("anchor"), Box(PT("inside")), R("tail")));
-
-        Assert.Equal("held anchor\n\ninside\n\ntail\n", markdown);
-    }
+    // ---- Tables ----
 
     [Fact]
     public void Story_InATableCell_AddsBlocksToTheCell()
@@ -152,14 +120,6 @@ public sealed class StoryMechanicsTests
     }
 
     // ---- Nesting ----
-
-    [Fact]
-    public void Story_InsideAStory_WritesTheOuterAnchorFirst()
-    {
-        string markdown = Output(P(R("outer"), Box(P(R("mid"), Box(PT("inner")), R("tail"))), R("end")));
-
-        Assert.Equal("outer\n\nmid\n\ninner\n\ntail\n\nend\n", markdown);
-    }
 
     private static string Nested(int levels)
     {
@@ -192,19 +152,6 @@ public sealed class StoryMechanicsTests
     // ---- Anchors that are too large to wait ----
 
     [Fact]
-    public void Story_AfterMoreAnchorTextThanTheStashHolds_WritesTheAnchorAtTheStart()
-    {
-        string longText = string.Join(' ', Enumerable.Repeat("word", 1200));
-
-        // The split happens whether or not the story writes anything.
-        string withEmptyBox = Output(P(R(longText), Box("<w:p/>"), R("tail")));
-        string withBox = Output(P(R(longText), Box(PT("inside")), R("tail")));
-
-        Assert.Equal(longText + "\n\ntail\n", withEmptyBox);
-        Assert.Equal(longText + "\n\ninside\n\ntail\n", withBox);
-    }
-
-    [Fact]
     public void Story_Split_DoesNotDependOnTheSizeOfTheParagraphBuffer()
     {
         string body = P(R("before "), R("bold", "<w:b/>"), Box(PT("inside")), R(" after")) + P(R("a"), Box("<w:p/>"), R("b"));
@@ -214,24 +161,6 @@ public sealed class StoryMechanicsTests
     }
 
     // ---- Stories that are not shown ----
-
-    [Fact]
-    public void Story_WithAHiddenAnchorRun_IsDroppedWithItsText()
-    {
-        string markdown = Output(P(R("keep "), HiddenBox(PT("secret")), R("more")));
-
-        Assert.Equal("keep more\n", markdown);
-    }
-
-    [Fact]
-    public void Story_NotShown_StepsNoListCounter()
-    {
-        string body = Item(2, "a") + P(HiddenBox(Item(2, "b"))) + Item(2, "c");
-
-        string markdown = Output(body, s_numbering);
-
-        Assert.Equal("1. a\n2. c\n", markdown);
-    }
 
     [Fact]
     public void Story_NotShown_ReportsTheDroppedTextUnderTheRuleOfTheAnchor()
@@ -269,24 +198,6 @@ public sealed class StoryMechanicsTests
     }
 
     // ---- Fields ----
-
-    [Fact]
-    public void Story_InAFieldInstruction_IsShownAndLeavesTheInstructionOpen()
-    {
-        string body = P(FldBegin, "<w:r><w:instrText xml:space=\"preserve\"> X </w:instrText></w:r>", Box(PT("inside")), FldSeparate, R("result"), FldEnd);
-
-        string markdown = Output(body);
-
-        Assert.Equal("inside\n\nresult\n", markdown);
-    }
-
-    [Fact]
-    public void Story_WithAnUnterminatedFieldInIt_DoesNotHideTheAnchorText()
-    {
-        string markdown = Output(P(R("before "), Box(P(FldBegin, FldInstr("X"), R("never"))), R("after")));
-
-        Assert.Equal("before after\n", markdown);
-    }
 
     [Fact]
     public void Story_WithAFieldOfItsOwn_LeavesTheOuterFieldResultIntact()
