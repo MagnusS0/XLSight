@@ -32,212 +32,92 @@ public sealed class TableTests
 
     // ---- MD-TBL-02 ----
 
-    [Fact]
-    public void MD_TBL_02_RowWithTheHeaderMarkerIsTheHeader()
+    public static TheoryData<string, string> HeaderCases => new()
     {
-        string markdown = Convert(Table(TrWith(HeaderRow, Cell("1"), Cell("2")), Row("3", "4")));
+        // The row with the header marker is the header.
+        { Table(TrWith(HeaderRow, Cell("1"), Cell("2")), Row("3", "4")), "| 1 | 2 |\n| --- | --- |\n| 3 | 4 |\n" },
+        // A header marker that is switched off is not a header.
+        { Table(TrWith("<w:tblHeader w:val=\"0\"/>", Cell("1"), Cell("2")), Row("3", "4")), "|  |  |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n" },
+        // Only the first row can be the header.
+        { Table(Row("1", "2"), TrWith(HeaderRow, Cell("3"), Cell("4"))), "|  |  |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n" },
+        // Text over text with short labels is promoted to the header.
+        { Table(Row("Name", "City"), Row("Ann", "Oslo"), Row("Bob", "Rome")), "| Name | City |\n| --- | --- |\n| Ann | Oslo |\n| Bob | Rome |\n" },
+        // Numbers over numbers are not a header.
+        { Table(Row("1", "2"), Row("3", "4"), Row("5", "6")), "|  |  |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n" },
+        // A first row with a merged cell is not promoted.
+        { Table(Tr(Cell("Title", Span(2))), Row("a", "b"), Row("c", "d")), "|  |  |\n| --- | --- |\n| Title |  |\n| a | b |\n| c | d |\n" },
+        // A merged cell in a later row does not prevent promotion.
+        { Table(Row("Name", "City"), Tr(Cell("wide", Span(2))), Row("Ann", "Oslo")), "| Name | City |\n| --- | --- |\n| wide |  |\n| Ann | Oslo |\n" },
+        // A table without a header gets an empty header row.
+        { Table(Row("1"), Row("2")), "|  |\n| --- |\n| 1 |\n| 2 |\n" },
+    };
 
-        Assert.Equal("| 1 | 2 |\n| --- | --- |\n| 3 | 4 |\n", markdown);
+    [Theory]
+    [MemberData(nameof(HeaderCases))]
+    public void MD_TBL_02_HeaderRowIsTheMarkedOrPromotedFirstRowOrAnEmptyRow(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
     }
 
-    [Fact]
-    public void MD_TBL_02_HeaderMarkerThatIsSwitchedOffIsNotAHeader()
+    public static TheoryData<string, string> HeaderPromotionCases => new()
     {
-        string markdown = Convert(Table(TrWith("<w:tblHeader w:val=\"0\"/>", Cell("1"), Cell("2")), Row("3", "4")));
+        // Text over a number column is promoted to the header.
+        { Table(Row("Item", "Count"), Row("a", "1"), Row("b", "2")), "| Item | Count |\n| --- | --- |\n" },
+        // An empty paragraph after a label does not make the label more than one line.
+        { Table(Tr(Tc(PT("Name") + "<w:p/>"), Cell("City")), Row("Ann", "Oslo")), "| Name | City |\n| --- | --- |\n" },
+        // A paragraph of spaces after a label makes the label more than one line.
+        { Table(Tr(Tc(PT("Name") + PT("   ")), Cell("City")), Row("Ann", "Oslo")), "|  |  |\n| --- | --- |\n" },
+        // A first row with a different width from the rows below is not promoted.
+        { Table(Row("a", "b"), Row("c"), Row("d")), "|  |  |\n| --- | --- |\n" },
+        // A label of more than 64 characters is not promoted when nothing else decides.
+        { Table(Row(new string('x', 65), "b"), Row("c", "d")), "|  |  |\n| --- | --- |\n" },
+        // Repeated labels are not a header.
+        { Table(Row("same", "same"), Row("a", "b")), "|  |  |\n| --- | --- |\n" },
+        // A first-row value that recurs below is not a label.
+        { Table(Row("red", "x"), Row("red", "y"), Row("blue", "z")), "|  |  |\n| --- | --- |\n" },
+        // An unnamed first column does not prevent promotion.
+        { Table(Row("", "Qty"), Row("x", "1"), Row("y", "2")), "|  | Qty |\n| --- | --- |\n| x | 1 |\n" },
+        // Dates below a text label promote the row.
+        { Table(Row("When", "Who"), Row("2024-01-02", "Ann"), Row("2024-02-03", "Bob")), "| When | Who |\n| --- | --- |\n" },
+    };
 
-        Assert.Equal("|  |  |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_02_OnlyTheFirstRowCanBeTheHeader()
+    [Theory]
+    [MemberData(nameof(HeaderPromotionCases))]
+    public void MD_TBL_02_FirstRowIsPromotedOnlyWhenItReadsAsLabelsOverTheRowsBelow(string body, string expectedStart)
     {
-        string markdown = Convert(Table(Row("1", "2"), TrWith(HeaderRow, Cell("3"), Cell("4"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_02_TextOverANumberColumnIsPromotedToTheHeader()
-    {
-        string markdown = Convert(Table(Row("Item", "Count"), Row("a", "1"), Row("b", "2")));
-
-        Assert.StartsWith("| Item | Count |\n| --- | --- |\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_02_TextOverTextWithShortLabelsIsPromotedToTheHeader()
-    {
-        string markdown = Convert(Table(Row("Name", "City"), Row("Ann", "Oslo"), Row("Bob", "Rome")));
-
-        Assert.Equal("| Name | City |\n| --- | --- |\n| Ann | Oslo |\n| Bob | Rome |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_02_EmptyParagraphAfterALabelDoesNotMakeTheLabelMoreThanOneLine()
-    {
-        string label = Tc(PT("Name") + "<w:p/>");
-
-        string markdown = Convert(Table(Tr(label, Cell("City")), Row("Ann", "Oslo")));
-
-        Assert.StartsWith("| Name | City |\n| --- | --- |\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_02_ParagraphOfSpacesAfterALabelMakesTheLabelMoreThanOneLine()
-    {
-        string label = Tc(PT("Name") + PT("   "));
-
-        string markdown = Convert(Table(Tr(label, Cell("City")), Row("Ann", "Oslo")));
-
-        Assert.StartsWith("|  |  |\n| --- | --- |\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_02_NumbersOverNumbersAreNotAHeader()
-    {
-        string markdown = Convert(Table(Row("1", "2"), Row("3", "4"), Row("5", "6")));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_02_FirstRowWithAMergedCellIsNotPromoted()
-    {
-        string markdown = Convert(Table(Tr(Cell("Title", Span(2))), Row("a", "b"), Row("c", "d")));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| Title |  |\n| a | b |\n| c | d |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_02_MergedCellInALaterRowDoesNotPreventPromotion()
-    {
-        string markdown = Convert(Table(Row("Name", "City"), Tr(Cell("wide", Span(2))), Row("Ann", "Oslo")));
-
-        Assert.Equal("| Name | City |\n| --- | --- |\n| wide |  |\n| Ann | Oslo |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_02_FirstRowWithADifferentWidthFromTheRowsBelowIsNotPromoted()
-    {
-        string markdown = Convert(Table(Row("a", "b"), Row("c"), Row("d")));
-
-        Assert.StartsWith("|  |  |\n| --- | --- |\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_02_LabelOfMoreThan64CharactersIsNotPromotedWhenNothingElseDecides()
-    {
-        string longLabel = new('x', 65);
-        string markdown = Convert(Table(Row(longLabel, "b"), Row("c", "d")));
-
-        Assert.StartsWith("|  |  |\n| --- | --- |\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_02_RepeatedLabelsAreNotAHeader()
-    {
-        string markdown = Convert(Table(Row("same", "same"), Row("a", "b")));
-
-        Assert.StartsWith("|  |  |\n| --- | --- |\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_02_FirstRowValueThatRecursBelowIsNotALabel()
-    {
-        string markdown = Convert(Table(Row("red", "x"), Row("red", "y"), Row("blue", "z")));
-
-        Assert.StartsWith("|  |  |\n| --- | --- |\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_02_UnnamedFirstColumnDoesNotPreventPromotion()
-    {
-        string markdown = Convert(Table(Row("", "Qty"), Row("x", "1"), Row("y", "2")));
-
-        Assert.StartsWith("|  | Qty |\n| --- | --- |\n| x | 1 |\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_02_DatesBelowATextLabelPromoteTheRow()
-    {
-        string markdown = Convert(Table(Row("When", "Who"), Row("2024-01-02", "Ann"), Row("2024-02-03", "Bob")));
-
-        Assert.StartsWith("| When | Who |\n| --- | --- |\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_02_TableWithoutHeaderGetsAnEmptyHeaderRow()
-    {
-        string markdown = Convert(Table(Row("1"), Row("2")));
-
-        Assert.Equal("|  |\n| --- |\n| 1 |\n| 2 |\n", markdown);
+        Assert.StartsWith(expectedStart, Convert(body), StringComparison.Ordinal);
     }
 
     // ---- MD-TBL-03 ----
 
-    [Fact]
-    public void MD_TBL_03_GridSpanPutsTheContentInTheFirstColumnAndLeavesTheCoveredColumnsEmpty()
+    public static TheoryData<string, string> MergeCases => new()
     {
-        string markdown = Convert(Table(TrWith(HeaderRow, Cell("Wide", Span(2)), Cell("End")), Row("a", "b", "c")));
+        // A grid span puts the content in the first column and leaves the covered columns empty.
+        { Table(TrWith(HeaderRow, Cell("Wide", Span(2)), Cell("End")), Row("a", "b", "c")), "| Wide |  | End |\n| --- | --- | --- |\n| a | b | c |\n" },
+        // A vertical merge continuation renders empty and its text is dropped.
+        { Table(Tr(Cell("Group", VMergeRestart), Cell("a")), Tr(Cell("ignored", VMergeContinue), Cell("b"))), "|  |  |\n| --- | --- |\n| Group | a |\n|  | b |\n" },
+        // A vMerge continue without a restart starts the merge.
+        { Table(Tr(Cell("kept", VMergeContinue), Cell("x"))), "|  |  |\n| --- | --- |\n| kept | x |\n" },
+        // A vertical merge continues below a cell that does not restart.
+        { Table(Tr(Cell("a"), Cell("b")), Tr(Cell("c", VMergeContinue), Cell("d"))), "|  |  |\n| --- | --- |\n| a | b |\n|  | d |\n" },
+        // A vertical merge is matched by grid column after gridBefore.
+        {
+            Table(
+                TrWith("<w:gridBefore w:val=\"1\"/>", Cell("m", VMergeRestart), Cell("x")),
+                TrWith("<w:gridBefore w:val=\"1\"/>", Cell("hidden", VMergeContinue), Cell("y"))),
+            "|  |  |  |\n| --- | --- | --- |\n|  | m | x |\n|  |  | y |\n"
+        },
+        // gridBefore and gridAfter add empty cells.
+        { Table(Row("a", "b", "c"), TrWith("<w:gridBefore w:val=\"1\"/><w:gridAfter w:val=\"1\"/>", Cell("mid"))), "| a | b | c |\n| --- | --- | --- |\n|  | mid |  |\n" },
+        // A horizontal merge continuation folds into the cell that starts the merge.
+        { Table(Tr(Cell("start"), Cell("cont", HMergeContinue), Cell("end")), Row("1", "2", "3")), "|  |  |  |\n| --- | --- | --- |\n| start<br>cont |  | end |\n| 1 | 2 | 3 |\n" },
+    };
 
-        Assert.Equal("| Wide |  | End |\n| --- | --- | --- |\n| a | b | c |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_03_VerticalMergeContinuationRendersEmptyAndItsTextIsDropped()
+    [Theory]
+    [MemberData(nameof(MergeCases))]
+    public void MD_TBL_03_MergedAndSkippedGridColumnsKeepEveryCellInItsColumn(string body, string expected)
     {
-        string markdown = Convert(Table(
-            Tr(Cell("Group", VMergeRestart), Cell("a")),
-            Tr(Cell("ignored", VMergeContinue), Cell("b"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| Group | a |\n|  | b |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_03_VMergeContinueWithoutRestartStartsMerge()
-    {
-        string markdown = Convert(Table(Tr(Cell("kept", VMergeContinue), Cell("x"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| kept | x |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_03_VerticalMergeContinuesBelowACellThatDoesNotRestart()
-    {
-        string markdown = Convert(Table(Tr(Cell("a"), Cell("b")), Tr(Cell("c", VMergeContinue), Cell("d"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| a | b |\n|  | d |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_03_VerticalMergeIsMatchedByGridColumnAfterGridBefore()
-    {
-        string first = TrWith("<w:gridBefore w:val=\"1\"/>", Cell("m", VMergeRestart), Cell("x"));
-        string second = TrWith("<w:gridBefore w:val=\"1\"/>", Cell("hidden", VMergeContinue), Cell("y"));
-
-        string markdown = Convert(Table(first, second));
-
-        Assert.Equal("|  |  |  |\n| --- | --- | --- |\n|  | m | x |\n|  |  | y |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_03_GridBeforeAndGridAfterAddEmptyCells()
-    {
-        string markdown = Convert(Table(
-            Row("a", "b", "c"),
-            TrWith("<w:gridBefore w:val=\"1\"/><w:gridAfter w:val=\"1\"/>", Cell("mid"))));
-
-        Assert.Equal("| a | b | c |\n| --- | --- | --- |\n|  | mid |  |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_03_HorizontalMergeContinuationFoldsIntoTheCellThatStartsTheMerge()
-    {
-        string markdown = Convert(Table(
-            Tr(Cell("start"), Cell("cont", HMergeContinue), Cell("end")),
-            Row("1", "2", "3")));
-
-        Assert.Equal("|  |  |  |\n| --- | --- | --- |\n| start<br>cont |  | end |\n| 1 | 2 | 3 |\n", markdown);
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -251,36 +131,23 @@ public sealed class TableTests
 
     // ---- MD-TBL-04 ----
 
-    [Fact]
-    public void MD_TBL_04_TrailingBlankRowsAreRemoved()
+    public static TheoryData<string, string> BlankEdgeCases => new()
     {
-        string markdown = Convert(Table(Row("a", "b"), Row("c", "d"), Row("", ""), Row("", "")));
+        // Trailing blank rows are removed.
+        { Table(Row("a", "b"), Row("c", "d"), Row("", ""), Row("", "")), "| a | b |\n| --- | --- |\n| c | d |\n" },
+        // Interior blank rows and columns stay.
+        { Table(Row("a", "", "c"), Row("", "", ""), Row("d", "", "f")), "|  |  |  |\n| --- | --- | --- |\n| a |  | c |\n|  |  |  |\n| d |  | f |\n" },
+        // Trailing blank columns are removed.
+        { Table(Row("a", "b", "", ""), Row("c", "d", "", "")), "| a | b |\n| --- | --- |\n| c | d |\n" },
+        // A blank column that a span covers stays.
+        { Table(Tr(Cell("a", Span(2))), Row("b", "c")), "|  |  |\n| --- | --- |\n| a |  |\n| b | c |\n" },
+    };
 
-        Assert.Equal("| a | b |\n| --- | --- |\n| c | d |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_04_InteriorBlankRowsAndColumnsStay()
+    [Theory]
+    [MemberData(nameof(BlankEdgeCases))]
+    public void MD_TBL_04_OnlyTrailingBlankRowsAndColumnsAreRemoved(string body, string expected)
     {
-        string markdown = Convert(Table(Row("a", "", "c"), Row("", "", ""), Row("d", "", "f")));
-
-        Assert.Equal("|  |  |  |\n| --- | --- | --- |\n| a |  | c |\n|  |  |  |\n| d |  | f |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_04_TrailingBlankColumnsAreRemoved()
-    {
-        string markdown = Convert(Table(Row("a", "b", "", ""), Row("c", "d", "", "")));
-
-        Assert.Equal("| a | b |\n| --- | --- |\n| c | d |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_04_BlankColumnThatASpanCoversStays()
-    {
-        string markdown = Convert(Table(Tr(Cell("a", Span(2))), Row("b", "c")));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| a |  |\n| b | c |\n", markdown);
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -291,14 +158,33 @@ public sealed class TableTests
 
     // ---- MD-TBL-05 ----
 
-    [Fact]
-    public void MD_TBL_05_ParagraphsOfACellAreJoinedWithBrAndEmptyParagraphsAreDropped()
+    public static TheoryData<string, string> CellContentCases => new()
     {
-        string cell = Tc(PT("one") + "<w:p/>" + PT("  ") + PT("two"));
+        // The paragraphs of a cell are joined with <br>, and empty paragraphs are dropped.
+        { Table(Tr(Tc(PT("one") + "<w:p/>" + PT("  ") + PT("two")), Cell("x"))), "|  |  |\n| --- | --- |\n| one<br>two | x |\n" },
+        // An undefined numbering instance is an ordinary paragraph.
+        { Table(Tr(Tc(PWith(NumberedListItem, R("plain"))), Cell("x"))), "|  |  |\n| --- | --- |\n| plain | x |\n" },
+        // A nested table is one line per non-empty row, with cells joined by a slash.
+        { Table(Tr(Tc(PT("before") + Table(Row("a", "b"), Row("", ""), Row("", "d"))), Cell("x"))), "|  |  |\n| --- | --- |\n| before<br>a / b<br> / d | x |\n" },
+        // A nested table cell keeps its blocks joined with <br>.
+        { Table(Tr(Tc(Table(Tr(Tc(PT("p1") + PT("p2")), Cell("c")))), Cell("x"))), "|  |  |\n| --- | --- |\n| p1<br>p2 / c | x |\n" },
+        // A nested table keeps empty slots for merged and covered columns.
+        { Table(Tr(Tc(Table(Tr(Cell("a", Span(2)), Cell("b")))), Cell("x"))), "|  |  |\n| --- | --- |\n| a /  / b | x |\n" },
+        // A nested table inside a nested table is flattened too.
+        { Table(Tr(Tc(Table(Tr(Tc(PT("mid") + Table(Row("deep"))), Cell("c")))), Cell("x"))), "|  |  |\n| --- | --- |\n| mid<br>deep / c | x |\n" },
+        // Text that looks like block syntax at the start of a cell is not escaped.
+        { Table(Row("1. item", "- dash"), Row("# hash", "> quote")), "| 1. item | - dash |\n| --- | --- |\n| # hash | > quote |\n" },
+        // Text that looks like inline syntax in a cell is still escaped.
+        { Table(Row("a<br>b", "*x*"), Row("c", "d")), "| a\\<br>b | \\*x* |\n| --- | --- |\n| c | d |\n" },
+        // Emphasis in a cell keeps its markers.
+        { Table(Tr(Tc(P(R("bold", "<w:b/>"), R(" and "), R("italic", "<w:i/>"))), Cell("x"))), "|  |  |\n| --- | --- |\n| **bold** and *italic* | x |\n" },
+    };
 
-        string markdown = Convert(Table(Tr(cell, Cell("x"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| one<br>two | x |\n", markdown);
+    [Theory]
+    [MemberData(nameof(CellContentCases))]
+    public void MD_TBL_05_CellBlocksAreFlattenedIntoOneCellLine(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -311,112 +197,26 @@ public sealed class TableTests
         Assert.Equal("|  |  |\n| --- | --- |\n| **Title**<br>body | x |\n", markdown);
     }
 
-    [Fact]
-    public void MD_TBL_05_BulletItemsInACellStartWithABulletAndTakeOneLineEach()
+    private static readonly string s_romanAndComposite = NumberingXml.Part(
+        NumberingXml.Abstract(0, NumberingXml.Level(0, "lowerRoman", "%1)") + NumberingXml.Level(1, "decimal", "%1.%2")) + NumberingXml.Num(1, 0));
+
+    public static TheoryData<string, string, string> CellListCases => new()
     {
-        string cell = Tc(PWith(NumberedListItem, R("first")) + PWith(NumberedListItem, R("second")));
+        // Bullet items start with a bullet and take one line each.
+        { PWith(NumberedListItem, R("first")) + PWith(NumberedListItem, R("second")), NumberingXml.BulletAndDecimal(), "• first<br>• second" },
+        // Decimal items start with their number.
+        { PWith(NumberingXml.NumPr(2, 0), R("first")) + PWith(NumberingXml.NumPr(2, 0), R("second")), NumberingXml.BulletAndDecimal(), "1. first<br>2. second" },
+        // Roman and composite items start with their literal marker.
+        { PWith(NumberingXml.NumPr(1, 0), R("a")) + PWith(NumberingXml.NumPr(1, 1), R("b")) + PWith(NumberingXml.NumPr(1, 0), R("c")), s_romanAndComposite, "i) a<br>i.1 b<br>ii) c" },
+    };
 
-        string markdown = Md.Convert(Table(Tr(cell, Cell("x"))), numbering: NumberingXml.BulletAndDecimal());
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| • first<br>• second | x |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_05_DecimalItemsInACellStartWithTheirNumber()
+    [Theory]
+    [MemberData(nameof(CellListCases))]
+    public void MD_TBL_05_ListItemsInACellStartWithTheirLiteralMarker(string cellContent, string numbering, string expectedCell)
     {
-        string item = NumberingXml.NumPr(2, 0);
-        string cell = Tc(PWith(item, R("first")) + PWith(item, R("second")));
+        string markdown = Md.Convert(Table(Tr(Tc(cellContent), Cell("x"))), numbering: numbering);
 
-        string markdown = Md.Convert(Table(Tr(cell, Cell("x"))), numbering: NumberingXml.BulletAndDecimal());
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| 1. first<br>2. second | x |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_05_RomanAndCompositeItemsInACellStartWithTheirLiteralMarker()
-    {
-        string numbering = NumberingXml.Part(
-            NumberingXml.Abstract(0, NumberingXml.Level(0, "lowerRoman", "%1)") + NumberingXml.Level(1, "decimal", "%1.%2")) + NumberingXml.Num(1, 0));
-        string cell = Tc(PWith(NumberingXml.NumPr(1, 0), R("a")) + PWith(NumberingXml.NumPr(1, 1), R("b")) + PWith(NumberingXml.NumPr(1, 0), R("c")));
-
-        string markdown = Md.Convert(Table(Tr(cell, Cell("x"))), numbering: numbering);
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| i) a<br>i.1 b<br>ii) c | x |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_05_UndefinedNumberingInstanceIsAnOrdinaryParagraph()
-    {
-        string markdown = Convert(Table(Tr(Tc(PWith(NumberedListItem, R("plain"))), Cell("x"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| plain | x |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_05_NestedTableIsOneLinePerNonEmptyRowWithCellsJoinedBySlash()
-    {
-        string inner = Table(Row("a", "b"), Row("", ""), Row("", "d"));
-
-        string markdown = Convert(Table(Tr(Tc(PT("before") + inner), Cell("x"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| before<br>a / b<br> / d | x |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_05_NestedTableCellKeepsItsBlocksJoinedWithBr()
-    {
-        string inner = Table(Tr(Tc(PT("p1") + PT("p2")), Cell("c")));
-
-        string markdown = Convert(Table(Tr(Tc(inner), Cell("x"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| p1<br>p2 / c | x |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_05_NestedTableKeepsEmptySlotsForMergedAndCoveredColumns()
-    {
-        string inner = Table(Tr(Cell("a", Span(2)), Cell("b")));
-
-        string markdown = Convert(Table(Tr(Tc(inner), Cell("x"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| a /  / b | x |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_05_NestedTableInsideNestedTableIsFlattenedToo()
-    {
-        string deepest = Table(Row("deep"));
-        string inner = Table(Tr(Tc(PT("mid") + deepest), Cell("c")));
-
-        string markdown = Convert(Table(Tr(Tc(inner), Cell("x"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| mid<br>deep / c | x |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_05_TextThatLooksLikeBlockSyntaxAtTheStartOfACellIsNotEscaped()
-    {
-        string markdown = Convert(Table(Row("1. item", "- dash"), Row("# hash", "> quote")));
-
-        Assert.Equal("| 1. item | - dash |\n| --- | --- |\n| # hash | > quote |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_05_TextThatLooksLikeInlineSyntaxInACellIsStillEscaped()
-    {
-        string markdown = Convert(Table(Row("a<br>b", "*x*"), Row("c", "d")));
-
-        Assert.Equal("| a\\<br>b | \\*x* |\n| --- | --- |\n| c | d |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_TBL_05_EmphasisInACellKeepsItsMarkers()
-    {
-        string cell = Tc(P(R("bold", "<w:b/>"), R(" and "), R("italic", "<w:i/>")));
-
-        string markdown = Convert(Table(Tr(cell, Cell("x"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| **bold** and *italic* | x |\n", markdown);
+        Assert.Equal("|  |  |\n| --- | --- |\n| " + expectedCell + " | x |\n", markdown);
     }
 
     // ---- MD-TBL-06 and MD-BLK-08 ----
@@ -478,12 +278,31 @@ public sealed class TableTests
 
     // ---- MD-TBL-08 ----
 
-    [Fact]
-    public void MD_TBL_08_TableWithOneRowAndOneColumnWritesItsBlocksAndNoPipeTable()
+    public static TheoryData<string, string> LayoutTableCases => new()
     {
-        string markdown = Convert(Table(Tr(Tc(PT("first") + PT("second")))));
+        // A table with one row and one column writes its blocks and no pipe table.
+        { Table(Tr(Tc(PT("first") + PT("second")))), "first\n\nsecond\n" },
+        // A table with two rows is a data table.
+        { Table(Row("1"), Row("2")), "|  |\n| --- |\n| 1 |\n| 2 |\n" },
+        // A table with two cells is a data table.
+        { Table(Row("a", "b")), "|  |  |\n| --- | --- |\n| a | b |\n" },
+        // One cell that spans columns is a data table.
+        { Table(Tr(Cell("a", Span(2)))), "|  |  |\n| --- | --- |\n| a |  |\n" },
+        // A table with a grid of two columns and one cell is a data table.
+        { Table(2, Row("a")), "|  |\n| --- |\n| a |\n" },
+        // One cell with nothing in it produces no output.
+        { Table(Tr(Tc("<w:p/>"))) + PT("keep"), "keep\n" },
+        // A layout table writes its paragraphs as normal paragraphs, with escaping.
+        { Table(Tr(Tc(PT("1. not a list | pipe")))), "1\\. not a list | pipe\n" },
+        // A layout table that holds a table writes the rows of the inner table as lines.
+        { Table(Tr(Tc(PT("intro") + Table(Row("a", "b"), Row("c", "d"))))), "intro\n\na / b\n\nc / d\n" },
+    };
 
-        Assert.Equal("first\n\nsecond\n", markdown);
+    [Theory]
+    [MemberData(nameof(LayoutTableCases))]
+    public void MD_TBL_08_TableOfOneGridCellIsUnwrappedAndAWiderOrLongerTableIsADataTable(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -495,53 +314,12 @@ public sealed class TableTests
     }
 
     [Fact]
-    public void MD_TBL_08_TableWithTwoRowsOrTwoCellsIsADataTable()
-    {
-        Assert.Equal("|  |\n| --- |\n| 1 |\n| 2 |\n", Convert(Table(Row("1"), Row("2"))));
-        Assert.Equal("|  |  |\n| --- | --- |\n| a | b |\n", Convert(Table(Row("a", "b"))));
-    }
-
-    [Fact]
-    public void MD_TBL_08_OneCellThatSpansColumnsIsADataTable()
-    {
-        Assert.Equal("|  |  |\n| --- | --- |\n| a |  |\n", Convert(Table(Tr(Cell("a", Span(2))))));
-    }
-
-    [Fact]
-    public void MD_TBL_08_TableWithAGridOfTwoColumnsAndOneCellIsADataTable()
-    {
-        Assert.Equal("|  |\n| --- |\n| a |\n", Convert(Table(2, Row("a"))));
-    }
-
-    [Fact]
-    public void MD_TBL_08_OneCellWithNothingInItProducesNoOutput()
-    {
-        Assert.Equal("keep\n", Convert(Table(Tr(Tc("<w:p/>"))) + PT("keep")));
-    }
-
-    [Fact]
-    public void MD_TBL_08_LayoutTableWritesItsParagraphsAsNormalParagraphsWithEscaping()
-    {
-        Assert.Equal("1\\. not a list | pipe\n", Convert(Table(Tr(Tc(PT("1. not a list | pipe"))))));
-    }
-
-    [Fact]
     public void MD_LST_10_EmptyItemInALayoutTableWritesNoMarkerAsInACell()
     {
         // The item with only white space has no marker in a cell, and a layout container keeps what its cell writes.
         string cell = Tc(PWith(NumberingXml.NumPr(1, 0), R("W")) + PWith(NumberingXml.NumPr(1, 0), R(" ")));
 
         Assert.Equal("- W\n", Md.Convert(Table(Tr(cell)), numbering: NumberingXml.BulletAndDecimal()));
-    }
-
-    [Fact]
-    public void MD_TBL_08_LayoutTableThatHoldsATableWritesTheRowsOfTheInnerTableAsLines()
-    {
-        string inner = Table(Row("a", "b"), Row("c", "d"));
-
-        string markdown = Convert(Table(Tr(Tc(PT("intro") + inner))));
-
-        Assert.Equal("intro\n\na / b\n\nc / d\n", markdown);
     }
 
     // ---- MD-TBL-09 ----
@@ -587,38 +365,26 @@ public sealed class TableTests
 
     // ---- Content controls and custom XML around rows and cells (MD-SPC-02) ----
 
-    [Fact]
-    public void MD_SPC_02_ContentControlAroundACellKeepsTheCellInItsColumn()
+    public static TheoryData<string, string> WrapperCases => new()
     {
-        string markdown = Convert(Table(Tr(Sdt(string.Empty, Cell("a")), Cell("b"))));
+        // A content control around a cell keeps the cell in its column.
+        { Table(Tr(Sdt(string.Empty, Cell("a")), Cell("b"))), "|  |  |\n| --- | --- |\n| a | b |\n" },
+        // A content control around rows keeps every row.
+        { Table(Sdt(string.Empty, Row("a", "b") + Row("c", "d"))), "| a | b |\n| --- | --- |\n| c | d |\n" },
+        // Custom XML around rows and cells keeps their content.
+        {
+            Table("<w:customXml w:element=\"r\">" + Tr("<w:customXml w:element=\"c\">" + Cell("a") + "</w:customXml>", Cell("b")) + "</w:customXml>", Row("c", "d")),
+            "| a | b |\n| --- | --- |\n| c | d |\n"
+        },
+        // A content control inside a cell keeps its paragraphs.
+        { Table(Tr(Tc(Sdt(string.Empty, PT("inside"))), Cell("b"))), "|  |  |\n| --- | --- |\n| inside | b |\n" },
+    };
 
-        Assert.Equal("|  |  |\n| --- | --- |\n| a | b |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_ContentControlAroundRowsKeepsEveryRow()
+    [Theory]
+    [MemberData(nameof(WrapperCases))]
+    public void MD_SPC_02_ContentControlOrCustomXmlAroundRowsAndCellsKeepsTheirContent(string body, string expected)
     {
-        string markdown = Convert(Table(Sdt(string.Empty, Row("a", "b") + Row("c", "d"))));
-
-        Assert.Equal("| a | b |\n| --- | --- |\n| c | d |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_CustomXmlAroundRowsAndCellsKeepsTheirContent()
-    {
-        string markdown = Convert(Table(
-            "<w:customXml w:element=\"r\">" + Tr("<w:customXml w:element=\"c\">" + Cell("a") + "</w:customXml>", Cell("b")) + "</w:customXml>",
-            Row("c", "d")));
-
-        Assert.Equal("| a | b |\n| --- | --- |\n| c | d |\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_ContentControlInsideACellKeepsItsParagraphs()
-    {
-        string markdown = Convert(Table(Tr(Tc(Sdt(string.Empty, PT("inside"))), Cell("b"))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| inside | b |\n", markdown);
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -713,14 +479,6 @@ public sealed class TableTests
         Convert(Docx(body), Options(new DocxLimits { TableBufferRows = rows, TableBufferBytes = bytes }));
 
     [Fact]
-    public void MD_LIM_03_TableThatPassesTheRowLimitIsWrittenRowByRowWithTheSameCells()
-    {
-        string body = Numbered(12, 3, grid: 3);
-
-        Assert.Equal(Convert(body), SmallBuffer(body));
-    }
-
-    [Fact]
     public void MD_LIM_03_HeaderIsDecidedOnTheBufferedRows()
     {
         // The rows below the header have numbers in the first column, so a full read promotes the first row. The first rows that fit the buffer say the same.
@@ -777,15 +535,27 @@ public sealed class TableTests
 
     private static string OversizedCell(int paragraphs) => Tc(string.Concat(Enumerable.Range(0, paragraphs).Select(static i => PT("paragraph " + i + " " + new string('x', 80)))));
 
-    [Fact]
-    public void MD_LIM_03_RowLargerThanTheBufferIsWrittenCellBlockByCellBlockWithTheSameText()
+    public static TheoryData<string, int, int> StreamedTableCases => new()
     {
-        string body = Table(2, Tr(OversizedCell(8), Cell("x")), Row("y", "z"));
+        // A table that passes the row limit is written row by row with the same cells.
+        { Numbered(12, 3, grid: 3), 3, 4096 },
+        // A row larger than the buffer is written cell block by cell block with the same text.
+        { Table(2, Tr(OversizedCell(8), Cell("x")), Row("y", "z")), 4, 512 },
+        // An oversized cell in the middle of a row keeps the columns aligned.
+        { Table(3, Tr(Cell("a"), OversizedCell(8), Cell("c")), Tr(Cell("d"), Cell("e"), Cell("f"))), 4, 512 },
+        // An oversized row handles spans, merges and fills.
+        {
+            Table(4, Tr(OversizedCell(8), Cell("wide", Span(2)), Cell("e", VMergeRestart)), TrWith("<w:gridBefore w:val=\"1\"/>", Cell("b"), Cell("skip", VMergeContinue))),
+            4,
+            512
+        },
+    };
 
-        string big = Convert(body);
-        string small = SmallBuffer(body, rows: 4, bytes: 512);
-
-        Assert.Equal(big, small);
+    [Theory]
+    [MemberData(nameof(StreamedTableCases))]
+    public void MD_LIM_03_TableThatPassesTheBufferIsStreamedWithTheSameOutput(string body, int rows, int bytes)
+    {
+        Assert.Equal(Convert(body), SmallBuffer(body, rows, bytes));
     }
 
     [Fact]
@@ -797,24 +567,6 @@ public sealed class TableTests
 
         Assert.StartsWith("|  |  |\n| --- | --- |\n| paragraph 0 ", small, StringComparison.Ordinal);
         Assert.EndsWith("| x |\n| y | z |\n", small, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_LIM_03_OversizedCellInTheMiddleOfARowKeepsTheColumnsAligned()
-    {
-        string body = Table(3, Tr(Cell("a"), OversizedCell(8), Cell("c")), Tr(Cell("d"), Cell("e"), Cell("f")));
-
-        Assert.Equal(Convert(body), SmallBuffer(body, rows: 4, bytes: 512));
-    }
-
-    [Fact]
-    public void MD_LIM_03_OversizedRowHandlesSpansMergesAndFills()
-    {
-        string first = Tr(OversizedCell(8), Cell("wide", Span(2)), Cell("e", VMergeRestart));
-        string second = TrWith("<w:gridBefore w:val=\"1\"/>", Cell("b"), Cell("skip", VMergeContinue));
-        string body = Table(4, first, second);
-
-        Assert.Equal(Convert(body), SmallBuffer(body, rows: 4, bytes: 512));
     }
 
     [Fact]
