@@ -35,10 +35,55 @@ public sealed class QuoteTests
 
     private static string Convert(string body, string? styles = null, string? numbering = null) => Md.Convert(body, styles ?? s_styles, numbering: numbering);
 
-    [Fact]
-    public void MD_BLK_11_OneQuoteParagraphIsOneBlockWithAPrefix()
+    public static TheoryData<string, string> QuoteCases => new()
     {
-        Assert.Equal("> A\n", Convert(Q("A")));
+        // One quote paragraph is one block with a prefix.
+        { Q("A"), "> A\n" },
+        // Two quote paragraphs are one quote with a separator line.
+        { Q("A") + Q("B"), "> A\n>\n> B\n" },
+        // A blank line separates a quote from the blocks around it.
+        { PT("before") + Q("A") + Q("B") + PT("after"), "before\n\n> A\n>\n> B\n\nafter\n" },
+        // A hard break continues with a quote prefix.
+        { P(R("one"), "<w:r><w:br/></w:r>", R("two")) + PWith(UseQuote, R("a"), "<w:r><w:br/></w:r>", R("b")), "one\\\ntwo\n\n> a\\\n> b\n" },
+        // A hard break in a later quote paragraph continues with a quote prefix.
+        { Q("A") + PWith(UseQuote, R("a"), "<w:r><w:br/></w:r>", R("b")), "> A\n>\n> a\\\n> b\n" },
+        // Block syntax after the quote prefix is escaped.
+        { Q("# not a heading") + Q("1. not a list"), "> \\# not a heading\n>\n> 1\\. not a list\n" },
+        // A quote paragraph with no content keeps the quote open.
+        { Q("A") + PWith(UseQuote) + PWith(UseQuote, R("  ")) + Q("B"), "> A\n>\n> B\n" },
+        // An empty plain paragraph ends the quote.
+        { Q("A") + "<w:p/>" + Q("B"), "> A\n\n> B\n" },
+        // A plain paragraph with only spaces ends the quote.
+        { Q("A") + PT("   ") + Q("B"), "> A\n\n> B\n" },
+        // A paragraph of another kind ends the quote.
+        { Q("A") + PT("plain") + Q("B") + PWith(UseHeading, R("Head")) + Q("C"), "> A\n\nplain\n\n> B\n\n# Head\n\n> C\n" },
+        // A block-level content control does not end the quote.
+        { Q("A") + Sdt(string.Empty, Q("B")) + Q("C"), "> A\n>\n> B\n>\n> C\n" },
+        // Block-level custom XML does not end the quote.
+        { Q("A") + "<w:customXml w:element=\"c\">" + Q("B") + "</w:customXml>" + Q("C"), "> A\n>\n> B\n>\n> C\n" },
+        // A content control with a plain paragraph ends the quote.
+        { Q("A") + Sdt(string.Empty, PT("plain")) + Q("B"), "> A\n\nplain\n\n> B\n" },
+        // A heading style beats the quote name.
+        { PWith("<w:pStyle w:val=\"QuoteHeading\"/>", R("Q")), "## Q\n" },
+        // A direct outline level makes a quote paragraph a heading.
+        { PWith(UseQuote + "<w:outlineLvl w:val=\"0\"/>", R("Q")), "# Q\n" },
+        // A quote in a layout table is a quote of the body.
+        { Table(Tr(Tc(Q("A") + Q("B")))), "> A\n>\n> B\n" },
+        // A quote in a text box is a quote.
+        { PT("before") + P(R("lead "), Box(Q("boxed") + Q("more")), R("tail")), "before\n\nlead\n\n> boxed\n>\n> more\n\ntail\n" },
+        // A text box in a quote paragraph splits the quote, and the text after it is a quote again.
+        { Q("first") + PWith(UseQuote, R("before "), Box(PT("boxed")), R("after")) + Q("last"), "> first\n>\n> before\n\nboxed\n\n> after\n>\n> last\n" },
+        // A quote before an empty text box stays one quote.
+        { Q("A") + PWith(UseQuote, R("B "), Box("<w:p/>")), "> A\n>\n> B\n" },
+        // The quote paragraph of the box does not join the quote around the box.
+        { PWith(UseQuote, R("anchor "), Box(Q("boxed"))), "> anchor\n\n> boxed\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(QuoteCases))]
+    public void MD_BLK_11_ConsecutiveQuoteParagraphsAreOneQuoteUntilABlockOfAnotherKind(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
     }
 
     [Theory]
@@ -53,104 +98,12 @@ public sealed class QuoteTests
     }
 
     [Fact]
-    public void MD_BLK_11_TwoQuoteParagraphsAreOneQuoteWithASeparatorLine()
-    {
-        Assert.Equal("> A\n>\n> B\n", Convert(Q("A") + Q("B")));
-    }
-
-    [Fact]
-    public void MD_BLK_11_ABlankLineSeparatesAQuoteFromTheBlocksAroundIt()
-    {
-        Assert.Equal("before\n\n> A\n>\n> B\n\nafter\n", Convert(PT("before") + Q("A") + Q("B") + PT("after")));
-    }
-
-    [Fact]
-    public void MD_BLK_11_HardBreakContinuesWithAQuotePrefix()
-    {
-        string markdown = Convert(P(R("one"), "<w:r><w:br/></w:r>", R("two")) + PWith(UseQuote, R("a"), "<w:r><w:br/></w:r>", R("b")));
-
-        Assert.Equal("one\\\ntwo\n\n> a\\\n> b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_11_HardBreakInALaterQuoteParagraphContinuesWithAQuotePrefix()
-    {
-        Assert.Equal("> A\n>\n> a\\\n> b\n", Convert(Q("A") + PWith(UseQuote, R("a"), "<w:r><w:br/></w:r>", R("b"))));
-    }
-
-    [Fact]
-    public void MD_BLK_11_BlockSyntaxAfterTheQuotePrefixIsEscaped()
-    {
-        Assert.Equal("> \\# not a heading\n>\n> 1\\. not a list\n", Convert(Q("# not a heading") + Q("1. not a list")));
-    }
-
-    [Fact]
-    public void MD_BLK_11_QuoteParagraphWithNoContentKeepsTheQuoteOpen()
-    {
-        Assert.Equal("> A\n>\n> B\n", Convert(Q("A") + PWith(UseQuote) + PWith(UseQuote, R("  ")) + Q("B")));
-    }
-
-    [Fact]
-    public void MD_BLK_11_EmptyPlainParagraphEndsTheQuote()
-    {
-        Assert.Equal("> A\n\n> B\n", Convert(Q("A") + "<w:p/>" + Q("B")));
-    }
-
-    [Fact]
-    public void MD_BLK_11_PlainParagraphWithOnlySpacesEndsTheQuote()
-    {
-        Assert.Equal("> A\n\n> B\n", Convert(Q("A") + PT("   ") + Q("B")));
-    }
-
-    [Fact]
-    public void MD_BLK_11_ParagraphOfAnotherKindEndsTheQuote()
-    {
-        string body = Q("A") + PT("plain") + Q("B") + PWith(UseHeading, R("Head")) + Q("C");
-
-        Assert.Equal("> A\n\nplain\n\n> B\n\n# Head\n\n> C\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_BLK_11_BlockLevelContentControlDoesNotEndTheQuote()
-    {
-        string body = Q("A") + Sdt(string.Empty, Q("B")) + Q("C");
-
-        Assert.Equal("> A\n>\n> B\n>\n> C\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_BLK_11_BlockLevelCustomXmlDoesNotEndTheQuote()
-    {
-        string body = Q("A") + "<w:customXml w:element=\"c\">" + Q("B") + "</w:customXml>" + Q("C");
-
-        Assert.Equal("> A\n>\n> B\n>\n> C\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_BLK_11_ContentControlWithAPlainParagraphEndsTheQuote()
-    {
-        Assert.Equal("> A\n\nplain\n\n> B\n", Convert(Q("A") + Sdt(string.Empty, PT("plain")) + Q("B")));
-    }
-
-    [Fact]
     public void MD_BLK_11_TableEndsTheQuote()
     {
         string markdown = Convert(Q("A") + Table(Row("x", "y"), Row("1", "2")) + Q("B"));
 
         Assert.StartsWith("> A\n\n|", markdown, StringComparison.Ordinal);
         Assert.EndsWith("|\n\n> B\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_BLK_11_HeadingStyleBeatsTheQuoteName()
-    {
-        Assert.Equal("## Q\n", Convert(PWith("<w:pStyle w:val=\"QuoteHeading\"/>", R("Q"))));
-    }
-
-    [Fact]
-    public void MD_BLK_11_DirectOutlineLevelMakesAQuoteParagraphAHeading()
-    {
-        Assert.Equal("# Q\n", Convert(PWith(UseQuote + "<w:outlineLvl w:val=\"0\"/>", R("Q"))));
     }
 
     [Fact]
@@ -179,66 +132,23 @@ public sealed class QuoteTests
         Assert.Contains("B", markdown, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void MD_BLK_11_QuoteInALayoutTableIsAQuoteOfTheBody()
+    public static TheoryData<string, string, string> NoteQuoteCases => new()
     {
-        string markdown = Convert(Table(Tr(Tc(Q("A") + Q("B")))));
+        // A quote in a note gets the definition prefix.
+        { P(R("a"), FootnoteRef(1)), Q("quoted") + Q("more") + PT("tail"), "a[^1]\n\n[^1]: > quoted\n    >\n    > more\n\n    tail\n" },
+        // A quote in a note with a hard break keeps the prefix on every line.
+        { P(R("a"), FootnoteRef(1)), PWith(UseQuote, R("x"), "<w:r><w:br/></w:r>", R("y")), "a[^1]\n\n[^1]: > x\\\n    > y\n" },
+        // The quote of the body ends before the notes.
+        { PWith(UseQuote, R("q"), FootnoteRef(1)), Q("n"), "> q[^1]\n\n[^1]: > n\n" },
+    };
 
-        Assert.Equal("> A\n>\n> B\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_11_QuoteInATextBoxIsAQuote()
+    [Theory]
+    [MemberData(nameof(NoteQuoteCases))]
+    public void MD_BLK_11_QuoteInANoteKeepsTheDefinitionPrefixOnEveryLine(string body, string note, string expected)
     {
-        string markdown = Convert(PT("before") + P(R("lead "), Box(Q("boxed") + Q("more")), R("tail")));
+        byte[] docx = DocxWithNotes(body, Footnotes(Note("1", note)), styles: s_styles);
 
-        Assert.Equal("before\n\nlead\n\n> boxed\n>\n> more\n\ntail\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_11_TextBoxInAQuoteParagraphSplitsTheQuoteAndTheTextAfterItIsAQuoteAgain()
-    {
-        string markdown = Convert(Q("first") + PWith(UseQuote, R("before "), Box(PT("boxed")), R("after")) + Q("last"));
-
-        Assert.Equal("> first\n>\n> before\n\nboxed\n\n> after\n>\n> last\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_11_QuoteBeforeAnEmptyTextBoxStaysOneQuote()
-    {
-        Assert.Equal("> A\n>\n> B\n", Convert(Q("A") + PWith(UseQuote, R("B "), Box("<w:p/>"))));
-    }
-
-    [Fact]
-    public void MD_BLK_11_QuoteParagraphOfTheBoxDoesNotJoinTheQuoteAroundTheBox()
-    {
-        string markdown = Convert(PWith(UseQuote, R("anchor "), Box(Q("boxed"))));
-
-        Assert.Equal("> anchor\n\n> boxed\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_11_QuoteInANoteGetsTheDefinitionPrefix()
-    {
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", Q("quoted") + Q("more") + PT("tail"))), styles: s_styles);
-
-        Assert.Equal("a[^1]\n\n[^1]: > quoted\n    >\n    > more\n\n    tail\n", Md.Convert(docx));
-    }
-
-    [Fact]
-    public void MD_BLK_11_QuoteInANoteWithAHardBreakKeepsThePrefixOnEveryLine()
-    {
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", PWith(UseQuote, R("x"), "<w:r><w:br/></w:r>", R("y")))), styles: s_styles);
-
-        Assert.Equal("a[^1]\n\n[^1]: > x\\\n    > y\n", Md.Convert(docx));
-    }
-
-    [Fact]
-    public void MD_BLK_11_QuoteOfTheBodyEndsBeforeTheNotes()
-    {
-        byte[] docx = DocxWithNotes(PWith(UseQuote, R("q"), FootnoteRef(1)), Footnotes(Note("1", Q("n"))), styles: s_styles);
-
-        Assert.Equal("> q[^1]\n\n[^1]: > n\n", Md.Convert(docx));
+        Assert.Equal(expected, Md.Convert(docx));
     }
 
     [Fact]
@@ -312,26 +222,21 @@ public sealed class QuoteTests
         Assert.Contains(sidecar, static l => l.Contains("\"blockquotes\"", StringComparison.Ordinal) && l.Contains("\"delta\":-1", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void MD_SPC_04_MergeChainThatEndsInAQuoteParagraphIsAQuote()
+    public static TheoryData<string, string> MergeChainCases => new()
     {
-        string body = PWith(Deleted, R("merged ")) + PWith(UseQuote + Deleted, R("chain ")) + PWith(UseQuote, R("end")) + PT("after");
+        // A merge chain that ends in a quote paragraph is a quote.
+        { PWith(Deleted, R("merged ")) + PWith(UseQuote + Deleted, R("chain ")) + PWith(UseQuote, R("end")) + PT("after"), "> merged chain end\n\nafter\n" },
+        // A merge chain that ends in a plain paragraph is not a quote.
+        { PWith(UseQuote + Deleted, R("held ")) + PT("end"), "held end\n" },
+        // A held quote paragraph at the end of the document is a quote.
+        { PWith(UseQuote + Deleted, R("held")), "> held\n" },
+    };
 
-        Assert.Equal("> merged chain end\n\nafter\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_04_MergeChainThatEndsInAPlainParagraphIsNotAQuote()
+    [Theory]
+    [MemberData(nameof(MergeChainCases))]
+    public void MD_SPC_04_MergeChainIsAQuoteWhenItsLastParagraphIsAQuote(string body, string expected)
     {
-        string body = PWith(UseQuote + Deleted, R("held ")) + PT("end");
-
-        Assert.Equal("held end\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_04_HeldQuoteParagraphAtTheEndOfTheDocumentIsAQuote()
-    {
-        Assert.Equal("> held\n", Convert(PWith(UseQuote + Deleted, R("held"))));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
