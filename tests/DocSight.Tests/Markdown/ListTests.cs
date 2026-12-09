@@ -12,54 +12,45 @@ public sealed class ListTests
     private const int Bullets = 1;
     private const int Decimals = 2;
 
+    private const string Heading1 = "<w:pStyle w:val=\"Heading1\"/>";
+
     private static string Item(int numId, int ilvl, string text) => PWith(NumPr(numId, ilvl), R(text));
 
+    // A null numbering uses the standard part with the bullet and the decimal list.
     private static string Convert(string body, string? numbering = null, string? styles = null) =>
         Md.Convert(body, styles, numbering: numbering ?? BulletAndDecimal());
 
     // One definition with the given levels and one numbering instance, numId 1, for it.
     private static string One(string levels) => Part(Abstract(0, levels) + Num(1, 0));
 
+    // A styles part where Heading1 is bound to numId 1 at level 0.
+    private static string NumberedHeading1() => StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1", paragraphProperties: NumPr(1)));
+
     // ---- MD-LST-01 ----
 
-    [Fact]
-    public void MD_LST_01_BulletLevelRendersADashAndDecimalLevelRendersANumber()
+    public static TheoryData<string, string?, string> ListKindCases => new()
     {
-        string markdown = Convert(Item(Bullets, 0, "bullet") + Item(Bullets, 0, "second") + PT("break") + Item(Decimals, 0, "one") + Item(Decimals, 0, "two"));
+        // A bullet level renders a dash and a decimal level renders a number.
+        {
+            Item(Bullets, 0, "bullet") + Item(Bullets, 0, "second") + PT("break") + Item(Decimals, 0, "one") + Item(Decimals, 0, "two"),
+            null,
+            "- bullet\n- second\n\nbreak\n\n1. one\n2. two\n"
+        },
+        // The none format is a paragraph.
+        { Item(1, 0, "plain") + Item(1, 1, "marked"), One(Level(0, "none") + Level(1, "bullet")), "plain\n\n- marked\n" },
+        // An unknown format renders as decimal.
+        { Item(1, 0, "a") + Item(1, 0, "b"), One(Level(0, "ordinal", "%1.")), "1. a\n2. b\n" },
+        // A numbering instance that is not defined is a paragraph.
+        { Item(9, 0, "text") + PWith(NumPr(0, 0), R("zero")), null, "text\n\nzero\n" },
+        // A numbering instance without its definition is a paragraph.
+        { Item(1, 0, "text"), Part(Num(1, 7)), "text\n" },
+    };
 
-        Assert.Equal("- bullet\n- second\n\nbreak\n\n1. one\n2. two\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_01_NoneFormatIsAParagraph()
+    [Theory]
+    [MemberData(nameof(ListKindCases))]
+    public void MD_LST_01_NumberFormatDecidesBetweenBulletNumberAndParagraph(string body, string? numbering, string expected)
     {
-        string markdown = Convert(Item(1, 0, "plain") + Item(1, 1, "marked"), One(Level(0, "none") + Level(1, "bullet")));
-
-        Assert.Equal("plain\n\n- marked\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_01_UnknownFormatRendersAsDecimal()
-    {
-        string markdown = Convert(Item(1, 0, "a") + Item(1, 0, "b"), One(Level(0, "ordinal", "%1.")));
-
-        Assert.Equal("1. a\n2. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_01_NumberingInstanceThatIsNotDefinedIsAParagraph()
-    {
-        string markdown = Convert(Item(9, 0, "text") + PWith(NumPr(0, 0), R("zero")));
-
-        Assert.Equal("text\n\nzero\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_01_NumberingInstanceWithoutItsDefinitionIsAParagraph()
-    {
-        string markdown = Convert(Item(1, 0, "text"), Part(Num(1, 7)));
-
-        Assert.Equal("text\n", markdown);
+        Assert.Equal(expected, Convert(body, numbering));
     }
 
     [Fact]
@@ -72,108 +63,45 @@ public sealed class ListTests
 
     // ---- MD-LST-02 ----
 
-    [Fact]
-    public void MD_LST_02_ListAfterAnInterruptionContinuesTheCount()
+    public static TheoryData<string, string?, string> CounterCases => new()
     {
-        string markdown = Convert(Item(Decimals, 0, "One") + PT("Interrupting paragraph.") + Item(Decimals, 0, "Two continues"));
+        // A list after an interruption continues the count.
+        { Item(Decimals, 0, "One") + PT("Interrupting paragraph.") + Item(Decimals, 0, "Two continues"), null, "1. One\n\nInterrupting paragraph.\n\n2. Two continues\n" },
+        // Deeper levels restart when a higher level is used.
+        {
+            Item(Decimals, 0, "A") + Item(Decimals, 1, "a1") + Item(Decimals, 1, "a2") + Item(Decimals, 0, "B") + Item(Decimals, 1, "b1"),
+            null,
+            "1. A\n   1. a1\n   2. a2\n2. B\n   1. b1\n"
+        },
+        // A restart value of zero never restarts the level.
+        { Item(1, 0, "A") + Item(1, 1, "a1") + Item(1, 0, "B") + Item(1, 1, "b1"), One(Level(0) + Level(1, restart: 0)), "1. A\n   1. a1\n2. B\n\n   2. b1\n" },
+        // A restart value counts from one and ignores the levels below it: level 2 restarts only when level 1 is used (lvlRestart 1),
+        // so using level 2 (index 1) does not restart level 3.
+        {
+            Item(1, 0, "A") + Item(1, 1, "a") + Item(1, 2, "x") + Item(1, 1, "b") + Item(1, 2, "y") + Item(1, 0, "B") + Item(1, 1, "c") + Item(1, 2, "z"),
+            One(Level(0) + Level(1) + Level(2, restart: 1)),
+            "1. A\n   1. a\n      1. x\n   2. b\n\n      2. y\n2. B\n   1. c\n      1. z\n"
+        },
+        // The start value of the level is the first number.
+        { Item(1, 0, "a") + Item(1, 0, "b"), One(Level(0, start: 5)), "5. a\n6. b\n" },
+        // A start override resets the counter when the num is first used. numId 5 starts at four. numId 4 shares the counters of the
+        // definition, so it continues with five (anydoc writes I).
+        {
+            Item(5, 0, "Roman starting at four") + Item(4, 0, "Roman five") + Item(5, 0, "Roman six"),
+            Part(Abstract(0, Level(0, "lowerRoman")) + Num(4, 0) + Num(5, 0, Override(0, 4))),
+            "- iv. Roman starting at four\n\n* v. Roman five\n\n- vi. Roman six\n"
+        },
+        // A start override applies only once for each num and level.
+        { Item(1, 0, "a") + Item(1, 0, "b"), Part(Abstract(0, Levels()) + Num(1, 0, Override(0, 7))), "7. a\n8. b\n" },
+        // The counters belong to the definition and not to the num.
+        { Item(1, 0, "a") + Item(2, 0, "b") + Item(1, 0, "c"), Part(Abstract(0, Levels()) + Num(1, 0) + Num(2, 0)), "1. a\n\n2) b\n\n3. c\n" },
+    };
 
-        Assert.Equal("1. One\n\nInterrupting paragraph.\n\n2. Two continues\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_02_DeeperLevelsRestartWhenAHigherLevelIsUsed()
+    [Theory]
+    [MemberData(nameof(CounterCases))]
+    public void MD_LST_02_CountersFollowTheDefinitionLevelStartsAndRestarts(string body, string? numbering, string expected)
     {
-        string markdown = Convert(Item(Decimals, 0, "A") + Item(Decimals, 1, "a1") + Item(Decimals, 1, "a2") + Item(Decimals, 0, "B") + Item(Decimals, 1, "b1"));
-
-        Assert.Equal("1. A\n   1. a1\n   2. a2\n2. B\n   1. b1\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_02_RestartValueZeroNeverRestartsTheLevel()
-    {
-        string numbering = One(Level(0) + Level(1, restart: 0));
-
-        string markdown = Convert(Item(1, 0, "A") + Item(1, 1, "a1") + Item(1, 0, "B") + Item(1, 1, "b1"), numbering);
-
-        Assert.Equal("1. A\n   1. a1\n2. B\n\n   2. b1\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_02_RestartValueCountsFromOneAndIgnoresLevelsBelowIt()
-    {
-        // Level 2 restarts only when level 1 is used (lvlRestart 1). Using level 2 (index 1) does not restart level 3.
-        string numbering = One(Level(0) + Level(1) + Level(2, restart: 1));
-
-        string markdown = Convert(Item(1, 0, "A") + Item(1, 1, "a") + Item(1, 2, "x") + Item(1, 1, "b") + Item(1, 2, "y") + Item(1, 0, "B") + Item(1, 1, "c") + Item(1, 2, "z"), numbering);
-
-        Assert.Equal("1. A\n   1. a\n      1. x\n   2. b\n\n      2. y\n2. B\n   1. c\n      1. z\n", markdown);
-    }
-
-    // CommonMark, list items: an ordered item that interrupts a paragraph must start at 1, and an empty item cannot interrupt one. The first item of a
-    // nested list directly follows the text of its parent item, so it needs a blank line when it breaks that rule.
-    [Fact]
-    public void MD_LST_07_NestedOrderedListThatDoesNotStartAtOneFollowsABlankLine()
-    {
-        string numbering = One(Level(0, "bullet") + Level(1, start: 3));
-
-        string markdown = Convert(Item(1, 0, "parent") + Item(1, 1, "third") + Item(1, 1, "fourth"), numbering);
-
-        Assert.Equal("- parent\n\n  3. third\n  4. fourth\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_07_NestedOrderedListThatStartsAtOneNeedsNoBlankLine()
-    {
-        string markdown = Convert(Item(1, 0, "parent") + Item(1, 1, "first"), One(Level(0, "bullet") + Level(1)));
-
-        Assert.Equal("- parent\n  1. first\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_07_NestedEmptyItemFollowsABlankLine()
-    {
-        string markdown = Convert(Item(1, 0, "parent") + PWith(NumberingXml.NumPr(1, 1)), One(Level(0, "bullet") + Level(1, "bullet")));
-
-        Assert.Equal("- parent\n\n  -\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_02_StartValueOfTheLevelIsTheFirstNumber()
-    {
-        string markdown = Convert(Item(1, 0, "a") + Item(1, 0, "b"), One(Level(0, start: 5)));
-
-        Assert.Equal("5. a\n6. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_02_StartOverrideResetsTheCounterWhenTheNumIsFirstUsed()
-    {
-        string numbering = Part(Abstract(0, Level(0, "lowerRoman")) + Num(4, 0) + Num(5, 0, Override(0, 4)));
-
-        // numId 5 starts at four. numId 4 shares the counters of the definition, so it continues with five (anydoc writes I).
-        string markdown = Convert(Item(5, 0, "Roman starting at four") + Item(4, 0, "Roman five") + Item(5, 0, "Roman six"), numbering);
-
-        Assert.Equal("- iv. Roman starting at four\n\n* v. Roman five\n\n- vi. Roman six\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_02_StartOverrideAppliesOnlyOnceForEachNumAndLevel()
-    {
-        string numbering = Part(Abstract(0, Levels()) + Num(1, 0, Override(0, 7)));
-
-        string markdown = Convert(Item(1, 0, "a") + Item(1, 0, "b"), numbering);
-
-        Assert.Equal("7. a\n8. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_02_CountersBelongToTheDefinitionAndNotToTheNum()
-    {
-        string numbering = Part(Abstract(0, Levels()) + Num(1, 0) + Num(2, 0));
-
-        string markdown = Convert(Item(1, 0, "a") + Item(2, 0, "b") + Item(1, 0, "c"), numbering);
-
-        Assert.Equal("1. a\n\n2) b\n\n3. c\n", markdown);
+        Assert.Equal(expected, Convert(body, numbering));
     }
 
     // ---- MD-LST-03 ----
@@ -196,127 +124,95 @@ public sealed class ListTests
 
     // ---- MD-LST-04 ----
 
-    [Fact]
-    public void MD_LST_04_CompositeMarkerShowsTheNumbersOfTheHigherLevels()
+    public static TheoryData<string, string, string> MarkerCases => new()
     {
-        string numbering = One(Level(0) + Level(1, text: "%1.%2"));
+        // A composite marker shows the numbers of the higher levels.
+        {
+            Item(1, 0, "A") + Item(1, 1, "x") + Item(1, 1, "y") + Item(1, 0, "B") + Item(1, 1, "z"),
+            One(Level(0) + Level(1, text: "%1.%2")),
+            "1. A\n   - 1.1 x\n   - 1.2 y\n2. B\n   - 2.1 z\n"
+        },
+        // A marker that differs from the default is a literal bullet.
+        { Item(1, 0, "A") + Item(1, 1, "x"), One(Level(0, text: "(%1)") + Level(1, "lowerLetter", "(%2)")), "- (1) A\n  - (a) x\n" },
+        // Legal numbering shows the higher levels as decimal.
+        {
+            Item(1, 0, "A") + Item(1, 0, "B") + Item(1, 1, "x") + Item(1, 2, "y"),
+            One(Level(0, "upperRoman", "%1.") + Level(1, "decimal", "%1.%2", legal: true) + Level(2, "decimal", "%1.%2.%3")),
+            "- I. A\n- II. B\n  - 2.1 x\n    - II.1.1 y\n"
+        },
+        // A marker is escaped like text and loses control characters.
+        { Item(1, 0, "text"), One(Level(0, text: "*%1*&#9;")), "- \\*1\\* text\n" },
+        // A level text without a placeholder is the literal marker.
+        { Item(1, 0, "text"), One(Level(0, text: "Step")), "- Step text\n" },
+        // The text of a bullet level is not a marker.
+        { Item(1, 0, "text"), One(Level(0, "bullet", "o")), "- text\n" },
+    };
 
-        string markdown = Convert(Item(1, 0, "A") + Item(1, 1, "x") + Item(1, 1, "y") + Item(1, 0, "B") + Item(1, 1, "z"), numbering);
-
-        Assert.Equal("1. A\n   - 1.1 x\n   - 1.2 y\n2. B\n   - 2.1 z\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_04_MarkerThatDiffersFromTheDefaultIsALiteralBullet()
+    [Theory]
+    [MemberData(nameof(MarkerCases))]
+    public void MD_LST_04_LevelTextThatIsNotTheDefaultMarkerIsWrittenAsALiteralBullet(string body, string numbering, string expected)
     {
-        string numbering = One(Level(0, text: "(%1)") + Level(1, "lowerLetter", "(%2)"));
-
-        string markdown = Convert(Item(1, 0, "A") + Item(1, 1, "x"), numbering);
-
-        Assert.Equal("- (1) A\n  - (a) x\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_04_LegalNumberingShowsHigherLevelsAsDecimal()
-    {
-        string numbering = One(Level(0, "upperRoman", "%1.") + Level(1, "decimal", "%1.%2", legal: true) + Level(2, "decimal", "%1.%2.%3"));
-
-        string markdown = Convert(Item(1, 0, "A") + Item(1, 0, "B") + Item(1, 1, "x") + Item(1, 2, "y"), numbering);
-
-        Assert.Equal("- I. A\n- II. B\n  - 2.1 x\n    - II.1.1 y\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_04_MarkerIsEscapedLikeTextAndLosesControlCharacters()
-    {
-        string numbering = One(Level(0, text: "*%1*&#9;"));
-
-        string markdown = Convert(Item(1, 0, "text"), numbering);
-
-        Assert.Equal("- \\*1\\* text\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_04_LevelTextWithoutPlaceholderIsTheLiteralMarker()
-    {
-        string markdown = Convert(Item(1, 0, "text"), One(Level(0, text: "Step")));
-
-        Assert.Equal("- Step text\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_04_TextOfABulletLevelIsNotAMarker()
-    {
-        string markdown = Convert(Item(1, 0, "text"), One(Level(0, "bullet", "o")));
-
-        Assert.Equal("- text\n", markdown);
+        Assert.Equal(expected, Convert(body, numbering));
     }
 
     // ---- MD-LST-05 ----
 
-    [Fact]
-    public void MD_LST_05_FirstItemIsTheRootWhateverItsLevel()
+    public static TheoryData<string, string?, string> NestingCases => new()
     {
-        string markdown = Convert(Item(Decimals, 2, "First (ilvl 2)") + Item(Decimals, 0, "Later (ilvl 0)") + Item(Decimals, 1, "Child"));
+        // The first item is the root whatever its level.
+        {
+            Item(Decimals, 2, "First (ilvl 2)") + Item(Decimals, 0, "Later (ilvl 0)") + Item(Decimals, 1, "Child"),
+            null,
+            "1. First (ilvl 2)\n1. Later (ilvl 0)\n   1. Child\n"
+        },
+        // An item that skips levels nests one step.
+        { Item(Bullets, 0, "a") + Item(Bullets, 3, "b") + Item(Bullets, 1, "c"), null, "- a\n  - b\n  - c\n" },
+        // Continuation lines are indented by the width of the markers.
+        {
+            PWith(NumPr(Decimals, 0), R("one"), "<w:r><w:br/></w:r>", R("two")) + PWith(NumPr(Decimals, 1), R("child"), "<w:r><w:br/></w:r>", R("more")),
+            null,
+            "1. one\\\n   two\n   1. child\\\n      more\n"
+        },
+        // A wide marker widens the indent of its children.
+        { Item(1, 0, "ten") + Item(1, 1, "child"), One(Level(0, start: 10) + Level(1, "bullet")), "10. ten\n    - child\n" },
+        // The child of a literal-marker item indents by the bullet and not by the label.
+        {
+            PWith(NumPr(1, 0), R("one"), "<w:r><w:br/></w:r>", R("two")) + Item(1, 1, "child"),
+            One(Level(0, "lowerRoman", "%1)", start: 4) + Level(1, "bullet")),
+            "- iv) one\\\n  two\n  - child\n"
+        },
+        // A level above eight counts as level eight.
+        { Item(Bullets, 0, "a") + Item(Bullets, 99, "deep"), null, "- a\n  - deep\n" },
+    };
 
-        Assert.Equal("1. First (ilvl 2)\n1. Later (ilvl 0)\n   1. Child\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_05_ItemThatSkipsLevelsNestsOneStep()
+    [Theory]
+    [MemberData(nameof(NestingCases))]
+    public void MD_LST_05_ItemsNestOneStepAtATimeAndIndentByTheirMarkers(string body, string? numbering, string expected)
     {
-        string markdown = Convert(Item(Bullets, 0, "a") + Item(Bullets, 3, "b") + Item(Bullets, 1, "c"));
-
-        Assert.Equal("- a\n  - b\n  - c\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_05_ContinuationLinesAreIndentedByTheWidthOfTheMarkers()
-    {
-        string hardBreak = "<w:r><w:br/></w:r>";
-
-        string markdown = Convert(PWith(NumPr(Decimals, 0), R("one"), hardBreak, R("two")) + PWith(NumPr(Decimals, 1), R("child"), hardBreak, R("more")));
-
-        Assert.Equal("1. one\\\n   two\n   1. child\\\n      more\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_05_WideMarkerWidensTheIndentOfItsChildren()
-    {
-        string numbering = One(Level(0, start: 10) + Level(1, "bullet"));
-
-        string markdown = Convert(Item(1, 0, "ten") + Item(1, 1, "child"), numbering);
-
-        Assert.Equal("10. ten\n    - child\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_05_ChildOfALiteralMarkerItemIndentsByTheBulletAndNotByTheLabel()
-    {
-        string numbering = One(Level(0, "lowerRoman", "%1)", start: 4) + Level(1, "bullet"));
-        string hardBreak = "<w:r><w:br/></w:r>";
-
-        string markdown = Convert(PWith(NumPr(1, 0), R("one"), hardBreak, R("two")) + Item(1, 1, "child"), numbering);
-
-        Assert.Equal("- iv) one\\\n  two\n  - child\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_05_LevelAboveEightCountsAsLevelEight()
-    {
-        string markdown = Convert(Item(Bullets, 0, "a") + Item(Bullets, 99, "deep"));
-
-        Assert.Equal("- a\n  - deep\n", markdown);
+        Assert.Equal(expected, Convert(body, numbering));
     }
 
     // ---- MD-LST-07 ----
 
-    [Fact]
-    public void MD_LST_07_ItemsOfOneListAreTightAndNestedListsDoNotMakeThemLoose()
+    // CommonMark, list items: an ordered item that interrupts a paragraph must start at 1, and an empty item cannot interrupt one. The first item of a
+    // nested list directly follows the text of its parent item, so it needs a blank line when it breaks that rule.
+    public static TheoryData<string, string?, string> TightnessCases => new()
     {
-        string markdown = Convert(Item(Bullets, 0, "a") + Item(Bullets, 1, "b") + Item(Bullets, 0, "c"));
+        // A nested ordered list that does not start at one follows a blank line.
+        { Item(1, 0, "parent") + Item(1, 1, "third") + Item(1, 1, "fourth"), One(Level(0, "bullet") + Level(1, start: 3)), "- parent\n\n  3. third\n  4. fourth\n" },
+        // A nested ordered list that starts at one needs no blank line.
+        { Item(1, 0, "parent") + Item(1, 1, "first"), One(Level(0, "bullet") + Level(1)), "- parent\n  1. first\n" },
+        // A nested empty item follows a blank line.
+        { Item(1, 0, "parent") + PWith(NumPr(1, 1)), One(Level(0, "bullet") + Level(1, "bullet")), "- parent\n\n  -\n" },
+        // The items of one list are tight, and nested lists do not make them loose.
+        { Item(Bullets, 0, "a") + Item(Bullets, 1, "b") + Item(Bullets, 0, "c"), null, "- a\n  - b\n- c\n" },
+    };
 
-        Assert.Equal("- a\n  - b\n- c\n", markdown);
+    [Theory]
+    [MemberData(nameof(TightnessCases))]
+    public void MD_LST_07_ListsAreTightAndANestedListThatCannotInterruptFollowsABlankLine(string body, string? numbering, string expected)
+    {
+        Assert.Equal(expected, Convert(body, numbering));
     }
 
     // ---- MD-LST-08 ----
@@ -350,49 +246,34 @@ public sealed class ListTests
     [Fact]
     public void MD_LST_08_HeadingEndsTheList()
     {
-        string markdown = Convert(Item(Bullets, 0, "a") + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Title")) + Item(Bullets, 0, "b"), styles: StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")));
+        string markdown = Convert(Item(Bullets, 0, "a") + PWith(Heading1, R("Title")) + Item(Bullets, 0, "b"), styles: StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")));
 
         Assert.Equal("- a\n\n# Title\n\n- b\n", markdown);
     }
 
     // ---- MD-LST-09 ----
 
-    [Fact]
-    public void MD_LST_09_AdjacentBulletListsOfDifferentNumsAlternateTheBulletCharacter()
+    public static TheoryData<string, string?, string> AlternationCases => new()
     {
-        string numbering = Part(Abstract(0, Levels("bullet")) + Num(1, 0) + Num(2, 0) + Num(3, 0));
+        // Adjacent bullet lists of different nums alternate the bullet character.
+        {
+            Item(1, 0, "a") + Item(1, 0, "b") + Item(2, 0, "c") + Item(3, 0, "d"),
+            Part(Abstract(0, Levels("bullet")) + Num(1, 0) + Num(2, 0) + Num(3, 0)),
+            "- a\n- b\n\n* c\n\n- d\n"
+        },
+        // Adjacent ordered lists alternate the delimiter.
+        { Item(1, 0, "Two-one") + Item(2, 0, "Ten-start"), Part(Abstract(0, Level(0)) + Abstract(1, Level(0, start: 10)) + Num(1, 0) + Num(2, 1)), "1. Two-one\n\n10) Ten-start\n" },
+        // A bullet list next to an ordered list needs no alternation.
+        { Item(Bullets, 0, "a") + Item(Decimals, 0, "b"), null, "- a\n\n1. b\n" },
+        // Nested lists of different nums alternate too.
+        { Item(1, 0, "root") + Item(1, 1, "a") + Item(2, 1, "b"), Part(Abstract(0, Levels("bullet")) + Num(1, 0) + Num(2, 0)), "- root\n  - a\n\n  * b\n" },
+    };
 
-        string markdown = Convert(Item(1, 0, "a") + Item(1, 0, "b") + Item(2, 0, "c") + Item(3, 0, "d"), numbering);
-
-        Assert.Equal("- a\n- b\n\n* c\n\n- d\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_09_AdjacentOrderedListsAlternateTheDelimiter()
+    [Theory]
+    [MemberData(nameof(AlternationCases))]
+    public void MD_LST_09_AdjacentListsOfTheSameKindAlternateTheirMarker(string body, string? numbering, string expected)
     {
-        string numbering = Part(Abstract(0, Level(0)) + Abstract(1, Level(0, start: 10)) + Num(1, 0) + Num(2, 1));
-
-        string markdown = Convert(Item(1, 0, "Two-one") + Item(2, 0, "Ten-start"), numbering);
-
-        Assert.Equal("1. Two-one\n\n10) Ten-start\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_09_BulletListNextToAnOrderedListNeedsNoAlternation()
-    {
-        string markdown = Convert(Item(Bullets, 0, "a") + Item(Decimals, 0, "b"));
-
-        Assert.Equal("- a\n\n1. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_09_NestedListsOfDifferentNumsAlternateToo()
-    {
-        string numbering = Part(Abstract(0, Levels("bullet")) + Num(1, 0) + Num(2, 0));
-
-        string markdown = Convert(Item(1, 0, "root") + Item(1, 1, "a") + Item(2, 1, "b"), numbering);
-
-        Assert.Equal("- root\n  - a\n\n  * b\n", markdown);
+        Assert.Equal(expected, Convert(body, numbering));
     }
 
     // ---- MD-LST-10 ----
@@ -438,67 +319,52 @@ public sealed class ListTests
 
     private static string StyledItem(string style, string text, string direct = "") => PWith($"<w:pStyle w:val=\"{style}\"/>{direct}", R(text));
 
-    [Fact]
-    public void MD_LST_13_ParagraphStyleCarriesTheNumbering()
+    public static TheoryData<string, string, string, string> StyleNumberingCases => new()
     {
-        string numbering = One(Level(0) + Level(1, "bullet", pStyle: "ListChild"));
-
-        string markdown = Convert(StyledItem("ListA", "a") + StyledItem("ListChild", "child") + StyledItem("ListA", "b"), numbering, NumberedStyles());
-
-        Assert.Equal("1. a\n   - child\n2. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_13_IlvlOfTheStyleIsIgnored()
-    {
-        string markdown = Convert(StyledItem("ListB", "a") + StyledItem("ListB", "b"), One(Level(0) + Level(3, "bullet")), NumberedStyles());
-
-        Assert.Equal("1. a\n2. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_13_StyleBasedOnABoundStyleKeepsItsLevel()
-    {
-        string styles = StyleXml.StylesPart(
-            StyleXml.Style("Normal", isDefault: true, name: "Normal")
-            + StyleXml.Style("ListA", name: "List A", paragraphProperties: NumPr(1))
-            + StyleXml.Style("ListChild", name: "List Child", basedOn: "ListA")
-            + StyleXml.Style("ListChildBold", name: "List Child Bold", basedOn: "ListChild"));
-        string numbering = One(Level(0) + Level(1, "bullet", pStyle: "ListChild"));
-
-        string markdown = Convert(StyledItem("ListA", "a") + StyledItem("ListChildBold", "child") + StyledItem("ListA", "b"), numbering, styles);
-
-        Assert.Equal("1. a\n   - child\n2. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_13_DirectNumPrMergesWithTheStyleProperty()
-    {
-        // A direct ilvl keeps the style's numId. A direct numId replaces it and the level comes from the style binding or 0.
-        string numbering = Part(Abstract(0, Levels()) + Abstract(1, Levels("bullet")) + Num(1, 0) + Num(2, 1));
-
-        string markdown = Convert(
+        // The paragraph style carries the numbering.
+        {
+            StyledItem("ListA", "a") + StyledItem("ListChild", "child") + StyledItem("ListA", "b"),
+            One(Level(0) + Level(1, "bullet", pStyle: "ListChild")),
+            NumberedStyles(),
+            "1. a\n   - child\n2. b\n"
+        },
+        // The ilvl of the style is ignored.
+        { StyledItem("ListB", "a") + StyledItem("ListB", "b"), One(Level(0) + Level(3, "bullet")), NumberedStyles(), "1. a\n2. b\n" },
+        // A style based on a bound style keeps its level.
+        {
+            StyledItem("ListA", "a") + StyledItem("ListChildBold", "child") + StyledItem("ListA", "b"),
+            One(Level(0) + Level(1, "bullet", pStyle: "ListChild")),
+            StyleXml.StylesPart(
+                StyleXml.Style("Normal", isDefault: true, name: "Normal")
+                + StyleXml.Style("ListA", name: "List A", paragraphProperties: NumPr(1))
+                + StyleXml.Style("ListChild", name: "List Child", basedOn: "ListA")
+                + StyleXml.Style("ListChildBold", name: "List Child Bold", basedOn: "ListChild")),
+            "1. a\n   - child\n2. b\n"
+        },
+        // A direct numPr merges with the style property: a direct ilvl keeps the style's numId, and a direct numId replaces it and the
+        // level comes from the style binding or 0.
+        {
             StyledItem("ListA", "a", "<w:numPr><w:ilvl w:val=\"1\"/></w:numPr>") + StyledItem("ListA", "b", "<w:numPr><w:numId w:val=\"2\"/></w:numPr>"),
-            numbering,
-            NumberedStyles());
+            Part(Abstract(0, Levels()) + Abstract(1, Levels("bullet")) + Num(1, 0) + Num(2, 1)),
+            NumberedStyles(),
+            "1. a\n\n- b\n"
+        },
+        // A numId of zero on the style or on the paragraph switches numbering off.
+        {
+            StyledItem("Off", "off") + StyledItem("ListA", "direct off", "<w:numPr><w:numId w:val=\"0\"/></w:numPr>"),
+            One(Levels()),
+            NumberedStyles(),
+            "off\n\ndirect off\n"
+        },
+        // A style that inherits numbering gets it from the basedOn chain.
+        { StyledItem("ListChild", "a") + StyledItem("ListChild", "b"), One(Levels()), NumberedStyles(), "1. a\n2. b\n" },
+    };
 
-        Assert.Equal("1. a\n\n- b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_13_NumIdZeroOfTheStyleOrOfTheParagraphSwitchesNumberingOff()
+    [Theory]
+    [MemberData(nameof(StyleNumberingCases))]
+    public void MD_LST_13_ParagraphStyleAndDirectNumPrTogetherDecideTheNumbering(string body, string numbering, string styles, string expected)
     {
-        string markdown = Convert(StyledItem("Off", "off") + StyledItem("ListA", "direct off", "<w:numPr><w:numId w:val=\"0\"/></w:numPr>"), One(Levels()), NumberedStyles());
-
-        Assert.Equal("off\n\ndirect off\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_13_StyleThatInheritsNumberingGetsItFromTheBasedOnChain()
-    {
-        string markdown = Convert(StyledItem("ListChild", "a") + StyledItem("ListChild", "b"), One(Levels()), NumberedStyles());
-
-        Assert.Equal("1. a\n2. b\n", markdown);
+        Assert.Equal(expected, Convert(body, numbering, styles));
     }
 
     [Fact]
@@ -513,133 +379,78 @@ public sealed class ListTests
 
     // ---- MD-LST-14 ----
 
-    [Fact]
-    public void MD_LST_14_NumStyleLinkTakesTheLevelsOfTheLinkedDefinition()
+    public static TheoryData<string, string, string?, string> LinkAndOverrideCases => new()
     {
-        string styles = StyleXml.StylesPart(StyleXml.Style("Outline", type: "numbering", name: "Outline", paragraphProperties: NumPr(2)));
-        string numbering = Part(
-            Abstract(0, Levels("bullet"), "<w:numStyleLink w:val=\"Outline\"/>")
-            + Abstract(1, Levels(), "<w:styleLink w:val=\"Outline\"/>")
-            + Num(1, 0)
-            + Num(2, 1));
+        // A numStyleLink takes the levels of the linked definition.
+        {
+            Item(1, 0, "a") + Item(1, 0, "b"),
+            Part(Abstract(0, Levels("bullet"), "<w:numStyleLink w:val=\"Outline\"/>") + Abstract(1, Levels(), "<w:styleLink w:val=\"Outline\"/>") + Num(1, 0) + Num(2, 1)),
+            StyleXml.StylesPart(StyleXml.Style("Outline", type: "numbering", name: "Outline", paragraphProperties: NumPr(2))),
+            "1. a\n2. b\n"
+        },
+        // A numStyleLink without a numbering style keeps its own levels.
+        { Item(1, 0, "a"), Part(Abstract(0, Levels("bullet"), "<w:numStyleLink w:val=\"Missing\"/>") + Num(1, 0)), null, "- a\n" },
+        // A numStyleLink cycle keeps the own levels and does not throw.
+        {
+            Item(1, 0, "a") + PT("gap") + Item(2, 0, "b"),
+            Part(Abstract(0, Levels("bullet"), "<w:numStyleLink w:val=\"A\"/>") + Abstract(1, Levels(), "<w:numStyleLink w:val=\"B\"/>") + Num(1, 0) + Num(2, 1)),
+            StyleXml.StylesPart(
+                StyleXml.Style("A", type: "numbering", name: "A", paragraphProperties: NumPr(2))
+                + StyleXml.Style("B", type: "numbering", name: "B", paragraphProperties: NumPr(1))),
+            "- a\n\ngap\n\n1. b\n"
+        },
+        // A level override replaces the level and ignores its start.
+        {
+            Item(1, 0, "a") + Item(1, 0, "b"),
+            Part(Abstract(0, Levels()) + Num(1, 0, Override(0, startOverride: 3, replacement: Level(0, "upperLetter", "%1)", start: 9)))),
+            null,
+            "- C) a\n- D) b\n"
+        },
+        // A level override without a start override starts at one and not at the start of the replacement.
+        { Item(1, 0, "a"), Part(Abstract(0, Levels()) + Num(1, 0, Override(0, replacement: Level(0, "lowerLetter", "%1.", start: 5)))), null, "- a. a\n" },
+        // A level override ignores the restart of the replacement.
+        {
+            Item(1, 0, "A") + Item(1, 1, "a") + Item(1, 0, "B") + Item(1, 1, "b"),
+            Part(Abstract(0, Levels()) + Num(1, 0, Override(1, replacement: Level(1, restart: 0)))),
+            null,
+            "1. A\n   1. a\n2. B\n   1. b\n"
+        },
+        // A later definition with the same id wins.
+        { Item(1, 0, "a"), Part(Abstract(0, Levels("bullet")) + Abstract(0, Levels()) + Num(1, 0)), null, "1. a\n" },
+    };
 
-        string markdown = Convert(Item(1, 0, "a") + Item(1, 0, "b"), numbering, styles);
-
-        Assert.Equal("1. a\n2. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_14_NumStyleLinkWithoutNumberingStyleKeepsItsOwnLevels()
+    [Theory]
+    [MemberData(nameof(LinkAndOverrideCases))]
+    public void MD_LST_14_StyleLinksAndLevelOverridesDecideTheLevelsOfANum(string body, string numbering, string? styles, string expected)
     {
-        string numbering = Part(Abstract(0, Levels("bullet"), "<w:numStyleLink w:val=\"Missing\"/>") + Num(1, 0));
-
-        string markdown = Convert(Item(1, 0, "a"), numbering);
-
-        Assert.Equal("- a\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_14_NumStyleLinkCycleKeepsTheOwnLevelsAndDoesNotThrow()
-    {
-        string styles = StyleXml.StylesPart(
-            StyleXml.Style("A", type: "numbering", name: "A", paragraphProperties: NumPr(2))
-            + StyleXml.Style("B", type: "numbering", name: "B", paragraphProperties: NumPr(1)));
-        string numbering = Part(
-            Abstract(0, Levels("bullet"), "<w:numStyleLink w:val=\"A\"/>")
-            + Abstract(1, Levels(), "<w:numStyleLink w:val=\"B\"/>")
-            + Num(1, 0)
-            + Num(2, 1));
-
-        string markdown = Convert(Item(1, 0, "a") + PT("gap") + Item(2, 0, "b"), numbering, styles);
-
-        Assert.Equal("- a\n\ngap\n\n1. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_14_LevelOverrideReplacesTheLevelAndIgnoresItsStart()
-    {
-        string replacement = Level(0, "upperLetter", "%1)", start: 9);
-        string numbering = Part(Abstract(0, Levels()) + Num(1, 0, Override(0, startOverride: 3, replacement: replacement)));
-
-        string markdown = Convert(Item(1, 0, "a") + Item(1, 0, "b"), numbering);
-
-        Assert.Equal("- C) a\n- D) b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_14_LevelOverrideWithoutStartOverrideStartsAtOneAndNotAtTheStartOfTheReplacement()
-    {
-        string replacement = Level(0, "lowerLetter", "%1.", start: 5);
-        string numbering = Part(Abstract(0, Levels()) + Num(1, 0, Override(0, replacement: replacement)));
-
-        string markdown = Convert(Item(1, 0, "a"), numbering);
-
-        Assert.Equal("- a. a\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_14_LevelOverrideIgnoresTheRestartOfTheReplacement()
-    {
-        string numbering = Part(Abstract(0, Levels()) + Num(1, 0, Override(1, replacement: Level(1, restart: 0))));
-
-        string markdown = Convert(Item(1, 0, "A") + Item(1, 1, "a") + Item(1, 0, "B") + Item(1, 1, "b"), numbering);
-
-        Assert.Equal("1. A\n   1. a\n2. B\n   1. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_14_LaterDefinitionWithTheSameIdWins()
-    {
-        string numbering = Part(Abstract(0, Levels("bullet")) + Abstract(0, Levels()) + Num(1, 0));
-
-        string markdown = Convert(Item(1, 0, "a"), numbering);
-
-        Assert.Equal("1. a\n", markdown);
+        Assert.Equal(expected, Convert(body, numbering, styles));
     }
 
     // ---- MD-BLK-04 ----
 
-    [Fact]
-    public void MD_BLK_04_NumberedHeadingKeepsItsLevelAndShowsTheNumberLabel()
+    public static TheoryData<string, string?, string, string> NumberedHeadingCases => new()
     {
-        string numbering = One(Level(0, text: "%1", pStyle: "Heading1") + Level(1, text: "%1.%2", pStyle: "Heading2"));
-        string styles = StyleXml.StylesPart(
-            StyleXml.Style("Heading1", name: "heading 1", paragraphProperties: NumPr(1, 0)) + StyleXml.Style("Heading2", name: "heading 2", paragraphProperties: NumPr(1, 1)));
+        // A numbered heading keeps its level and shows the number label.
+        {
+            PWith(Heading1, R("Intro")) + PWith("<w:pStyle w:val=\"Heading2\"/>", R("Scope")) + PWith("<w:pStyle w:val=\"Heading2\"/>", R("Goal")) + PWith(Heading1, R("Method")),
+            One(Level(0, text: "%1", pStyle: "Heading1") + Level(1, text: "%1.%2", pStyle: "Heading2")),
+            StyleXml.StylesPart(
+                StyleXml.Style("Heading1", name: "heading 1", paragraphProperties: NumPr(1, 0)) + StyleXml.Style("Heading2", name: "heading 2", paragraphProperties: NumPr(1, 1))),
+            "# 1 Intro\n\n## 1.1 Scope\n\n## 1.2 Goal\n\n# 2 Method\n"
+        },
+        // The heading label of a default format keeps its dot.
+        { PWith(Heading1, R("Intro")), One(Levels()), NumberedHeading1(), "# 1. Intro\n" },
+        // A heading with bullet numbering gets no label.
+        { PWith(Heading1 + NumPr(Bullets, 0), R("Intro")), null, StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")), "# Intro\n" },
+        // A heading without text writes no label but still advances the counter.
+        { PWith(Heading1) + PWith(Heading1, R("Real")), One(Levels()), NumberedHeading1(), "# 2. Real\n" },
+    };
 
-        string markdown = Convert(
-            PWith("<w:pStyle w:val=\"Heading1\"/>", R("Intro")) + PWith("<w:pStyle w:val=\"Heading2\"/>", R("Scope")) + PWith("<w:pStyle w:val=\"Heading2\"/>", R("Goal")) + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Method")),
-            numbering,
-            styles);
-
-        Assert.Equal("# 1 Intro\n\n## 1.1 Scope\n\n## 1.2 Goal\n\n# 2 Method\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_04_HeadingLabelOfADefaultFormatKeepsItsDot()
+    [Theory]
+    [MemberData(nameof(NumberedHeadingCases))]
+    public void MD_BLK_04_NumberedHeadingKeepsItsLevelAndShowsANumberLabel(string body, string? numbering, string styles, string expected)
     {
-        string styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1", paragraphProperties: NumPr(1)));
-
-        string markdown = Convert(PWith("<w:pStyle w:val=\"Heading1\"/>", R("Intro")), One(Levels()), styles);
-
-        Assert.Equal("# 1. Intro\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_04_HeadingWithBulletNumberingGetsNoLabel()
-    {
-        string markdown = Convert(PWith("<w:pStyle w:val=\"Heading1\"/>" + NumPr(Bullets, 0), R("Intro")), styles: StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1")));
-
-        Assert.Equal("# Intro\n", markdown);
-    }
-
-    [Fact]
-    public void MD_BLK_04_HeadingWithoutTextWritesNoLabelButStillAdvancesTheCounter()
-    {
-        string styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1", paragraphProperties: NumPr(1)));
-
-        string markdown = Convert(PWith("<w:pStyle w:val=\"Heading1\"/>") + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Real")), One(Levels()), styles);
-
-        Assert.Equal("# 2. Real\n", markdown);
+        Assert.Equal(expected, Convert(body, numbering, styles));
     }
 
     // ---- Limits (MD-LIM-07) ----
