@@ -24,48 +24,39 @@ public sealed class InlineTests
         Assert.Equal(expected + "\n", Convert(P(R("x", properties))));
     }
 
-    [Fact]
-    public void MD_INL_01_RunPropertiesInATrackedChangeHistoryAreIgnored()
+    public static TheoryData<string?, string, string> StyledEmphasisCases => new()
     {
-        string markdown = Convert(P(R("x", "<w:rPrChange><w:rPr><w:b/></w:rPr></w:rPrChange>")));
-
-        Assert.Equal("x\n", markdown);
-    }
-
-    [Fact]
-    public void MD_INL_01_ToggleOfAParagraphStyleAndACharacterStyleCombineByXor()
-    {
-        string styles = StyleXml.StylesPart(
-            StyleXml.Style("Strong", name: "Strong", runProperties: "<w:b/>")
-            + StyleXml.Style("Loud", type: "character", name: "Loud", runProperties: "<w:b/>"));
-
-        string markdown = Convert(
+        // Run properties in a tracked-change history are ignored.
+        { null, P(R("x", "<w:rPrChange><w:rPr><w:b/></w:rPr></w:rPrChange>")), "x\n" },
+        // The toggle of a paragraph style and a character style combine by XOR.
+        {
+            StyleXml.StylesPart(
+                StyleXml.Style("Strong", name: "Strong", runProperties: "<w:b/>")
+                + StyleXml.Style("Loud", type: "character", name: "Loud", runProperties: "<w:b/>")),
             PWith("<w:pStyle w:val=\"Strong\"/>", R("a"), R("b", "<w:rStyle w:val=\"Loud\"/>")),
-            styles);
+            "**a**b\n"
+        },
+        // The document defaults take part in the XOR.
+        {
+            StyleXml.StylesPart(
+                StyleXml.DocDefaults("<w:b/>")
+                + StyleXml.Style("Loud", type: "character", name: "Loud", runProperties: "<w:b/>")),
+            P(R("a"), R("b", "<w:rStyle w:val=\"Loud\"/>")),
+            "**a**b\n"
+        },
+        // Direct formatting is absolute and overrides styles.
+        {
+            StyleXml.StylesPart(StyleXml.Style("Strong", name: "Strong", runProperties: "<w:b/>")),
+            PWith("<w:pStyle w:val=\"Strong\"/>", R("a", "<w:b w:val=\"0\"/>"), R("b", "<w:b/>")),
+            "a**b**\n"
+        },
+    };
 
-        Assert.Equal("**a**b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_INL_01_DocDefaultsTakePartInTheXor()
+    [Theory]
+    [MemberData(nameof(StyledEmphasisCases))]
+    public void MD_INL_01_EmphasisFollowsTheResolvedRunPropertiesOfStylesAndDirectFormatting(string? styles, string body, string expected)
     {
-        string styles = StyleXml.StylesPart(
-            StyleXml.DocDefaults("<w:b/>")
-            + StyleXml.Style("Loud", type: "character", name: "Loud", runProperties: "<w:b/>"));
-
-        string markdown = Convert(P(R("a"), R("b", "<w:rStyle w:val=\"Loud\"/>")), styles);
-
-        Assert.Equal("**a**b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_INL_01_DirectFormattingIsAbsoluteAndOverridesStyles()
-    {
-        string styles = StyleXml.StylesPart(StyleXml.Style("Strong", name: "Strong", runProperties: "<w:b/>"));
-
-        string markdown = Convert(PWith("<w:pStyle w:val=\"Strong\"/>", R("a", "<w:b w:val=\"0\"/>"), R("b", "<w:b/>")), styles);
-
-        Assert.Equal("a**b**\n", markdown);
+        Assert.Equal(expected, Convert(body, styles));
     }
 
     [Fact]
@@ -76,36 +67,25 @@ public sealed class InlineTests
         Assert.Equal("code\n", markdown);
     }
 
-    [Fact]
-    public void MD_INL_03_AdjacentRunsWithTheSameStyleMergeIntoOneSpan()
+    public static TheoryData<string, string> SpanCases => new()
     {
-        Assert.Equal("**ab**\n", Convert(P(R("a", "<w:b/>"), R("b", "<w:b/>"))));
-    }
+        // Adjacent runs with the same style merge into one span.
+        { P(R("a", "<w:b/>"), R("b", "<w:b/>")), "**ab**\n" },
+        // Empty runs are dropped and do not split a span.
+        { P(R("a", "<w:b/>"), "<w:r><w:rPr><w:i/></w:rPr></w:r>", R("", "<w:i/>"), R("b", "<w:b/>")), "**ab**\n" },
+        // A run of only white space loses its styling.
+        { P(R("a"), R(" ", "<w:b/>"), R("b", "<w:b/>")), "a **b**\n" },
+        // Styled runs separated only by white space rejoin.
+        { P(R("a", "<w:b/>"), R(" "), R("b", "<w:b/>")), "**a b**\n" },
+        // Runs of different styles are not nested.
+        { P(R("a", "<w:b/>"), R("b", "<w:i/>")), "**a***b*\n" },
+    };
 
-    [Fact]
-    public void MD_INL_03_EmptyRunsAreDroppedAndDoNotSplitASpan()
+    [Theory]
+    [MemberData(nameof(SpanCases))]
+    public void MD_INL_03_RunsWithTheSameStyleFormOneSpan(string body, string expected)
     {
-        string markdown = Convert(P(R("a", "<w:b/>"), "<w:r><w:rPr><w:i/></w:rPr></w:r>", R("", "<w:i/>"), R("b", "<w:b/>")));
-
-        Assert.Equal("**ab**\n", markdown);
-    }
-
-    [Fact]
-    public void MD_INL_03_RunOfOnlyWhiteSpaceLosesItsStyling()
-    {
-        Assert.Equal("a **b**\n", Convert(P(R("a"), R(" ", "<w:b/>"), R("b", "<w:b/>"))));
-    }
-
-    [Fact]
-    public void MD_INL_03_StyledRunsSeparatedOnlyByWhiteSpaceRejoin()
-    {
-        Assert.Equal("**a b**\n", Convert(P(R("a", "<w:b/>"), R(" "), R("b", "<w:b/>"))));
-    }
-
-    [Fact]
-    public void MD_INL_03_RunsOfDifferentStylesAreNotNested()
-    {
-        Assert.Equal("**a***b*\n", Convert(P(R("a", "<w:b/>"), R("b", "<w:i/>"))));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -132,16 +112,23 @@ public sealed class InlineTests
         Assert.Equal(expected + "\n", Convert(PT(input)));
     }
 
-    [Fact]
-    public void MD_INL_06_ControlCharactersWrittenAsReferencesAreRemoved()
+    public static TheoryData<string, string> TextElementCases => new()
     {
-        Assert.Equal("ab\n", Convert(P("<w:r><w:t>a&#x7F;b</w:t></w:r>")));
-    }
+        // Control characters written as references are removed.
+        { P("<w:r><w:t>a&#x7F;b</w:t></w:r>"), "ab\n" },
+        // A tab inside a text element is kept.
+        { P("<w:r><w:t>a\tb</w:t></w:r>"), "a\tb\n" },
+        // A no-break hyphen element writes a hyphen.
+        { P(R("well"), "<w:r><w:noBreakHyphen/></w:r>", R("known")), "well-known\n" },
+        // A soft hyphen element produces nothing.
+        { P(R("a"), "<w:r><w:softHyphen/></w:r>", R("b")), "ab\n" },
+    };
 
-    [Fact]
-    public void MD_INL_06_TabInsideATextElementIsKept()
+    [Theory]
+    [MemberData(nameof(TextElementCases))]
+    public void MD_INL_06_CharacterElementsAndReferencesAreCleanedUp(string body, string expected)
     {
-        Assert.Equal("a\tb\n", Convert(P("<w:r><w:t>a\tb</w:t></w:r>")));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -154,18 +141,23 @@ public sealed class InlineTests
         Assert.Equal("a b\n", markdown);
     }
 
-    [Fact]
-    public void MD_INL_06_NoBreakHyphenElementWritesAHyphen()
+    public static TheoryData<string, string[]> NoBreakHyphenReportCases => new()
     {
-        Assert.Equal("well-known\n", Convert(P(R("well"), "<w:r><w:noBreakHyphen/></w:r>", R("known"))));
-    }
+        // A no-break hyphen inside a word is reported as a replacement of the joined word.
+        { P(R("a well"), "<w:r><w:noBreakHyphen/></w:r>", R("known word")), ["""{"rule":"MD-INL-06","kind":"replaced-text","text":"wellknown","with":"well-known"}"""] },
+        // A no-break hyphen at the start or end of a paragraph is not reported.
+        { P("<w:r><w:noBreakHyphen/></w:r>", R("word"), "<w:r><w:noBreakHyphen/></w:r>"), [] },
+        // "ri" followed by a combining acute accent: the whole word, accent included, is reported.
+        { P(R("so ndi"), "<w:r><w:noBreakHyphen/></w:r>", R("rí, ok")), ["{\"rule\":\"MD-INL-06\",\"kind\":\"replaced-text\",\"text\":\"ndirí,\",\"with\":\"ndi-rí,\"}"] },
+    };
 
-    [Fact]
-    public void MD_INL_06_NoBreakHyphenIsReportedAsAReplacementOfTheJoinedWord()
+    [Theory]
+    [MemberData(nameof(NoBreakHyphenReportCases))]
+    public void MD_INL_06_NoBreakHyphenInsideAWordIsReportedWithTheWholeWord(string body, string[] expected)
     {
-        (_, string[] deviations) = ConvertWithDeviations(P(R("a well"), "<w:r><w:noBreakHyphen/></w:r>", R("known word")));
+        (_, string[] deviations) = ConvertWithDeviations(body);
 
-        Assert.Equal(["""{"rule":"MD-INL-06","kind":"replaced-text","text":"wellknown","with":"well-known"}"""], deviations);
+        Assert.Equal(expected, deviations);
     }
 
     [Fact]
@@ -179,54 +171,26 @@ public sealed class InlineTests
     }
 
     [Fact]
-    public void MD_INL_06_NoBreakHyphenAtTheStartOrEndOfAParagraphIsNotReported()
-    {
-        (_, string[] deviations) = ConvertWithDeviations(P("<w:r><w:noBreakHyphen/></w:r>", R("word"), "<w:r><w:noBreakHyphen/></w:r>"));
-
-        Assert.Empty(deviations);
-    }
-
-    [Fact]
-    public void MD_INL_06_NoBreakHyphenReportKeepsCombiningMarksAndWholeWords()
-    {
-        // "ri" followed by a combining acute accent: the whole word, accent included, is reported.
-        (_, string[] deviations) = ConvertWithDeviations(P(R("so ndi"), "<w:r><w:noBreakHyphen/></w:r>", R("rí, ok")));
-
-        Assert.Equal(["{\"rule\":\"MD-INL-06\",\"kind\":\"replaced-text\",\"text\":\"ndirí,\",\"with\":\"ndi-rí,\"}"], deviations);
-    }
-
-    [Fact]
-    public void MD_INL_06_SoftHyphenElementProducesNothing()
-    {
-        Assert.Equal("ab\n", Convert(P(R("a"), "<w:r><w:softHyphen/></w:r>", R("b"))));
-    }
-
-    [Fact]
     public void MD_INL_07_TabAndPositionTabRenderAsOneSpace()
     {
         Assert.Equal("a b c\n", Convert(P(R("a"), "<w:r><w:tab/></w:r>", R("b"), "<w:r><w:ptab w:relativeTo=\"margin\" w:alignment=\"right\" w:leader=\"none\"/></w:r>", R("c"))));
     }
 
-    [Fact]
-    public void MD_INL_08_SymbolFontCodeRendersTheMappedCharacter()
+    public static TheoryData<string, string> SymbolCases => new()
     {
-        string markdown = Convert(P("<w:r><w:sym w:font=\"Symbol\" w:char=\"F0B7\"/></w:r>", R(" item")));
+        // A Symbol font code renders the mapped character.
+        { P("<w:r><w:sym w:font=\"Symbol\" w:char=\"F0B7\"/></w:r>", R(" item")), "• item\n" },
+        // A Wingdings code renders the mapped character.
+        { P(R("a"), "<w:r><w:sym w:font=\"Wingdings\" w:char=\"F0FC\"/></w:r>"), "a✓\n" },
+        // An unknown symbol code is dropped and never writes a replacement character.
+        { P(R("a"), "<w:r><w:sym w:font=\"Unknown\" w:char=\"F0B7\"/></w:r>", "<w:r><w:sym w:font=\"Symbol\" w:char=\"ZZ\"/></w:r>", R("b")), "ab\n" },
+    };
 
-        Assert.Equal("• item\n", markdown);
-    }
-
-    [Fact]
-    public void MD_INL_08_WingdingsCodeRendersTheMappedCharacter()
+    [Theory]
+    [MemberData(nameof(SymbolCases))]
+    public void MD_INL_08_SymbolCodeRendersTheMappedCharacterOrNothing(string body, string expected)
     {
-        Assert.Equal("a✓\n", Convert(P(R("a"), "<w:r><w:sym w:font=\"Wingdings\" w:char=\"F0FC\"/></w:r>")));
-    }
-
-    [Fact]
-    public void MD_INL_08_UnknownSymbolCodeIsDroppedAndNeverWritesAReplacementCharacter()
-    {
-        string markdown = Convert(P(R("a"), "<w:r><w:sym w:font=\"Unknown\" w:char=\"F0B7\"/></w:r>", "<w:r><w:sym w:font=\"Symbol\" w:char=\"ZZ\"/></w:r>", R("b")));
-
-        Assert.Equal("ab\n", markdown);
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -245,23 +209,22 @@ public sealed class InlineTests
         Assert.Equal("one  two\n", markdown);
     }
 
-    [Fact]
-    public void MD_BLK_08_ExtraHardBreaksBetweenWordsAreReportedAsAParagraphSplitInAnydoc()
+    private const string Break = "<w:r><w:br/></w:r>";
+
+    public static TheoryData<string, string[]> HardBreakReportCases => new()
     {
-        const string Break = "<w:r><w:br/></w:r>";
+        // Extra hard breaks between words are reported as a paragraph split in anydoc.
+        { P(R("a"), Break, Break, Break, R("b")), ["""{"rule":"MD-BLK-08","kind":"structure","feature":"paragraphs","delta":-1}"""] },
+        // Single leading or trailing hard breaks are not reported.
+        { P(Break, Break, R("a"), Break, R("b"), Break, Break), [] },
+    };
 
-        (_, string[] deviations) = ConvertWithDeviations(P(R("a"), Break, Break, Break, R("b")));
-
-        Assert.Equal(["""{"rule":"MD-BLK-08","kind":"structure","feature":"paragraphs","delta":-1}"""], deviations);
-    }
-
-    [Fact]
-    public void MD_BLK_08_SingleLeadingOrTrailingHardBreaksAreNotReported()
+    [Theory]
+    [MemberData(nameof(HardBreakReportCases))]
+    public void MD_BLK_08_ExtraHardBreaksBetweenWordsAreReportedAsAParagraphSplitInAnydoc(string body, string[] expected)
     {
-        const string Break = "<w:r><w:br/></w:r>";
+        (_, string[] deviations) = ConvertWithDeviations(body);
 
-        (_, string[] deviations) = ConvertWithDeviations(P(Break, Break, R("a"), Break, R("b"), Break, Break));
-
-        Assert.Empty(deviations);
+        Assert.Equal(expected, deviations);
     }
 }
