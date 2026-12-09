@@ -210,8 +210,6 @@ public sealed class ImageTests
         // An image with an empty or too long target writes the alt text only.
         { P(PicRun("alt", LinkedBlip)), Rels(("rIdLink", "", true)), "alt\n" },
         { P(PicRun("alt", LinkedBlip)), Rels(("rIdLink", "https://e.com/" + new string('a', 4096), true)), "alt\n" },
-        // A backslash in an image destination is percent-encoded (MD-LNK-02).
-        { P(PicRun("a", LinkedBlip)), Rels(("rIdLink", "http://a/b\\c.png", true)), "![a](http://a/b%5Cc.png)\n" },
     };
 
     [Theory]
@@ -480,6 +478,12 @@ public sealed class ImageTests
         Assert.Equal(expected + "\n", ConvertWithLinks(P(Link("rId1", R("x"))), target));
     }
 
+    [Fact]
+    public void MD_LNK_02_BackslashInAnImageDestinationIsPercentEncoded()
+    {
+        Assert.Equal("![a](http://a/b%5Cc.png)\n", Out(P(PicRun("a", LinkedBlip)), Rels(("rIdLink", "http://a/b\\c.png", true))));
+    }
+
     [Theory]
     [InlineData("javascript:alert")]
     [InlineData("JavaScript:alert")]
@@ -503,10 +507,15 @@ public sealed class ImageTests
     [InlineData("javascript&colon;alert", "[x](javascript&amp;colon;alert)")]
     [InlineData("java&#9;script:alert", "[x](java&amp;#9;script:alert)")]
     [InlineData("&#106;avascript:alert", "[x](&amp;#106;avascript:alert)")]
-    // A link to a file or a relative path is kept.
+    public void MD_LNK_03_EntityEncodedSchemeIsWrittenSoThatARendererSeesNoScheme(string target, string expected)
+    {
+        Assert.Equal(expected + "\n", ConvertWithLinks(P(Link("rId1", R("x"))), target));
+    }
+
+    [Theory]
     [InlineData("file:///C:/a.docx", "[x](file:///C:/a.docx)")]
     [InlineData("mailto:a@b.c", "[x](mailto:a@b.c)")]
-    public void MD_LNK_03_LinkWithoutAScriptSchemeIsWrittenSoThatARendererSeesNoScheme(string target, string expected)
+    public void MD_LNK_03_LinkToAFileOrAMailAddressIsKept(string target, string expected)
     {
         Assert.Equal(expected + "\n", ConvertWithLinks(P(Link("rId1", R("x"))), target));
     }

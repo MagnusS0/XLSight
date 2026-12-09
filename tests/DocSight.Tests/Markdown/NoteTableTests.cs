@@ -82,6 +82,20 @@ public sealed class NoteTableTests
         { Note("1", P(StoryHarness.Box(PT("in the box")))), 1 },
         // Text in a text box with a hidden anchor takes no record.
         { Note("1", P("<w:r><w:rPr><w:vanish/></w:rPr>" + StoryHarness.Drawing(PT("in the box")) + "</w:r>")), 0 },
+    };
+
+    [Theory]
+    [MemberData(nameof(RecordCases))]
+    public void MD_NOTE_02_NoteTakesARecordOnlyWhenItShowsSomething(string notes, int expectedRecords)
+    {
+        Assert.Equal(expectedRecords, Footnotes(notes).Length);
+    }
+
+    // ---- Which elements are notes ----
+
+    // The elements of one footnotes part, and how many records they take.
+    public static TheoryData<string, int> NoteElementCases => new()
+    {
         // A note with type "normal" takes a record.
         { Note("1", PT("x"), type: "normal"), 1 },
         // A note without an id takes no record.
@@ -99,8 +113,8 @@ public sealed class NoteTableTests
     };
 
     [Theory]
-    [MemberData(nameof(RecordCases))]
-    public void MD_NOTE_02_NoteTakesARecordOnlyWhenItShowsSomething(string notes, int expectedRecords)
+    [MemberData(nameof(NoteElementCases))]
+    public void MD_NOTE_02_OnlyAFootnoteElementOfThePartWithAnInt32IdIsANote(string notes, int expectedRecords)
     {
         Assert.Equal(expectedRecords, Footnotes(notes).Length);
     }

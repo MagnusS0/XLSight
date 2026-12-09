@@ -116,21 +116,24 @@ public sealed class NoteReferenceTests
         },
         // A reference without a notes part writes nothing.
         { P(R("a"), FootnoteRef(1), R(" b")), null, null, "a b\n" },
-        // The first non-blank definition of an id wins.
-        { P(R("a"), FootnoteRef(1)), SeparatedFootnotes(BlankNote(1), TextNote(1, "second"), TextNote(1, "third")), null, "a[^1]\n\n[^1]: second\n" },
-        // A note that no reference names is written at its file position with the next number.
-        {
-            P(R("a"), FootnoteRef(2)),
-            SeparatedFootnotes(TextNote(1, "unreferenced"), TextNote(2, "referenced"), TextNote(3, "also unreferenced")),
-            null,
-            "a[^1]\n\n[^2]: unreferenced\n\n[^1]: referenced\n\n[^3]: also unreferenced\n"
-        },
     };
 
     [Theory]
     [MemberData(nameof(UndefinedCases))]
     public void MD_NOTE_02_ReferenceWithoutADefinitionWritesNothing(string body, string? footnotes, string? endnotes, string expected) =>
         AssertNotes(expected, body, footnotes, endnotes);
+
+    [Fact]
+    public void MD_NOTE_02_FirstNonBlankDefinitionOfAnIdWins() =>
+        AssertNotes("a[^1]\n\n[^1]: second\n", P(R("a"), FootnoteRef(1)), SeparatedFootnotes(BlankNote(1), TextNote(1, "second"), TextNote(1, "third")), null);
+
+    [Fact]
+    public void MD_NOTE_02_NoteThatNoReferenceNamesIsWrittenAtItsFilePositionWithTheNextNumber() =>
+        AssertNotes(
+            "a[^1]\n\n[^2]: unreferenced\n\n[^1]: referenced\n\n[^3]: also unreferenced\n",
+            P(R("a"), FootnoteRef(2)),
+            SeparatedFootnotes(TextNote(1, "unreferenced"), TextNote(2, "referenced"), TextNote(3, "also unreferenced")),
+            null);
 
     // ---- Suppressed references (MD-DOC-05, D4) ----
 

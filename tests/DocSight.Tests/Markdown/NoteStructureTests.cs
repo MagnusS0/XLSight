@@ -184,8 +184,6 @@ public sealed class NoteStructureTests
         Assert.Equal([0, 1], log.Blocks.Select(static b => b.Ordinal).ToArray());
     }
 
-    // ---- Headings ----
-
     // ---- Text boxes ----
 
     public static TheoryData<string, string> TextBoxCases => new()

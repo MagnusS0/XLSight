@@ -74,15 +74,17 @@ public sealed class EscapingTests
     [InlineData("1.5 is a number", "1.5 is a number")]
     [InlineData("2024", "2024")]
     [InlineData("a - b", "a - b")]
-
     // Leading white space does not hide line-start syntax.
     [InlineData("   - item", "\\- item")]
-
-    // Line-start markers in the middle of a paragraph are literal.
-    [InlineData("x # y - z > w 1. v", "x # y - z > w 1. v")]
     public void MD_ESC_04_LineStartSyntaxIsEscaped(string text, string expected)
     {
         Assert.Equal(expected + "\n", Convert(PT(text)));
+    }
+
+    [Fact]
+    public void MD_ESC_04_LineStartMarkersInTheMiddleOfAParagraphAreLiteral()
+    {
+        Assert.Equal("x # y - z > w 1. v\n", Convert(PT("x # y - z > w 1. v")));
     }
 
     [Fact]

@@ -65,6 +65,17 @@ public sealed partial class LinkTargetTests
                 + "<w:p>" + FldEnd + "</w:p>" + P(Mark("_Toc9"), R("Head")),
             "[Entry 8](#_Toc9)\n\n<a id=\"_Toc9\"></a>Head\n"
         },
+    };
+
+    [Theory]
+    [MemberData(nameof(BodyCases))]
+    public void MD_LNK_04_BookmarkGetsAnAnchorOnlyWhenALinkThatShowedTextEndedBeforeIt(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
+    }
+
+    public static TheoryData<string, string> EncodedNameCases => new()
+    {
         // The XML text of the name decodes to a&b|\u00E9 c in the link and in the bookmark; it matches, and the fragment is percent-encoded.
         {
             "<w:p><w:hyperlink w:anchor=\"a&amp;b|\u00E9 c\">" + R("go") + "</w:hyperlink></w:p>" + P(Mark("a&amp;b|\u00E9 c"), R("t")),
@@ -75,8 +86,8 @@ public sealed partial class LinkTargetTests
     };
 
     [Theory]
-    [MemberData(nameof(BodyCases))]
-    public void MD_LNK_04_BookmarkGetsAnAnchorOnlyWhenALinkThatShowedTextEndedBeforeIt(string body, string expected)
+    [MemberData(nameof(EncodedNameCases))]
+    public void MD_LNK_04_NameMatchesAfterXmlDecodingAndIsPercentEncodedOnlyInTheFragment(string body, string expected)
     {
         Assert.Equal(expected, Convert(body));
     }

@@ -14,7 +14,6 @@ public sealed partial class LinkPieceTests
 {
     private const string Url = "https://example.com/very/long/link";
     private static readonly DocxLimits s_small = new() { ParagraphBufferBytes = 64 };
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly string s_relationships = HyperlinkRelationships(("rId1", Url), ("rId2", "https://example.com/second"));
 
     [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.None, matchTimeoutMilliseconds: 1000)]

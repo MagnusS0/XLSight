@@ -63,15 +63,28 @@ public sealed class PairedEscapingTests
         Assert.Equal(expected + "\n", Convert(PT(text)));
     }
 
+    // A run of identical delimiters is one delimiter run, which cannot pair with itself.
+    [Theory]
+    [InlineData("a***b")]
+    [InlineData("a __ b")]
+    public void MD_ESC_03_PartnerInTheSameRunCountsOnlyWhenItIsInALaterDelimiterRun(string text)
+    {
+        Assert.Equal(text + "\n", Convert(PT(text)));
+    }
+
+    [Theory]
+    [InlineData("_____", "\\_____")]
+    [InlineData("_ _ _", "\\_ _ _")]
+    [InlineData("__", "__")]
+    public void MD_ESC_03_LineOfOnlyUnderscoresKeepsOneEscapeSoThatItIsNoThematicBreak(string text, string expected)
+    {
+        Assert.Equal(expected + "\n", Convert(PT(text)));
+    }
+
+    // ---- Later runs of the paragraph (delims_of) ----
+
     public static TheoryData<string, string> NeighbourRunCases => new()
     {
-        // A run of identical delimiters is one delimiter run, which cannot pair with itself.
-        { PT("a***b"), "a***b\n" },
-        { PT("a __ b"), "a __ b\n" },
-        // A line of only underscores keeps one escape so that it is no thematic break.
-        { PT("_____"), "\\_____\n" },
-        { PT("_ _ _"), "\\_ _ _\n" },
-        { PT("__"), "__\n" },
         // A partner in a later plain run after a hard break pairs with an earlier delimiter.
         { P(R("a *b"), Break, R("c*d")), "a \\*b\\\nc*d\n" },
         { P(R("a [b"), Break, R("c]")), "a \\[b\\\nc]\n" },
@@ -99,8 +112,6 @@ public sealed class PairedEscapingTests
     {
         Assert.Equal(expected, Convert(body));
     }
-
-    // ---- Later runs of the paragraph (delims_of) ----
 
     [Fact]
     public void MD_ESC_03_LinkSuppliesOnlyABacktickToTheTextBeforeIt()
