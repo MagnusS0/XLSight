@@ -75,7 +75,7 @@ jobs:
             if [ "$status" = "404" ]; then
               published=0
             elif [ "$status" = "200" ]; then
-              if grep -q "\"$version\"" /tmp/index.json; then published=1; else published=0; fi
+              if grep -qiF "\"$version\"" /tmp/index.json; then published=1; else published=0; fi
             else
               echo "::error::nuget.org answered HTTP $status for $id."
               exit 1
