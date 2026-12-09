@@ -29,7 +29,6 @@ internal sealed class StyleTableBuilder
     private int _arenaLength;
     private RunToggles _docDefaults;
     private bool _dropped;
-    private int _droppedCount;
     private bool _incomplete;
 
     private StyleRecord _current;
@@ -77,7 +76,7 @@ internal sealed class StyleTableBuilder
             return StyleTable.Empty;
         }
 
-        return new StyleTable(_arena.AsSpan(0, _arenaLength).ToArray(), [.. _records], _docDefaults, incomplete, _droppedCount);
+        return new StyleTable(_arena.AsSpan(0, _arenaLength).ToArray(), [.. _records], _docDefaults, incomplete);
     }
 
     private void OnStart()
@@ -195,7 +194,6 @@ internal sealed class StyleTableBuilder
 
         if (_dropped)
         {
-            _droppedCount++;
             return false;
         }
 
@@ -270,7 +268,6 @@ internal sealed class StyleTableBuilder
     {
         _dropped = true;
         _incomplete = true;
-        _droppedCount++;
     }
 
     private void EnsureArena(int extra)

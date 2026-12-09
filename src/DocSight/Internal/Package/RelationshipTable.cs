@@ -30,12 +30,11 @@ internal sealed class RelationshipTable
     private readonly Record[] _records;
     private readonly int[] _index;
 
-    private RelationshipTable(byte[] arena, Record[] records, bool isIncomplete, int droppedCount = 0)
+    private RelationshipTable(byte[] arena, Record[] records, bool isIncomplete)
     {
         _arena = arena;
         _records = records;
         IsIncomplete = isIncomplete;
-        DroppedCount = droppedCount;
         _index = IdIndex.Build(arena, records);
     }
 
@@ -52,9 +51,6 @@ internal sealed class RelationshipTable
     /// </summary>
     public bool IsIncomplete { get; }
 
-    /// <summary>Gets the number of relationships that a limit on their number or on the size of their ids and targets dropped (MD-LIM-01).</summary>
-    public int DroppedCount { get; }
-
     /// <summary>Reads the relationships from a <c>.rels</c> part.</summary>
     /// <param name="part">The relationships part. The method reads it to the end.</param>
     /// <param name="limits">The record and size limits.</param>
@@ -68,7 +64,6 @@ internal sealed class RelationshipTable
         byte[] arena = new byte[256];
         int arenaLength = 0;
         bool dropped = false;
-        int droppedCount = 0;
         XmlLexer lexer = part.Lexer;
 
         while (part.Read())
@@ -85,7 +80,6 @@ internal sealed class RelationshipTable
                 || (long)arenaLength + rawId.Length + rawTarget.Length > limits.MaxRelationshipArenaBytes)
             {
                 dropped = true;
-                droppedCount++;
                 continue;
             }
 
@@ -107,7 +101,7 @@ internal sealed class RelationshipTable
             return Empty;
         }
 
-        return new RelationshipTable(arena.AsSpan(0, arenaLength).ToArray(), [.. records], dropped || lexer.IsTruncated, droppedCount);
+        return new RelationshipTable(arena.AsSpan(0, arenaLength).ToArray(), [.. records], dropped || lexer.IsTruncated);
     }
 
     /// <summary>Looks up a relationship by id. The comparison is case-sensitive, as OPC requires.</summary>

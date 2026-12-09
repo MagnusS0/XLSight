@@ -37,9 +37,6 @@ internal sealed partial class BodyReader
     private LinkTargetTable? _linkTargets;
     private readonly int _maxLinkTargets;
 
-    /// <summary>Gets the number of names that the link target table refused because it was full (MD-LIM-01).</summary>
-    internal int DroppedLinkTargets => _linkTargets?.Dropped ?? 0;
-
     private int _legacyChecked = -1;
     private bool _legacyDefault;
 

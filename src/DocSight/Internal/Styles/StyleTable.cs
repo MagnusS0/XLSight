@@ -43,13 +43,12 @@ internal sealed class StyleTable
     private readonly StyleRecord[] _records;
     private readonly int[] _index;
 
-    internal StyleTable(byte[] arena, StyleRecord[] records, RunToggles docDefaults, bool isIncomplete, int droppedCount = 0)
+    internal StyleTable(byte[] arena, StyleRecord[] records, RunToggles docDefaults, bool isIncomplete)
     {
         _arena = arena;
         _records = records;
         DocDefaultToggles = docDefaults;
         IsIncomplete = isIncomplete;
-        DroppedCount = droppedCount;
         DefaultParagraphStyle = -1;
         DefaultCharacterStyle = -1;
         _index = IdIndex.Build(arena, records);
@@ -68,9 +67,6 @@ internal sealed class StyleTable
     /// some, the part ended inside markup, a start tag was too large to read, or the part could not be read.
     /// </summary>
     public bool IsIncomplete { get; }
-
-    /// <summary>Gets the number of styles that a limit on the number of styles or on the size of their ids dropped (MD-LIM-01).</summary>
-    public int DroppedCount { get; }
 
     /// <summary>Gets the number of styles whose <c>basedOn</c> chain contains a cycle.</summary>
     public int CyclicStyleCount { get; private set; }

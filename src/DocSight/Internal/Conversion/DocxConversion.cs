@@ -65,21 +65,10 @@ internal sealed class DocxConversion : IDisposable
         _writer = new MarkdownBlockWriter(_gate, _limits.ParagraphBufferBytes);
         _drawingParts = new DrawingPartSource(package);
         _body = new BodyReader(styles, new ListNumbering(numbering, styles), _writer, _buffer, _cleaner, _limits, _notes, _drawingParts);
-        DroppedRelationships = relationships.DroppedCount;
-        DroppedStyles = styles.DroppedCount;
     }
-
-    /// <summary>Gets the number of relationships that the table cap dropped (MD-LIM-01).</summary>
-    internal int DroppedRelationships { get; }
-
-    /// <summary>Gets the number of styles that the table cap dropped (MD-LIM-01).</summary>
-    internal int DroppedStyles { get; }
 
     /// <summary>Gets the number of drawings that the drawing-part budget or a reader cap cut short (MD-LIM-08).</summary>
     internal int DroppedDrawings => _drawingParts.DroppedDrawings;
-
-    /// <summary>Gets the number of bookmark names that the full link target table refused so far (MD-LIM-01).</summary>
-    internal int DroppedLinkTargets => _body.DroppedLinkTargets;
 
     /// <summary>Gets the notes that show something. The table is complete after <see cref="Open"/>.</summary>
     internal NoteTable Notes => _notes;

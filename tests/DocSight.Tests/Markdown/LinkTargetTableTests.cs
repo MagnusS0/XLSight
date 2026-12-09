@@ -66,7 +66,6 @@ public sealed class LinkTargetTableTests
 
         Assert.False(table.MarkLinked(Name(4)));
         Assert.False(table.MarkPassed(Name(5)));
-        Assert.Equal(2, table.Dropped);
         Assert.True(table.MarkLinked(Name(0)));
         Assert.True(table.IsLinked(Name(0)));
         Assert.False(table.IsPassed(Name(4)));

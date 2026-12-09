@@ -10,7 +10,7 @@ namespace DocSight.Internal.Markdown;
 /// The table is open addressing over 64-bit hashes of the name bytes, with one flag byte for each slot. It starts with 256 slots and doubles up to
 /// twice the capacity rounded up to a power of two (16,384 slots for the default of 8,192 names), so it is never more than half full. The flag array
 /// comes from the pool. The hash arrays are ordinary arrays: no other code rents <see cref="ulong"/> arrays, so a pool would only keep the outgrown
-/// ones, a chain of 2 to 64 KiB for each conversion on each thread, for the process to hold. A full table records no new name: <see cref="Dropped"/> counts the calls that it refused. A link to a name that the table
+/// ones, a chain of 2 to 64 KiB for each conversion on each thread, for the process to hold. A full table records no new name: a link to a name that the table
 /// does not hold gets no anchor later, and a bookmark whose name the table does not hold gets no anchor, so later links to it stay links.
 /// The hash is not cryptographic and the table does not compare names: two names with one hash are one name, which can write one anchor
 /// that nothing targets or turn one link into text. An attacker gains nothing by it.
@@ -41,9 +41,6 @@ internal sealed class LinkTargetTable : IDisposable
 
     /// <summary>Gets the number of slots that the table uses now. It is 0 until the first name.</summary>
     public int Slots => _slots;
-
-    /// <summary>Gets the number of calls that the table refused because it was full. A name that is refused twice counts twice.</summary>
-    public int Dropped { get; private set; }
 
     /// <summary>Records that a link that shows text has named the name.</summary>
     /// <returns><see langword="false"/> when the name is new and the table is full.</returns>
@@ -85,7 +82,6 @@ internal sealed class LinkTargetTable : IDisposable
 
         if (_count == _maxNames)
         {
-            Dropped++;
             return false;
         }
 
