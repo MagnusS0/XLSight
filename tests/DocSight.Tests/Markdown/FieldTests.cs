@@ -6,92 +6,50 @@ namespace DocSight.Tests.Markdown;
 
 public sealed class FieldTests
 {
-    [Fact]
-    public void MD_SPC_05_ComplexFieldKeepsTheResultAndDropsTheInstruction()
+    private const string TocGallery = "<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/></w:docPartObj>";
+
+    // The body and the Markdown.
+    public static TheoryData<string, string> FieldCases => new()
     {
-        Assert.Equal("Page 3 of x\n", Convert(P(R("Page "), Field("PAGE \\* MERGEFORMAT", R("3")), R(" of x"))));
-    }
+        // A complex field keeps the result and drops the instruction.
+        { P(R("Page "), Field("PAGE \\* MERGEFORMAT", R("3")), R(" of x")), "Page 3 of x\n" },
+        // A simple field keeps the result and drops the instruction.
+        { P(R("Date: "), "<w:fldSimple w:instr=\" DATE \\@ &quot;yyyy&quot; \">" + R("2026") + "</w:fldSimple>"), "Date: 2026\n" },
+        // A simple HYPERLINK field makes a link.
+        { P("<w:fldSimple w:instr=\"HYPERLINK &quot;https://e.com&quot;\">" + R("site") + "</w:fldSimple>"), "[site](https://e.com)\n" },
+        // A field without a separate produces nothing, and its instruction never appears.
+        { P(R("a "), FldBegin, FldInstr("SEQ Figure"), FldEnd, R(" b")), "a  b\n" },
+        // Nested fields use a stack.
+        { P(R("["), FldBegin, FldInstr("IF "), Field("PAGE", R("5")), FldInstr(" > 3 \"yes\" \"no\""), FldSeparate, R("yes"), FldEnd, R("]")), "\\[yes]\n" },
+        // The result of a field nested in an instruction is not shown.
+        { P(FldBegin, FldInstr("QUOTE "), FldBegin, FldInstr("PAGE"), FldSeparate, R("hidden"), FldEnd, FldSeparate, R("shown"), FldEnd), "shown\n" },
+        // A field result nested in a result is shown.
+        { P(Field("REF outer", R("a "), Field("PAGE", R("7")), R(" b"))), "a 7 b\n" },
+        // The result state survives the end of the paragraph.
+        {
+            "<w:p>" + FldBegin + FldInstr("TOC \\o \"1-3\"") + FldSeparate + R("first") + "</w:p>" + PT("second") + "<w:p>" + R("third") + FldEnd + R(" after") + "</w:p>",
+            "first\n\nsecond\n\nthird after\n"
+        },
+        // A field in the instruction state at the end of its paragraph is abandoned and hides nothing after it.
+        { "<w:p>" + R("a") + FldBegin + FldInstr("BROKEN") + "</w:p>" + PT("later") + "<w:p>" + R("more") + "</w:p>", "a\n\nlater\n\nmore\n" },
+        // The separate and the end of an abandoned field are ignored.
+        {
+            "<w:p>" + FldBegin + FldInstr("BROKEN") + "</w:p>" + "<w:p>" + FldSeparate + R("stray result") + FldEnd + R(" tail") + "</w:p>" + PT("after"),
+            "stray result tail\n\nafter\n"
+        },
+        // An abandoned field does not count against the field stack limit.
+        { string.Concat(Enumerable.Range(0, 300).Select(static _ => "<w:p>" + FldBegin + FldInstr("X") + "</w:p>")) + PT("done"), "done\n" },
+        // A PAGEREF result outside a table of contents stays as text.
+        { P(R("see page "), Field("PAGEREF _Ref1 \\h", R("12"))), "see page 12\n" },
+        // A hidden run inside a field result is dropped.
+        { P(Field("REF x", R("a"), R("secret", "<w:vanish/>"), R("b"))), "ab\n" },
+    };
 
-    [Fact]
-    public void MD_SPC_05_SimpleFieldKeepsTheResultAndDropsTheInstruction()
+    [Theory]
+    [MemberData(nameof(FieldCases))]
+    public void MD_SPC_05_FieldKeepsItsResultAndDropsItsInstruction(string body, string expected)
     {
-        string body = P(R("Date: "), "<w:fldSimple w:instr=\" DATE \\@ &quot;yyyy&quot; \">" + R("2026") + "</w:fldSimple>");
-
-        Assert.Equal("Date: 2026\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_05_SimpleHyperlinkFieldMakesALink()
-    {
-        string body = P("<w:fldSimple w:instr=\"HYPERLINK &quot;https://e.com&quot;\">" + R("site") + "</w:fldSimple>");
-
-        Assert.Equal("[site](https://e.com)\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_05_FieldWithoutSeparateProducesNothingAndItsInstructionNeverAppears()
-    {
-        Assert.Equal("a  b\n", Convert(P(R("a "), FldBegin, FldInstr("SEQ Figure"), FldEnd, R(" b"))));
-    }
-
-    [Fact]
-    public void MD_SPC_05_NestedFieldsUseAStack()
-    {
-        string inner = Field("PAGE", R("5"));
-        string body = P(R("["), FldBegin, FldInstr("IF "), inner, FldInstr(" > 3 \"yes\" \"no\""), FldSeparate, R("yes"), FldEnd, R("]"));
-
-        Assert.Equal("\\[yes]\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_05_ResultOfAFieldNestedInAnInstructionIsNotShown()
-    {
-        string body = P(FldBegin, FldInstr("QUOTE "), FldBegin, FldInstr("PAGE"), FldSeparate, R("hidden"), FldEnd, FldSeparate, R("shown"), FldEnd);
-
-        Assert.Equal("shown\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_05_FieldResultNestedInAResultIsShown()
-    {
-        string body = P(Field("REF outer", R("a "), Field("PAGE", R("7")), R(" b")));
-
-        Assert.Equal("a 7 b\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_05_ResultStateSurvivesTheEndOfTheParagraph()
-    {
-        string body = "<w:p>" + FldBegin + FldInstr("TOC \\o \"1-3\"") + FldSeparate + R("first") + "</w:p>"
-            + PT("second") + "<w:p>" + R("third") + FldEnd + R(" after") + "</w:p>";
-
-        Assert.Equal("first\n\nsecond\n\nthird after\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_05_FieldInTheInstructionStateAtTheEndOfItsParagraphIsAbandonedAndHidesNothingAfterIt()
-    {
-        string body = "<w:p>" + R("a") + FldBegin + FldInstr("BROKEN") + "</w:p>" + PT("later") + "<w:p>" + R("more") + "</w:p>";
-
-        Assert.Equal("a\n\nlater\n\nmore\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_05_SeparateAndEndOfAnAbandonedFieldAreIgnored()
-    {
-        string body = "<w:p>" + FldBegin + FldInstr("BROKEN") + "</w:p>"
-            + "<w:p>" + FldSeparate + R("stray result") + FldEnd + R(" tail") + "</w:p>"
-            + PT("after");
-
-        Assert.Equal("stray result tail\n\nafter\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_05_AbandonedFieldDoesNotCountAgainstTheFieldStackLimit()
-    {
-        string broken = string.Concat(Enumerable.Range(0, 300).Select(static _ => "<w:p>" + FldBegin + FldInstr("X") + "</w:p>"));
-
-        Assert.Equal("done\n", Convert(broken + PT("done")));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -103,18 +61,6 @@ public sealed class FieldTests
         DocSightException ex = Assert.Throws<DocSightException>(() => Convert(body));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, ex.Kind);
-    }
-
-    [Fact]
-    public void MD_SPC_05_PageRefResultOutsideATableOfContentsStaysAsText()
-    {
-        Assert.Equal("see page 12\n", Convert(P(R("see page "), Field("PAGEREF _Ref1 \\h", R("12")))));
-    }
-
-    [Fact]
-    public void MD_SPC_05_HiddenRunInsideAFieldResultIsDropped()
-    {
-        Assert.Equal("ab\n", Convert(P(Field("REF x", R("a"), R("secret", "<w:vanish/>"), R("b")))));
     }
 
     [Fact]
@@ -137,58 +83,46 @@ public sealed class FieldTests
         Assert.Equal("[Introduction 3](#_Toc1)\n\n[Scope 5](#_Toc2)\n\nBody\n", markdown);
     }
 
-    [Fact]
-    public void MD_SPC_07_HyperlinkFieldInsideATableOfContentsIsAnInternalLinkWithThePageNumber()
+    // The body and the Markdown.
+    public static TheoryData<string, string> TableOfContentsCases => new()
     {
-        string entry = P(Field("HYPERLINK \\l \"_Toc9\"", R("Entry"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc9 \\h", R("8"))));
-        string body = "<w:p>" + FldBegin + FldInstr("TOC \\o \"1-3\"") + FldSeparate + "</w:p>" + entry + "<w:p>" + FldEnd + "</w:p>";
+        // A HYPERLINK field inside a table of contents is an internal link with the page number.
+        {
+            "<w:p>" + FldBegin + FldInstr("TOC \\o \"1-3\"") + FldSeparate + "</w:p>"
+                + P(Field("HYPERLINK \\l \"_Toc9\"", R("Entry"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc9 \\h", R("8"))))
+                + "<w:p>" + FldEnd + "</w:p>",
+            "[Entry 8](#_Toc9)\n"
+        },
+        // A page number written as plain text stays.
+        { "<w:p>" + FldBegin + FldInstr("TOC") + FldSeparate + "</w:p>" + P(R("Chapter"), "<w:r><w:tab/></w:r>", R("9")) + "<w:p>" + FldEnd + "</w:p>", "Chapter 9\n" },
+        // A PAGEREF after the table of contents stays after its end.
+        { "<w:p>" + FldBegin + FldInstr("TOC") + FldSeparate + R("Entry") + FldEnd + "</w:p>" + P(R("page "), Field("PAGEREF x", R("4"))), "Entry\n\npage 4\n" },
+        // The content control of the table-of-contents gallery keeps page numbers.
+        {
+            Sdt(
+                "<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/><w:docPartUnique/></w:docPartObj>",
+                P(R("Overview"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc1 \\h", R("2"))) + P(R("Overview"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc1 \\h", R("2")))),
+            "Overview 2\n\nOverview 2\n"
+        },
+        // An entry that holds only a page number keeps its paragraph.
+        { Sdt(TocGallery, P(Field("PAGEREF x", R("4")))) + PT("after"), "4\n\nafter\n" },
+    };
 
-        Assert.Equal("[Entry 8](#_Toc9)\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_07_PageNumberWrittenAsPlainTextStays()
+    [Theory]
+    [MemberData(nameof(TableOfContentsCases))]
+    public void MD_SPC_07_TableOfContentsEntryKeepsItsTextAndPageNumber(string body, string expected)
     {
-        string entry = P(R("Chapter"), "<w:r><w:tab/></w:r>", R("9"));
-        string body = "<w:p>" + FldBegin + FldInstr("TOC") + FldSeparate + "</w:p>" + entry + "<w:p>" + FldEnd + "</w:p>";
-
-        Assert.Equal("Chapter 9\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_07_PageRefAfterTheTableOfContentsStaysAfterItsEnd()
-    {
-        string toc = "<w:p>" + FldBegin + FldInstr("TOC") + FldSeparate + R("Entry") + FldEnd + "</w:p>";
-
-        Assert.Equal("Entry\n\npage 4\n", Convert(toc + P(R("page "), Field("PAGEREF x", R("4")))));
-    }
-
-    [Fact]
-    public void MD_SPC_07_ContentControlOfTheTableOfContentsGalleryKeepsPageNumbers()
-    {
-        string entry = P(R("Overview"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc1 \\h", R("2")));
-        string body = Sdt("<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/><w:docPartUnique/></w:docPartObj>", entry + entry);
-
-        Assert.Equal("Overview 2\n\nOverview 2\n", Convert(body));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
     public void MD_SPC_07_PageNumberInATableOfContentsEntryIsNotReportedInTheSidecar()
     {
         string entry = P(R("Overview"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc1 \\h", R("2")));
-        string body = Sdt("<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/></w:docPartObj>", entry);
 
-        (_, string[] sidecar) = ConvertWithDeviations(body);
+        (_, string[] sidecar) = ConvertWithDeviations(Sdt(TocGallery, entry));
 
         Assert.Empty(sidecar);
-    }
-
-    [Fact]
-    public void MD_SPC_07_EntryThatHoldsOnlyAPageNumberKeepsItsParagraph()
-    {
-        string body = Sdt("<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/></w:docPartObj>", P(Field("PAGEREF x", R("4")))) + PT("after");
-
-        Assert.Equal("4\n\nafter\n", Convert(body));
     }
 
     [Fact]
