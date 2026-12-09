@@ -21,17 +21,49 @@ public sealed class DocxPackageTests
         }
     }
 
-    [Fact]
-    public void Open_FindsTheMainPartNamedByTheOfficeDocumentRelationship()
+    public static TheoryData<byte[], string> MainPartCases => new()
     {
-        byte[] bytes = new DocxBuilder()
-            .Add("_rels/.rels", DocxBuilder.PackageRelationshipsXml(target: "word/main.xml"))
-            .Add("word/main.xml", DocxBuilder.DocumentXml())
-            .ToBytes();
+        // The main part is the one that the office document relationship names.
+        {
+            new DocxBuilder()
+                .Add("_rels/.rels", DocxBuilder.PackageRelationshipsXml(target: "word/main.xml"))
+                .Add("word/main.xml", DocxBuilder.DocumentXml())
+                .ToBytes(),
+            "word/main.xml"
+        },
+        // A Strict main part is found.
+        {
+            new DocxBuilder()
+                .Add("_rels/.rels", DocxBuilder.PackageRelationshipsXml("word/strict.xml", DocxBuilder.StrictOfficeDocumentType))
+                .Add("word/strict.xml", DocxBuilder.DocumentXml(DocxBuilder.StrictWordNamespace))
+                .ToBytes(),
+            "word/strict.xml"
+        },
+        // Without package relationships, the reader falls back to word/document.xml.
+        { new DocxBuilder().Add("word/document.xml", DocxBuilder.DocumentXml()).ToBytes(), "word/document.xml" },
+        // The reader falls back to word/document.xml when the relationship target does not exist.
+        { DocxBuilder.Standard().Replace("_rels/.rels", DocxBuilder.PackageRelationshipsXml("word/missing.xml")).ToBytes(), "word/document.xml" },
+        // The reader falls back to word/document.xml when the relationship target leaves the package.
+        { DocxBuilder.Standard().Replace("_rels/.rels", DocxBuilder.PackageRelationshipsXml("../../escape.xml")).ToBytes(), "word/document.xml" },
+        // An external office document relationship is ignored.
+        {
+            DocxBuilder.Standard()
+                .Replace("_rels/.rels", $"""<Relationships><Relationship Id="rId1" Type="{DocxBuilder.OfficeDocumentType}" Target="word/other.xml" TargetMode="External"/></Relationships>""")
+                .Add("word/other.xml", DocxBuilder.DocumentXml())
+                .ToBytes(),
+            "word/document.xml"
+        },
+        // Entry names are matched without regard to case.
+        { new DocxBuilder().Add("Word/Document.xml", DocxBuilder.DocumentXml()).ToBytes(), "word/document.xml" },
+    };
 
+    [Theory]
+    [MemberData(nameof(MainPartCases))]
+    public void Open_FindsTheMainPartFromTheRelationshipOrFallsBackToWordDocumentXml(byte[] bytes, string expected)
+    {
         using var package = DocxPackage.Open(new MemoryStream(bytes));
 
-        Assert.Equal("word/main.xml", package.MainPartPath);
+        Assert.Equal(expected, package.MainPartPath);
     }
 
     [Theory]
@@ -49,74 +81,6 @@ public sealed class DocxPackageTests
         using var package = DocxPackage.Open(new MemoryStream(bytes));
 
         Assert.Equal("word/main.xml", package.MainPartPath);
-    }
-
-    [Fact]
-    public void Open_FindsAStrictMainPart()
-    {
-        byte[] bytes = new DocxBuilder()
-            .Add("_rels/.rels", DocxBuilder.PackageRelationshipsXml("word/strict.xml", DocxBuilder.StrictOfficeDocumentType))
-            .Add("word/strict.xml", DocxBuilder.DocumentXml(DocxBuilder.StrictWordNamespace))
-            .ToBytes();
-
-        using var package = DocxPackage.Open(new MemoryStream(bytes));
-
-        Assert.Equal("word/strict.xml", package.MainPartPath);
-    }
-
-    [Fact]
-    public void Open_FallsBackToWordDocumentXmlWithoutPackageRelationships()
-    {
-        byte[] bytes = new DocxBuilder().Add("word/document.xml", DocxBuilder.DocumentXml()).ToBytes();
-
-        using var package = DocxPackage.Open(new MemoryStream(bytes));
-
-        Assert.Equal("word/document.xml", package.MainPartPath);
-    }
-
-    [Fact]
-    public void Open_FallsBackToWordDocumentXmlWhenTheRelationshipTargetDoesNotExist()
-    {
-        byte[] bytes = DocxBuilder.Standard()
-            .Replace("_rels/.rels", DocxBuilder.PackageRelationshipsXml("word/missing.xml"))
-            .ToBytes();
-
-        using var package = DocxPackage.Open(new MemoryStream(bytes));
-
-        Assert.Equal("word/document.xml", package.MainPartPath);
-    }
-
-    [Fact]
-    public void Open_FallsBackToWordDocumentXmlWhenTheRelationshipTargetLeavesThePackage()
-    {
-        byte[] bytes = DocxBuilder.Standard()
-            .Replace("_rels/.rels", DocxBuilder.PackageRelationshipsXml("../../escape.xml"))
-            .ToBytes();
-
-        using var package = DocxPackage.Open(new MemoryStream(bytes));
-
-        Assert.Equal("word/document.xml", package.MainPartPath);
-    }
-
-    [Fact]
-    public void Open_IgnoresAnExternalOfficeDocumentRelationship()
-    {
-        string rels = $"""<Relationships><Relationship Id="rId1" Type="{DocxBuilder.OfficeDocumentType}" Target="word/other.xml" TargetMode="External"/></Relationships>""";
-        byte[] bytes = DocxBuilder.Standard().Replace("_rels/.rels", rels).Add("word/other.xml", DocxBuilder.DocumentXml()).ToBytes();
-
-        using var package = DocxPackage.Open(new MemoryStream(bytes));
-
-        Assert.Equal("word/document.xml", package.MainPartPath);
-    }
-
-    [Fact]
-    public void Open_FindsTheMainPartWithCaseInsensitiveEntryNames()
-    {
-        byte[] bytes = new DocxBuilder().Add("Word/Document.xml", DocxBuilder.DocumentXml()).ToBytes();
-
-        using var package = DocxPackage.Open(new MemoryStream(bytes));
-
-        Assert.Equal("word/document.xml", package.MainPartPath);
     }
 
     [Theory]
