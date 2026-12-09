@@ -11,6 +11,7 @@ namespace DocSight;
 /// conversion raises is a defect in DocSight. DocSight wraps it in this type with the kind
 /// <see cref="DocSightErrorKind.InternalError"/> and keeps the original as the inner exception,
 /// so a caller that only catches this type never sees an untyped failure from a document.
+/// See <see href="https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#errors">Errors</see>.
 /// </remarks>
 public sealed class DocSightException : Exception
 {
