@@ -1,11 +1,10 @@
 # DocSight performance
 
-Measured on 2026-12-07 on an Intel Core i9-14900K (32 logical cores, 64 GB) running Linux, using
-Release builds with .NET 10.0.15 (SDK 10.0.115) and BenchmarkDotNet 0.15.8. The throughput and
-allocation tables come from revision `0b24046`. The peak-RSS table comes from the final revision
-of the converter. Peak RSS (resident set size) is the most physical memory the process held at
-one time. The other benchmarks in the repository measure XLSight; see [Performance](performance.md)
-for that methodology.
+Measured on an Intel Core i9-14900K (32 logical cores, 64 GB) running Linux, using Release builds
+with .NET 10.0.15 (SDK 10.0.115) and BenchmarkDotNet 0.15.8. Each section names the date and the
+revision of its measurements. Peak RSS (resident set size) is the most physical memory the process
+held at one time. The other benchmarks in the repository measure XLSight; see
+[Performance](performance.md) for that methodology.
 
 The real documents are not in the repository. They are the five Word documents with the largest
 main part in a public corpus: three questionnaires (70, 55 and 22 MB of XML), a 24 MB thesis with
@@ -13,6 +12,8 @@ little redundancy, and 9 MB of collated minutes. All numbers keep the package in
 page cache, so they show CPU cost, not disk speed.
 
 ## Throughput
+
+Measured on 2026-12-07 at revision `0b24046`.
 
 Each document is converted three ways: inflate the part and discard it (the floor), inflate and
 run the internal XML lexer over it, and run `DocxMarkdown.Convert` into a discarding `IBufferWriter<byte>`.
@@ -46,8 +47,10 @@ to inflate. Allocated includes the `ZipArchive` that every run opens.
 
 ## Allocation per warm conversion
 
-One synthetic document grown by 5,000 times: 100, 10,000 and 500,000 two-run paragraphs, with a
-small table every 500 paragraphs. The source is 17 KB, 1.7 MB and 85 MB of XML. The benchmark
+Measured on 2026-12-07 at revision `0b24046`.
+
+The benchmark grows one synthetic document by 5,000 times: 100, 10,000 and 500,000 two-run
+paragraphs, with a small table every 500 paragraphs. The source is 17 KB, 1.7 MB and 85 MB of XML. The benchmark
 converts from a `MemoryStream` into a discarding writer after three warmup iterations.
 
 | Body | Mean | Allocated |
@@ -80,15 +83,15 @@ systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
   --rss --set real --parallel 64 --rounds 10
 ```
 
-| Set | Peak RSS | Conversions | Unexpected failures | Throughput |
-|---|---:|---:|---:|---|
-| 5 real documents (172 MB of XML per round) | 133 MB | 640 | 0 | 150 conversions/s |
-| 4 documents with equations (46, 18, 18 and 0.5 MB) | 126 MB | 640 | 0 | 320 conversions/s |
-| 5 documents with charts or SmartArt (24, 2.3, 2.1, 1.0 and 0.7 MB) | 152 MB | 640 | 0 | 157 conversions/s |
-| 3 abuse documents[^1] | 127 MB | 640 | 0 | 65 conversions/s |
-| real and abuse documents mixed[^1] | 139 MB | 640 | 0 | 77 conversions/s |
+| Set | Date and revision | Peak RSS | Conversions | Unexpected failures | Throughput |
+|---|---|---:|---:|---:|---|
+| 5 real documents (172 MB of XML per round) | 2026-12-08, `8cd4e1f` | 133 MB | 640 | 0 | 150 conversions/s |
+| 4 documents with equations (46, 18, 18 and 0.5 MB) | 2026-12-08, `8cd4e1f` | 126 MB | 640 | 0 | 320 conversions/s |
+| 5 documents with charts or SmartArt (24, 2.3, 2.1, 1.0 and 0.7 MB) | 2026-12-08, `8cd4e1f` | 152 MB | 640 | 0 | 157 conversions/s |
+| 3 abuse documents[^1] | 2026-12-07, `0b24046` | 127 MB | 640 | 0 | 65 conversions/s |
+| real and abuse documents mixed[^1] | 2026-12-07, `0b24046` | 139 MB | 640 | 0 | 77 conversions/s |
 
-[^1]: Measured at revision `0b24046` with a `GCHeapHardLimit` of 256 MB in addition to the cgroup limit.
+[^1]: These runs used a `GCHeapHardLimit` of 256 MB in addition to the cgroup limit.
 
 The abuse documents are `imagebomb` (a 192 MB PNG in `word/media`), `zipbomb` (a 201 MB main part
 that compresses 1000 to 1) and `deepxml` (280 KB of deeply nested elements). `zipbomb` and
@@ -99,9 +102,9 @@ it adds no memory. Every set stays below the 256 MB limit.
 ## Input stream kind
 
 64 concurrent conversions on the thread pool of one real document (`Task.Run` per conversion),
-output to `Stream.Null`, five iterations. "Async" is `ConvertAsync`. The package overloads read
-their input synchronously: `ConvertAsync` is asynchronous only for opening the package and
-for writing the output. `AsyncFileStream` opens the file with `FileOptions.Asynchronous`.
+output to `Stream.Null`, five iterations. Measured on 2026-12-07 at revision `0b24046`. Every
+method reads its input synchronously: `ConvertAsync` is asynchronous only when it opens the
+package and when it writes the output.
 
 | Method | 55 MB XML | 70 MB XML | Allocated (70 MB) |
 |---|---:|---:|---:|
