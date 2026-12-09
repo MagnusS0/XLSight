@@ -13,7 +13,6 @@
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/DocSight.Benchmarks/DocSight.Benchmarks.csproj" />
-    <Project Path="benchmarks/DocSight.Corpus/DocSight.Corpus.csproj" />
     <Project Path="benchmarks/XLSight.Benchmarks/XLSight.Benchmarks.csproj" />
   </Folder>
 </Solution>
