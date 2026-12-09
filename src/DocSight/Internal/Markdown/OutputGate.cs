@@ -263,14 +263,9 @@ internal sealed class OutputGate : IDisposable
 
     public void Dispose()
     {
-        byte[] held = _heldBytes;
-        _heldBytes = [];
+        PooledArray.Release(ref _heldBytes);
         _heldLength = 0;
         _heldCount = 0;
-        if (held.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(held);
-        }
     }
 
     // True when the unit, a blank line and the notice fit after the committed bytes.

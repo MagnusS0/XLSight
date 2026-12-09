@@ -918,33 +918,15 @@ internal sealed class InlineBuffer : IDisposable
 
     public void Dispose()
     {
-        byte[] text = _text;
-        InlineItem[] items = _items;
-        byte[] aux = _aux;
         byte[]? continued = _continued;
-        _text = [];
-        _items = [];
-        _aux = [];
         _continued = null;
+        PooledArray.Release(ref _text);
+        PooledArray.Release(ref _items);
+        PooledArray.Release(ref _aux);
         TextLength = 0;
         _itemCount = 0;
         AuxLength = 0;
         _anchorCount = 0;
-        if (text.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(text);
-        }
-
-        if (items.Length > 0)
-        {
-            ArrayPool<InlineItem>.Shared.Return(items);
-        }
-
-        if (aux.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(aux);
-        }
-
         if (continued is not null)
         {
             ArrayPool<byte>.Shared.Return(continued);
@@ -971,10 +953,7 @@ internal sealed class InlineBuffer : IDisposable
         Debug.Assert(_itemCount < _maxItems, "AddItem needs a free item slot.");
         if (_itemCount == _items.Length)
         {
-            InlineItem[] larger = ArrayPool<InlineItem>.Shared.Rent(Math.Min(_maxItems, _items.Length * 2));
-            _items.AsSpan(0, _itemCount).CopyTo(larger);
-            ArrayPool<InlineItem>.Shared.Return(_items);
-            _items = larger;
+            PooledArray.Grow(ref _items, Math.Min(_maxItems, _items.Length * 2), _itemCount);
         }
 
         _items[_itemCount++] = item;
@@ -989,10 +968,7 @@ internal sealed class InlineBuffer : IDisposable
             return;
         }
 
-        InlineItem[] larger = ArrayPool<InlineItem>.Shared.Rent(Math.Min(_maxItems, Math.Max(_items.Length * 2, needed)));
-        _items.AsSpan(0, _itemCount).CopyTo(larger);
-        ArrayPool<InlineItem>.Shared.Return(_items);
-        _items = larger;
+        PooledArray.Grow(ref _items, Math.Min(_maxItems, Math.Max(_items.Length * 2, needed)), _itemCount);
     }
 
     private void EnsureAuxCapacity(int needed)
@@ -1002,22 +978,13 @@ internal sealed class InlineBuffer : IDisposable
             return;
         }
 
-        byte[] larger = ArrayPool<byte>.Shared.Rent(Math.Min(AuxCapacity, Math.Max(_aux.Length * 2, needed)));
-        _aux.AsSpan(0, AuxLength).CopyTo(larger);
-        ArrayPool<byte>.Shared.Return(_aux);
-        _aux = larger;
+        PooledArray.Grow(ref _aux, Math.Min(AuxCapacity, Math.Max(_aux.Length * 2, needed)), AuxLength);
     }
 
     private int AppendAux(ReadOnlySpan<byte> bytes)
     {
         int needed = AuxLength + bytes.Length;
-        if (needed > _aux.Length)
-        {
-            byte[] larger = ArrayPool<byte>.Shared.Rent(Math.Min(AuxCapacity, Math.Max(_aux.Length * 2, needed)));
-            _aux.AsSpan(0, AuxLength).CopyTo(larger);
-            ArrayPool<byte>.Shared.Return(_aux);
-            _aux = larger;
-        }
+        EnsureAuxCapacity(needed);
 
         int start = AuxLength;
         bytes.CopyTo(_aux.AsSpan(start));
@@ -1082,9 +1049,6 @@ internal sealed class InlineBuffer : IDisposable
             return;
         }
 
-        byte[] larger = ArrayPool<byte>.Shared.Rent(Math.Min(_textCapacity, Math.Max(_text.Length * 2, needed)));
-        _text.AsSpan(0, TextLength).CopyTo(larger);
-        ArrayPool<byte>.Shared.Return(_text);
-        _text = larger;
+        PooledArray.Grow(ref _text, Math.Min(_textCapacity, Math.Max(_text.Length * 2, needed)), TextLength);
     }
 }

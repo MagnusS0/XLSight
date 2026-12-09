@@ -34,7 +34,7 @@ internal sealed class TextCleaner : IDisposable
         {
             if (_decoded.Length < raw.Length)
             {
-                Grow(ref _decoded, raw.Length);
+                PooledArray.Grow(ref _decoded, raw.Length, 0);
             }
 
             source = _decoded.AsSpan(0, Utf8XmlText.Decode(raw, _decoded));
@@ -49,7 +49,7 @@ internal sealed class TextCleaner : IDisposable
         // An invalid byte becomes three bytes (U+FFFD), so the worst case is three times the source.
         if (_cleaned.Length < source.Length * 3)
         {
-            Grow(ref _cleaned, source.Length * 3);
+            PooledArray.Grow(ref _cleaned, source.Length * 3, 0);
         }
 
         return _cleaned.AsSpan(0, CleanSlow(source, _cleaned));
@@ -57,25 +57,8 @@ internal sealed class TextCleaner : IDisposable
 
     public void Dispose()
     {
-        byte[] decoded = _decoded;
-        byte[] cleaned = _cleaned;
-        _decoded = [];
-        _cleaned = [];
-        if (decoded.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(decoded);
-        }
-
-        if (cleaned.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(cleaned);
-        }
-    }
-
-    private static void Grow(ref byte[] array, int minimum)
-    {
-        ArrayPool<byte>.Shared.Return(array);
-        array = ArrayPool<byte>.Shared.Rent(minimum);
+        PooledArray.Release(ref _decoded);
+        PooledArray.Release(ref _cleaned);
     }
 
     private int CleanSlow(ReadOnlySpan<byte> source, Span<byte> destination)

@@ -223,11 +223,7 @@ internal sealed class OmmlLatexWriter : IDisposable
 
     public void Dispose()
     {
-        if (_arena.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(_arena);
-            _arena = [];
-        }
+        PooledArray.Release(ref _arena);
     }
 
     private static bool Is(int stored, int code) => stored == code + 1;

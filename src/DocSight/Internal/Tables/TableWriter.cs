@@ -307,12 +307,7 @@ internal sealed partial class TableWriter : IDisposable
 
     public void Dispose()
     {
-        if (_frames.Length > 0)
-        {
-            ArrayPool<Frame>.Shared.Return(_frames);
-        }
-
-        _frames = [];
+        PooledArray.Release(ref _frames);
         _count = 0;
         _buffer.Dispose();
         _cellContent?.Dispose();

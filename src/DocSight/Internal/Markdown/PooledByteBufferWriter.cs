@@ -40,13 +40,8 @@ internal sealed class PooledByteBufferWriter : IBufferWriter<byte>, IDisposable
 
     public void Dispose()
     {
-        byte[] data = _data;
-        _data = [];
+        PooledArray.Release(ref _data);
         _length = 0;
-        if (data.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(data);
-        }
     }
 
     private void Ensure(int sizeHint)
@@ -57,9 +52,6 @@ internal sealed class PooledByteBufferWriter : IBufferWriter<byte>, IDisposable
             return;
         }
 
-        byte[] larger = ArrayPool<byte>.Shared.Rent(Math.Max(_data.Length * 2, _length + needed));
-        _data.AsSpan(0, _length).CopyTo(larger);
-        ArrayPool<byte>.Shared.Return(_data);
-        _data = larger;
+        PooledArray.Grow(ref _data, Math.Max(_data.Length * 2, _length + needed), _length);
     }
 }

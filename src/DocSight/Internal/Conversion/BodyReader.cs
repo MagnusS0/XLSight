@@ -274,12 +274,7 @@ internal sealed partial class BodyReader : IDisposable
             _drawingText = null;
         }
 
-        byte[] destination = _destination;
-        _destination = [];
-        if (destination.Length > 0)
-        {
-            System.Buffers.ArrayPool<byte>.Shared.Return(destination);
-        }
+        PooledArray.Release(ref _destination);
     }
 
     private void OnStart()

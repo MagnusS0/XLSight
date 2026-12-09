@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Runtime.InteropServices;
 using DocSight.Internal.Numbering;
 
@@ -39,22 +38,12 @@ internal sealed class UnitLog : IDisposable
     {
         if (Length + unit.Length > _bytes.Length)
         {
-            byte[] larger = ArrayPool<byte>.Shared.Rent(Math.Max(Math.Max(_bytes.Length * 2, 4096), Length + unit.Length));
-            _bytes.AsSpan(0, Length).CopyTo(larger);
-            Return(ref _bytes);
-            _bytes = larger;
+            PooledArray.Grow(ref _bytes, Math.Max(Math.Max(_bytes.Length * 2, 4096), Length + unit.Length), Length);
         }
 
         if (Count == _entries.Length)
         {
-            Entry[] larger = ArrayPool<Entry>.Shared.Rent(Math.Max(_entries.Length * 2, 16));
-            _entries.AsSpan(0, Count).CopyTo(larger);
-            if (_entries.Length > 0)
-            {
-                ArrayPool<Entry>.Shared.Return(_entries);
-            }
-
-            _entries = larger;
+            PooledArray.Grow(ref _entries, Math.Max(_entries.Length * 2, 16), Count);
         }
 
         unit.CopyTo(_bytes.AsSpan(Length));
@@ -70,24 +59,9 @@ internal sealed class UnitLog : IDisposable
 
     public void Dispose()
     {
-        Return(ref _bytes);
-        if (_entries.Length > 0)
-        {
-            ArrayPool<Entry>.Shared.Return(_entries);
-        }
-
-        _entries = [];
+        PooledArray.Release(ref _bytes);
+        PooledArray.Release(ref _entries);
         Length = 0;
         Count = 0;
-    }
-
-    private static void Return(ref byte[] array)
-    {
-        if (array.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(array);
-        }
-
-        array = [];
     }
 }

@@ -114,9 +114,7 @@ internal sealed class ChartBuffer : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        ArrayPool<byte>.Shared.Return(_text);
-        ArrayPool<Slot>.Shared.Return(_slots);
-        _text = [];
-        _slots = [];
+        PooledArray.Release(ref _text);
+        PooledArray.Release(ref _slots);
     }
 }

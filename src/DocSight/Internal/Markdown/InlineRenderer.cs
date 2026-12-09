@@ -526,26 +526,9 @@ internal sealed class InlineRenderer : IDisposable
 
     public void Dispose()
     {
-        Run[] runs = _runs;
-        byte[] urlText = _urlText;
-        _runs = [];
-        _urlText = [];
-        if (runs.Length > 0)
-        {
-            ArrayPool<Run>.Shared.Return(runs);
-        }
-
-        if (urlText.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(urlText);
-        }
-
-        EmphasisMarker[] markers = _markers;
-        _markers = [];
-        if (markers.Length > 0)
-        {
-            ArrayPool<EmphasisMarker>.Shared.Return(markers);
-        }
+        PooledArray.Release(ref _runs);
+        PooledArray.Release(ref _urlText);
+        PooledArray.Release(ref _markers);
     }
 
     private void RenderText(
@@ -839,10 +822,7 @@ internal sealed class InlineRenderer : IDisposable
     {
         if (_markerCount == _markers.Length)
         {
-            EmphasisMarker[] larger = ArrayPool<EmphasisMarker>.Shared.Rent(_markers.Length * 2);
-            _markers.AsSpan(0, _markerCount).CopyTo(larger);
-            ArrayPool<EmphasisMarker>.Shared.Return(_markers);
-            _markers = larger;
+            PooledArray.Grow(ref _markers, _markers.Length * 2, _markerCount);
         }
 
         _markers[_markerCount++] = new EmphasisMarker
@@ -1171,8 +1151,7 @@ internal sealed class InlineRenderer : IDisposable
     {
         if (_urlText.Length < destination.Length * 3)
         {
-            ArrayPool<byte>.Shared.Return(_urlText);
-            _urlText = ArrayPool<byte>.Shared.Rent(destination.Length * 3);
+            PooledArray.Grow(ref _urlText, destination.Length * 3, 0);
         }
 
         int length = 0;
@@ -1230,8 +1209,7 @@ internal sealed class InlineRenderer : IDisposable
         int needed = itemCount + 1;
         if (_runs.Length < needed)
         {
-            ArrayPool<Run>.Shared.Return(_runs);
-            _runs = ArrayPool<Run>.Shared.Rent(needed);
+            PooledArray.Grow(ref _runs, needed, 0);
         }
 
         ReadOnlySpan<InlineItem> items = buffer.Items;

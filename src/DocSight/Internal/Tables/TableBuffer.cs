@@ -1,5 +1,3 @@
-using System.Buffers;
-
 namespace DocSight.Internal.Tables;
 
 /// <summary>
@@ -83,7 +81,7 @@ internal sealed class TableBuffer : IDisposable
     {
         if (RowCount == _rows.Length)
         {
-            Grow(ref _rows, Math.Min(_maxRows, Math.Max(16, _rows.Length * 2)), RowCount);
+            PooledArray.Grow(ref _rows, Math.Min(_maxRows, Math.Max(16, _rows.Length * 2)), RowCount);
         }
 
         _rows[RowCount] = row;
@@ -96,7 +94,7 @@ internal sealed class TableBuffer : IDisposable
     {
         if (CellCount == _cells.Length)
         {
-            Grow(ref _cells, Math.Min(_maxBytes / CellCharge, Math.Max(64, _cells.Length * 2)), CellCount);
+            PooledArray.Grow(ref _cells, Math.Min(_maxBytes / CellCharge, Math.Max(64, _cells.Length * 2)), CellCount);
         }
 
         _cells[CellCount] = cell;
@@ -162,24 +160,9 @@ internal sealed class TableBuffer : IDisposable
     /// <summary>Returns the arrays to the pool.</summary>
     public void Dispose()
     {
-        if (_arena.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(_arena);
-        }
-
-        if (_cells.Length > 0)
-        {
-            ArrayPool<CellRecord>.Shared.Return(_cells);
-        }
-
-        if (_rows.Length > 0)
-        {
-            ArrayPool<RowRecord>.Shared.Return(_rows);
-        }
-
-        _arena = [];
-        _cells = [];
-        _rows = [];
+        PooledArray.Release(ref _arena);
+        PooledArray.Release(ref _cells);
+        PooledArray.Release(ref _rows);
         Clear();
     }
 
@@ -190,25 +173,6 @@ internal sealed class TableBuffer : IDisposable
             return;
         }
 
-        byte[] larger = ArrayPool<byte>.Shared.Rent(Math.Max(needed, Math.Max(4096, _arena.Length * 2)));
-        _arena.AsSpan(0, ByteLength).CopyTo(larger);
-        if (_arena.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(_arena);
-        }
-
-        _arena = larger;
-    }
-
-    private static void Grow<T>(ref T[] array, int capacity, int count)
-    {
-        T[] larger = ArrayPool<T>.Shared.Rent(capacity);
-        array.AsSpan(0, count).CopyTo(larger);
-        if (array.Length > 0)
-        {
-            ArrayPool<T>.Shared.Return(array);
-        }
-
-        array = larger;
+        PooledArray.Grow(ref _arena, Math.Max(needed, Math.Max(4096, _arena.Length * 2)), ByteLength);
     }
 }

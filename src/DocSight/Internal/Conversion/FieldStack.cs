@@ -239,13 +239,8 @@ internal sealed class FieldStack : IDisposable
 
     public void Dispose()
     {
-        byte[] arena = _arena;
-        _arena = [];
+        PooledArray.Release(ref _arena);
         _count = 0;
-        if (arena.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(arena);
-        }
     }
 
     private int CurrentAbandoned => _count == _floor ? _rootAbandoned : _frames[_count - 1].Abandoned;

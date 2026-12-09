@@ -173,12 +173,7 @@ internal sealed class CodeContent : IDisposable
 
     public void Dispose()
     {
-        byte[] waiting = _waiting;
-        _waiting = [];
-        if (waiting.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(waiting);
-        }
+        PooledArray.Release(ref _waiting);
     }
 
     // The entry has text: the waiting bytes become content, and the entry is not blank.

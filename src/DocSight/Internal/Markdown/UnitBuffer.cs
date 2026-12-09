@@ -81,13 +81,8 @@ internal sealed class UnitBuffer : IDisposable
 
     public void Dispose()
     {
-        byte[] data = _data;
-        _data = [];
+        PooledArray.Release(ref _data);
         Length = 0;
-        if (data.Length > 0)
-        {
-            ArrayPool<byte>.Shared.Return(data);
-        }
     }
 
     private void Ensure(int extra)
@@ -97,9 +92,6 @@ internal sealed class UnitBuffer : IDisposable
             return;
         }
 
-        byte[] larger = ArrayPool<byte>.Shared.Rent(Math.Max(_data.Length * 2, Length + extra));
-        _data.AsSpan(0, Length).CopyTo(larger);
-        ArrayPool<byte>.Shared.Return(_data);
-        _data = larger;
+        PooledArray.Grow(ref _data, Math.Max(_data.Length * 2, Length + extra), Length);
     }
 }

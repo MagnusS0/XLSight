@@ -1,5 +1,3 @@
-using System.Buffers;
-
 namespace DocSight.Internal.Package;
 
 /// <summary>
@@ -151,13 +149,8 @@ internal sealed class NoteTable : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        NoteRecord[] records = _records;
-        _records = [];
+        PooledArray.Release(ref _records);
         _count = 0;
-        if (records.Length > 0)
-        {
-            ArrayPool<NoteRecord>.Shared.Return(records);
-        }
     }
 
     // A binary search over (kind, id). A miss returns the complement of the insert position.
@@ -190,14 +183,6 @@ internal sealed class NoteTable : IDisposable
 
     private void Grow()
     {
-        int size = Math.Min(Math.Max(InitialCapacity, _records.Length * 2), _maxNotes);
-        NoteRecord[] larger = ArrayPool<NoteRecord>.Shared.Rent(size);
-        Array.Copy(_records, larger, _count);
-        if (_records.Length > 0)
-        {
-            ArrayPool<NoteRecord>.Shared.Return(_records);
-        }
-
-        _records = larger;
+        PooledArray.Grow(ref _records, Math.Min(Math.Max(InitialCapacity, _records.Length * 2), _maxNotes), _count);
     }
 }
