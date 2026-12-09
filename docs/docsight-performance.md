@@ -83,15 +83,21 @@ systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
   --rss --set real --parallel 64 --rounds 10
 ```
 
-| Set | Date and revision | Peak RSS | Conversions | Unexpected failures | Throughput |
-|---|---|---:|---:|---:|---|
-| 5 real documents (172 MB of XML per round) | 2026-12-08, `8cd4e1f` | 133 MB | 640 | 0 | 150 conversions/s |
-| 4 documents with equations (46, 18, 18 and 0.5 MB) | 2026-12-08, `8cd4e1f` | 126 MB | 640 | 0 | 320 conversions/s |
-| 5 documents with charts or SmartArt (24, 2.3, 2.1, 1.0 and 0.7 MB) | 2026-12-08, `8cd4e1f` | 152 MB | 640 | 0 | 157 conversions/s |
-| 3 abuse documents[^1] | 2026-12-07, `0b24046` | 127 MB | 640 | 0 | 65 conversions/s |
-| real and abuse documents mixed[^1] | 2026-12-07, `0b24046` | 139 MB | 640 | 0 | 77 conversions/s |
+| Set | Peak RSS (median of 3) | Range | Conversions | Unexpected failures |
+|---|---:|---|---:|---:|
+| 5 real documents | 135 MB | 133 to 138 MB | 640 | 0 |
+| 4 documents with equations (46, 18, 18 and 0.5 MB) | 118 MB | 117 to 118 MB | 640 | 0 |
+| 5 documents with charts or SmartArt (24, 2.3, 2.1, 1.0 and 0.7 MB) | 146 MB | 144 to 164 MB | 640 | 0 |
+| 3 abuse documents[^1] | 116 MB | 114 to 118 MB | 640 | 0 |
+| real and abuse documents mixed[^1] | 139 MB | 137 to 140 MB | 640 | 0 |
 
 [^1]: These runs used a `GCHeapHardLimit` of 256 MB in addition to the cgroup limit.
+
+Measured on 2026-12-09 at revision `951a034`, three runs for each set. Compared with the earlier
+measurement (2026-12-07 and 2026-12-08), the equation set (126 to 118 MB) and the abuse set (127 to
+116 MB) moved down by more than 5%. The real set (133 to 135 MB), the chart set (152 to 146 MB) and
+the mixed set (139 to 139 MB) moved by 5% or less. The chart set is the least stable: one run
+peaked at 164 MB, and the other two at 144 and 146 MB. Throughput is not measured in this table.
 
 The abuse documents are `imagebomb` (a 192 MB PNG in `word/media`), `zipbomb` (a 201 MB main part
 that compresses 1000 to 1) and `deepxml` (280 KB of deeply nested elements). `zipbomb` and
