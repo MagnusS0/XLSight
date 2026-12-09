@@ -32,73 +32,73 @@ public sealed class DisplayMathTests
 
     private static string Block(string latex) => "$$\n" + latex + "\n$$\n";
 
-    [Fact]
-    public void MD_MTH_02_LatexThatEndsInEscapedDollarsDoesNotCloseTheBlockEarly()
+    private static string Sub => Para("<m:oMath><m:sSub><m:e>" + MR("x") + "</m:e><m:sub>" + MR("1") + "</m:sub></m:sSub></m:oMath>");
+
+    // The body and the Markdown.
+    public static TheoryData<string, string> BlockCases => new()
     {
-        Assert.Equal(Block("a\\$\\$") + "\nb\n", Out(Para(Eq("a$$")) + PT("b")));
+        // LaTeX that ends in escaped dollars does not close the block early.
+        { Para(Eq("a$$")) + PT("b"), Block("a\\$\\$") + "\nb\n" },
+        // At block level (B1): a display equation between paragraphs is a math block.
+        { PT("a") + X + PT("b"), "a\n\n" + Block("x") + "\nb\n" },
+        // An equation of the body without a paragraph is a math block too.
+        { Eq("x"), Block("x") },
+        // Each equation of a math paragraph is a block, and the run between them is not read.
+        { Para(Eq("x"), "<w:r><w:br/><w:t>q</w:t></w:r>", Eq("y")), Block("x") + "\n" + Block("y") },
+        // An equation is a math block in a block-level control and in a text box.
+        { Sdt("", X), Block("x") },
+        { P(R("one"), Box(X), R("two")), "one\n\n" + Block("x") + "\ntwo\n" },
+        // A paragraph with a deleted mark before a block equation is written first and does not merge into it.
+        { PWith(DeletedMark, R("held ")) + X + PT("next"), "held\n\n" + Block("x") + "\nnext\n" },
+        // A bookmark paragraph before a block equation gives its anchor to the next paragraph.
+        { RefTo("bm") + P(BookmarkStart("bm")) + X + PT("next"), RefToLine("bm") + Block("x") + "\n<a id=\"bm\"></a>next\n" },
+        // Inside a paragraph (MD-SPC-01): a display equation splits the text of its paragraph into blocks.
+        { P(X), Block("x") },
+        { P(R("a "), X, R(" b")), "a\n\n" + Block("x") + "\nb\n" },
+        { P(R("a"), X, Para(Eq("y")), R("b")), "a\n\n" + Block("x") + "\n" + Block("y") + "\nb\n" },
+        // A heading keeps its kind for the first block only.
+        { PWith("<w:pStyle w:val=\"Heading1\"/>", R("T "), X, R("after")), "# T\n\n" + Block("x") + "\nafter\n" },
+        // An equation in a quote paragraph is a plain math block.
+        { PWith(QuoteTests.UseQuote, R("q "), X), "> q\n\n" + Block("x") },
+        // An equation in a code paragraph is its LaTeX as text.
+        { PWith("<w:pStyle w:val=\"Code\"/>", R("a "), Sub), "```\na x_{1}\n```\n" },
+        // Shown (S7): a display equation writes nothing and splits nothing where text is not shown.
+        { P(R("a"), FldBegin, FldInstr("PAGE"), X, FldSeparate, R("7"), FldEnd, R("b")), "a7b\n" },
+        { P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", X + R("☒"))), "[x]\n" },
+        { P(R("a"), HiddenBox(X)), "a\n" },
+        { P(R("a"), HiddenBox(P(X))), "a\n" },
+        // Hidden text before a block equation does not hide it.
+        { P(R("h", "<w:vanish/>")) + X, Block("x") },
+        // A math paragraph without a math child writes nothing, and a nested equation is transparent.
+        { P(R("a"), "<m:oMathPara><w:r><w:t>q</w:t></w:r></m:oMathPara>", R("b")), "ab\n" },
+        { Para("<m:oMath>" + MR("a") + Eq("b") + "</m:oMath>"), Block("ab") },
+        // The LaTeX of a math block is not escaped as Markdown, except for dollar signs.
+        { Para(Eq("a*b")), Block("a*b") },
+        { Sub, Block("x_{1}") },
+        { Para(Eq("-")), Block("-") },
+        { Para(Eq("a$b")), Block("a\\$b") },
+    };
+
+    [Theory]
+    [MemberData(nameof(BlockCases))]
+    public void MD_MTH_02_DisplayEquationIsAMathBlockOfItsOwn(string body, string expected)
+    {
+        Assert.Equal(expected, Out(body));
     }
 
-    // ---- At block level (B1) ----
-
     [Fact]
-    public void MD_MTH_02_DisplayEquationBetweenParagraphsIsAMathBlock()
+    public void MD_MTH_02_EquationIsAMathBlockInACellAndANote()
     {
-        Assert.Equal("a\n\n" + Block("x") + "\nb\n", Out(PT("a") + X + PT("b")));
-    }
-
-    [Fact]
-    public void MD_MTH_02_EquationOfTheBodyWithoutAParagraphIsAMathBlockToo()
-    {
-        Assert.Equal(Block("x"), Out(Eq("x")));
-    }
-
-    [Fact]
-    public void MD_MTH_02_EachEquationOfAMathParagraphIsABlockAndTheRunBetweenThemIsNotRead()
-    {
-        Assert.Equal(Block("x") + "\n" + Block("y"), Out(Para(Eq("x"), "<w:r><w:br/><w:t>q</w:t></w:r>", Eq("y"))));
-    }
-
-    [Fact]
-    public void MD_MTH_02_EquationIsAMathBlockInACellABlockLevelControlATextBoxAndANote()
-    {
-        Assert.Contains("| $x$ | c |", Out(Table(Tr(Tc(X), Cell("c")))), StringComparison.Ordinal);
-        Assert.Equal(Block("x"), Out(Sdt("", X)));
-        Assert.Equal("one\n\n" + Block("x") + "\ntwo\n", Out(P(R("one"), Box(X), R("two"))));
-
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", X)));
+
+        Assert.Contains("| $x$ | c |", Out(Table(Tr(Tc(X), Cell("c")))), StringComparison.Ordinal);
         Assert.Equal("a[^1]\n\n[^1]: $$\n    x\n    $$\n", Convert(docx));
     }
 
     [Fact]
-    public void MD_MTH_02_ParagraphWithADeletedMarkBeforeABlockEquationIsWrittenFirstAndDoesNotMergeIntoIt()
+    public void MD_MTH_02_DisplayEquationInADeletedRowIsDropped()
     {
-        string markdown = Out(PWith(DeletedMark, R("held ")) + X + PT("next"));
-
-        Assert.Equal("held\n\n" + Block("x") + "\nnext\n", markdown);
-    }
-
-    [Fact]
-    public void MD_MTH_02_BookmarkParagraphBeforeABlockEquationGivesItsAnchorToTheNextParagraph()
-    {
-        string markdown = Out(RefTo("bm") + P(BookmarkStart("bm")) + X + PT("next"));
-
-        Assert.Equal(RefToLine("bm") + Block("x") + "\n<a id=\"bm\"></a>next\n", markdown);
-    }
-
-    // ---- Inside a paragraph (MD-SPC-01) ----
-
-    [Fact]
-    public void MD_MTH_02_DisplayEquationInAParagraphSplitsItsTextIntoBlocks()
-    {
-        Assert.Equal(Block("x"), Out(P(X)));
-        Assert.Equal("a\n\n" + Block("x") + "\nb\n", Out(P(R("a "), X, R(" b"))));
-        Assert.Equal("a\n\n" + Block("x") + "\n" + Block("y") + "\nb\n", Out(P(R("a"), X, Para(Eq("y")), R("b"))));
-    }
-
-    [Fact]
-    public void MD_MTH_02_HeadingKeepsItsKindForTheFirstBlockOnly()
-    {
-        Assert.Equal("# T\n\n" + Block("x") + "\nafter\n", Out(PWith("<w:pStyle w:val=\"Heading1\"/>", R("T "), X, R("after"))));
+        Assert.DoesNotContain("$", Out(Table(Row("a", "b"), TrWith(DeletedRow, Tc(X), Cell("c")))), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -108,12 +108,6 @@ public sealed class DisplayMathTests
 
         Assert.Equal("- t\n\n" + Block("x") + "\n- u\n", Out(PWith(item, R("t "), X) + PWith(item, R("u")), s_bullets));
         Assert.Equal(Block("x") + "\n- u\n", Out(PWith(item, X) + PWith(item, R("u")), s_bullets));
-    }
-
-    [Fact]
-    public void MD_MTH_02_EquationInAQuoteParagraphIsAPlainMathBlock()
-    {
-        Assert.Equal("> q\n\n" + Block("x"), Out(PWith(QuoteTests.UseQuote, R("q "), X)));
     }
 
     [Fact]
@@ -142,76 +136,24 @@ public sealed class DisplayMathTests
         Assert.Contains(sidecar, static l => l.Contains("\"feature\":\"math_display\"", StringComparison.Ordinal) && l.Contains("\"delta\":1", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void MD_MTH_02_EquationInACodeParagraphIsItsLatexAsText()
-    {
-        Assert.Equal("```\na x_{1}\n```\n", Out(PWith("<w:pStyle w:val=\"Code\"/>", R("a "), Para("<m:oMath><m:sSub><m:e>" + MR("x") + "</m:e><m:sub>" + MR("1") + "</m:sub></m:sSub></m:oMath>"))));
-    }
-
-    // ---- Shown (S7) ----
-
-    [Fact]
-    public void MD_MTH_02_DisplayEquationWritesNothingAndSplitsNothingWhereTextIsNotShown()
-    {
-        Assert.Equal("a7b\n", Out(P(R("a"), FldBegin, FldInstr("PAGE"), X, FldSeparate, R("7"), FldEnd, R("b"))));
-        Assert.Equal("[x]\n", Out(P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", X + R("☒")))));
-        Assert.Equal("a\n", Out(P(R("a"), HiddenBox(X))));
-        Assert.Equal("a\n", Out(P(R("a"), HiddenBox(P(X)))));
-        Assert.DoesNotContain("$", Out(Table(Row("a", "b"), TrWith(DeletedRow, Tc(X), Cell("c")))), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_MTH_02_HiddenTextBeforeABlockEquationDoesNotHideIt()
-    {
-        Assert.Equal(Block("x"), Out(P(R("h", "<w:vanish/>")) + X));
-    }
-
-    // ---- Content of the equation ----
-
-    [Fact]
-    public void MD_MTH_02_MathParagraphWithoutAMathChildWritesNothingAndANestedEquationIsTransparent()
-    {
-        Assert.Equal("ab\n", Out(P(R("a"), "<m:oMathPara><w:r><w:t>q</w:t></w:r></m:oMathPara>", R("b"))));
-        Assert.Equal(Block("ab"), Out(Para("<m:oMath>" + MR("a") + Eq("b") + "</m:oMath>")));
-    }
-
-    [Fact]
-    public void MD_MTH_02_LatexOfAMathBlockIsNotEscapedAsMarkdownExceptForDollarSigns()
-    {
-        Assert.Equal(Block("a*b"), Out(Para(Eq("a*b"))));
-        Assert.Equal(Block("x_{1}"), Out(Para("<m:oMath><m:sSub><m:e>" + MR("x") + "</m:e><m:sub>" + MR("1") + "</m:sub></m:sSub></m:oMath>")));
-        Assert.Equal(Block("-"), Out(Para(Eq("-"))));
-        Assert.Equal(Block("a\\$b"), Out(Para(Eq("a$b"))));
-    }
-
     // ---- Limits (MD-MTH-06) ----
 
-    [Fact]
-    public void MD_MTH_06_OversizedDisplayEquationInAParagraphIsTextOfThatParagraph()
+    // The body and the Markdown. An equation of 20,000 characters is over the size limit.
+    public static TheoryData<string, string> LimitCases => new()
     {
-        string big = new('a', 20_000);
+        // An oversized display equation in a paragraph is text of that paragraph.
+        { P(R("before "), Para(Eq(new string('a', 20_000))), R(" after")), "before " + new string('a', 20_000) + " after\n" },
+        // An oversized display equation at block level is a paragraph of its own after a held paragraph.
+        { PWith(DeletedMark, R("held ")) + Para(Eq(new string('a', 20_000))) + PT("next"), "held\n\n" + new string('a', 20_000) + "\n\nnext\n" },
+        // A display equation past the depth limit is written as its text.
+        { Para("<m:oMath>" + MR("a") + string.Concat(Enumerable.Repeat("<m:e>", 70)) + MR("b") + string.Concat(Enumerable.Repeat("</m:e>", 70)) + MR("c") + "</m:oMath>"), "abc\n" },
+    };
 
-        string markdown = Out(P(R("before "), Para(Eq(big)), R(" after")));
-
-        Assert.Equal("before " + big + " after\n", markdown);
-    }
-
-    [Fact]
-    public void MD_MTH_06_OversizedDisplayEquationAtBlockLevelIsAParagraphOfItsOwnAfterAHeldParagraph()
+    [Theory]
+    [MemberData(nameof(LimitCases))]
+    public void MD_MTH_06_DisplayEquationOverALimitIsWrittenAsItsText(string body, string expected)
     {
-        string big = new('a', 20_000);
-
-        string markdown = Out(PWith(DeletedMark, R("held ")) + Para(Eq(big)) + PT("next"));
-
-        Assert.Equal("held\n\n" + big + "\n\nnext\n", markdown);
-    }
-
-    [Fact]
-    public void MD_MTH_06_DisplayEquationPastTheDepthLimitIsWrittenAsItsText()
-    {
-        string deep = "<m:oMath>" + MR("a") + string.Concat(Enumerable.Repeat("<m:e>", 70)) + MR("b") + string.Concat(Enumerable.Repeat("</m:e>", 70)) + MR("c") + "</m:oMath>";
-
-        Assert.Equal("abc\n", Out(Para(deep)));
+        Assert.Equal(expected, Out(body));
     }
 
     // ---- Sidecar, ordinals and the output limit ----

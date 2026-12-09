@@ -31,71 +31,57 @@ public sealed class InlineMathTests
 
     // ---- Where an equation is read (MD-MTH-01) ----
 
-    [Fact]
-    public void MD_MTH_01_InlineEquationIsALatexSpanAtItsPosition()
+    // The body and the Markdown.
+    public static TheoryData<string, string> EquationCases => new()
     {
-        Assert.Equal("a $x$ b\n", Out(P(R("a "), X, R(" b"))));
-        Assert.Equal("$x_{1}$\n", Out(P(Sub)));
+        // An inline equation is a LaTeX span at its position.
+        { P(R("a "), X, R(" b")), "a $x$ b\n" },
+        { P(Sub), "$x_{1}$\n" },
+        // An equation inside a run is not read.
+        { P(R("a"), "<w:r>" + X + "</w:r>", R("b")), "ab\n" },
+        // An empty equation writes nothing.
+        { P(R("a "), Eq(""), Eq("<m:r><m:t> </m:t></m:r>"), R("b")), "a b\n" },
+        // An equation is read in field results, content controls and insertions.
+        { P(Field("PAGE", X)), "$x$\n" },
+        { P(Sdt("", X), R(" "), "<w:ins w:id=\"1\" w:author=\"a\">" + X + "</w:ins>"), "$x$ $x$\n" },
+        // An equation in a heading and in a text box keeps its context.
+        { PWith("<w:pStyle w:val=\"Heading1\"/>", R("a "), X), "# a $x$\n" },
+        { P(R("one"), Box(P(X)), R("two")), "one\n\n$x$\n\ntwo\n" },
+        // An equation in a code paragraph is its LaTeX as text.
+        { PWith("<w:pStyle w:val=\"Code\"/>", R("a "), Sub), "```\na x_{1}\n```\n" },
+        // A hidden run before the equation does not hide it.
+        { P(R("h", "<w:vanish/>"), X), "$x$\n" },
+        // Shown (D8): an equation is dropped where text is not shown.
+        { P(R("a"), HiddenBox(P(X))), "a\n" },
+        { P(FldBegin, FldInstr("PAGE"), X, FldSeparate, R("7"), FldEnd), "7\n" },
+        { P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", X + R("☒"))), "[x]\n" },
+        // A digit before or after an equation is separated by a space.
+        { P(R("537"), X, R("15.5 nm")), "537 $x$ 15.5 nm\n" },
+        { P(R("a1"), X, R("b"), X, R("2")), "a1 $x$b$x$ 2\n" },
+        { P(X, R("7"), X), "$x$ 7 $x$\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(EquationCases))]
+    public void MD_MTH_01_ShownEquationIsALatexSpanAtItsPosition(string body, string expected)
+    {
+        Assert.Equal(expected, Out(body));
     }
 
     [Fact]
-    public void MD_MTH_01_EquationInsideARunIsNotRead()
-    {
-        Assert.Equal("ab\n", Out(P(R("a"), "<w:r>" + X + "</w:r>", R("b"))));
-    }
-
-    [Fact]
-    public void MD_MTH_01_EmptyEquationWritesNothing()
-    {
-        Assert.Equal("a b\n", Out(P(R("a "), Eq(""), Eq("<m:r><m:t> </m:t></m:r>"), R("b"))));
-    }
-
-    [Fact]
-    public void MD_MTH_01_EquationIsReadInLinksFieldResultsControlsAndInsertions()
+    public void MD_MTH_01_EquationKeepsItsContextInALinkAListItemAndANoteDefinition()
     {
         string links = HyperlinkRelationships(("rId1", "http://e/"));
+        byte[] notes = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", P(R("n "), X))));
+
         Assert.Equal("[see $x$](http://e/)\n", Convert(Docx(P(Link("rId1", R("see "), X)), relationships: links)));
-        Assert.Equal("$x$\n", Out(P(Field("PAGE", X))));
-        Assert.Equal("$x$ $x$\n", Out(P(Sdt("", X), R(" "), "<w:ins w:id=\"1\" w:author=\"a\">" + X + "</w:ins>")));
-    }
-
-    [Fact]
-    public void MD_MTH_01_EquationInAHeadingAListItemACellAndATextBoxKeepsItsContext()
-    {
-        Assert.Equal("# a $x$\n", Out(PWith("<w:pStyle w:val=\"Heading1\"/>", R("a "), X)));
         Assert.Equal("- $x$\n", Out(PWith(NumPr(1, 0), X), s_bullets));
-        Assert.Equal("one\n\n$x$\n\ntwo\n", Out(P(R("one"), Box(P(X)), R("two"))));
+        Assert.Equal("a[^1]\n\n[^1]: n $x$\n", Convert(notes));
     }
 
     [Fact]
-    public void MD_MTH_01_EquationInANoteDefinitionIsWritten()
+    public void MD_MTH_01_EquationInADeletedRowIsDropped()
     {
-        string notes = Footnotes(Note("1", P(R("n "), X)));
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), notes);
-
-        Assert.Equal("a[^1]\n\n[^1]: n $x$\n", Convert(docx));
-    }
-
-    [Fact]
-    public void MD_MTH_01_EquationInACodeParagraphIsItsLatexAsText()
-    {
-        Assert.Equal("```\na x_{1}\n```\n", Out(PWith("<w:pStyle w:val=\"Code\"/>", R("a "), Sub)));
-    }
-
-    [Fact]
-    public void MD_MTH_01_AHiddenRunBeforeTheEquationDoesNotHideIt()
-    {
-        Assert.Equal("$x$\n", Out(P(R("h", "<w:vanish/>"), X)));
-    }
-
-    // ---- Shown (D8) ----
-
-    [Fact]
-    public void MD_MTH_01_EquationIsDroppedWhereTextIsNotShown()
-    {
-        Assert.Equal("a\n", Out(P(R("a"), HiddenBox(P(X)))));
-        Assert.Equal("7\n", Out(P(FldBegin, FldInstr("PAGE"), X, FldSeparate, R("7"), FldEnd)));
-        Assert.Equal("[x]\n", Out(P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", X + R("☒")))));
         Assert.DoesNotContain("$", Out(Table(Row("a", "b"), TrWith(DeletedRow, Tc(P(X)), Cell("c")))), StringComparison.Ordinal);
     }
 
@@ -116,14 +102,6 @@ public sealed class InlineMathTests
 
         Assert.Equal("$ab$\n", markdown);
         Assert.Contains(sidecar, static l => l.Contains("\"case\":\"hidden-run\"", StringComparison.Ordinal) && l.Contains("\"latex\":\"ab\"", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_MTH_01_DigitBeforeOrAfterAnEquationIsSeparatedByASpace()
-    {
-        Assert.Equal("537 $x$ 15.5 nm\n", Out(P(R("537"), X, R("15.5 nm"))));
-        Assert.Equal("a1 $x$b$x$ 2\n", Out(P(R("a1"), X, R("b"), X, R("2"))));
-        Assert.Equal("$x$ 7 $x$\n", Out(P(X, R("7"), X)));
     }
 
     [Fact]
