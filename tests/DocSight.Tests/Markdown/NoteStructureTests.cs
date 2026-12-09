@@ -21,8 +21,6 @@ public sealed class NoteStructureTests
 
     private static readonly string s_styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1"));
 
-
-
     private static string Item(int numId, int level, string text) => PWith(NumberingXml.NumPr(numId, level), R(text));
 
     private static string Ordered(int level, string text) => Item(1, level, text);
@@ -48,22 +46,61 @@ public sealed class NoteStructureTests
         return (markdown, Encoding.UTF8.GetString(sidecar.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
-    // ---- Lists ----
+    // ---- Lists, tables and headings ----
 
-    [Fact]
-    public void MD_NOTE_03_BulletListAfterAParagraphIsIndentedUnderTheDefinition()
+    // The content of the note that the body references, and the Markdown.
+    public static TheoryData<string, string> BlockCases => new()
     {
-        string markdown = Convert(PT("intro") + Bullet(0, "x") + Bullet(1, "y") + Bullet(0, "z") + PT("tail"));
+        // A bullet list after a paragraph is indented under the definition.
+        { PT("intro") + Bullet(0, "x") + Bullet(1, "y") + Bullet(0, "z") + PT("tail"), "a[^1]\n\n[^1]: intro\n\n    - x\n      - y\n    - z\n\n    tail\n" },
+        // An ordered list as the first block starts on the line of the prefix.
+        { Ordered(0, "x") + Ordered(0, "y") + Ordered(1, "nested"), "a[^1]\n\n[^1]: 1. x\n    2. y\n       1. nested\n" },
+        // A list item with two lines keeps its continuation under the definition.
+        { PWith(NumberingXml.NumPr(2, 0), R("first"), "<w:r><w:br/></w:r>", R("second")) + Bullet(0, "next"), "a[^1]\n\n[^1]: - first\\\n      second\n    - next\n" },
+        // A table after a paragraph is indented under the definition.
+        {
+            PT("intro") + Table(Row("h1", "h2"), Row("a", "b")) + PT("tail"),
+            "a[^1]\n\n[^1]: intro\n\n    | h1 | h2 |\n    | --- | --- |\n    | a | b |\n\n    tail\n"
+        },
+        // A table as the first block starts on the line of the prefix. Both renderers read it as a table inside the definition, so no
+        // deviation is needed.
+        { Table(Row("h1", "h2"), Row("a", "b")), "a[^1]\n\n[^1]: | h1 | h2 |\n    | --- | --- |\n    | a | b |\n" },
+        // A table cell with two paragraphs joins them with a break inside the definition.
+        { Table(Tr(Tc(PT("one") + PT("two")), Cell("c")), Row("a", "b")), "a[^1]\n\n[^1]: |  |  |\n    | --- | --- |\n    | one<br>two | c |\n    | a | b |\n" },
+        // A nested table in a cell of a table in a note stays inside the definition.
+        {
+            Table(Tr(Tc(PT("outer") + Table(Row("a", "b"), Row("c", "d"))), Cell("x")), Row("p", "q")),
+            "a[^1]\n\n[^1]: | outer<br>a / b<br>c / d | x |\n    | --- | --- |\n    | p | q |\n"
+        },
+        // A heading as the first block starts on the line of the prefix. anydoc renders the blocks of a note as it renders the body and puts
+        // the prefix before the first line, so a heading keeps its level.
+        { PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head")) + PT("text"), "a[^1]\n\n[^1]: # Head\n\n    text\n" },
+        // A heading after a paragraph is indented.
+        { PT("text") + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head")) + PT("more"), "a[^1]\n\n[^1]: text\n\n    # Head\n\n    more\n" },
+    };
 
-        Assert.Equal("a[^1]\n\n[^1]: intro\n\n    - x\n      - y\n    - z\n\n    tail\n", markdown);
+    [Theory]
+    [MemberData(nameof(BlockCases))]
+    public void MD_NOTE_03_BlockInADefinitionIsIndentedUnlessItStartsOnThePrefixLine(string noteContent, string expected)
+    {
+        Assert.Equal(expected, Convert(noteContent));
     }
 
-    [Fact]
-    public void MD_NOTE_03_OrderedListAsTheFirstBlockStartsOnTheLineOfThePrefix()
-    {
-        string markdown = Convert(Ordered(0, "x") + Ordered(0, "y") + Ordered(1, "nested"));
+    // ---- Lists ----
 
-        Assert.Equal("a[^1]\n\n[^1]: 1. x\n    2. y\n       1. nested\n", markdown);
+    public static TheoryData<string, string, string> ListEndCases => new()
+    {
+        // A list at the end of the body does not continue into the definition.
+        { Bullet(0, "body item") + P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", Bullet(0, "note item"))), "- body item\n\na[^1]\n\n[^1]: - note item\n" },
+        // The list of one note does not continue into the next definition.
+        { P(R("a"), FootnoteRef(1), FootnoteRef(2)), SeparatedFootnotes(Note("1", Bullet(0, "one")), Note("2", Bullet(0, "two"))), "a[^1][^2]\n\n[^1]: - one\n\n[^2]: - two\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ListEndCases))]
+    public void MD_LST_08_ListDoesNotContinueAcrossADefinitionBoundary(string body, string footnotes, string expected)
+    {
+        Assert.Equal(expected, Md.Convert(DocxWithNotes(body, footnotes, numbering: s_numbering)));
     }
 
     [Fact]
@@ -81,55 +118,7 @@ public sealed class NoteStructureTests
         Assert.Equal("1. body one\n2. body two\n\na[^1][^2]\n\n[^1]: 3. foot one\n    4. foot two\n\n[^2]: 5. end one\n", markdown);
     }
 
-    [Fact]
-    public void MD_LST_08_ListAtTheEndOfTheBodyDoesNotContinueIntoTheDefinition()
-    {
-        byte[] docx = DocxWithNotes(Bullet(0, "body item") + P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", Bullet(0, "note item"))), numbering: s_numbering);
-
-        string markdown = Md.Convert(docx);
-
-        Assert.Equal("- body item\n\na[^1]\n\n[^1]: - note item\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_08_ListOfOneNoteDoesNotContinueIntoTheNextDefinition()
-    {
-        byte[] docx = DocxWithNotes(
-            P(R("a"), FootnoteRef(1), FootnoteRef(2)),
-            SeparatedFootnotes(Note("1", Bullet(0, "one")), Note("2", Bullet(0, "two"))),
-            numbering: s_numbering);
-
-        string markdown = Md.Convert(docx);
-
-        Assert.Equal("a[^1][^2]\n\n[^1]: - one\n\n[^2]: - two\n", markdown);
-    }
-
-    [Fact]
-    public void MD_NOTE_03_ListItemWithTwoLinesKeepsItsContinuationUnderTheDefinition()
-    {
-        string markdown = Convert(PWith(NumberingXml.NumPr(2, 0), R("first"), "<w:r><w:br/></w:r>", R("second")) + Bullet(0, "next"));
-
-        Assert.Equal("a[^1]\n\n[^1]: - first\\\n      second\n    - next\n", markdown);
-    }
-
     // ---- Tables ----
-
-    [Fact]
-    public void MD_NOTE_03_TableAfterAParagraphIsIndentedUnderTheDefinition()
-    {
-        string markdown = Convert(PT("intro") + Table(Row("h1", "h2"), Row("a", "b")) + PT("tail"));
-
-        Assert.Equal("a[^1]\n\n[^1]: intro\n\n    | h1 | h2 |\n    | --- | --- |\n    | a | b |\n\n    tail\n", markdown);
-    }
-
-    [Fact]
-    public void MD_NOTE_03_TableAsTheFirstBlockStartsOnTheLineOfThePrefix()
-    {
-        // Both renderers read a table on the prefix line as a table inside the definition, so no deviation is needed.
-        string markdown = Convert(Table(Row("h1", "h2"), Row("a", "b")));
-
-        Assert.Equal("a[^1]\n\n[^1]: | h1 | h2 |\n    | --- | --- |\n    | a | b |\n", markdown);
-    }
 
     [Fact]
     public void MD_NOTE_03_TableWithAnEmptyHeaderRowAsTheFirstBlockKeepsItsDelimiterRow()
@@ -137,14 +126,6 @@ public sealed class NoteStructureTests
         string markdown = Convert(Table(Tr(Cell(""), Cell("")), Row("a", "b")));
 
         Assert.StartsWith("a[^1]\n\n[^1]: |  |  |\n    | --- | --- |\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_NOTE_03_TableCellWithTwoParagraphsJoinsThemWithABreakInsideTheDefinition()
-    {
-        string markdown = Convert(Table(Tr(Tc(PT("one") + PT("two")), Cell("c")), Row("a", "b")));
-
-        Assert.Equal("a[^1]\n\n[^1]: |  |  |\n    | --- | --- |\n    | one<br>two | c |\n    | a | b |\n", markdown);
     }
 
     [Fact]
@@ -177,16 +158,6 @@ public sealed class NoteStructureTests
     }
 
     [Fact]
-    public void MD_NOTE_03_NestedTableInACellOfATableInANoteStaysInsideTheDefinition()
-    {
-        string table = Table(Tr(Tc(PT("outer") + Table(Row("a", "b"), Row("c", "d"))), Cell("x")), Row("p", "q"));
-
-        string markdown = Convert(table);
-
-        Assert.Equal("a[^1]\n\n[^1]: | outer<br>a / b<br>c / d | x |\n    | --- | --- |\n    | p | q |\n", markdown);
-    }
-
-    [Fact]
     public void MD_NOTE_03_TableInANoteWritesNoBareDefinitionAndNoNoteWithoutOutput()
     {
         using var stream = new MemoryStream(OneNote(Table(Row("a", "b"))));
@@ -215,47 +186,23 @@ public sealed class NoteStructureTests
 
     // ---- Headings ----
 
-    [Fact]
-    public void MD_NOTE_03_HeadingAsTheFirstBlockStartsOnTheLineOfThePrefix()
-    {
-        // anydoc renders the blocks of a note as it renders the body and puts the prefix before the first line, so a heading keeps its level.
-        string markdown = Convert(PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head")) + PT("text"));
-
-        Assert.Equal("a[^1]\n\n[^1]: # Head\n\n    text\n", markdown);
-    }
-
-    [Fact]
-    public void MD_NOTE_03_HeadingAfterAParagraphIsIndented()
-    {
-        string markdown = Convert(PT("text") + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head")) + PT("more"));
-
-        Assert.Equal("a[^1]\n\n[^1]: text\n\n    # Head\n\n    more\n", markdown);
-    }
-
     // ---- Text boxes ----
 
-    [Fact]
-    public void MD_SPC_01_TextBoxInANoteWritesItsBlocksInsideTheDefinitionInSourceOrder()
+    public static TheoryData<string, string> TextBoxCases => new()
     {
-        string markdown = Convert(PT("pre") + P(R("anchor "), Box(PT("in box") + PT("box two")), R(" after")));
+        // A text box in a note writes its blocks inside the definition in source order.
+        { PT("pre") + P(R("anchor "), Box(PT("in box") + PT("box two")), R(" after")), "a[^1]\n\n[^1]: pre\n\n    anchor\n\n    in box\n\n    box two\n\n    after\n" },
+        // A text box in a note with a table and a list keeps every block inside the definition.
+        { P(R("anchor "), Box(Bullet(0, "x") + Table(Row("h"), Row("c")) + PT("last"))), "a[^1]\n\n[^1]: anchor\n\n    - x\n\n    | h |\n    | --- |\n    | c |\n\n    last\n" },
+        // A text box inside a text box in a note stays inside the definition.
+        { P(R("outer "), Box(P(R("inner "), Box(PT("deep"))))), "a[^1]\n\n[^1]: outer\n\n    inner\n\n    deep\n" },
+    };
 
-        Assert.Equal("a[^1]\n\n[^1]: pre\n\n    anchor\n\n    in box\n\n    box two\n\n    after\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_01_TextBoxInANoteWithATableAndAListKeepsEveryBlockInsideTheDefinition()
+    [Theory]
+    [MemberData(nameof(TextBoxCases))]
+    public void MD_SPC_01_TextBoxInANoteWritesItsBlocksInsideTheDefinition(string noteContent, string expected)
     {
-        string markdown = Convert(P(R("anchor "), Box(Bullet(0, "x") + Table(Row("h"), Row("c")) + PT("last"))));
-
-        Assert.Equal("a[^1]\n\n[^1]: anchor\n\n    - x\n\n    | h |\n    | --- |\n    | c |\n\n    last\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_01_TextBoxInsideATextBoxInANoteStaysInsideTheDefinition()
-    {
-        string markdown = Convert(P(R("outer "), Box(P(R("inner "), Box(PT("deep"))))));
-
-        Assert.Equal("a[^1]\n\n[^1]: outer\n\n    inner\n\n    deep\n", markdown);
+        Assert.Equal(expected, Convert(noteContent));
     }
 
     [Fact]
@@ -270,54 +217,43 @@ public sealed class NoteStructureTests
         Assert.Equal("a[^1][^2]\n\n[^1]: one\n\n    box one\n\n[^2]: two\n", markdown);
     }
 
-    [Fact]
-    public void MD_NOTE_01_ReferenceToAnotherNoteInANoteGivesItsNumberWhenTheHostIsWritten()
+    // ---- References in notes, table cells and boxes ----
+
+    // The body, the footnotes part, and the Markdown.
+    public static TheoryData<string, string, string> ReferenceCases => new()
     {
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", P(R("see"), FootnoteRef(2))), TextNote(2, "inner")));
-
-        string markdown = Md.Convert(docx);
-
-        Assert.Equal("a[^1]\n\n[^1]: see[^2]\n\n[^2]: inner\n", markdown);
-    }
-
-    [Fact]
-    public void MD_NOTE_01_ReferenceInATextBoxInANoteIsWrittenInsideTheDefinition()
-    {
-        // The corpus has no such note, so this case is synthetic.
-        byte[] docx = DocxWithNotes(
+        // A reference to another note in a note gives its number when the host is written.
+        { P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", P(R("see"), FootnoteRef(2))), TextNote(2, "inner")), "a[^1]\n\n[^1]: see[^2]\n\n[^2]: inner\n" },
+        // A reference in a text box in a note is written inside the definition. The corpus has no such note, so this case is synthetic.
+        {
             P(R("a"), FootnoteRef(1)),
-            SeparatedFootnotes(Note("1", P(R("outer "), Box(P(R("boxed"), FootnoteRef(2))))), TextNote(2, "inner")));
-
-        string markdown = Md.Convert(docx);
-
-        Assert.Equal("a[^1]\n\n[^1]: outer\n\n    boxed[^2]\n\n[^2]: inner\n", markdown);
-    }
-
-    [Fact]
-    public void MD_NOTE_01_NoteEarlierInTheFileThanItsHostIsNumberedWhenItIsWritten()
-    {
-        // Note 2 comes first in the file but only note 1 refers to it, so note 2 has no number when DocSight reaches it and takes the next one.
-        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(TextNote(2, "inner"), Note("1", P(R("see"), FootnoteRef(2)))));
-
-        string markdown = Md.Convert(docx);
-
-        Assert.Equal("a[^1]\n\n[^2]: inner\n\n[^1]: see[^2]\n", markdown);
-    }
-
-    // ---- References in a table cell and in a box ----
-
-    [Fact]
-    public void MD_NOTE_01_ReferenceInATableCellIsWrittenInTheCellAndTheDefinitionFollowsTheTable()
-    {
-        byte[] docx = DocxWithNotes(
+            SeparatedFootnotes(Note("1", P(R("outer "), Box(P(R("boxed"), FootnoteRef(2))))), TextNote(2, "inner")),
+            "a[^1]\n\n[^1]: outer\n\n    boxed[^2]\n\n[^2]: inner\n"
+        },
+        // A note earlier in the file than its host is numbered when it is written. Note 2 comes first in the file but only note 1 refers to
+        // it, so note 2 has no number when DocSight reaches it and takes the next one.
+        { P(R("a"), FootnoteRef(1)), SeparatedFootnotes(TextNote(2, "inner"), Note("1", P(R("see"), FootnoteRef(2)))), "a[^1]\n\n[^2]: inner\n\n[^1]: see[^2]\n" },
+        // A reference in a table cell is written in the cell, and the definition follows the table. The note that the cell names is the
+        // second one in the file and has number 1. The first one has no reference: it is written at its file position and takes the next
+        // free number (MD-NOTE-03).
+        {
             Table(Tr(Tc(P(R("cell"), FootnoteRef(2))), Cell("x")), Row("p", "q")) + PT("after"),
-            SeparatedFootnotes(TextNote(1, "first in file"), TextNote(2, "second in file")));
+            SeparatedFootnotes(TextNote(1, "first in file"), TextNote(2, "second in file")),
+            "| cell[^1] | x |\n| --- | --- |\n| p | q |\n\nafter\n\n[^2]: first in file\n\n[^1]: second in file\n"
+        },
+        // A reference in a text box in a table cell is written in the cell.
+        {
+            Table(Tr(Tc(P(R("anchor "), Box(P(R("boxed"), FootnoteRef(1))))), Cell("x")), Row("p", "q")),
+            SeparatedFootnotes(TextNote(1, "one")),
+            "|  |  |\n| --- | --- |\n| anchor<br>boxed[^1] | x |\n| p | q |\n\n[^1]: one\n"
+        },
+    };
 
-        string markdown = Md.Convert(docx);
-
-        // The note that the cell names is the second one in the file and has number 1. The first one has no reference: it is written at its file
-        // position and takes the next free number (MD-NOTE-03).
-        Assert.Equal("| cell[^1] | x |\n| --- | --- |\n| p | q |\n\nafter\n\n[^2]: first in file\n\n[^1]: second in file\n", markdown);
+    [Theory]
+    [MemberData(nameof(ReferenceCases))]
+    public void MD_NOTE_01_ReferenceIsWrittenWhereItStandsAndNumberedWhenWritten(string body, string footnotes, string expected)
+    {
+        Assert.Equal(expected, Md.Convert(DocxWithNotes(body, footnotes)));
     }
 
     [Fact]
@@ -335,19 +271,27 @@ public sealed class NoteStructureTests
         Assert.EndsWith("\n\n[^1]: one\n\n[^2]: two\n", markdown, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void MD_NOTE_01_ReferenceInATextBoxInATableCellIsWrittenInTheCell()
-    {
-        byte[] docx = DocxWithNotes(
-            Table(Tr(Tc(P(R("anchor "), Box(P(R("boxed"), FootnoteRef(1))))), Cell("x")), Row("p", "q")),
-            SeparatedFootnotes(TextNote(1, "one")));
-
-        string markdown = Md.Convert(docx);
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| anchor<br>boxed[^1] | x |\n| p | q |\n\n[^1]: one\n", markdown);
-    }
-
     // ---- References that are not shown (MD-DOC-05, predicate rows) ----
+
+    public static TheoryData<string, string, string> HiddenBoxReferenceCases => new()
+    {
+        // A reference in a suppressed text box and a shown reference keep the note.
+        { P(R("a"), HiddenBox(P(R("boxed"), FootnoteRef(1))), R(" b"), FootnoteRef(1)), SeparatedFootnotes(TextNote(1, "kept")), "a b[^1]\n\n[^1]: kept\n" },
+        // A reference in a suppressed text box inside a note is dropped. The only reference to note 2 is in a hidden box in note 1. Note 1 is
+        // shown, note 2 never had a shown reference, so DocSight drops it.
+        {
+            P(R("a"), FootnoteRef(1)),
+            SeparatedFootnotes(Note("1", P(R("host "), HiddenBox(P(R("boxed"), FootnoteRef(2))))), TextNote(2, "hidden target")),
+            "a[^1]\n\n[^1]: host\n"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(HiddenBoxReferenceCases))]
+    public void MD_DOC_05_NoteIsWrittenOnlyWhenAReferenceOutsideASuppressedBoxNamesIt(string body, string footnotes, string expected)
+    {
+        Assert.Equal(expected, Md.Convert(DocxWithNotes(body, footnotes)));
+    }
 
     [Fact]
     public void MD_DOC_05_ReferenceInASuppressedTextBoxIsDroppedAndSoIsItsNote()
@@ -359,14 +303,6 @@ public sealed class NoteStructureTests
         Assert.Equal("a\n", markdown);
         Assert.Contains(lines, static l => l.Contains("\"feature\":\"footnote_refs\",\"delta\":-1", StringComparison.Ordinal));
         Assert.Contains(lines, static l => l.Contains("\"text\":\"only in the hidden box\"", StringComparison.Ordinal) && l.Contains("\"feature\":\"footnote_defs\",\"delta\":-1", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_DOC_05_ReferenceInASuppressedTextBoxAndAShownReferenceKeepTheNote()
-    {
-        byte[] docx = DocxWithNotes(P(R("a"), HiddenBox(P(R("boxed"), FootnoteRef(1))), R(" b"), FootnoteRef(1)), SeparatedFootnotes(TextNote(1, "kept")));
-
-        Assert.Equal("a b[^1]\n\n[^1]: kept\n", Md.Convert(docx));
     }
 
     [Fact]
@@ -415,19 +351,6 @@ public sealed class NoteStructureTests
         byte[] docx = DocxWithNotes(P(R("a "), FldBegin, FldInstr("QUOTE x"), FldSeparate, R("result"), FootnoteRef(1), FldEnd), SeparatedFootnotes(TextNote(1, "note")));
 
         Assert.Equal("a result[^1]\n\n[^1]: note\n", Md.Convert(docx));
-    }
-
-    [Fact]
-    public void MD_DOC_05_ReferenceInASuppressedTextBoxInsideANoteIsDroppedAndTheNoteItNamesIsWrittenAsUnreferenced()
-    {
-        // The only reference to note 2 is in a hidden box in note 1. Note 1 is shown, note 2 never had a shown reference, so DocSight drops it.
-        byte[] docx = DocxWithNotes(
-            P(R("a"), FootnoteRef(1)),
-            SeparatedFootnotes(Note("1", P(R("host "), HiddenBox(P(R("boxed"), FootnoteRef(2))))), TextNote(2, "hidden target")));
-
-        string markdown = Md.Convert(docx);
-
-        Assert.Equal("a[^1]\n\n[^1]: host\n", markdown);
     }
 
     // ---- Notes that show only a picture ----
