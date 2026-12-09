@@ -188,9 +188,6 @@ internal sealed class OoxmlReader
     /// <summary>Gets the number of namespace declarations that rebound a prefix already bound to a different class.</summary>
     public int PrefixRebindingCount { get; private set; }
 
-    /// <summary>Gets the number of repairs made to damaged nesting.</summary>
-    public int RepairCount => StrayEndTagCount + MismatchedEndTagCount + AutoClosedElementCount + UnclosedAtEndCount;
-
     /// <summary>Advances to the next event.</summary>
     /// <returns><see langword="false"/> after the last event.</returns>
     /// <exception cref="DocSightException">

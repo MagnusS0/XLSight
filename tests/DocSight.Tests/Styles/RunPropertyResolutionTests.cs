@@ -1,4 +1,5 @@
 using DocSight.Internal.Styles;
+using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.StyleXml;
 

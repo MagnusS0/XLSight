@@ -1,8 +1,9 @@
 using System.Text;
+using DocSight.Internal.Xml;
 
-namespace DocSight.Internal.Xml;
+namespace DocSight.Tests.TestSupport;
 
-/// <summary>Renders the events of an <see cref="OoxmlReader"/> as indented text, for tests and debugging.</summary>
+/// <summary>Renders the events of an <see cref="OoxmlReader"/> as indented text, for tests.</summary>
 /// <remarks>
 /// One line per event, indented two spaces per nesting level: <c>&lt;W:p&gt;</c> for a start,
 /// <c>&lt;/W:p&gt;</c> for an end, <c>&lt;/W:p&gt;!</c> for a repaired end, and the quoted raw text for

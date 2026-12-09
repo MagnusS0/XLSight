@@ -1,5 +1,6 @@
 using System.Text;
 using DocSight.Internal.Xml;
+using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.XmlEventSupport;
 
