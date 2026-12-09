@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
 
@@ -40,10 +39,7 @@ internal sealed partial class TableWriter : IDisposable
     private const int MaxFrames = 96;
 
     private readonly MarkdownBlockWriter _writer;
-    private readonly DeviationRecorder? _recorder;
     private readonly TableBuffer _buffer;
-    // The frame whose first cell is rendered twice while the log of its normal blocks is captured. Only the diagnostics path reads it.
-    private int _captureFrame;
 
     private readonly UnitBuffer _unit = new();
     private readonly UnitBuffer _pending = new();
@@ -53,17 +49,15 @@ internal sealed partial class TableWriter : IDisposable
     private int _count;
 
     // The paragraph in the current cell.
-    private string? _droppedRule;
     private InlineRenderer.State _cellState;
     private bool _cellBlockStarted;
 
     // The current cell of a real table already holds text or a nested table, so the next block follows a <br>.
     private bool _cellHasText;
 
-    public TableWriter(MarkdownBlockWriter writer, DocxLimits limits, DeviationRecorder? recorder)
+    public TableWriter(MarkdownBlockWriter writer, DocxLimits limits)
     {
         _writer = writer;
-        _recorder = recorder;
         _buffer = new TableBuffer(limits.TableBufferRows, limits.TableBufferBytes);
         _cellCodePart = limits.ParagraphBufferBytes;
     }
@@ -152,7 +146,6 @@ internal sealed partial class TableWriter : IDisposable
         frame.RowReady = false;
         frame.RowDeleted = false;
         frame.RowHeader = false;
-        frame.RowWrapped = false;
         frame.RowRecord = -1;
         frame.LeadingFill = 0;
         frame.TrailingFill = 0;
@@ -180,17 +173,6 @@ internal sealed partial class TableWriter : IDisposable
     /// <summary>Reports a tracked deletion of the current row. DocSight writes no row (MD-SPC-04).</summary>
     public void MarkRowDeleted() => Top.RowDeleted = true;
 
-    /// <summary>Reports that DocSight dropped text of the current cell that anydoc writes.</summary>
-    /// <param name="rule">The rule that drops the text.</param>
-    public void MarkCellHadDroppedText(string rule)
-    {
-        Top.CellHadDroppedText = true;
-        _droppedRule ??= rule;
-    }
-
-    /// <summary>Reports that the current row is not a direct child of its table. anydoc does not read such a row (MD-SPC-02).</summary>
-    public void MarkRowWrapped() => Top.RowWrapped = true;
-
     public void BeginCell()
     {
         ref Frame frame = ref Top;
@@ -203,7 +185,6 @@ internal sealed partial class TableWriter : IDisposable
         frame.CellHContinue = false;
         frame.CellRecord = -1;
         frame.CellEmitted = false;
-        frame.CellHadDroppedText = false;
 
         // The blocks of one cell are one inline container, also when a table inside the cell holds them (MD-ESC-03), so only a cell of a real table starts the carry again.
         _cellState = new InlineRenderer.State { CellCarry = frame.IsFlat ? _cellState.CellCarry : Delims.None };
@@ -334,12 +315,8 @@ internal sealed partial class TableWriter : IDisposable
         public int Columns;
         public bool OpenedTable;
 
-        // The number of blank rows at the end of a table that is written row by row. DocSight does not trim them, and anydoc does (MD-LIM-03).
-        public int BlankRun;
         public int RowsStarted;
         public int RowsKept;
-        public int DeletedRows;
-        public bool HeaderMarkerOnFirstRow;
 
         // The width of the last row, in grid columns. A vertical merge continues only below a column that the row above covers.
         public int PrevWidth;
@@ -349,8 +326,6 @@ internal sealed partial class TableWriter : IDisposable
         public bool RowReady;
         public bool RowDeleted;
         public bool RowHeader;
-        public bool RowWrapped;
-        public int WrappedRows;
         public int RowRecord;
         public int LeadingFill;
         public int TrailingFill;
@@ -373,7 +348,6 @@ internal sealed partial class TableWriter : IDisposable
 
         // Whether text of the cell is already in a unit or in an earlier part of the arena.
         public bool CellEmitted;
-        public bool CellHadDroppedText;
 
         // A flat table: where the current cell starts in the arena, and the line of the current row.
         public int CellStart;

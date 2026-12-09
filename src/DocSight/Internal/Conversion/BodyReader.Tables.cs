@@ -1,7 +1,5 @@
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Tables;
 using DocSight.Internal.Xml;
-using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
 
@@ -10,9 +8,6 @@ internal sealed partial class BodyReader
 {
     // Set on the row element, so that the end of the row undoes the deletion (MD-SPC-04).
     private const byte FlagRowDeleted = 32;
-
-    // Set on the row element when the row is not a direct child of its table (MD-SPC-02).
-    private const byte FlagRowWrapped = 64;
 
     // What a table element is. The mode of an element tells how its children are read, and a wrapper such as a content control or
     // a custom XML element has the mode of its parent, so the mode cannot tell a row from a wrapper in a row.
@@ -38,31 +33,8 @@ internal sealed partial class BodyReader
     private readonly int[] _rowDepths = new int[OoxmlReader.MaxElementDepth + 1];
     private int _rowTop;
 
-    // How many open rows are not direct children of their table. anydoc loses their text, so the recorder reports it as added.
-    private int _wrappedRows;
-
-    // How many open rows have a tracked deletion. Each one hides the text it contains. The count is separate from other hidden text because each reports a different rule.
+    // How many open rows have a tracked deletion. Each one hides the text it contains.
     private int _deletedRows;
-
-    // Reports text that DocSight drops. anydoc writes it, so a cell that holds only dropped text is not empty in anydoc, and that moves the
-    // trailing blank rows and columns of the table (MD-TBL-04).
-    // The recorder that receives dropped text. A note that is read only for the report is the one case where _recorder is null and text is still reported.
-    private DeviationRecorder? DroppedSink => _noteRole == NoteRole.Report ? _outputRecorder : _recorder;
-
-    private void RecordDropped(string rule, ReadOnlySpan<byte> text)
-    {
-        if (_recorder is null)
-        {
-            DroppedSink?.Dropped(rule, text);
-            return;
-        }
-
-        _recorder.Dropped(rule, text);
-        if (_tables.Depth > 0 && HasNonWhiteSpace(text))
-        {
-            _tables.MarkCellHadDroppedText(rule);
-        }
-    }
 
     private void BeginRole(int depth)
     {
@@ -81,14 +53,6 @@ internal sealed partial class BodyReader
             case RoleRow:
                 _rowDepths[_rowTop++] = depth;
                 Tables?.BeginRow();
-                if (depth == 0 || _roles[depth - 1] != RoleTable)
-                {
-                    // anydoc reads only the rows that are children of the table, so it loses the rows of a content control or a custom XML element (MD-SPC-02).
-                    _depthFlags[depth] |= FlagRowWrapped;
-                    _wrappedRows++;
-                    Tables?.MarkRowWrapped();
-                }
-
                 break;
             case RoleCell:
                 Tables?.BeginCell();
@@ -98,7 +62,7 @@ internal sealed partial class BodyReader
         }
     }
 
-    private void EndRole(int depth, byte flags)
+    private void EndRole(int depth)
     {
         switch (_roles[depth])
         {
@@ -112,11 +76,6 @@ internal sealed partial class BodyReader
             case RoleRow:
                 EndRow(depth);
                 Tables?.EndRow();
-                if ((flags & FlagRowWrapped) != 0)
-                {
-                    _wrappedRows--;
-                }
-
                 break;
             case RoleTable:
                 FlushHeldParagraphs();

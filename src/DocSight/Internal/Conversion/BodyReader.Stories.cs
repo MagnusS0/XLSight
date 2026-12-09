@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
-using DocSight.Internal.Numbering;
 
 namespace DocSight.Internal.Conversion;
 
@@ -20,7 +18,7 @@ internal sealed partial class BodyReader
     // The open stories, created on first use. The anchor paragraph of frame i is in story i, and the content of frame i is story i + 1.
     private StoryFrame[]? _stories;
 
-    // The number of open stories. It is also the story that is read: 0 is the body. A story selects the marker slot and the recorder scratch.
+    // The number of open stories. It is also the story that is read: 0 is the body. A story selects the marker slot.
     private int _storyTop;
 
     // The number of open stories that are not shown.
@@ -28,9 +26,6 @@ internal sealed partial class BodyReader
 
     // The anchor text of frame i, created on first use.
     private InlineBuffer?[]? _stashes;
-
-    // The recorder scratch of each story, created on first use. Only a conversion with a recorder has it.
-    private RecorderScratch?[]? _scratches;
 
     // One bit for each story: the drawing that is open in that story holds a text box. A drawing clears its bit when it starts. The reader checks it
     // when the drawing ends, to leave out the picture of a drawing that holds a text box (MD-SPC-11).
@@ -47,10 +42,6 @@ internal sealed partial class BodyReader
         _storyTop = 0;
         _hiddenStories = 0;
         _sawTextBox = 0;
-        if (_scratches is not null)
-        {
-            UseScratch(BodyStory);
-        }
     }
 
     private void DisposeStashes()
@@ -68,93 +59,28 @@ internal sealed partial class BodyReader
         _stashes = null;
     }
 
-    // Points the recorder scratch fields at the set of a story.
-    private void UseScratch(int story)
-    {
-        RecorderScratch scratch = _scratches![story] ??= new RecorderScratch();
-        _insertions = scratch.Insertions;
-        _checkboxGlyph = scratch.CheckboxGlyph;
-        _snippet = scratch.Snippet;
-    }
-
     // Tests whether the story of a drawing is shown, from the state of the anchor paragraph and run. This is not
     // Accepts: a field instruction, a page number of a table of contents, a table of contents and a check box control do not hide a story.
     // Evaluating it resolves the anchor paragraph, so the anchor steps its list counter before the paragraphs of the story do.
-    private bool AnchorShown(out string? rule)
+    private bool AnchorShown()
     {
         EnsureRun();
-        if (_hiddenStories > 0)
-        {
-            rule = SuppressedRule();
-            return false;
-        }
-
-        if (_run.Value.IsHidden)
-        {
-            rule = "MD-DOC-05";
-            return false;
-        }
-
-        if (_deletedRows > 0)
-        {
-            rule = "MD-SPC-04";
-            return false;
-        }
-
-        rule = null;
-        return true;
-    }
-
-    // How a paragraph that has a story differs from anydoc.
-    private void ReportStoryDeviations(DeviationRecorder recorder, bool inTable)
-    {
-        if (_para.EmptyBoxSplit && !inTable && _buffer.HasVisibleContent())
-        {
-            // The text before an empty text box is already a block, so the text after it is one more block than in anydoc (MD-SPC-01).
-            recorder.Structure("MD-SPC-01", "paragraphs", 1);
-        }
-    }
-
-    // anydoc writes a list item that holds the blocks of the story. DocSight writes the blocks and no item (MD-LST-10).
-    private void ReportItemWithoutText()
-    {
-        ListItemMarker? marker = ParagraphMarker;
-        if (_recorder is null || marker is null || !_para.AnydocItem || _para.KindSpent || _tables.RoutesToCell)
-        {
-            return;
-        }
-
-        _recorder.Structure("MD-LST-10", marker.IsOrdered ? "list_items_ordered" : "list_items_unordered", -1);
-    }
-
-    // The rule that hides the outermost story that is not shown.
-    private string SuppressedRule()
-    {
-        for (int i = 0; i < _storyTop; i++)
-        {
-            if (_stories![i].Suppressed)
-            {
-                return _stories[i].SuppressRule!;
-            }
-        }
-
-        return string.Empty;
+        return _hiddenStories == 0 && !_run.Value.IsHidden && _deletedRows == 0;
     }
 
     // Starts a story at the current element, which becomes a container of blocks.
     private Mode EnterStory()
     {
         int depth = _reader.Depth;
-        bool shown = AnchorShown(out string? rule);
-        BeginAttachedBlocks(shown, rule, depth);
+        BeginAttachedBlocks(AnchorShown(), depth);
         _depthFlags[depth] |= FlagContainer | FlagStory;
         return Mode.Blocks;
     }
 
     // Pushes a story frame for blocks that are written in the middle of the open paragraph. The caller has decided whether the blocks are shown
-    // (a drawing: AnchorShown; an equation: IsShown) and passes the result with the rule that hides them. The story reads in a state of its own.
+    // (a drawing: AnchorShown; an equation: IsShown) and passes the result. The story reads in a state of its own.
     // Returns the index of the frame for EndAttachedBlocks.
-    private int BeginAttachedBlocks(bool shown, string? rule, int depth = -1)
+    private int BeginAttachedBlocks(bool shown, int depth = -1)
     {
         if (_storyTop == MaxStoryDepth)
         {
@@ -172,7 +98,6 @@ internal sealed partial class BodyReader
         {
             Depth = depth,
             Suppressed = !shown,
-            SuppressRule = rule,
             Paragraph = _para,
             Run = _run,
             Fields = _fields.PushStory(),
@@ -184,10 +109,6 @@ internal sealed partial class BodyReader
 
         bool deferred = CanDeferAnchor();
         int index = _storyTop++;
-        if (_scratches is not null)
-        {
-            UseScratch(_storyTop);
-        }
 
         if (deferred)
         {
@@ -198,11 +119,7 @@ internal sealed partial class BodyReader
         }
         else
         {
-            frame.EagerSplit = true;
             SplitAnchor(ref frame, _buffer);
-
-            // Writing the anchor of this story is not a block of the story itself.
-            frame.WroteBlock = false;
         }
 
         if (!shown)
@@ -279,19 +196,12 @@ internal sealed partial class BodyReader
             _writer.BreakListAtStory();
         }
 
-        // anydoc keeps the anchor paragraph whole around a story that writes nothing, and DocSight has already written its first part.
-        _para.EmptyBoxSplit |= frame.EagerSplit && !frame.WroteBlock && _para.KindSpent;
-
         if (frame.Suppressed)
         {
             _hiddenStories--;
         }
 
         _storyTop--;
-        if (_scratches is not null)
-        {
-            UseScratch(_storyTop);
-        }
     }
 
     // Writes the anchor text of every open story that still waits, outermost first. A block is about to start in the current story.
@@ -299,8 +209,7 @@ internal sealed partial class BodyReader
     {
         for (int i = 0; i < _storyTop; i++)
         {
-            _stories![i].WroteBlock = true;
-            if (_stories[i].SplitPending)
+            if (_stories![i].SplitPending)
             {
                 SplitAnchor(ref _stories[i], _stashes![i]!);
             }
@@ -316,10 +225,9 @@ internal sealed partial class BodyReader
         frame.Paragraph.SplitDone = true;
         bool fromBuffer = ReferenceEquals(source, _buffer);
         ParagraphInfo info = InfoOf(in frame.Paragraph);
-        if (fromBuffer && _mergesEarlierParagraphs)
+        if (fromBuffer)
         {
             _mergesEarlierParagraphs = false;
-            ReportMergedParagraphs(info.HeadingLevel);
         }
 
         if (source.HasVisibleContent())
@@ -364,7 +272,5 @@ internal sealed partial class BodyReader
         {
             _writer.BreakListAtStory();
         }
-
-        _recorder?.EndSpan();
     }
 }

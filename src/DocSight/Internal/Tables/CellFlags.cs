@@ -11,7 +11,4 @@ internal enum CellFlags : byte
 
     /// <summary>The plain text of the cell has more than one line.</summary>
     HasNewline = 2,
-
-    /// <summary>DocSight dropped text of the cell that anydoc writes, so the cell is not empty in anydoc. Only a conversion with a deviation recorder sets the flag.</summary>
-    DroppedText = 4,
 }

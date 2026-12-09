@@ -26,10 +26,4 @@ internal struct AbstractRecord
     /// when it has no link, when the link does not resolve, or when the chain has a cycle (MD-LST-14). Set by the link step.
     /// </summary>
     public int Source;
-
-    /// <summary>
-    /// The definition that anydoc would take the levels from: it follows only the <c>numId</c> of the numbering style, and it has no
-    /// handling for a cycle. Only the deviation report reads it.
-    /// </summary>
-    public int AnydocSource;
 }

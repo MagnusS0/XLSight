@@ -1,5 +1,3 @@
-using System.Text;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
@@ -55,12 +53,7 @@ internal sealed partial class BodyReader
         _para.NumberingResolved = true;
         int slot = _storyTop;
         ListItemMarker? slotMarker = _markers?[slot];
-        ListItemMarker? marker = _numbering.Resolve(_para.DirectNumId, _para.DirectLevel, _styles.EffectiveParagraphStyle(_para.Style), ref slotMarker, anydocStyle: _para.Style);
-        if (_recorder is not null)
-        {
-            BeginMarkerReport(marker);
-        }
-
+        ListItemMarker? marker = _numbering.Resolve(_para.DirectNumId, _para.DirectLevel, _styles.EffectiveParagraphStyle(_para.Style), ref slotMarker);
         if (marker is null)
         {
             return;
@@ -77,73 +70,6 @@ internal sealed partial class BodyReader
             _para.LabelSlot = (sbyte)slot;
         }
     }
-
-    // ---- Deviation report (MD-LST-02, MD-LST-14) ----
-
-    private const int MaxSnippetWords = 8;
-
-    private StringBuilder? _snippet;
-    private const int MaxSnippetChars = 200;
-
-    private void BeginMarkerReport(ListItemMarker? marker)
-    {
-        AnydocNumbering.Marker? anydoc = _numbering.AnydocMarker;
-        // anydoc applies no default style, so a paragraph that only the default style numbers is not a list item there, and it steps no counter (MD-BLK-13).
-        _para.AnydocItem = anydoc is not null && (_para.DirectNumId >= 0 || _para.Style >= 0);
-        _para.MarkerReport = marker is null && anydoc is null
-            ? null
-            : new MarkerReport(
-                _para.HeadingLevel > 0,
-                marker?.IsOrdered ?? false,
-                marker?.Kind == MarkerKind.Literal,
-                marker is null ? string.Empty : Encoding.UTF8.GetString(marker.Label),
-                anydoc);
-        _snippet!.Clear();
-    }
-
-    // The first words of the item text. They tie the label to its item in the deviation report entry, so the entry is found in both outputs.
-    private void CollectSnippet(ReadOnlySpan<byte> text)
-    {
-        if (_para.MarkerReport is not null && _snippet!.Length < MaxSnippetChars)
-        {
-            _snippet.Append(Encoding.UTF8.GetString(text));
-        }
-    }
-
-    // The first words of the text that the paragraph collected. Adjacent runs form one word, as in the output.
-    private string SnippetWords() =>
-        string.Join(' ', _snippet!.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Take(MaxSnippetWords));
-
-    // Reports the item or heading whose marker text anydoc writes differently. A block shows only a literal marker as words.
-    // A heading and a table cell show every ordered label, because their number is text there.
-    private void ReportMarkerDeviation()
-    {
-        if (_para.MarkerReport is not { } report)
-        {
-            return;
-        }
-
-        _para.MarkerReport = null;
-        bool showsEveryLabel = report.IsHeading || _tables.RoutesToCell;
-        string ours = showsEveryLabel ? (report.OurOrdered ? report.OurLabel : string.Empty) : (report.OurLiteral ? report.OurLabel : string.Empty);
-        string theirs = string.Empty;
-        if (report.Anydoc is { } anydoc)
-        {
-            theirs = showsEveryLabel || anydoc.IsLiteral ? anydoc.Label : string.Empty;
-        }
-
-        string snippet = SnippetWords();
-        if (string.Equals(Words(ours), Words(theirs), StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        string rule = report.Anydoc?.Rule ?? (IsDefaultStyleItem ? "MD-BLK-13" : "MD-LST-02");
-        _recorder!.Replaced(rule, $"{theirs} {snippet}".Trim(), $"{ours} {snippet}".Trim());
-    }
-
-    // The word characters of a label, as the corpus tool reads them.
-    private static string Words(string label) => string.Concat(label.Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
     // A held paragraph with no paragraph after it is an ordinary paragraph. Its text is already in the buffer, so a
     // heading cannot take a label any more.

@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Styles;
 
 namespace DocSight.Internal.Numbering;
@@ -34,45 +33,30 @@ internal sealed class ListNumbering
     private readonly int[] _values;
     private readonly bool[] _active;
     private readonly bool[] _applied;
-    private readonly AnydocNumbering? _anydoc;
 
     /// <summary>Creates the numbering state of one conversion.</summary>
     /// <param name="table">The numbering definitions.</param>
     /// <param name="styles">The styles, for numbering that a paragraph style carries.</param>
-    /// <param name="trackAnydoc">Whether to count like anydoc as well, for the deviation report. The product does not.</param>
-    public ListNumbering(NumberingTable table, StyleTable styles, bool trackAnydoc = false)
+    public ListNumbering(NumberingTable table, StyleTable styles)
     {
         _table = table;
         _styles = styles;
         _values = new int[table.AbstractCount * NumberingTable.LevelCount];
         _active = new bool[_values.Length];
         _applied = new bool[table.OverrideCount];
-        _anydoc = trackAnydoc ? new AnydocNumbering(table, styles) : null;
     }
-
-    /// <summary>Gets the marker that anydoc writes for the paragraph that <see cref="Resolve"/> resolved last, when the converter tracks anydoc.</summary>
-    public AnydocNumbering.Marker? AnydocMarker { get; private set; }
 
     /// <summary>Resolves the numbering of a paragraph and steps the counters.</summary>
     /// <param name="directNumId">The <c>numId</c> of the paragraph's own <c>numPr</c>, or -1 when it has none.</param>
     /// <param name="directLevel">The <c>ilvl</c> of the paragraph's own <c>numPr</c>, or -1 when it has none.</param>
     /// <param name="paragraphStyle">The index of the style that applies to the paragraph (MD-BLK-13), or -1.</param>
     /// <param name="marker">The marker to fill, or <see langword="null"/> to create it. The caller keeps one marker for each paragraph that is still open, so the next call does not overwrite the marker of another paragraph.</param>
-    /// <param name="anydocStyle">
-    /// The style that anydoc applies to the paragraph, for the deviation report: the paragraph's own <c>pStyle</c>, or -1 when it has none, because
-    /// anydoc applies no default style (MD-BLK-13). Without a value it is <paramref name="paragraphStyle"/>.
-    /// </param>
     /// <returns>
     /// The filled <paramref name="marker"/>, or <see langword="null"/> when the paragraph is not numbered: it has no
     /// <c>numPr</c>, its <c>numId</c> is 0 or names no list, or its level has the format <c>none</c>.
     /// </returns>
-    public ListItemMarker? Resolve(int directNumId, int directLevel, int paragraphStyle, ref ListItemMarker? marker, int anydocStyle = int.MinValue)
+    public ListItemMarker? Resolve(int directNumId, int directLevel, int paragraphStyle, ref ListItemMarker? marker)
     {
-        if (_anydoc is not null)
-        {
-            AnydocMarker = _anydoc.Resolve(directNumId, directLevel, anydocStyle == int.MinValue ? paragraphStyle : anydocStyle);
-        }
-
         Debug.Assert(marker is not { NumId: ListItemMarker.SmartArtNumId }, "A SmartArt marker is not a numbering slot.");
         int numId = directNumId;
         if (numId < 0 && paragraphStyle >= 0)

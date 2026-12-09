@@ -51,35 +51,6 @@ internal struct ParagraphContext
     /// <summary>A story inside the paragraph wrote a block, so the paragraph was split. It writes nothing when it has no visible text of its own.</summary>
     public bool SplitDone;
 
-    /// <summary>
-    /// Recorder state: a story split the paragraph at the start of the story, because the anchor text was too long to wait, and then wrote
-    /// no block. anydoc keeps the paragraph whole (MD-SPC-01).
-    /// </summary>
-    public bool EmptyBoxSplit;
-
-    /// <summary>Recorder state: anydoc also reads the paragraph as a list item. A paragraph that only DocSight numbers, from a default style, is not one there.</summary>
-    public bool AnydocItem;
-
-    /// <summary>Recorder state: the paragraph has visible text.</summary>
-    public bool Visible;
-
-    /// <summary>Recorder state: hard breaks since the last text, whether text came before them, and the splits they cause in anydoc.</summary>
-    public int BreakRun, BreakSplits;
-
-    /// <summary>Recorder state: the letters and digits at the end of the alt text that was written last, for the entry about the space that follows it (MD-LNK-05).</summary>
-    public string? AltTail;
-
-    /// <summary>Recorder state: the word of anydoc that ends at the end of the buffer, and the words that DocSight writes instead, while the word holds a space (MD-LNK-05).</summary>
-    public string? GlueGlued, GlueSpaced;
-
-    /// <summary>Recorder state: the text at the end of the buffer was added by DocSight in place of text that anydoc drops, so it does not end the word of anydoc.</summary>
-    public bool GlueAddedAtEnd;
-
-    public bool TextBeforeBreaks;
-
-    /// <summary>Recorder state: what the deviation report needs to compare the marker of the paragraph with the marker that anydoc writes.</summary>
-    public MarkerReport? MarkerReport;
-
     /// <summary>Sets the state of a reader that has not met a paragraph.</summary>
     public void Reset()
     {
@@ -94,14 +65,14 @@ internal struct ParagraphContext
 
     /// <summary>
     /// Starts the next paragraph. The values that the paragraph resolves later (<see cref="Base"/>, <see cref="HeadingLevel"/>)
-    /// and the marker report, which the paragraph end clears, stay as they are.
+    /// stay as they are.
     /// </summary>
     /// <param name="serial">The serial number of the new paragraph.</param>
     public void Begin(int serial)
     {
-        (RunToggles style, int heading, MarkerReport? report) = (Base, HeadingLevel, MarkerReport);
+        (RunToggles style, int heading) = (Base, HeadingLevel);
         Reset();
-        (Serial, Base, HeadingLevel, MarkerReport) = (serial, style, heading, report);
+        (Serial, Base, HeadingLevel) = (serial, style, heading);
     }
 }
 

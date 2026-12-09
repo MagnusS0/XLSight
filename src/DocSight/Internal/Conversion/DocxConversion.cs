@@ -1,5 +1,4 @@
 using System.Buffers;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
@@ -39,12 +38,6 @@ internal sealed class DocxConversion : IDisposable
     // Whether a limit error stopped the probe of the footnotes part (index 0) or of the endnotes part (index 1).
     private readonly bool[] _probeStopped = new bool[2];
 
-    // Whether the probe found the footnotes part (index 0) or the endnotes part (index 1) damaged, so that it counts as absent.
-    private readonly bool[] _probeDamaged = new bool[2];
-
-    // When a recorder is attached, a notes part that has no note that shows something is still read, to report the text that DocSight drops.
-    private readonly DeviationRecorder? _deviations;
-
     // The part that the conversion reads now: the main part, or a notes part. It is null between phases.
     private XmlPart? _part;
     private ConversionPhase _phase;
@@ -67,18 +60,13 @@ internal sealed class DocxConversion : IDisposable
         _relationships = relationships;
         _limits = package.Limits;
         _notes = new NoteTable(_limits.MaxNotes);
-        _deviations = options.Deviations;
-        _gate = new OutputGate(options.MaxOutputBytes ?? long.MaxValue, options.BlockObserver) { Tally = options.Deviations?.Tally };
+        _gate = new OutputGate(options.MaxOutputBytes ?? long.MaxValue);
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
-        _writer = new MarkdownBlockWriter(_gate, options.Deviations, _limits.ParagraphBufferBytes);
+        _writer = new MarkdownBlockWriter(_gate, _limits.ParagraphBufferBytes);
         _drawingParts = new DrawingPartSource(package);
-        _body = new BodyReader(styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), _writer, _buffer, _cleaner, _limits, options.Deviations, _notes, _drawingParts);
+        _body = new BodyReader(styles, new ListNumbering(numbering, styles), _writer, _buffer, _cleaner, _limits, _notes, _drawingParts);
         DroppedRelationships = relationships.DroppedCount;
         DroppedStyles = styles.DroppedCount;
-
-        // A link through a dropped relationship is its text, an image is its alt text, and a paragraph with a dropped style has no style (MD-LIM-01).
-        ReportLimit("MD-LIM-01", "relationships", DroppedRelationships);
-        ReportLimit("MD-LIM-01", "styles", DroppedStyles);
     }
 
     /// <summary>Gets the number of relationships that the table cap dropped (MD-LIM-01).</summary>
@@ -92,14 +80,6 @@ internal sealed class DocxConversion : IDisposable
 
     /// <summary>Gets the number of bookmark names that the full link target table refused so far (MD-LIM-01).</summary>
     internal int DroppedLinkTargets => _body.DroppedLinkTargets;
-
-    private void ReportLimit(string rule, string feature, int count)
-    {
-        if (count > 0)
-        {
-            _deviations?.Structure(rule, feature, count);
-        }
-    }
 
     /// <summary>Gets the notes that show something. The table is complete after <see cref="Open"/>.</summary>
     internal NoteTable Notes => _notes;
@@ -198,7 +178,6 @@ internal sealed class DocxConversion : IDisposable
             // A notes part that cannot be read counts as absent, so every reference to it is dropped (MD-LIM-06).
             _body.AbandonProbe();
             _notes.RemoveKind(endnotes);
-            _probeDamaged[endnotes ? 1 : 0] = true;
         }
         finally
         {
@@ -224,17 +203,12 @@ internal sealed class DocxConversion : IDisposable
             _phase++;
             bool endnotes = _phase == ConversionPhase.Endnotes;
             bool needed = _notes.HasKind(endnotes) || ProbeStopped(endnotes);
-            if (!needed && (_deviations is null || _probeDamaged[endnotes ? 1 : 0]))
+            if (!needed)
             {
                 continue;
             }
 
-            if (needed)
-            {
-                PhaseStarted?.Invoke(_phase);
-            }
-
-            // A part without a note that shows something is read only for the deviation report. It writes nothing, so the output is the same with and without a recorder.
+            PhaseStarted?.Invoke(_phase);
             if (OpenNotesPhase(endnotes))
             {
                 return true;
@@ -297,10 +271,6 @@ internal sealed class DocxConversion : IDisposable
                 if (_body.Ended)
                 {
                     _writer.EndStyledRun();
-                    _writer.ReportListShape();
-                    // A bookmark name that the table refused gets no anchor, and a link to it stays a link. A drawing that the budget cut short writes less than anydoc.
-                    ReportLimit("MD-LIM-01", "link_targets", DroppedLinkTargets);
-                    ReportLimit("MD-LIM-08", "drawing_parts", DroppedDrawings);
                     _gate.Finish();
                     return _status = _gate.Truncated ? ConversionStatus.Truncated : ConversionStatus.Completed;
                 }

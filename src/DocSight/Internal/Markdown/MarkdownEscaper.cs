@@ -56,7 +56,6 @@ internal static class MarkdownEscaper
     /// </param>
     public static void Escape(ReadOnlySpan<byte> text, InlineContext context, EscapeOptions options, UnitBuffer destination, ref AnchorCursor anchors, int baseOffset, ref Delims carry)
     {
-        destination.Tally?.Literals(text);
         bool lineHasContent = !(options.AtLineStart && context == InlineContext.Block);
 
         Span<int> last = stackalloc int[PartnerSearch.Slots];

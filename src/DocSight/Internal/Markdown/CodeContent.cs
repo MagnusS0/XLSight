@@ -45,8 +45,6 @@ internal sealed class CodeContent : IDisposable
 
     public bool HasText => _started;
 
-    public bool EntryHasText => _entryHasText;
-
     /// <summary>Starts the next entry: a paragraph of the run.</summary>
     public void BeginEntry()
     {

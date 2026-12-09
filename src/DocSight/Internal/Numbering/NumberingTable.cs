@@ -251,19 +251,16 @@ internal sealed class NumberingTable
 
     // Each numStyleLink names a numbering style. The style's numPr names a w:num, and that num names the definition
     // that holds the levels. When the style has no numPr, the definition whose styleLink names the style holds them.
-    // anydoc takes only the first way, so the table also keeps the definition that it would use, for the deviation report.
     private void ResolveSources(StyleTable styles)
     {
         int[] next = new int[_abstracts.Length];
-        int[] strictNext = new int[_abstracts.Length];
         for (int i = 0; i < _abstracts.Length; i++)
         {
             next[i] = -1;
-            strictNext[i] = -1;
             if (_abstracts[i].NumStyleLinkLength > 0)
             {
-                strictNext[i] = LinkedByNumber(i, styles);
-                next[i] = strictNext[i] >= 0 ? strictNext[i] : LinkedByStyleLink(i);
+                int byNumber = LinkedByNumber(i, styles);
+                next[i] = byNumber >= 0 ? byNumber : LinkedByStyleLink(i);
             }
         }
 
@@ -271,13 +268,13 @@ internal sealed class NumberingTable
         int[] visited = new int[_abstracts.Length];
         for (int start = 0; start < _abstracts.Length; start++)
         {
-            _abstracts[start].Source = Follow(next, visited, start, start + 1, countCycle: true);
-            _abstracts[start].AnydocSource = Follow(strictNext, visited, start, _abstracts.Length + start + 1, countCycle: false);
+            _abstracts[start].Source = Follow(next, visited, start);
         }
     }
 
-    private int Follow(int[] next, int[] visited, int start, int stamp, bool countCycle)
+    private int Follow(int[] next, int[] visited, int start)
     {
+        int stamp = start + 1;
         int current = start;
         visited[start] = stamp;
         while (next[current] >= 0)
@@ -285,11 +282,7 @@ internal sealed class NumberingTable
             int following = next[current];
             if (visited[following] == stamp)
             {
-                if (countCycle)
-                {
-                    CyclicLinkCount++;
-                }
-
+                CyclicLinkCount++;
                 return start;
             }
 
@@ -341,26 +334,4 @@ internal sealed class NumberingTable
     /// <param name="level">The level 0 to 8.</param>
     public int RestartOf(int numIndex, int level) =>
         _levels[(_abstracts[_nums[numIndex].Abstract].Source * LevelCount) + level].Restart;
-
-    /// <summary>Gets the index of the definition that anydoc would take the levels from: the same as <see cref="SourceOf"/> without the <c>styleLink</c> fallback and without cycle handling. The deviation report uses it.</summary>
-    /// <param name="numIndex">The index from <see cref="TryFindNum"/>.</param>
-    public int AnydocSourceOf(int numIndex) => _abstracts[_nums[numIndex].Abstract].AnydocSource;
-
-    /// <summary>Gets the level of an instance as anydoc reads it: a replacement level with its own start, and the levels of <see cref="AnydocSourceOf"/>.</summary>
-    /// <param name="numIndex">The index from <see cref="TryFindNum"/>.</param>
-    /// <param name="level">The level 0 to 8.</param>
-    /// <param name="start">The start value, with <c>startOverride</c> applied last as anydoc does.</param>
-    public ref readonly LevelRecord AnydocLevel(int numIndex, int level, out int start)
-    {
-        ref readonly LevelRecord own = ref Level(numIndex, level, out int overrideIndex);
-        ref readonly LevelRecord result = ref own;
-        bool replaced = overrideIndex >= 0 && _overrides[overrideIndex].Replacement >= 0;
-        if (!replaced)
-        {
-            result = ref _levels[(AnydocSourceOf(numIndex) * LevelCount) + level];
-        }
-
-        start = overrideIndex >= 0 && _overrides[overrideIndex].StartOverride != OverrideRecord.NoStart ? _overrides[overrideIndex].StartOverride : result.Start;
-        return ref result;
-    }
 }

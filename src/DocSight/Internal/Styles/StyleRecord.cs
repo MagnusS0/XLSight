@@ -45,12 +45,6 @@ internal struct StyleRecord : IIdRecord
     /// <summary>The heading level 1 to 9 when <see cref="OwnNameClass"/> is a heading or the title, otherwise 0.</summary>
     public byte OwnNameLevel;
 
-    /// <summary>
-    /// The level that anydoc reads from the style name: <see cref="OwnNameLevel"/>, or the number of a <c>heading N</c> name
-    /// that is not a built-in heading, such as <c>Heading 11</c>. Zero when the name gives none. Only the deviation report uses it.
-    /// </summary>
-    public byte OwnAnydocNameLevel;
-
     /// <summary>The style's <c>outlineLvl</c> as a heading level 1 to 9, <see cref="OutlineBodyText"/>, or 0 when unspecified.</summary>
     public sbyte OwnOutline;
 
@@ -89,12 +83,6 @@ internal struct StyleRecord : IIdRecord
 
     /// <summary>Whether the style is a built-in table of contents entry style (MD-BLK-01). Such a style is never a heading, whatever its chain gives.</summary>
     public bool IsTocEntry;
-
-    /// <summary>
-    /// For a table of contents entry style, the heading level 1 to 255 that anydoc reads from the chain, or 0 for none.
-    /// DocSight writes the paragraph as body text, so the deviation report uses this value to report the heading that anydoc writes.
-    /// </summary>
-    public byte AnydocHeadingLevel;
 
     /// <summary>Whether the chain ended early because of a cycle or because it was longer than the chain limit.</summary>
     public bool IsChainCut;

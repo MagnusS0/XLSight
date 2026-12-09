@@ -19,18 +19,12 @@ internal sealed partial class BodyReader
 
         // The second pass writes the definition.
         Write,
-
-        // The second pass reads a note that it does not write, so that the deviation report can name the text that DocSight drops.
-        Report,
     }
 
     private StoryRoot _root;
 
-    // The reader writes nothing and keeps no state outside the note table: it probes a notes part, or reads a note only to report it.
+    // The reader writes nothing and keeps no state outside the note table: it probes a notes part.
     private bool _probe;
-
-    // The part is probed, as opposed to a note that is read for the report. Set by Bind.
-    private bool _probePass;
 
     // The probe saw text, a check box or a table cell with text in the current note.
     private bool _probeContent;
@@ -40,16 +34,6 @@ internal sealed partial class BodyReader
     private int _noteIndex;
     private int _noteId;
     private uint _noteStart;
-
-    // The rule under which a note that is read for the report is dropped: its text is words that anydoc writes (MD-NOTE-02).
-    private string _reportRule = "MD-NOTE-02";
-
-    // Whether the references that were dropped for the note are also words that anydoc writes: the note has no record.
-    private bool _reportCountsReferences;
-
-    // Only a conversion with a recorder: the references that were dropped because their note has no record, by kind and id. A note that DocSight
-    // finds blank and anydoc does not has references that anydoc writes (MD-NOTE-02). The counts never change the output.
-    private Dictionary<long, int>? _droppedReferences;
 
     // The number of note elements that the part had so far, counting those that are not notes in the document sense (separators).
     private uint _noteOrdinal;
@@ -86,7 +70,7 @@ internal sealed partial class BodyReader
 
         _noteId = id;
         _noteStart = ordinal;
-        if (_probePass)
+        if (_probe)
         {
             BeginNoteState();
             _noteRole = NoteRole.Classify;
@@ -98,7 +82,7 @@ internal sealed partial class BodyReader
         return ClassifyNoteToWrite(depth, ordinal, id);
     }
 
-    // The second pass: write the note that has a record and shows something, and read the others for the report.
+    // The second pass: write the note that has a record and shows something, and skip the others.
     private Mode ClassifyNoteToWrite(int depth, uint ordinal, int id)
     {
         bool endnote = _root == StoryRoot.Endnotes;
@@ -116,7 +100,7 @@ internal sealed partial class BodyReader
                 // Every reference is in content that is not shown, so the note is part of that content. A reference that a later note
                 // shows finds the flag and is dropped, because the definition cannot be written after its turn has passed.
                 record.Flags |= NoteFlags.Dropped;
-                return BeginReportNote(depth, "MD-DOC-05");
+                return Mode.Skip;
             }
 
             if (record.Number == 0)
@@ -132,27 +116,8 @@ internal sealed partial class BodyReader
             return Mode.Note;
         }
 
-        // The note has no record: it is blank, or above the cap. The note shows nothing, unless it has text that DocSight drops.
-        return BeginReportNote(depth, "MD-LIM-04");
-    }
-
-    // Reads a note that is not written, only to report its text. Without a recorder there is nothing to report, and the note is skipped.
-    private Mode BeginReportNote(int depth, string rule)
-    {
-        if (_outputRecorder is null)
-        {
-            return Mode.Skip;
-        }
-
-        BeginNoteState();
-        _probe = true;
-        _recorder = null;
-        _reportRule = rule;
-        _reportCountsReferences = !string.Equals(rule, "MD-DOC-05", StringComparison.Ordinal);
-        _noteRole = NoteRole.Report;
-        _outputRecorder.BeginNote();
-        _depthFlags[depth] |= FlagContainer;
-        return Mode.Note;
+        // The note has no record: it is blank, or above the cap. The note shows nothing.
+        return Mode.Skip;
     }
 
     // A note starts with no open field and no paragraph of the note before it (MD-SPC-05).
@@ -188,9 +153,6 @@ internal sealed partial class BodyReader
                 }
 
                 break;
-            case NoteRole.Report:
-                ReportDroppedNote();
-                break;
         }
 
         _noteRole = NoteRole.None;
@@ -202,48 +164,13 @@ internal sealed partial class BodyReader
         _noteRole = NoteRole.None;
     }
 
-    // The note was read for the report: it is not written. When the read met text, anydoc writes the note and DocSight does not.
-    private void ReportDroppedNote()
-    {
-        _probe = false;
-        _recorder = _outputRecorder;
-        if (!_recorder!.EndDroppedNote(_reportRule) || !_reportCountsReferences)
-        {
-            return;
-        }
-
-        // The references to this note are text that anydoc writes too (MD-NOTE-02).
-        bool endnote = _root == StoryRoot.Endnotes;
-        if (_droppedReferences is not null && _droppedReferences.Remove(ReferenceKey(endnote, _noteId), out int references))
-        {
-            _recorder.Structure("MD-NOTE-02", "footnote_refs", -references);
-        }
-    }
-
     // The text is shown, which is all that the probe asks. Nothing reaches the paragraph buffer.
     private void ProbeShownText(ReadOnlySpan<byte> text)
     {
         _probeContent |= HasNonWhiteSpace(text);
-        if (_noteRole == NoteRole.Report)
-        {
-            // A note that is read for the report is not written, so its shown text is dropped text too.
-            _outputRecorder!.Dropped(_reportRule, text);
-        }
     }
-
-    private static long ReferenceKey(bool endnote, int id) => ((endnote ? 1L : 0L) << 32) | (uint)id;
 
     // ---- References in the text ----
-
-    // With a recorder, counts a reference to a note that has no record, for the deviation report. It never changes the output.
-    private void CountDroppedReference(bool endnote, int id)
-    {
-        if (_recorder is not null)
-        {
-            _droppedReferences ??= [];
-            _droppedReferences[ReferenceKey(endnote, id)] = _droppedReferences.GetValueOrDefault(ReferenceKey(endnote, id)) + 1;
-        }
-    }
 
     // A footnote or endnote reference (MD-NOTE-01). A reference to a note without a record writes nothing: the note is blank, missing or over the
     // cap (MD-NOTE-02). A reference whose anchor is not shown follows the content that holds it and is dropped (MD-DOC-05).
@@ -268,7 +195,6 @@ internal sealed partial class BodyReader
 
         if (!_notes.TryFind(endnote, id, out int index))
         {
-            CountDroppedReference(endnote, id);
             return;
         }
 
@@ -276,14 +202,12 @@ internal sealed partial class BodyReader
         if ((record.Flags & NoteFlags.Dropped) != NoteFlags.None)
         {
             // The note was dropped earlier in its part: no definition will follow, so no reference is written.
-            _recorder?.Structure("MD-DOC-05", "footnote_refs", -1);
             return;
         }
 
-        if (!AnchorShown(out string? rule))
+        if (!AnchorShown())
         {
             record.Flags |= NoteFlags.RefSuppressed;
-            _recorder?.Structure(rule!, "footnote_refs", -1);
             return;
         }
 
@@ -299,12 +223,6 @@ internal sealed partial class BodyReader
             {
                 return;
             }
-        }
-
-        if (_recorder is not null)
-        {
-            _para.Visible = true;
-            _recorder.EndSpan();
         }
     }
 }

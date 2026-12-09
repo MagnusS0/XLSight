@@ -1,5 +1,4 @@
 using System.Text;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
@@ -45,7 +44,7 @@ internal sealed partial class BodyReader : IDisposable
     private const RunToggles EmphasisMask = RunToggles.Bold | RunToggles.Italic | RunToggles.Strike;
 
     // The most stories that can be open at once, not counting the body. The body is story 0 and the stories above it are 1 to
-    // MaxStoryDepth, so the tables that a story selects (marker slots, recorder scratch) have MaxStoryDepth + 1 entries.
+    // MaxStoryDepth, so the tables that a story selects (marker slots) have MaxStoryDepth + 1 entries.
     private const int MaxStoryDepth = 8;
 
     // Bits of the per-depth flags: what an element must undo when it ends.
@@ -54,7 +53,7 @@ internal sealed partial class BodyReader : IDisposable
     private const byte FlagLink = 8;
     private const byte FlagContainer = 16;
 
-    // FlagRowDeleted (32) and FlagRowWrapped (64) are in BodyReader.Tables.cs.
+    // FlagRowDeleted (32) is in BodyReader.Tables.cs.
     private const byte FlagStory = 128;
 
     private OoxmlReader _reader = null!;
@@ -64,9 +63,6 @@ internal sealed partial class BodyReader : IDisposable
     private readonly InlineBuffer _buffer;
     private readonly TextCleaner _cleaner;
 
-    // The recorder of the conversion. A probe of a notes part reports nothing, so _recorder is null while the probe runs.
-    private readonly DeviationRecorder? _outputRecorder;
-    private DeviationRecorder? _recorder;
     private readonly Mode[] _modes = new Mode[OoxmlReader.MaxElementDepth + 1];
 
     // For a content control: the mode that its content has, which is the mode of the control's parent.
@@ -88,9 +84,6 @@ internal sealed partial class BodyReader : IDisposable
     // The story that is read: 0 is the body. A story selects the marker slot.
     private const int BodyStory = 0;
 
-    // Recorder state for the current paragraph. This field and the other recorder scratch fields point into the set of the current story (RecorderScratch.cs).
-    private TextInsertions? _insertions;
-
     // The number of open ruby base elements.
     private int _rubyBaseDepth;
 
@@ -105,7 +98,6 @@ internal sealed partial class BodyReader : IDisposable
         InlineBuffer buffer,
         TextCleaner cleaner,
         DocxLimits limits,
-        DeviationRecorder? recorder,
         NoteTable? notes = null,
         DrawingPartSource? drawingParts = null)
     {
@@ -116,20 +108,12 @@ internal sealed partial class BodyReader : IDisposable
         _writer = writer;
         _buffer = buffer;
         _cleaner = cleaner;
-        _outputRecorder = recorder;
-        _recorder = recorder;
         _notes = notes;
         _maxLinkTargets = limits.MaxLinkTargets;
         _para.Reset();
         _run.Reset();
-        _tables =new TableWriter(writer, limits, recorder);
+        _tables =new TableWriter(writer, limits);
         _destination = System.Buffers.ArrayPool<byte>.Shared.Rent(InlineBuffer.MaxDestinationBytes);
-        if (recorder is not null)
-        {
-            _chainFeatures = [];
-            _scratches = new RecorderScratch?[MaxStoryDepth + 1];
-            UseScratch(BodyStory);
-        }
     }
 
     // Whether the reader has met a w:body element.
@@ -150,8 +134,7 @@ internal sealed partial class BodyReader : IDisposable
     /// <param name="relationships">The relationships of the part.</param>
     /// <param name="root">The kind of part. A notes part has the root element <c>w:footnotes</c> or <c>w:endnotes</c>.</param>
     /// <param name="probe">
-    /// <see langword="true"/> to find out which notes have visible content: the reader writes no output, steps no counter, reports nothing
-    /// to the recorder and adds a record to the note table for each note that shows something. Only a notes part can be probed.
+    /// <see langword="true"/> to find out which notes have visible content: the reader writes no output, steps no counter and adds a record to the note table for each note that shows something. Only a notes part can be probed.
     /// </param>
     public void Bind(OoxmlReader reader, RelationshipTable relationships, StoryRoot root, bool probe)
     {
@@ -166,8 +149,6 @@ internal sealed partial class BodyReader : IDisposable
         _relationships = relationships;
         _root = root;
         _probe = probe;
-        _probePass = probe;
-        _recorder = probe ? null : _outputRecorder;
         _probeContent = false;
         _noteRole = NoteRole.None;
         _noteOrdinal = 0;
@@ -185,7 +166,6 @@ internal sealed partial class BodyReader : IDisposable
         _checkboxDepth = 0;
         _placeholderDepth = 0;
         _rubyBaseDepth = 0;
-        _wrappedRows = 0;
         _deletedRows = 0;
         _drawing = DrawingState.Closed;
         _mathDepth = -1;
@@ -372,7 +352,7 @@ internal sealed partial class BodyReader : IDisposable
             EndFlaggedElement(flags);
         }
 
-        EndRole(depth, flags);
+        EndRole(depth);
 
         switch (_modes[depth])
         {
@@ -828,20 +808,7 @@ internal sealed partial class BodyReader : IDisposable
             return;
         }
 
-        if (_recorder is not null)
-        {
-            // A letter or digit fuses with the words around it, so it is reported with them. Other symbols are reported alone.
-            if (Rune.IsLetterOrDigit(rune))
-            {
-                _insertions!.Add(_buffer.TextLength, text.Length, "MD-INL-08");
-            }
-            else
-            {
-                _recorder.Added("MD-INL-08", text);
-            }
-        }
-
-        AppendVisible(text, addedByDocSight: true);
+        AppendVisible(text);
     }
 
     private void ApplyNoBreakHyphen()
@@ -851,8 +818,7 @@ internal sealed partial class BodyReader : IDisposable
             return;
         }
 
-        _insertions?.Add(_buffer.TextLength, 1, "MD-INL-06");
-        AppendVisible("-"u8, addedByDocSight: true);
+        AppendVisible("-"u8);
     }
 
     private void EnsureParagraph()
@@ -880,8 +846,7 @@ internal sealed partial class BodyReader : IDisposable
         _run.Value = _styles.ResolveRun(_para.Base, _run.CharacterStyle, in _run.Direct);
     }
 
-    // Tests whether content of the current run is shown, and reports the reason when it is not. The report text is the
-    // words that are dropped, or empty for content that has no words. This is the only gate between run content and the paragraph buffer.
+    // Tests whether content of the current run is shown. This is the only gate between run content and the paragraph buffer.
     private bool Accepts(ReadOnlySpan<byte> text)
     {
         if (!IsShown(text))
@@ -908,26 +873,22 @@ internal sealed partial class BodyReader : IDisposable
         if (_hiddenStories > 0)
         {
             // The anchor of an open story is not shown, so nothing in the story is.
-            RecordDropped(SuppressedRule(), text);
             return false;
         }
 
         if (!blockLevel && _run.Value.IsHidden)
         {
-            RecordDropped("MD-DOC-05", text);
             return false;
         }
 
         if (_deletedRows > 0)
         {
-            DroppedSink?.Dropped("MD-SPC-04", text);
             return false;
         }
 
         if (_checkboxDepth > 0)
         {
             // The check box writes its own state, so the glyph of the control is not shown (MD-SPC-03).
-            _checkboxGlyph?.Append(Encoding.UTF8.GetString(text));
             CountGlyph(text);
             return false;
         }
@@ -949,47 +910,16 @@ internal sealed partial class BodyReader : IDisposable
     }
 
     // The only path that adds text to the paragraph buffer. The caller has checked that the run is shown. Alt text has no emphasis.
-    private void AppendVisible(ReadOnlySpan<byte> cleaned, bool addedByDocSight = false, AltKind alt = AltKind.None)
+    private void AppendVisible(ReadOnlySpan<byte> cleaned, AltKind alt = AltKind.None)
     {
-        if (_para.MarkerReport is not null)
-        {
-            CollectSnippet(cleaned);
-        }
-
         if (HeadingLabel is not null && HasNonWhiteSpace(cleaned))
         {
             AppendHeadingLabel();
         }
 
         RunToggles style = alt != AltKind.None ? RunToggles.None : (_para.HeadingLevel > 0 ? _run.Value.BeyondParagraphStyle : _run.Value.Effective) & EmphasisMask;
-        if (_recorder is not null && HasNonWhiteSpace(cleaned))
-        {
-            _para.Visible = true;
-            _recorder.EndSpan();
-
-            // Two breaks in a row between words: anydoc writes a line with only a backslash, which splits the paragraph (MD-BLK-08).
-            if (_para.BreakRun >= 2 && _para.TextBeforeBreaks)
-            {
-                _para.BreakSplits++;
-            }
-
-            _para.BreakRun = 0;
-            _para.TextBeforeBreaks = true;
-        }
-        else
-        {
-            // White space between two spans of dropped text keeps their words apart in the report.
-            _recorder?.Gap();
-        }
-
-        if (_rubyBaseDepth > 0 && !cleaned.IsEmpty)
-        {
-            // anydoc drops the run that holds the ruby element, so the base text is text that DocSight adds (MD-SPC-06).
-            _insertions?.Add(_buffer.TextLength, cleaned.Length, "MD-SPC-06");
-        }
-
         OpenPlaceholderMarker(cleaned);
-        SeparateAltText(cleaned, alt, addedByDocSight);
+        SeparateAltText(cleaned, alt);
         StoreText(cleaned, style);
     }
 
@@ -1019,9 +949,6 @@ internal sealed partial class BodyReader : IDisposable
         {
             return;
         }
-
-        _para.BreakRun++;
-        _recorder?.Gap();
 
         while (!_buffer.AppendBreak())
         {

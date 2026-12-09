@@ -1,4 +1,3 @@
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Equations;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Xml;
@@ -58,7 +57,6 @@ internal sealed partial class BodyReader
 
         if (!IsShown(default, blockLevel))
         {
-            ReportMath(DroppedSink, "dropped", display);
             return Mode.Skip;
         }
 
@@ -105,11 +103,6 @@ internal sealed partial class BodyReader
                 {
                     FinishEquation(latex);
                 }
-                else if (_math.HasHiddenRun)
-                {
-                    // Every run of the equation is hidden: anydoc writes it and DocSight writes nothing (MD-MTH-03).
-                    ReportMath(_recorder, "hidden-run", _mathDisplay);
-                }
 
                 return;
             }
@@ -149,7 +142,7 @@ internal sealed partial class BodyReader
         }
         else
         {
-            frame = BeginAttachedBlocks(shown: true, rule: null);
+            frame = BeginAttachedBlocks(shown: true);
         }
 
         EnsureAnchorsWritten();
@@ -164,8 +157,6 @@ internal sealed partial class BodyReader
         {
             EndAttachedBlocks(frame);
         }
-
-        ReportMath(_recorder, null, display: true, latex);
     }
 
     private void OnMathText()
@@ -198,7 +189,6 @@ internal sealed partial class BodyReader
         }
 
         _mathFallback = true;
-        ReportMath(_recorder, "limit", _mathDisplay);
         if (_mathBlockLevel && _mathDisplay)
         {
             FlushHeldParagraphs();
@@ -224,11 +214,6 @@ internal sealed partial class BodyReader
         if (_probe)
         {
             _probeContent = true;
-            if (_noteRole == NoteRole.Report)
-            {
-                ReportMath(_outputRecorder, "dropped", _mathDisplay);
-            }
-
             return;
         }
 
@@ -244,35 +229,6 @@ internal sealed partial class BodyReader
             {
                 return;
             }
-        }
-
-        if (_recorder is not null)
-        {
-            _para.Visible = true;
-            _recorder.EndSpan();
-
-            // In a code block the LaTeX is text, in anydoc too, so it is no equation for the diff.
-            if (BlockStyleOf(in _para) != BlockStyle.Code)
-            {
-                ReportMath(_recorder, _math!.HasHiddenRun ? "hidden-run" : null, _mathDisplay, latex);
-            }
-        }
-    }
-
-    // The math line for the equation diff. An equation that anydoc writes and DocSight does not write as math also changes the count of written equations.
-    // anydoc writes a display equation in a table cell as an inline span.
-    private void ReportMath(DeviationRecorder? recorder, string? caseName, bool display, ReadOnlySpan<byte> latex = default)
-    {
-        if (recorder is null)
-        {
-            return;
-        }
-
-        string rule = caseName is "limit" ? "MD-MTH-06" : display ? "MD-MTH-02" : "MD-MTH-01";
-        recorder.Math(rule, latex, caseName, display);
-        if (caseName is "dropped" or "limit" || (caseName is "hidden-run" && latex.IsEmpty))
-        {
-            recorder.Structure(rule, display && !_tables.RoutesToCell ? "math_display" : "math_inline", -1);
         }
     }
 }

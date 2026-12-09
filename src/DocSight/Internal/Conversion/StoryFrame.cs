@@ -15,16 +15,8 @@ internal struct StoryFrame
     /// <summary>The anchor of the story is not shown, so the story is read and none of its text is written.</summary>
     public bool Suppressed;
 
-    /// <summary>The contract rule that hides the story, when <see cref="Suppressed"/> is set.</summary>
-    public string? SuppressRule;
-
     /// <summary>The text of the anchor paragraph read so far waits in the stash, and the story has not written a block yet.</summary>
     public bool SplitPending;
-
-    /// <summary>The anchor text was too long to wait, so it was written when the story started.</summary>
-    public bool EagerSplit;
-
-    public bool WroteBlock;
 
     /// <summary>The story wrote a block, so the anchor paragraph was split and the Markdown list that is open must end with the story.</summary>
     public bool SplitDone;

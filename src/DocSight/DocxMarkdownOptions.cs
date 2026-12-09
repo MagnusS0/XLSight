@@ -1,4 +1,3 @@
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 
 namespace DocSight;
@@ -36,8 +35,4 @@ public sealed class DocxMarkdownOptions
     }
 
     internal DocxLimits? Limits { get; init; }
-
-    internal DeviationRecorder? Deviations { get; init; }
-
-    internal IBlockObserver? BlockObserver { get; init; }
 }

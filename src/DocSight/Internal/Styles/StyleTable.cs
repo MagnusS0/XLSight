@@ -316,7 +316,6 @@ internal sealed class StyleTable
             // A table of contents entry style inherits an outline level from styles such as `Heading 11` in files that
             // LibreOffice writes. The entry is still not a heading (MD-BLK-01).
             result.IsTocEntry = true;
-            result.AnydocHeadingLevel = fold.AnydocLevel;
             result.HeadingLevel = 0;
             result.HeadingFromName = false;
             result.Class = StyleClass.TocEntry;
@@ -340,7 +339,6 @@ internal sealed class StyleTable
     private struct ChainFold
     {
         private bool _headingKnown;
-        private bool _anydocKnown;
 
         public ChainFold()
         {
@@ -351,8 +349,6 @@ internal sealed class StyleTable
         public RunToggles Parity { get; private set; }
 
         public int Level { get; private set; }
-
-        public byte AnydocLevel { get; private set; }
 
         public bool FromName { get; private set; }
 
@@ -367,20 +363,6 @@ internal sealed class StyleTable
         public void Add(in StyleRecord style)
         {
             Parity ^= style.OwnToggles;
-            if (!_anydocKnown)
-            {
-                if (style.OwnAnydocNameLevel > 0)
-                {
-                    AnydocLevel = style.OwnAnydocNameLevel;
-                    _anydocKnown = true;
-                }
-                else if (style.OwnOutline != 0)
-                {
-                    AnydocLevel = style.OwnOutline > 0 ? (byte)style.OwnOutline : (byte)0;
-                    _anydocKnown = true;
-                }
-            }
-
             if (!_headingKnown)
             {
                 if (style.OwnNameClass is StyleClass.Heading or StyleClass.Title)

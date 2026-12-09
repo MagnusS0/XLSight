@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Buffers.Text;
 using System.Runtime.InteropServices;
 using System.Text;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Styles;
 using static DocSight.Internal.Xml.Utf8WhiteSpace;
 
@@ -149,8 +148,6 @@ internal sealed class InlineRenderer : IDisposable
         int count = Normalize(buffer, itemCount);
         State initial = state;
         int start = unit.Length;
-        _emphasisDropped = 0;
-        MarkupTally.Counts? tally = unit.Tally?.Snapshot();
         Neighbour before = initial.LineHasContent
             ? (initial.AfterReference ? Neighbour.Punctuation : Neighbour.Word)
             : (context == InlineContext.Cell && initial.CellBefore == (byte)'>' ? Neighbour.Punctuation : Neighbour.Space);
@@ -165,11 +162,6 @@ internal sealed class InlineRenderer : IDisposable
             bool markersWork = _markerCount == 0 || EmphasisCheck.Check(unit.Written, start, before, after, _markers.AsSpan(0, _markerCount), initial.AfterMarker);
             if (!vanished && markersWork)
             {
-                if (_emphasisDropped > 0)
-                {
-                    unit.Tally?.EmphasisDropped(_emphasisDropped);
-                }
-
                 return;
             }
 
@@ -182,10 +174,6 @@ internal sealed class InlineRenderer : IDisposable
             AssignAhead(buffer, count);
             unit.Shrink(unit.Length - start);
             state = initial;
-            if (tally is { } counts)
-            {
-                unit.Tally!.Restore(counts);
-            }
         }
     }
 
@@ -211,12 +199,7 @@ internal sealed class InlineRenderer : IDisposable
             }
 
             run.Failed = false;
-            RunToggles before = run.Style;
             repaired |= NextRepair(ref run, text);
-            if (run.Style == RunToggles.None && HasEmphasis(before))
-            {
-                _emphasisDropped++;
-            }
         }
 
         return repaired;
@@ -306,20 +289,10 @@ internal sealed class InlineRenderer : IDisposable
     {
         for (int i = 0; i < count; i++)
         {
-            if (HasEmphasis(_runs[i].Style))
-            {
-                _emphasisDropped++;
-            }
-
             _runs[i].Style = RunToggles.None;
             _runs[i].Repair = 3;
         }
     }
-
-    private static bool HasEmphasis(RunToggles style) => (style & (RunToggles.Bold | RunToggles.Italic | RunToggles.Strike)) != RunToggles.None;
-
-    // The runs that lost all their emphasis to a repair while the current piece was rendered (MD-INL-10).
-    private int _emphasisDropped;
 
     // The most times that a piece is written again for the repair of its emphasis, before every run in it loses its emphasis.
     private const int MaxRepairPasses = 32;
@@ -865,7 +838,6 @@ internal sealed class InlineRenderer : IDisposable
         {
             _stack[_stackCount++] = toggle;
             WriteMarker(toggle, unit, closing: false);
-            unit.Tally?.Emphasis(strong: toggle == RunToggles.Bold, strike: toggle == RunToggles.Strike);
         }
     }
 
@@ -931,7 +903,6 @@ internal sealed class InlineRenderer : IDisposable
         unit.Write("]("u8);
         LinkDestination.WriteExternal(destination, unit);
         unit.WriteByte((byte)')');
-        unit.Tally?.Link();
         state.LineHasContent = true;
         WriteNoteRefs(index + 1, skipTo + 1, ref state, unit);
         return false;
@@ -956,7 +927,6 @@ internal sealed class InlineRenderer : IDisposable
     {
         Run start = _runs[startIndex];
         ReadOnlySpan<byte> destination = start.Continued ? buffer.ContinuedDestination : buffer.Aux.Slice(start.AuxStart, start.AuxLength);
-        unit.Tally?.Link();
         unit.Write("]("u8);
         if ((start.Flags & InlineFlags.InternalLink) != InlineFlags.None)
         {
@@ -1029,7 +999,6 @@ internal sealed class InlineRenderer : IDisposable
         unit.Write("]("u8);
         LinkDestination.WriteExternal(buffer.Aux.Slice(run.AuxStart + run.AuxLength, run.TargetLength), unit);
         unit.WriteByte((byte)')');
-        unit.Tally?.Image();
         state.LineHasContent = true;
     }
 
@@ -1057,7 +1026,6 @@ internal sealed class InlineRenderer : IDisposable
             unit.WriteByte((byte)'$');
             WriteLatex(latex, context == InlineContext.Cell, unit);
             unit.WriteByte((byte)'$');
-            unit.Tally?.MathInline();
             _markerChar = (byte)'$';
             _markerEnd = unit.Length;
         }
@@ -1072,7 +1040,6 @@ internal sealed class InlineRenderer : IDisposable
         unit.Write("$$\n"u8);
         WriteLatex(buffer.Aux.Slice(item.AuxStart, item.AuxLength), inCell: false, unit);
         unit.Write("\n$$"u8);
-        unit.Tally?.MathDisplay();
     }
 
     // The LaTeX between the dollar signs: a '$' that an even number of backslashes precedes is escaped, and so is a '|' in a table cell. A line end is a space.
@@ -1095,7 +1062,6 @@ internal sealed class InlineRenderer : IDisposable
     {
         WriteDeferred(ref state, unit);
         unit.Write((_runs[index].Flags & InlineFlags.Checked) != InlineFlags.None ? "[x]"u8 : "[ ]"u8);
-        unit.Tally?.Literal('[');
         state.LineHasContent = true;
 
         // The box stands apart from the caption that follows it, unless the caption starts with white space.

@@ -12,12 +12,11 @@ internal sealed partial class BodyReader
 
     private readonly FieldStack _fields = new();
     private readonly ControlState[] _controls = new ControlState[OoxmlReader.MaxElementDepth + 1];
-    private StringBuilder? _checkboxGlyph;
 
     private byte[] _destination;
     private int _controlTop;
 
-    // How many enclosing constructs hide the text they contain. Each one counts separately because each reports a different rule.
+    // How many enclosing check box controls hide the text they contain.
     private int _checkboxDepth;
 
     // The marker that the open w14:checkbox control wrote, the control, and the hidden content of the control. The marker starts with the
@@ -34,12 +33,9 @@ internal sealed partial class BodyReader
     private bool _fieldLinkOpen;
 
     // The bookmark names that links have named, and the names that the reader has passed (MD-LNK-04). It belongs to the conversion, so every part shares it,
-    // and it is created at the first bookmark or link. The probe and the report-only read never touch it.
+    // and it is created at the first bookmark or link. The probe never touches it.
     private LinkTargetTable? _linkTargets;
     private readonly int _maxLinkTargets;
-
-    // Recorder only: the links that named a bookmark since the last block was written.
-    private int _linksCounted;
 
     /// <summary>Gets the number of names that the link target table refused because it was full (MD-LIM-01).</summary>
     internal int DroppedLinkTargets => _linkTargets?.Dropped ?? 0;
@@ -121,7 +117,6 @@ internal sealed partial class BodyReader
             // The reader has passed the bookmark without an anchor, so the link has no target and its text stays as text (MD-LNK-04).
             if (_linkTargets is not null && _linkTargets.IsPassed(_destination.AsSpan(0, length)))
             {
-                _recorder?.Structure("MD-LNK-04", "links_internal", -1);
                 return false;
             }
 
@@ -130,12 +125,9 @@ internal sealed partial class BodyReader
 
         if (LinkDestination.IsUsable(_destination.AsSpan(0, length), isImage: false))
         {
-            ReportFileDestination(_destination.AsSpan(0, length));
             return true;
         }
 
-        // The reference parser does not parse a link with these schemes, so the reference renderer's destination is text there: words that DocSight does not write.
-        _recorder?.Dropped("MD-LNK-03", _destination.AsSpan(0, length));
         return false;
     }
 
@@ -158,8 +150,8 @@ internal sealed partial class BodyReader
         return false;
     }
 
-    // The end of an internal link that showed text names its bookmark (MD-LNK-04). The probe and the report-only read open no link, so they
-    // never get here. A link in a code paragraph writes no link, so it names nothing.
+    // The end of an internal link that showed text names its bookmark (MD-LNK-04). The probe opens no link, so it
+    // never gets here. A link in a code paragraph writes no link, so it names nothing.
     private void MarkLinkTarget(InlineBuffer buffer, in ParagraphContext paragraph)
     {
         if (_probe || !buffer.TryGetOpenInternalLinkName(out ReadOnlySpan<byte> name) || BlockStyleOf(in paragraph) == BlockStyle.Code)
@@ -167,10 +159,7 @@ internal sealed partial class BodyReader
             return;
         }
 
-        if ((_linkTargets ??= new LinkTargetTable(_maxLinkTargets)).MarkLinked(name) && _recorder is not null)
-        {
-            _linksCounted++;
-        }
+        (_linkTargets ??= new LinkTargetTable(_maxLinkTargets)).MarkLinked(name);
     }
 
     private void CloseLink()
@@ -270,8 +259,6 @@ internal sealed partial class BodyReader
         {
             if (_deletedRows == 0 && _checkboxDepth == 0 && !_fields.InInstruction)
             {
-                control.CheckboxShown = true;
-                _checkboxGlyph?.Clear();
                 _checkboxControl = _controlTop - 1;
                 _glyphCount = 0;
                 _glyphCode = 0;
@@ -312,7 +299,6 @@ internal sealed partial class BodyReader
             ResolveCheckboxGlyph();
             _checkboxDepth--;
             _pendingCheckbox = -1;
-            ReportCheckbox(in _controls[_controlTop - 1]);
         }
 
         if ((flags & FlagPlaceholder) != 0 && --_placeholderDepth == 0)
@@ -387,27 +373,6 @@ internal sealed partial class BodyReader
         }
     }
 
-    // anydoc writes the glyph of the control as text. DocSight writes the state (MD-SPC-03).
-    private void ReportCheckbox(in ControlState control)
-    {
-        if (_recorder is null || !control.CheckboxShown)
-        {
-            return;
-        }
-
-        string glyph = _checkboxGlyph!.ToString().Trim();
-        _checkboxGlyph.Clear();
-        string state = control.Checked ? "[x]" : "[ ]";
-        if (glyph.Length == 0)
-        {
-            _recorder.Added("MD-SPC-03", Encoding.UTF8.GetBytes(state));
-        }
-        else
-        {
-            _recorder.Replaced("MD-SPC-03", glyph, state);
-        }
-    }
-
     private void EmitCheckbox(bool isChecked)
     {
         if (_probe)
@@ -424,11 +389,6 @@ internal sealed partial class BodyReader
             }
         }
 
-        if (_recorder is not null)
-        {
-            _para.Visible = true;
-            _recorder.EndSpan();
-        }
     }
 
     private void ApplyLegacyCheckboxProperty(ReadOnlySpan<byte> local)
@@ -455,7 +415,6 @@ internal sealed partial class BodyReader
 
         bool isChecked = _legacyChecked >= 0 ? _legacyChecked == 1 : _legacyDefault;
         EmitCheckbox(isChecked);
-        _recorder?.Added("MD-SPC-03", isChecked ? "[x]"u8 : "[ ]"u8);
     }
 
     // ---- Bookmarks (MD-LNK-04) ----
@@ -504,7 +463,6 @@ internal sealed partial class BodyReader
         public bool Placeholder;
         public bool HasCheckbox;
         public bool Checked;
-        public bool CheckboxShown;
 
         // The w14:val of a declared state as a code point. Zero means that the state declares none, so the default symbol of Word applies.
         public int CheckedGlyph;

@@ -49,9 +49,6 @@ internal sealed class OmmlLatexWriter : IDisposable
     /// <summary>Gets a value indicating whether a limit was passed. The caller then takes the fragments and the rest of the equation as plain text.</summary>
     public bool Overflowed => _overflowed;
 
-    /// <summary>Gets a value indicating whether a run with <c>w:vanish</c> was left out of the equation (D3c).</summary>
-    public bool HasHiddenRun { get; private set; }
-
     /// <summary>Starts an equation. The root element of the equation is not reported.</summary>
     public void Begin()
     {
@@ -59,7 +56,7 @@ internal sealed class OmmlLatexWriter : IDisposable
 
         _frames[0] = default;
         _depth = _len = 0;
-        _afterMacro = _overflowed = HasHiddenRun = false;
+        _afterMacro = _overflowed = false;
     }
 
     public void StartElement(NsClass ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
@@ -150,7 +147,6 @@ internal sealed class OmmlLatexWriter : IDisposable
                 break;
             case OmmlKind.Run:
                 if (!On(f.Props[Prop.Vanish])) { ConvertRun(_arena.AsSpan(f.Start, from - f.Start), f.Mode, f.Props); }
-                else { HasHiddenRun = true; }
 
                 MoveDown(f.Start, from);
                 break;

@@ -40,23 +40,13 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
     private int _lineStartRun;
     private bool _atLineStart;
 
-    // Recorder only: the entries that anydoc reads as code. A paragraph that only the default style makes code is a plain paragraph there (MD-BLK-13).
-    private bool _codeHasDefault;
-    private bool _codeEntryIsAnydoc;
-    private bool _codeLastIsAnydoc;
-    private bool _codeRunHasText;
-    private int _codeAnydocBlocks;
-    private int _codeDefaultParagraphs;
-
     /// <summary>Renders the code of a table cell as a code span (MD-TBL-05). Line ends are spaces. The span stays valid until the next call.</summary>
     /// <param name="code">The content of the block, trimmed.</param>
     /// <returns>The span.</returns>
     public ReadOnlySpan<byte> RenderCellCode(ReadOnlySpan<byte> code)
     {
         _cellUnit.Clear();
-        _cellUnit.Tally?.SetCell(true);
         CellCodeSpan.Write(code, _cellUnit);
-        _cellUnit.Tally?.SetCell(false);
         return _cellUnit.Written;
     }
 
@@ -71,7 +61,6 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
         {
             _codeContent.BeginEntry();
             _codeEntryOpen = true;
-            _codeEntryIsAnydoc = !info.NotAnydocBlock;
         }
 
         _codeContent.AddItems(buffer, itemCount, tabs: true);
@@ -79,10 +68,6 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
         if (isLast)
         {
             _codeEntryOpen = false;
-            if (_recorder is not null)
-            {
-                NoteCodeEntry();
-            }
         }
 
         return written;
@@ -99,11 +84,6 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
         _codeLongest = 0;
         _codeHold ??= new UnitBuffer();
         _codeHold.Clear();
-        _codeHasDefault = false;
-        _codeLastIsAnydoc = false;
-        _codeRunHasText = false;
-        _codeAnydocBlocks = 0;
-        _codeDefaultParagraphs = 0;
     }
 
     // The content of the block, in order (ICodeSink). The hold takes it until the hold is full. Then the block streams.
@@ -251,7 +231,6 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
         _fenceLength = 3;
         _closing = MakeClosing(_fenceChar, _fenceLength);
         unit.Write(_closing);
-        _recorder?.Structure("MD-BLK-12", "code_fenced", 1);
     }
 
     // Offers the unit of the streamed block to the gate. The unit with the opening fence starts the block.
@@ -265,12 +244,10 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
 
         bool opens = !_codeOpened;
         int firstByte = CodeHeadroom;
-        long offset = Position;
         if (opens && Position > 0)
         {
             unit.Overwrite(0, "\n"u8);
             firstByte = 0;
-            offset++;
         }
 
         if (closesBlock)
@@ -278,9 +255,8 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
             _closing = null;
         }
 
-        var info = new ParagraphInfo(0, Block: BlockStyle.Code);
         ReadOnlySpan<byte> bytes = unit.Written[firstByte..];
-        bool ok = SendUnit(bytes, info, bytes[^1] == (byte)'\n', opens ? new UnitStart(offset, ContinuesQuote: false, BlockStyle.Code) : null);
+        bool ok = SendUnit(bytes, bytes[^1] == (byte)'\n', startsBlock: opens, continuesQuote: false);
         unit.Clear();
         unit.Reserve(CodeHeadroom);
         if (opens)
@@ -323,7 +299,6 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
         }
 
         _closing = null;
-        ReportCodeRun(anyText);
         _codeOpen = false;
         _codeStreaming = false;
         _codeHold?.Clear();
@@ -355,61 +330,5 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
         _lineStartLength = 0;
         _codeContent.Reset();
         _codeHold?.Clear();
-    }
-
-    // Recorder only: follows the runs of entries that anydoc reads as code.
-    private void NoteCodeEntry()
-    {
-        bool hasText = _codeContent.EntryHasText;
-        if (_codeEntryIsAnydoc)
-        {
-            if (!_codeLastIsAnydoc)
-            {
-                _codeRunHasText = false;
-            }
-
-            _codeRunHasText |= hasText;
-            _codeLastIsAnydoc = true;
-            return;
-        }
-
-        _codeHasDefault = true;
-        CloseAnydocRun();
-        if (hasText)
-        {
-            _codeDefaultParagraphs++;
-        }
-    }
-
-    private void CloseAnydocRun()
-    {
-        if (_codeLastIsAnydoc && _codeRunHasText)
-        {
-            _codeAnydocBlocks++;
-        }
-
-        _codeLastIsAnydoc = false;
-        _codeRunHasText = false;
-    }
-
-    // anydoc writes one code block for each run of paragraphs that it reads as code and that has text. This writer writes one for the whole run.
-    private void ReportCodeRun(bool anyText)
-    {
-        if (_recorder is null || !_codeHasDefault || _capture is not null)
-        {
-            return;
-        }
-
-        CloseAnydocRun();
-        int delta = (anyText ? 1 : 0) - _codeAnydocBlocks;
-        if (delta != 0)
-        {
-            _recorder.Structure("MD-BLK-13", "code_fenced", delta);
-        }
-
-        if (_codeDefaultParagraphs != 0)
-        {
-            _recorder.Structure("MD-BLK-13", "paragraphs", -_codeDefaultParagraphs);
-        }
     }
 }

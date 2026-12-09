@@ -27,7 +27,5 @@ internal struct CellRecord
 
     public readonly bool IsCovered => (Flags & CellFlags.Covered) != CellFlags.None;
 
-    public readonly bool HadDroppedText => (Flags & CellFlags.DroppedText) != CellFlags.None;
-
     public readonly bool HasNewline => (Flags & CellFlags.HasNewline) != CellFlags.None;
 }

@@ -35,7 +35,7 @@ internal sealed partial class BodyReader
         }
 
         Relationship relationship = _relationships.At(record);
-        if (relationship.IsExternal || relationship.Kind != kind || !AnchorShown(out _))
+        if (relationship.IsExternal || relationship.Kind != kind || !AnchorShown())
         {
             return null;
         }
@@ -57,7 +57,7 @@ internal sealed partial class BodyReader
             return;
         }
 
-        int frame = BeginAttachedBlocks(shown: true, rule: null);
+        int frame = BeginAttachedBlocks(shown: true);
         int slot = _storyTop;
         _markers ??= new ListItemMarker?[MaxStoryDepth + 1];
         ListItemMarker? saved = _markers[slot];
@@ -90,7 +90,7 @@ internal sealed partial class BodyReader
 
     // Reads the part once and writes each point with text as one item, when the text of the point ends. A point is a dgm:pt, its text is all text under
     // its first dgm:t, and the paragraphs of the text have no separator between them. Returns true when the reader stopped at the item cap.
-    // A part that is damaged after some points keeps them, and the deviation report says that DocSight has these items and anydoc has none.
+    // A part that is damaged after some points keeps them.
     private bool WriteDiagramPoints(OoxmlReader part, int slot)
     {
         var state = new PointState { PointDepth = -1, TextDepth = -1 };
@@ -114,10 +114,7 @@ internal sealed partial class BodyReader
         }
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
         {
-            if (state.Items > 0)
-            {
-                _recorder?.Structure("MD-SPC-09", "list_items_unordered", state.Items);
-            }
+            // A part that is damaged after some points keeps them.
         }
 
         return false;
@@ -180,11 +177,6 @@ internal sealed partial class BodyReader
         }
 
         int length = CodePointBoundary(cleaned, state.Room);
-        if (length < cleaned.Length)
-        {
-            _recorder?.Dropped("MD-SPC-09", cleaned[length..]);
-        }
-
         if (length > 0)
         {
             AppendVisible(cleaned[..length]);
@@ -194,13 +186,12 @@ internal sealed partial class BodyReader
         return true;
     }
 
-    // A new paragraph that is an item of the diagram list. It has no style, no numbering of its own and no run properties, and it is a list item in anydoc too.
+    // A new paragraph that is an item of the diagram list. It has no style, no numbering of its own and no run properties.
     private void BeginDiagramItem(int slot)
     {
         BeginParagraph();
         _para.Resolved = true;
         _para.NumberingResolved = true;
-        _para.AnydocItem = true;
         _para.HeadingLevel = 0;
         _para.Base = RunToggles.None;
         _para.MarkerSlot = (sbyte)slot;
@@ -208,9 +199,8 @@ internal sealed partial class BodyReader
         EnsureRun();
     }
 
-    // Slots of a chart text that is not kept: Ignore for a point that anydoc does not write either, Drop for text that a cap removes (the deviation report reports it).
+    // The slot of a chart text that is not kept: a point of another series, or one beyond a cap.
     private const int Ignore = -1;
-    private const int Drop = -2;
 
     // Reads the chart part to its end, and then writes the title and the table. Nothing is written while it reads, so a damaged part, or one that the budget
     // cuts, writes nothing. A chart that has neither title nor table does not split its paragraph.
@@ -245,7 +235,7 @@ internal sealed partial class BodyReader
             return;
         }
 
-        int frame = BeginAttachedBlocks(shown: true, rule: null);
+        int frame = BeginAttachedBlocks(shown: true);
         WriteChartCell(title, bold: true);
         if (table)
         {
@@ -414,7 +404,7 @@ internal sealed partial class BodyReader
         }
     }
 
-    private static int SeriesSlot(int column, int row) => column < 0 ? Drop : ChartBuffer.Cell(column, row);
+    private static int SeriesSlot(int column, int row) => column < 0 ? Ignore : ChartBuffer.Cell(column, row);
 
     // The index of a point, or its place in the list when the index is missing.
     private static int PointIndex(OoxmlReader part, int ordinal) =>
@@ -436,11 +426,11 @@ internal sealed partial class BodyReader
             chart.Rows = Math.Max(chart.Rows, (int)Math.Min((long)chart.Index + 1, ChartBuffer.MaxRows));
         }
 
-        return chart.Index >= ChartBuffer.MaxRows ? Drop : SeriesSlot(category ? 0 : chart.Column, chart.Index);
+        return chart.Index >= ChartBuffer.MaxRows ? Ignore : SeriesSlot(category ? 0 : chart.Column, chart.Index);
     }
 
-    // Stores a chunk of text in the open slot, cut at the room of the slot. What the cut removes goes to the deviation report.
-    private void StoreChartText(ReadOnlySpan<byte> cleaned, ChartBuffer chart)
+    // Stores a chunk of text in the open slot, cut at the room of the slot.
+    private static void StoreChartText(ReadOnlySpan<byte> cleaned, ChartBuffer chart)
     {
         int slot = chart.ValueDepth >= 0 ? chart.Target : ChartBuffer.Title(chart.TitleBase + (chart.ParaDepth >= 0 ? 0 : 1));
         if (slot == Ignore)
@@ -448,16 +438,12 @@ internal sealed partial class BodyReader
             return;
         }
 
-        int length = slot >= 0 ? CodePointBoundary(cleaned, chart.Room(slot)) : 0;
+        int length = CodePointBoundary(cleaned, chart.Room(slot));
         if (length > 0)
         {
             chart.Store(slot, cleaned[..length]);
         }
 
-        if (length < cleaned.Length)
-        {
-            _recorder?.Dropped("MD-SPC-08", cleaned[length..]);
-        }
     }
 
     private static void EndChartElement(int depth, ChartBuffer chart)

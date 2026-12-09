@@ -1,4 +1,3 @@
-using System.Buffers.Text;
 using System.Text;
 using DocSight.Internal.Package;
 using DocSight.Internal.Xml;
@@ -290,7 +289,7 @@ internal sealed class StyleTableBuilder
         }
 
         _nameSeen = true;
-        StyleNames.Classify(raw, out _current.OwnNameClass, out _current.OwnNameLevel, out _current.OwnAnydocNameLevel);
+        StyleNames.Classify(raw, out _current.OwnNameClass, out _current.OwnNameLevel);
     }
 
     private void ReadBasedOn()
@@ -401,21 +400,17 @@ internal sealed class StyleTableBuilder
         /// <remarks>
         /// The name lists come from anydoc: <c>heading N</c> and <c>title</c> from <c>heading_level</c> in
         /// <c>src/formats/docx/styles.rs</c>, and the quote and code names from <c>from_style_name</c> in
-        /// <c>src/shared/blockstyle.rs</c> (https://github.com/firecrawl/anydoc). anydoc accepts any
-        /// number after <c>heading</c>. DocSight accepts 1 to 9, the range of Word's built-in headings.
+        /// <c>src/shared/blockstyle.rs</c> (https://github.com/firecrawl/anydoc). DocSight accepts the numbers 1 to 9 after <c>heading</c>,
+        /// the range of Word's built-in headings.
         /// </remarks>
         /// <param name="rawName">The raw <c>w:val</c> of <c>w:name</c>.</param>
         /// <param name="styleClass">What the name designates.</param>
         /// <param name="level">The heading level 1 to 9 for a heading or title name, otherwise 0.</param>
-        /// <param name="anydocLevel">
-        /// The level that anydoc reads from the name: <paramref name="level"/>, or the number of a
-        /// <c>heading N</c> name that has more than one digit (anydoc accepts any number up to 255). Zero when the name has none.
-        /// </param>
-        public static void Classify(ReadOnlySpan<byte> rawName, out StyleClass styleClass, out byte level, out byte anydocLevel)
+        public static void Classify(ReadOnlySpan<byte> rawName, out StyleClass styleClass, out byte level)
         {
             if (!Utf8XmlText.NeedsDecoding(rawName))
             {
-                ClassifyDecoded(rawName, out styleClass, out level, out anydocLevel);
+                ClassifyDecoded(rawName, out styleClass, out level);
                 return;
             }
 
@@ -423,26 +418,23 @@ internal sealed class StyleTableBuilder
             {
                 styleClass = StyleClass.None;
                 level = 0;
-                anydocLevel = 0;
                 return;
             }
 
             Span<byte> decoded = stackalloc byte[MaxNameBytes * 6];
-            ClassifyDecoded(decoded[..Utf8XmlText.Decode(rawName, decoded)], out styleClass, out level, out anydocLevel);
+            ClassifyDecoded(decoded[..Utf8XmlText.Decode(rawName, decoded)], out styleClass, out level);
         }
 
-        private static void ClassifyDecoded(ReadOnlySpan<byte> decodedName, out StyleClass styleClass, out byte level, out byte anydocLevel)
+        private static void ClassifyDecoded(ReadOnlySpan<byte> decodedName, out StyleClass styleClass, out byte level)
         {
             styleClass = StyleClass.None;
             level = 0;
-            anydocLevel = 0;
             ReadOnlySpan<byte> name = decodedName;
             name = name.Trim(" \t\r\n"u8);
             if (Ascii.EqualsIgnoreCase(name, "title"u8))
             {
                 styleClass = StyleClass.Title;
                 level = 1;
-                anydocLevel = 1;
             }
             else if (Ascii.EqualsIgnoreCase(name, "quote"u8) || Ascii.EqualsIgnoreCase(name, "intense quote"u8)
                 || Ascii.EqualsIgnoreCase(name, "block text"u8) || Ascii.EqualsIgnoreCase(name, "quotations"u8))
@@ -461,11 +453,6 @@ internal sealed class StyleTableBuilder
                 {
                     styleClass = StyleClass.Heading;
                     level = (byte)(number[0] - '0');
-                    anydocLevel = level;
-                }
-                else if (Utf8Parser.TryParse(number, out byte anydocNumber, out int consumed) && consumed == number.Length)
-                {
-                    anydocLevel = anydocNumber;
                 }
             }
             else if (name.Length == 5 && Ascii.EqualsIgnoreCase(name[..4], "toc "u8) && name[4] is >= (byte)'1' and <= (byte)'9')

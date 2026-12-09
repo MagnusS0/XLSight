@@ -20,7 +20,6 @@ internal sealed partial class TableWriter
         frame.RowReady = true;
         if (frame.RowDeleted)
         {
-            frame.DeletedRows++;
             return true;
         }
 
@@ -33,11 +32,6 @@ internal sealed partial class TableWriter
         if (frame.Candidate && (frame.LeadingFill > 0 || frame.TrailingFill > 0))
         {
             CancelCandidate(ref frame);
-        }
-
-        if (frame.RowsStarted == 1)
-        {
-            frame.HeaderMarkerOnFirstRow = frame.RowHeader;
         }
 
         frame.Column = frame.LeadingFill;
@@ -61,7 +55,6 @@ internal sealed partial class TableWriter
             frame.RowRecord = _buffer.AddRow(row);
             if (frame.Candidate && !_writer.IsCapturing)
             {
-                _captureFrame = index;
                 _writer.BeginCapture(_log);
             }
         }
@@ -163,11 +156,6 @@ internal sealed partial class TableWriter
 
         ref CellRecord cell = ref _buffer.Cell(frame.CellRecord);
         cell.Length = _buffer.ByteLength - cell.Start;
-        if (frame.CellHadDroppedText)
-        {
-            cell.Flags |= CellFlags.DroppedText;
-        }
-
         if (!frame.CellContinues && frame.State == RealState.Buffering && frame.RowsKept < SampleRowsWithSummaries)
         {
             SummarizePlain(ref cell);
@@ -189,10 +177,8 @@ internal sealed partial class TableWriter
         row.Width = Math.Min(Saturate(frame.Column, frame.TrailingFill), TableHeader.MaxColumns);
         frame.PrevWidth = row.Width;
         frame.RowsKept++;
-        frame.WrappedRows += frame.RowWrapped ? 1 : 0;
         if (frame.State == RealState.Streaming)
         {
-            frame.BlankRun = TableFormatter.IsBlank(_buffer, frame.RowRecord) ? frame.BlankRun + 1 : 0;
             BeginUnit();
             TableFormatter.WriteRow(_unit, _buffer, frame.RowRecord, frame.Columns);
             SubmitUnit(ref frame, endsLine: true, opensCell: false);
@@ -276,13 +262,6 @@ internal sealed partial class TableWriter
             }
         }
 
-        int blankRun = 0;
-        while (blankRun < complete - (promote ? 1 : 0) && TableFormatter.IsBlank(_buffer, complete - 1 - blankRun))
-        {
-            blankRun++;
-        }
-
-        frame.BlankRun = blankRun;
         _buffer.RemoveLeadingRows(complete, out int byteShift, out int cellShift);
         frame.RowRecord = frame.RowRecord >= 0 ? frame.RowRecord - complete : -1;
         frame.CellRecord = frame.CellRecord >= 0 ? frame.CellRecord - cellShift : -1;
@@ -444,26 +423,16 @@ internal sealed partial class TableWriter
     private void FinishRealTable(int index)
     {
         ref Frame frame = ref _frames[index];
-        switch (frame.State)
+        if (frame.State == RealState.Buffering)
         {
-            case RealState.Unwrapped:
-                ReportUnwrappedTable(ref frame);
-                break;
-            case RealState.Buffering when frame.Candidate:
+            if (frame.Candidate)
+            {
                 FinishCandidate(ref frame);
-                break;
-            case RealState.Buffering:
+            }
+            else
+            {
                 FinishBuffered(ref frame);
-                break;
-            default:
-                ReportDeletedRows(ref frame, frame.Columns);
-                if (_recorder is not null && frame.BlankRun > 0)
-                {
-                    // anydoc trims the blank rows at the end of the table, and DocSight cannot once it has written them.
-                    _recorder.Structure("MD-LIM-03", "table_cells", frame.BlankRun * frame.Columns);
-                }
-
-                break;
+            }
         }
 
         _buffer.Clear();
@@ -487,17 +456,14 @@ internal sealed partial class TableWriter
         }
 
         Stopped |= !_writer.ReplayCapture();
-
-        ReportUnwrappedTable(ref frame);
     }
 
     // Writes the buffered table as one unit: the header, the delimiter row and the rows, after trailing blank rows and columns are removed (MD-TBL-04).
     private void FinishBuffered(ref Frame frame)
     {
-        (int rows, int width) = TrimmedShape(countDroppedText: false);
+        (int rows, int width) = TrimmedShape();
         if (rows == 0 || width == 0)
         {
-            ReportDroppedTextShape(rows, width, promote: false);
             return;
         }
 
@@ -510,15 +476,13 @@ internal sealed partial class TableWriter
         }
 
         SubmitUnit(ref frame, endsLine: true, opensCell: false);
-        ReportDeletedRows(ref frame, width, promote);
-        ReportDroppedTextShape(rows, width, promote);
     }
 
     // The rows and the width of the buffered table without its trailing blank rows and columns.
-    private (int Rows, int Width) TrimmedShape(bool countDroppedText)
+    private (int Rows, int Width) TrimmedShape()
     {
         int rows = _buffer.RowCount;
-        while (rows > 0 && TableFormatter.IsBlank(_buffer, rows - 1, countDroppedText))
+        while (rows > 0 && TableFormatter.IsBlank(_buffer, rows - 1))
         {
             rows--;
         }
@@ -526,89 +490,10 @@ internal sealed partial class TableWriter
         int width = 0;
         for (int r = 0; r < rows; r++)
         {
-            width = Math.Max(width, TableFormatter.ContentEnd(_buffer, r, countDroppedText));
+            width = Math.Max(width, TableFormatter.ContentEnd(_buffer, r));
         }
 
         return (rows, width);
-    }
-
-    // anydoc writes text that DocSight drops (hidden text), so a trailing row or column that holds only such text is not blank
-    // in anydoc, and its table has more cells.
-    private void ReportDroppedTextShape(int rows, int width, bool promote)
-    {
-        if (_recorder is null || _droppedRule is null)
-        {
-            return;
-        }
-
-        (int anydocRows, int anydocWidth) = TrimmedShape(countDroppedText: true);
-
-        if (anydocRows == rows && anydocWidth == width)
-        {
-            return;
-        }
-
-        int header = promote ? 0 : 1;
-        if (anydocRows == 0 || anydocWidth == 0)
-        {
-            return;
-        }
-
-        if (rows == 0 || width == 0)
-        {
-            // DocSight writes no table, and anydoc writes one with an empty header row.
-            _recorder.Structure(_droppedRule, "tables", -1);
-            _recorder.Structure(_droppedRule, "table_header_rows", -1);
-            _recorder.Structure(_droppedRule, "table_cells", -((anydocRows + 1) * anydocWidth));
-            return;
-        }
-
-        int delta = ((rows + header) * width) - ((anydocRows + header) * anydocWidth);
-        if (delta != 0)
-        {
-            _recorder.Structure(_droppedRule, "table_cells", delta);
-        }
-
-    }
-
-    // anydoc writes the cells of a deleted row, so the table has more cells than DocSight writes (MD-SPC-04). It does not read the rows that
-    // a content control or a custom XML element wraps, so a table with only such rows is no table in anydoc (MD-SPC-02).
-    private void ReportDeletedRows(ref Frame frame, int width, bool promote = false)
-    {
-        if (_recorder is null || width == 0)
-        {
-            return;
-        }
-
-        if (frame.DeletedRows > 0)
-        {
-            _recorder.Structure("MD-SPC-04", "table_cells", -frame.DeletedRows * width);
-        }
-
-        if (frame.WrappedRows == 0 || frame.WrappedRows < frame.RowsKept)
-        {
-            // When only some rows are wrapped, the header that anydoc chooses for the rows that it reads can differ from the header of
-            // DocSight, so the difference in cells is not known.
-            return;
-        }
-
-        // Every row is wrapped, so anydoc writes no table at all.
-        _recorder.Structure("MD-SPC-02", "tables", 1);
-        _recorder.Structure("MD-SPC-02", "table_cells", (frame.WrappedRows + (promote ? 0 : 1)) * width);
-        _recorder.Structure("MD-SPC-02", "table_header_rows", 1);
-    }
-
-    // anydoc writes a layout container as a table of one column with an empty header (MD-TBL-08).
-    private void ReportUnwrappedTable(ref Frame frame)
-    {
-        if (_recorder is null || frame.RowsKept == 0)
-        {
-            return;
-        }
-
-        _recorder.Structure("MD-TBL-08", "tables", -1);
-        _recorder.Structure("MD-TBL-08", "table_cells", -(frame.RowsKept + (frame.HeaderMarkerOnFirstRow ? 0 : 1)));
-        _recorder.Structure("MD-TBL-08", "table_header_rows", -1);
     }
 
     private void BeginUnit()

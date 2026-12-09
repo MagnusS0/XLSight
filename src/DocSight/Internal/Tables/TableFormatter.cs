@@ -14,8 +14,7 @@ internal static class TableFormatter
     /// </summary>
     /// <param name="buffer">The table buffer.</param>
     /// <param name="row">The index of the row.</param>
-    /// <param name="countDroppedText">Whether a cell with text that DocSight dropped counts as non-empty, as it does in anydoc.</param>
-    public static int ContentEnd(TableBuffer buffer, int row, bool countDroppedText = false)
+    public static int ContentEnd(TableBuffer buffer, int row)
     {
         RowRecord record = buffer.Row(row);
         int end = 0;
@@ -27,7 +26,7 @@ internal static class TableFormatter
             {
                 end = Math.Max(end, Math.Min(column + cell.Span, TableHeader.MaxColumns));
             }
-            else if ((cell.Length > 0 || (countDroppedText && cell.HadDroppedText)) && column < TableHeader.MaxColumns)
+            else if (cell.Length > 0 && column < TableHeader.MaxColumns)
             {
                 end = Math.Max(end, column + 1);
             }
@@ -37,13 +36,13 @@ internal static class TableFormatter
     }
 
     /// <summary>Tests whether every cell of the row is empty. A span that covers an empty cell does not make the row non-blank.</summary>
-    public static bool IsBlank(TableBuffer buffer, int row, bool countDroppedText = false)
+    public static bool IsBlank(TableBuffer buffer, int row)
     {
         RowRecord record = buffer.Row(row);
         for (int i = 0; i < record.CellCount; i++)
         {
             ref readonly CellRecord cell = ref buffer.Cell(record.FirstCell + i);
-            if (cell.Length > 0 || (countDroppedText && cell.HadDroppedText))
+            if (cell.Length > 0)
             {
                 return false;
             }

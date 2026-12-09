@@ -83,7 +83,6 @@ internal sealed partial class BodyReader
         if (alt.Length > DrawingState.MaxAltTextBytes)
         {
             int cut = CodePointBoundary(alt, DrawingState.MaxAltTextBytes);
-            _recorder?.Dropped("MD-LNK-05", alt[cut..]);
             alt = alt[..cut];
         }
 
@@ -190,7 +189,7 @@ internal sealed partial class BodyReader
                     return;
                 }
 
-                WriteImageWithoutTarget(alt, target);
+                WriteImageWithoutTarget(alt);
                 return;
             }
         }
@@ -217,76 +216,32 @@ internal sealed partial class BodyReader
         WriteAltText(TrimWhiteSpace(line[..(length + progId.Length)]));
     }
 
-    // The target of an image that DocSight does not write: the alt text stands for it (MD-LNK-05). The reference parser (markdown-it) does not
-    // parse an image with the scheme file, javascript, vbscript or data, except a data URI of a picture, so the reference renderer's line is text there and the
-    // words of its target are words that DocSight does not have. A data URI of a picture parses: the reference renderer has an image that DocSight does not.
-    private void WriteImageWithoutTarget(ReadOnlySpan<byte> alt, ReadOnlySpan<byte> target)
+    // The target of an image that DocSight does not write: the alt text stands for it (MD-LNK-05).
+    private void WriteImageWithoutTarget(ReadOnlySpan<byte> alt)
     {
-        bool shown = alt.IsEmpty ? IsShown(alt) : WriteAltText(alt, AltKind.OfLinkedImage);
-        if (_recorder is null || !shown || LinkDestination.IsUsable(target, isImage: true))
+        if (alt.IsEmpty)
         {
-            return;
+            IsShown(alt);
         }
-
-        if (IsPictureDataUri(target))
+        else
         {
-            _recorder.Structure("MD-LNK-05", "images", -1);
-            if (HasNonWhiteSpace(alt))
-            {
-                _recorder.Added("MD-LNK-05", alt);
-            }
-
-            return;
+            WriteAltText(alt);
         }
-
-        _recorder.Dropped("MD-LNK-05", target);
     }
 
-    private static bool IsPictureDataUri(ReadOnlySpan<byte> target)
-    {
-        ReadOnlySpan<byte> trimmed = TrimWhiteSpace(target);
-        return StartsWithIgnoreCase(trimmed, "data:image/gif;"u8)
-            || StartsWithIgnoreCase(trimmed, "data:image/png;"u8)
-            || StartsWithIgnoreCase(trimmed, "data:image/jpeg;"u8)
-            || StartsWithIgnoreCase(trimmed, "data:image/webp;"u8);
-    }
-
-    private static bool StartsWithIgnoreCase(ReadOnlySpan<byte> text, ReadOnlySpan<byte> prefix) =>
-        text.Length >= prefix.Length && Ascii.EqualsIgnoreCase(text[..prefix.Length], prefix);
-
-    // A link to a file: its destination has the backslashes of a Windows path. DocSight writes them as %5C (MD-LNK-02). The reference parser does not
-    // parse a link with the scheme file, so the destination is text there, and the two spellings are different words.
-    private void ReportFileDestination(ReadOnlySpan<byte> destination)
-    {
-        ReadOnlySpan<byte> trimmed = TrimWhiteSpace(destination);
-        if (_recorder is null || destination.IndexOf((byte)'\\') < 0 || !StartsWithIgnoreCase(trimmed, "file:"u8))
-        {
-            return;
-        }
-
-        string original = Encoding.UTF8.GetString(destination);
-        _recorder.Replaced("MD-LNK-02", original, original.Replace("\\", "%5C", StringComparison.Ordinal));
-    }
-
-    // Writes alt text as plain inline text: no emphasis, and it merges with the plain text next to it. Returns whether it was shown.
-    private bool WriteAltText(ReadOnlySpan<byte> text, AltKind kind = AltKind.Embedded)
+    // Writes alt text as plain inline text: no emphasis, and it merges with the plain text next to it.
+    private void WriteAltText(ReadOnlySpan<byte> text)
     {
         if (text.IsEmpty || !Accepts(text))
         {
-            return false;
+            return;
         }
 
-        AppendVisible(text, addedByDocSight: false, kind);
+        AppendVisible(text, AltKind.Alt);
         if (EndsWithLetterOrDigit(text))
         {
             _buffer.MarkAltWordEnd();
-            if (_recorder is not null)
-            {
-                _para.AltTail = kind == AltKind.Embedded ? TrailingWord(text) : null;
-            }
         }
-
-        return true;
     }
 
     // An image with an external source: ![alt](target). It is shown where text is shown, and a probe counts it as content.
@@ -309,12 +264,6 @@ internal sealed partial class BodyReader
         {
             if (_buffer.AppendImage(alt, target))
             {
-                if (_recorder is not null)
-                {
-                    _para.Visible = true;
-                    _recorder.EndSpan();
-                }
-
                 return;
             }
 
@@ -325,15 +274,10 @@ internal sealed partial class BodyReader
         }
     }
 
-    // One space between alt text and a letter or digit next to it, on either side. Deviation from anydoc, which glues them.
-    private void SeparateAltText(ReadOnlySpan<byte> next, AltKind nextKind, bool addedByDocSight)
+    // One space between alt text and a letter or digit next to it, on either side.
+    private void SeparateAltText(ReadOnlySpan<byte> next, AltKind nextKind)
     {
         bool join = (_buffer.AfterAltWord || (nextKind != AltKind.None && _buffer.EndsWithWordCharacter)) && StartsWithLetterOrDigit(next);
-        if (_recorder is not null)
-        {
-            TrackGlue(next, nextKind, join, addedByDocSight);
-        }
-
         if (!join)
         {
             return;
@@ -348,147 +292,11 @@ internal sealed partial class BodyReader
         }
     }
 
-    // The deviation report reports each word that anydoc glues and DocSight separates: the whole word of anydoc, as the corpus tool reads it, and the words that
-    // DocSight writes instead. A word can run through several pieces of alt text and plain text, so the reader keeps the word that ends at the end of the
-    // buffer while it holds a space, and reports it when the word ends. anydoc writes an image with an external source as ![alt](url), which separates the
-    // words already, so a space next to such an image is not a deviation.
-    private void TrackGlue(ReadOnlySpan<byte> next, AltKind nextKind, bool join, bool addedByDocSight)
-    {
-        if (_para.GlueGlued is not null && !_buffer.EndsWithWordCharacter && !_para.GlueAddedAtEnd)
-        {
-            // An item that is not text came between: the word ended.
-            FlushGlue();
-        }
-
-        _para.GlueAddedAtEnd = addedByDocSight && _para.GlueGlued is not null;
-        if (addedByDocSight)
-        {
-            // A symbol or a hyphen that anydoc drops: the word of anydoc goes on past it, and the words of DocSight have it.
-            if (_para.GlueGlued is not null)
-            {
-                _para.GlueSpaced += Encoding.UTF8.GetString(next);
-            }
-
-            return;
-        }
-
-        if (_para.GlueGlued is null && !join)
-        {
-            return;
-        }
-
-        string leading = StartsWithWordCharacter(next) ? LeadingWord(next) : string.Empty;
-        if (_para.GlueGlued is not null)
-        {
-            if (nextKind == AltKind.OfLinkedImage || leading.Length == 0)
-            {
-                FlushGlue();
-                return;
-            }
-
-            _para.GlueGlued += leading;
-            _para.GlueSpaced += (join ? " " : string.Empty) + leading;
-        }
-        else if (join && nextKind != AltKind.OfLinkedImage && leading.Length > 0)
-        {
-            string? left = _buffer.AfterAltWord ? _para.AltTail : TrailingWordOfBuffer();
-            if (string.IsNullOrEmpty(left))
-            {
-                return;
-            }
-
-            _para.GlueGlued = left + leading;
-            _para.GlueSpaced = left + " " + leading;
-        }
-        else
-        {
-            return;
-        }
-
-        if (leading.Length != Encoding.UTF8.GetCharCount(next))
-        {
-            // The text has more than the word that joins, so the word ends inside it.
-            FlushGlue();
-        }
-    }
-
-    // Reports the word that ends at the end of the buffer, when a space was put into it, and forgets it.
-    private void FlushGlue()
-    {
-        if (_para.GlueGlued is not null)
-        {
-            _recorder?.Replaced("MD-LNK-05", _para.GlueGlued, _para.GlueSpaced!);
-        }
-
-        _para.GlueGlued = null;
-        _para.GlueSpaced = null;
-    }
-
-    private static bool StartsWithWordCharacter(ReadOnlySpan<byte> text) =>
-        !text.IsEmpty && Rune.DecodeFromUtf8(text, out Rune first, out _) == OperationStatus.Done && IsWordCharacter(first);
-
-    private string TrailingWordOfBuffer()
-    {
-        // The word can run back through several text items of different emphasis, as the corpus tool reads words across emphasis markers.
-        ReadOnlySpan<InlineItem> items = _buffer.Items;
-        string word = string.Empty;
-        for (int i = items.Length - 1; i >= 0 && items[i].Kind == InlineKind.Text; i--)
-        {
-            ReadOnlySpan<byte> text = _buffer.Text.Slice(items[i].Start, items[i].Length);
-            string part = TrailingWord(text);
-            word = part + word;
-            if (part.Length != Encoding.UTF8.GetCharCount(text))
-            {
-                break;
-            }
-        }
-
-        return word;
-    }
-
-    private static bool IsWordCharacter(Rune rune) =>
-        Rune.IsLetter(rune) || Rune.IsNumber(rune) || rune.Value == '_';
-
     private static bool StartsWithLetterOrDigit(ReadOnlySpan<byte> text) =>
         !text.IsEmpty && Rune.DecodeFromUtf8(text, out Rune first, out _) == OperationStatus.Done && Rune.IsLetterOrDigit(first);
 
     private static bool EndsWithLetterOrDigit(ReadOnlySpan<byte> text) =>
         !text.IsEmpty && Rune.DecodeLastFromUtf8(text, out Rune last, out _) == OperationStatus.Done && Rune.IsLetterOrDigit(last);
-
-    // The word characters at the end of the text: the characters that a word of the corpus tool (\w) has.
-    private static string TrailingWord(ReadOnlySpan<byte> text)
-    {
-        int start = text.Length;
-        while (start > 0)
-        {
-            Rune.DecodeLastFromUtf8(text[..start], out Rune rune, out int consumed);
-            if (!IsWordCharacter(rune))
-            {
-                break;
-            }
-
-            start -= consumed;
-        }
-
-        return Encoding.UTF8.GetString(text[start..]);
-    }
-
-    private static string LeadingWord(ReadOnlySpan<byte> text)
-    {
-        int end = 0;
-        while (end < text.Length)
-        {
-            Rune.DecodeFromUtf8(text[end..], out Rune rune, out int consumed);
-            if (!IsWordCharacter(rune))
-            {
-                break;
-            }
-
-            end += consumed;
-        }
-
-        return Encoding.UTF8.GetString(text[..end]);
-    }
 
     private static int CodePointBoundary(ReadOnlySpan<byte> text, int limit)
     {
@@ -512,10 +320,7 @@ internal sealed partial class BodyReader
         // Text of a run.
         None,
 
-        // The alt text of an embedded image, or the object line. anydoc writes it as plain text, glued to the words around it.
-        Embedded,
-
-        // The alt text of an image whose target DocSight does not write. anydoc writes the image markup there, so the words are not glued.
-        OfLinkedImage,
+        // The alt text of an image, or the object line.
+        Alt,
     }
 }

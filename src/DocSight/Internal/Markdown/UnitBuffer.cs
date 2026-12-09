@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Text;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Xml;
 
 namespace DocSight.Internal.Markdown;
@@ -13,9 +12,6 @@ namespace DocSight.Internal.Markdown;
 internal sealed class UnitBuffer : IDisposable
 {
     private byte[] _data = ArrayPool<byte>.Shared.Rent(4096);
-
-    /// <summary>Gets or sets the tally that counts the markup and the literal delimiters written to this buffer, or <see langword="null"/> outside the diagnostics path.</summary>
-    public MarkupTally? Tally { get; set; }
 
     public int Length { get; private set; }
 
