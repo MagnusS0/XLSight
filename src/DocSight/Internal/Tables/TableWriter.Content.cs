@@ -37,10 +37,7 @@ internal sealed partial class TableWriter
             buffer.Clear();
         }
 
-        if (!ok)
-        {
-            Stopped = true;
-        }
+        Stopped |= !ok;
 
         return ok;
     }
@@ -64,10 +61,7 @@ internal sealed partial class TableWriter
         }
 
         buffer.RemovePrefix(pieceItems);
-        if (!ok)
-        {
-            Stopped = true;
-        }
+        Stopped |= !ok;
 
         return ok;
     }
@@ -155,36 +149,36 @@ internal sealed partial class TableWriter
         while (!Stopped)
         {
             ref Frame frame = ref _frames[index];
-            switch (frame.State)
+            if (frame.State == RealState.RowStreaming)
             {
-                case RealState.Buffering or RealState.Streaming:
-                    if (frame.CellRecord < 0)
-                    {
-                        return !Stopped;
-                    }
+                return StreamBlock(ref frame, text, startsBlock);
+            }
 
-                    bool needBreak = startsBlock && _buffer.ByteLength > _buffer.Cell(frame.CellRecord).Start;
-                    if (_buffer.Fits(text.Length + (needBreak ? LineBreak.Length : 0)))
-                    {
-                        if (needBreak)
-                        {
-                            _buffer.Append(LineBreak);
-                        }
+            if (frame.State == RealState.Unwrapped)
+            {
+                return true;
+            }
 
-                        _buffer.Append(text);
-                        return true;
-                    }
+            if (frame.CellRecord < 0)
+            {
+                return !Stopped;
+            }
 
-                    if (!MakeRoom(index))
-                    {
-                        return false;
-                    }
+            bool needBreak = startsBlock && _buffer.ByteLength > _buffer.Cell(frame.CellRecord).Start;
+            if (_buffer.Fits(text.Length + (needBreak ? LineBreak.Length : 0)))
+            {
+                if (needBreak)
+                {
+                    _buffer.Append(LineBreak);
+                }
 
-                    break;
-                case RealState.RowStreaming:
-                    return StreamBlock(ref frame, text, startsBlock);
-                default:
-                    return true;
+                _buffer.Append(text);
+                return true;
+            }
+
+            if (!MakeRoom(index))
+            {
+                return false;
             }
         }
 

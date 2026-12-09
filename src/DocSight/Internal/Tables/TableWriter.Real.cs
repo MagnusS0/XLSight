@@ -56,7 +56,7 @@ internal sealed partial class TableWriter
                 FirstCell = _buffer.CellCount,
                 LeadingFill = frame.LeadingFill,
                 TrailingFill = frame.TrailingFill,
-                Flags = frame.RowHeader ? RowFlags.HeaderMarker : RowFlags.None,
+                HasHeaderMarker = frame.RowHeader,
             };
             frame.RowRecord = _buffer.AddRow(row);
             if (frame.Candidate && !_writer.IsCapturing)
@@ -105,31 +105,22 @@ internal sealed partial class TableWriter
             return;
         }
 
-        while (true)
+        while (frame.State is RealState.Buffering or RealState.Streaming)
         {
-            switch (frame.State)
+            if (TryAddBufferedCell(index, continues, covered) || !MakeRoom(index))
             {
-                case RealState.Buffering or RealState.Streaming:
-                    if (!TryAddBufferedCell(index, continues, covered))
-                    {
-                        if (!MakeRoom(index))
-                        {
-                            return;
-                        }
-
-                        continue;
-                    }
-
-                    return;
-                case RealState.RowStreaming:
-                    StreamCellBegin(index);
-                    return;
-                default:
-                    frame.Column = Saturate(frame.Column, span);
-                    frame.CellsInRow++;
-                    return;
+                return;
             }
         }
+
+        if (frame.State == RealState.RowStreaming)
+        {
+            StreamCellBegin(index);
+            return;
+        }
+
+        frame.Column = Saturate(frame.Column, span);
+        frame.CellsInRow++;
     }
 
     // Adds the cell to the buffer, or extends the cell before it. Returns false when the buffer has no room for a cell record.
@@ -269,16 +260,7 @@ internal sealed partial class TableWriter
         frame.Columns = columns;
         bool promote = complete > 0 && (_buffer.Row(0).HasHeaderMarker || TableHeader.ShouldPromoteFirstRow(_buffer, complete));
         BeginUnit();
-        if (promote)
-        {
-            TableFormatter.WriteRow(_unit, _buffer, 0, columns);
-        }
-        else
-        {
-            TableFormatter.WriteEmptyRow(_unit, columns);
-        }
-
-        TableFormatter.WriteDelimiter(_unit, columns);
+        TableFormatter.WriteHeader(_unit, _buffer, promote, columns);
         if (!SubmitUnit(ref frame, endsLine: true, opensCell: false))
         {
             return false;
@@ -322,8 +304,7 @@ internal sealed partial class TableWriter
                 ? frame.GridColumns
                 : Math.Clamp(Math.Min(Saturate(frame.Column, frame.TrailingFill), TableHeader.MaxColumns), 1, TableHeader.MaxColumns);
             BeginUnit();
-            TableFormatter.WriteEmptyRow(_unit, frame.Columns);
-            TableFormatter.WriteDelimiter(_unit, frame.Columns);
+            TableFormatter.WriteHeader(_unit, _buffer, promote: false, frame.Columns);
             if (!SubmitUnit(ref frame, endsLine: true, opensCell: false))
             {
                 return false;
@@ -340,7 +321,7 @@ internal sealed partial class TableWriter
         {
             ref CellRecord cell = ref _buffer.Cell(cellIndex);
             bool current = frame.CellOpen && cellIndex == frame.CellRecord;
-            StreamCellOpen(ref frame, cell.Span, cell.IsCovered, continues: false);
+            StreamCellOpen(ref frame, cell.Span, continues: false);
             ReadOnlySpan<byte> text = current ? _buffer.Slice(cell.Start, tail - cell.Start) : _buffer.TextOf(in cell);
             if (!text.IsEmpty && !StreamBlock(ref frame, text, startsBlock: true))
             {
@@ -434,10 +415,7 @@ internal sealed partial class TableWriter
     {
         ref Frame frame = ref _frames[index];
         frame.Candidate = false;
-        if (!_writer.ReplayCapture())
-        {
-            Stopped = true;
-        }
+        Stopped |= !_writer.ReplayCapture();
 
         ShiftTail(index, TailStart(index));
         frame.State = RealState.Unwrapped;
@@ -508,10 +486,7 @@ internal sealed partial class TableWriter
             return;
         }
 
-        if (!_writer.ReplayCapture())
-        {
-            Stopped = true;
-        }
+        Stopped |= !_writer.ReplayCapture();
 
         ReportUnwrappedTable(ref frame);
     }
@@ -519,18 +494,7 @@ internal sealed partial class TableWriter
     // Writes the buffered table as one unit: the header, the delimiter row and the rows, after trailing blank rows and columns are removed (MD-TBL-04).
     private void FinishBuffered(ref Frame frame)
     {
-        int rows = _buffer.RowCount;
-        while (rows > 0 && TableFormatter.IsBlank(_buffer, rows - 1))
-        {
-            rows--;
-        }
-
-        int width = 0;
-        for (int r = 0; r < rows; r++)
-        {
-            width = Math.Max(width, TableFormatter.ContentEnd(_buffer, r));
-        }
-
+        (int rows, int width) = TrimmedShape(countDroppedText: false);
         if (rows == 0 || width == 0)
         {
             ReportDroppedTextShape(rows, width, promote: false);
@@ -539,16 +503,7 @@ internal sealed partial class TableWriter
 
         bool promote = _buffer.Row(0).HasHeaderMarker || TableHeader.ShouldPromoteFirstRow(_buffer, rows);
         BeginUnit();
-        if (promote)
-        {
-            TableFormatter.WriteRow(_unit, _buffer, 0, width);
-        }
-        else
-        {
-            TableFormatter.WriteEmptyRow(_unit, width);
-        }
-
-        TableFormatter.WriteDelimiter(_unit, width);
+        TableFormatter.WriteHeader(_unit, _buffer, promote, width);
         for (int r = promote ? 1 : 0; r < rows; r++)
         {
             TableFormatter.WriteRow(_unit, _buffer, r, width);
@@ -557,6 +512,24 @@ internal sealed partial class TableWriter
         SubmitUnit(ref frame, endsLine: true, opensCell: false);
         ReportDeletedRows(ref frame, width, promote);
         ReportDroppedTextShape(rows, width, promote);
+    }
+
+    // The rows and the width of the buffered table without its trailing blank rows and columns.
+    private (int Rows, int Width) TrimmedShape(bool countDroppedText)
+    {
+        int rows = _buffer.RowCount;
+        while (rows > 0 && TableFormatter.IsBlank(_buffer, rows - 1, countDroppedText))
+        {
+            rows--;
+        }
+
+        int width = 0;
+        for (int r = 0; r < rows; r++)
+        {
+            width = Math.Max(width, TableFormatter.ContentEnd(_buffer, r, countDroppedText));
+        }
+
+        return (rows, width);
     }
 
     // anydoc writes text that DocSight drops (hidden text), so a trailing row or column that holds only such text is not blank
@@ -568,17 +541,7 @@ internal sealed partial class TableWriter
             return;
         }
 
-        int anydocRows = _buffer.RowCount;
-        while (anydocRows > 0 && TableFormatter.IsBlank(_buffer, anydocRows - 1, countDroppedText: true))
-        {
-            anydocRows--;
-        }
-
-        int anydocWidth = 0;
-        for (int r = 0; r < anydocRows; r++)
-        {
-            anydocWidth = Math.Max(anydocWidth, TableFormatter.ContentEnd(_buffer, r, countDroppedText: true));
-        }
+        (int anydocRows, int anydocWidth) = TrimmedShape(countDroppedText: true);
 
         if (anydocRows == rows && anydocWidth == width)
         {
@@ -658,10 +621,7 @@ internal sealed partial class TableWriter
     {
         bool written = _writer.WriteTableUnit(_unit, opensTable: !frame.OpenedTable, endsLine, opensCell);
         frame.OpenedTable = true;
-        if (!written)
-        {
-            Stopped = true;
-        }
+        Stopped |= !written;
 
         return written;
     }

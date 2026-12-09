@@ -107,10 +107,7 @@ internal sealed partial class TableWriter : ICodeSink
         }
 
         ReadOnlySpan<byte> span = _writer.RenderCellCode(code);
-        if (!AppendCellText(index, span, startsBlock: true))
-        {
-            Stopped = true;
-        }
+        Stopped |= !AppendCellText(index, span, startsBlock: true);
 
         SettleCellTally(index);
     }

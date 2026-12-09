@@ -254,7 +254,7 @@ internal sealed partial class TableWriter : IDisposable
                     BufferedCellEnd(ref frame);
                     break;
                 case RealState.RowStreaming:
-                    StreamCellEnd(ref frame);
+                    StreamCellClose(ref frame, frame.CellSpan, frame.CellContinues);
                     break;
             }
         }

@@ -73,7 +73,7 @@ internal static class TableHeader
 
         // A span in the first row means grouped columns or a merged title, not one label per column. A row that a vertical merge reaches
         // from the first row has the same meaning.
-        if (HasSpan(buffer, 0) || HasCoveredCell(buffer, 1))
+        if (HasCell(buffer, 0, covered: false) || HasCell(buffer, 1, covered: true))
         {
             return false;
         }
@@ -267,28 +267,14 @@ internal static class TableHeader
         return false;
     }
 
-    // True when a cell of the row spans columns.
-    private static bool HasSpan(TableBuffer buffer, int row)
+    // True when a cell of the row is covered by a vertical merge (covered), or spans columns (not covered).
+    private static bool HasCell(TableBuffer buffer, int row, bool covered)
     {
         RowRecord record = buffer.Row(row);
         for (int i = 0; i < record.CellCount; i++)
         {
-            if (buffer.Cell(record.FirstCell + i).Span > 1)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // True when a vertical merge continues into the row.
-    private static bool HasCoveredCell(TableBuffer buffer, int row)
-    {
-        RowRecord record = buffer.Row(row);
-        for (int i = 0; i < record.CellCount; i++)
-        {
-            if (buffer.Cell(record.FirstCell + i).IsCovered)
+            ref readonly CellRecord cell = ref buffer.Cell(record.FirstCell + i);
+            if (covered ? cell.IsCovered : cell.Span > 1)
             {
                 return true;
             }

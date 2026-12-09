@@ -8,8 +8,7 @@ namespace DocSight.Internal.Tables;
 /// </summary>
 internal static class TableFormatter
 {
-    /// <summary>Gets the bytes that close a cell and, with the end of the line, the row.</summary>
-    private static ReadOnlySpan<byte> EmptyCell => "  |"u8;
+
 
     /// <summary>
     /// Returns one past the last column of the row that has text or a span. Trailing columns that are empty and not covered by a span
@@ -81,25 +80,27 @@ internal static class TableFormatter
         unit.WriteByte((byte)'\n');
     }
 
-    /// <summary>Appends a row of empty cells.</summary>
-    public static void WriteEmptyRow(UnitBuffer unit, int columns)
+    /// <summary>Appends the header row, the first row of the buffer or a row of empty cells, and the delimiter row.</summary>
+    public static void WriteHeader(UnitBuffer unit, TableBuffer buffer, bool promote, int columns)
     {
-        unit.WriteByte((byte)'|');
-        for (int i = 0; i < columns; i++)
+        if (promote)
         {
-            unit.Write(EmptyCell);
+            WriteRow(unit, buffer, 0, columns);
+        }
+        else
+        {
+            WriteUniformRow(unit, columns, "  |"u8);
         }
 
-        unit.WriteByte((byte)'\n');
+        WriteUniformRow(unit, columns, " --- |"u8);
     }
 
-    /// <summary>Appends the delimiter row.</summary>
-    public static void WriteDelimiter(UnitBuffer unit, int columns)
+    private static void WriteUniformRow(UnitBuffer unit, int columns, ReadOnlySpan<byte> cell)
     {
         unit.WriteByte((byte)'|');
         for (int i = 0; i < columns; i++)
         {
-            unit.Write(" --- |"u8);
+            unit.Write(cell);
         }
 
         unit.WriteByte((byte)'\n');

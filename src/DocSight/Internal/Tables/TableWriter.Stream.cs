@@ -35,12 +35,11 @@ internal sealed partial class TableWriter
     {
         ref Frame frame = ref _frames[index];
         frame.CellsInRow += frame.CellContinues ? 0 : 1;
-        StreamCellOpen(ref frame, frame.CellSpan, frame.CellCovered, frame.CellContinues);
+        StreamCellOpen(ref frame, frame.CellSpan, frame.CellContinues);
     }
 
-    private void StreamCellOpen(ref Frame frame, int span, bool covered, bool continues)
+    private void StreamCellOpen(ref Frame frame, int span, bool continues)
     {
-        _ = covered;
         if (continues)
         {
             _pending.Shrink(2);
@@ -69,8 +68,6 @@ internal sealed partial class TableWriter
 
         frame.Column = Saturate(frame.Column, span);
     }
-
-    private void StreamCellEnd(ref Frame frame) => StreamCellClose(ref frame, frame.CellSpan, frame.CellContinues);
 
     private void StreamCellClose(ref Frame frame, int span, bool continues)
     {

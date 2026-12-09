@@ -19,7 +19,6 @@ internal struct RowRecord
     /// <summary>The number of grid columns of the row, fills and spans included.</summary>
     public int Width;
 
-    public RowFlags Flags;
-
-    public readonly bool HasHeaderMarker => (Flags & RowFlags.HeaderMarker) != RowFlags.None;
+    /// <summary>The row has <c>trPr/tblHeader</c> (MD-TBL-02).</summary>
+    public bool HasHeaderMarker;
 }

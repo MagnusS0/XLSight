@@ -139,10 +139,7 @@ internal sealed partial class TableWriter
                 _buffer.TruncateBytes(frame.LineStart);
                 break;
             default:
-                if (!_writer.WriteRawParagraph(_buffer.Slice(lineText, _buffer.ByteLength - lineText)))
-                {
-                    Stopped = true;
-                }
+                Stopped |= !_writer.WriteRawParagraph(_buffer.Slice(lineText, _buffer.ByteLength - lineText));
 
                 _buffer.TruncateBytes(frame.LineStart);
                 break;
@@ -290,10 +287,7 @@ internal sealed partial class TableWriter
             frame.CellEmitted = true;
         }
 
-        if (!written)
-        {
-            Stopped = true;
-        }
+        Stopped |= !written;
 
         return written;
     }
