@@ -45,11 +45,19 @@ internal static class Utf8WhiteSpace
     /// <returns>The text between the white space.</returns>
     public static ReadOnlySpan<byte> TrimWhiteSpace(ReadOnlySpan<byte> text)
     {
-        int start = IndexOfNonWhiteSpace(text);
+        ReadOnlySpan<byte> rest = text[IndexOfNonWhiteSpace(text)..];
+        return rest[..LastIndexOfNonWhiteSpaceEnd(rest)];
+    }
+
+    /// <summary>Gets the length of the text without the white space at its end.</summary>
+    /// <param name="text">The UTF-8 text.</param>
+    /// <returns>The offset where the trailing white space starts.</returns>
+    public static int LastIndexOfNonWhiteSpaceEnd(ReadOnlySpan<byte> text)
+    {
         int end = text.Length;
-        while (end > start)
+        while (end > 0)
         {
-            Rune.DecodeLastFromUtf8(text[start..end], out Rune rune, out int consumed);
+            Rune.DecodeLastFromUtf8(text[..end], out Rune rune, out int consumed);
             if (!Rune.IsWhiteSpace(rune))
             {
                 break;
@@ -58,6 +66,6 @@ internal static class Utf8WhiteSpace
             end -= consumed;
         }
 
-        return text[start..end];
+        return end;
     }
 }

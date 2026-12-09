@@ -44,14 +44,5 @@ internal sealed class PooledByteBufferWriter : IBufferWriter<byte>, IDisposable
         _length = 0;
     }
 
-    private void Ensure(int sizeHint)
-    {
-        int needed = Math.Max(sizeHint, 1);
-        if (_data.Length - _length >= needed)
-        {
-            return;
-        }
-
-        PooledArray.Grow(ref _data, Math.Max(_data.Length * 2, _length + needed), _length);
-    }
+    private void Ensure(int sizeHint) => PooledArray.EnsureCapacity(ref _data, _length + Math.Max(sizeHint, 1), _length);
 }

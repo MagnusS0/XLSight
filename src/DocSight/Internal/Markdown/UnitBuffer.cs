@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Text;
 using DocSight.Internal.Diagnostics;
+using DocSight.Internal.Xml;
 
 namespace DocSight.Internal.Markdown;
 
@@ -63,19 +64,14 @@ internal sealed class UnitBuffer : IDisposable
     /// <returns>The number of bytes removed.</returns>
     public int TrimEndWhiteSpace(int floor)
     {
-        int removed = 0;
-        while (Length > floor)
+        if (Length <= floor)
         {
-            ReadOnlySpan<byte> tail = _data.AsSpan(floor, Length - floor);
-            if (Rune.DecodeLastFromUtf8(tail, out Rune rune, out int consumed) != OperationStatus.Done || !Rune.IsWhiteSpace(rune))
-            {
-                break;
-            }
-
-            Length -= consumed;
-            removed += consumed;
+            return 0;
         }
 
+        int end = floor + Utf8WhiteSpace.LastIndexOfNonWhiteSpaceEnd(_data.AsSpan(floor, Length - floor));
+        int removed = Length - end;
+        Length = end;
         return removed;
     }
 
@@ -85,13 +81,5 @@ internal sealed class UnitBuffer : IDisposable
         Length = 0;
     }
 
-    private void Ensure(int extra)
-    {
-        if (Length + extra <= _data.Length)
-        {
-            return;
-        }
-
-        PooledArray.Grow(ref _data, Math.Max(_data.Length * 2, Length + extra), Length);
-    }
+    private void Ensure(int extra) => PooledArray.EnsureCapacity(ref _data, Length + extra, Length);
 }

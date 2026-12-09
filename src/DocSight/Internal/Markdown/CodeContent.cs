@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Text;
 
 namespace DocSight.Internal.Markdown;
 
@@ -86,17 +85,7 @@ internal sealed class CodeContent : IDisposable
             }
 
             // White space waits. The first character that is not white space shows that the entry is not blank.
-            int position = 0;
-            while (position < text.Length)
-            {
-                Rune.DecodeFromUtf8(text[position..], out Rune rune, out int consumed);
-                if (!Rune.IsWhiteSpace(rune))
-                {
-                    break;
-                }
-
-                position += consumed;
-            }
+            int position = Xml.Utf8WhiteSpace.IndexOfNonWhiteSpace(text);
 
             if (position > 0)
             {
@@ -246,23 +235,7 @@ internal sealed class CodeContent : IDisposable
         if (_waitingLength + bytes.Length > MaxWaitingBytes)
         {
             // Too much white space to wait for: it is content from here on.
-            if (!_started)
-            {
-                _waiting.AsSpan(_entryStart, _waitingLength - _entryStart).CopyTo(_waiting);
-                _waitingLength -= _entryStart;
-                _started = true;
-            }
-
-            _entryHasText = true;
-            _entryStart = 0;
-            WriteNewlines();
-            if (_waitingLength > 0)
-            {
-                int length = _waitingLength;
-                _waitingLength = 0;
-                _sink.Content(_waiting.AsSpan(0, length));
-            }
-
+            StartText();
             _sink.Content(bytes);
             return;
         }

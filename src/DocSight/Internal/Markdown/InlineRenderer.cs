@@ -135,18 +135,6 @@ internal sealed class InlineRenderer : IDisposable
         public byte CellBefore;
     }
 
-    private enum RunKind : byte
-    {
-        Text,
-        Break,
-        LinkStart,
-        LinkEnd,
-        Checkbox,
-        NoteRef,
-        Image,
-        Math,
-    }
-
     /// <summary>Appends the Markdown of the first <paramref name="itemCount"/> items of <paramref name="buffer"/> to <paramref name="unit"/>.</summary>
     /// <param name="buffer">The paragraph buffer. The method does not change it.</param>
     /// <param name="itemCount">The number of items to render.</param>
@@ -260,8 +248,7 @@ internal sealed class InlineRenderer : IDisposable
 
     private static bool HasEdgePunctuation(ReadOnlySpan<byte> text)
     {
-        ReadOnlySpan<byte> core = text[IndexOfNonWhiteSpace(text)..];
-        core = core[..LastIndexOfNonWhiteSpaceEnd(core)];
+        ReadOnlySpan<byte> core = TrimWhiteSpace(text);
         if (core.IsEmpty)
         {
             return false;
@@ -295,8 +282,8 @@ internal sealed class InlineRenderer : IDisposable
         for (int i = 0; i < count; i++)
         {
             if (kept > 0
-                && _runs[i].Kind == RunKind.Text
-                && _runs[kept - 1].Kind == RunKind.Text
+                && _runs[i].Kind == InlineKind.Text
+                && _runs[kept - 1].Kind == InlineKind.Text
                 && _runs[i].Style == _runs[kept - 1].Style
                 && _runs[kept - 1].Start + _runs[kept - 1].Length == _runs[i].Start)
             {
@@ -394,7 +381,7 @@ internal sealed class InlineRenderer : IDisposable
         Run run = _runs[index];
         switch (run.Kind)
         {
-            case RunKind.Break:
+            case InlineKind.HardBreak:
                 if (state.LineHasContent)
                 {
                     if (context == InlineContext.Heading)
@@ -408,23 +395,23 @@ internal sealed class InlineRenderer : IDisposable
                 }
 
                 return index;
-            case RunKind.Checkbox:
+            case InlineKind.Checkbox:
                 WriteCheckbox(index, count, buffer.Text, ref state, unit);
                 return index;
-            case RunKind.Image:
+            case InlineKind.Image:
                 WriteImage(run, buffer, context, ref state, unit);
                 return index;
-            case RunKind.Math:
+            case InlineKind.Math:
                 WriteMath(run, buffer, context, ref state, unit);
                 return index;
-            case RunKind.NoteRef:
+            case InlineKind.NoteRef:
                 if (_openRun < 0)
                 {
                     WriteNoteRef(run.AuxStart, ref state, unit);
                 }
 
                 return index;
-            case RunKind.LinkStart:
+            case InlineKind.LinkStart:
                 if (_openRun >= 0)
                 {
                     return index;
@@ -437,7 +424,7 @@ internal sealed class InlineRenderer : IDisposable
                 }
 
                 return skipTo;
-            case RunKind.LinkEnd:
+            case InlineKind.LinkEnd:
                 if (_openRun >= 0)
                 {
                     WriteLinkTail(buffer, _openRun, index, unit);
@@ -454,11 +441,11 @@ internal sealed class InlineRenderer : IDisposable
     private void RenderTextRun(int index, int count, ReadOnlySpan<byte> text, InlineContext context, ref State state, UnitBuffer unit, ref AnchorCursor anchors)
     {
         Run run = _runs[index];
-        RunKind next = index + 1 < count ? _runs[index + 1].Kind : RunKind.Text;
+        InlineKind next = index + 1 < count ? _runs[index + 1].Kind : InlineKind.Text;
         bool hasNext = index + 1 < count;
-        bool nextIsStyled = hasNext && (next == RunKind.LinkStart || next == RunKind.NoteRef || IsObject(next) || (next == RunKind.Text && _runs[index + 1].Style != RunToggles.None));
-        bool nextIsBreak = hasNext && next == RunKind.Break && context != InlineContext.Heading;
-        bool nextIsMarkup = hasNext && (next == RunKind.Checkbox || IsObject(next) || (_openRun >= 0 && next == RunKind.LinkEnd));
+        bool nextIsStyled = hasNext && (next == InlineKind.LinkStart || next == InlineKind.NoteRef || IsObject(next) || (next == InlineKind.Text && _runs[index + 1].Style != RunToggles.None));
+        bool nextIsBreak = hasNext && next == InlineKind.HardBreak && context != InlineContext.Heading;
+        bool nextIsMarkup = hasNext && (next == InlineKind.Checkbox || IsObject(next) || (_openRun >= 0 && next == InlineKind.LinkEnd));
         anchors.SetRunEnd(run.EndItem);
 
         // The next piece starts right after this run. Its first item may be a link or text, so the end of this run
@@ -468,17 +455,17 @@ internal sealed class InlineRenderer : IDisposable
         // An anchor that the renderer writes next is a non-space character (MD-LNK-04).
         bool nextIsAnchor = anchors.FollowsRun(run.EndItem, hasNext ? _runs[index + 1].FirstItem : int.MaxValue);
         bool breakWrites = nextIsBreak && BreakIsFollowedByContent(index + 1, count);
-        var trailing = new Trailing(nextIsStyled || continuesInNextPiece, breakWrites || nextIsMarkup || nextIsAnchor || continuesInNextPiece, continuesInNextPiece || (nextIsStyled && next == RunKind.Text))
+        var trailing = new Trailing(nextIsStyled || continuesInNextPiece, breakWrites || nextIsMarkup || nextIsAnchor || continuesInNextPiece, continuesInNextPiece || (nextIsStyled && next == InlineKind.Text))
         {
             EndsLine = EndsOutputLine(index, count, context) && !nextIsAnchor,
             Ahead = run.Ahead,
         };
 
         // What follows the end of the run decides whether a closing marker can close (MD-INL-10).
-        bool nextIsStyledText = hasNext && next == RunKind.Text && _runs[index + 1].Style != RunToggles.None;
+        bool nextIsStyledText = hasNext && next == InlineKind.Text && _runs[index + 1].Style != RunToggles.None;
         bool nextTextStartsWithWhiteSpace = false;
         bool nextTextStartsWithBoundary = true;
-        if (hasNext && next == RunKind.Text)
+        if (hasNext && next == InlineKind.Text)
         {
             Rune.DecodeFromUtf8(text[_runs[index + 1].Start..], out Rune first, out _);
             nextTextStartsWithWhiteSpace = Rune.IsWhiteSpace(first);
@@ -490,9 +477,9 @@ internal sealed class InlineRenderer : IDisposable
             Joins = nextIsStyledText && !nextTextStartsWithWhiteSpace,
             NextStyle = nextIsStyledText ? _runs[index + 1].Style : RunToggles.None,
             NextTextStartsWithBoundary = nextTextStartsWithBoundary,
-            EndsWithBoundary = !hasNext ? _isLastPiece : next != RunKind.Text || nextTextStartsWithBoundary,
+            EndsWithBoundary = !hasNext ? _isLastPiece : next != InlineKind.Text || nextTextStartsWithBoundary,
             // An anchor between the two runs is written first, and it is not white space.
-            NextStartsWithSpace = !nextIsAnchor && ((nextIsStyledText && nextTextStartsWithWhiteSpace) || (hasNext && next == RunKind.LinkStart && _runs[index + 1].BeforeLength > 0)),
+            NextStartsWithSpace = !nextIsAnchor && ((nextIsStyledText && nextTextStartsWithWhiteSpace) || (hasNext && next == InlineKind.LinkStart && _runs[index + 1].BeforeLength > 0)),
         };
         RenderText(text, run, context, trailing, _openRun >= 0, ref state, unit, ref anchors);
     }
@@ -501,12 +488,12 @@ internal sealed class InlineRenderer : IDisposable
     private bool EndsOutputLine(int index, int count, InlineContext context)
     {
         int following = index + 1;
-        while (following < count && _runs[following].Kind == RunKind.Text && _runs[following].WhiteSpaceOnly)
+        while (following < count && _runs[following].Kind == InlineKind.Text && _runs[following].WhiteSpaceOnly)
         {
             following++;
         }
 
-        return following < count ? _runs[following].Kind == RunKind.Break && context != InlineContext.Heading : _isLastPiece;
+        return following < count ? _runs[following].Kind == InlineKind.HardBreak && context != InlineContext.Heading : _isLastPiece;
     }
 
     // A hard break is written only when content follows it (MD-BLK-08): text, a check box, an image or a note reference. White space and further breaks are not content.
@@ -515,7 +502,7 @@ internal sealed class InlineRenderer : IDisposable
         for (int i = breakIndex + 1; i < count; i++)
         {
             Run run = _runs[i];
-            if ((run.Kind == RunKind.Text && !run.WhiteSpaceOnly) || run.Kind is RunKind.Checkbox or RunKind.NoteRef || IsObject(run.Kind))
+            if ((run.Kind == InlineKind.Text && !run.WhiteSpaceOnly) || run.Kind is InlineKind.Checkbox or InlineKind.NoteRef || IsObject(run.Kind))
             {
                 return true;
             }
@@ -726,6 +713,8 @@ internal sealed class InlineRenderer : IDisposable
         return !line.IsEmpty && line.Length <= 9 && line.IndexOfAnyExceptInRange((byte)'0', (byte)'9') < 0;
     }
 
+
+
     private static void WriteEndOfStyledRun(
         ReadOnlySpan<byte> peeledEnd,
         int peeledEndOffset,
@@ -825,30 +814,11 @@ internal sealed class InlineRenderer : IDisposable
             PooledArray.Grow(ref _markers, _markers.Length * 2, _markerCount);
         }
 
-        _markers[_markerCount++] = new EmphasisMarker
-        {
-            Position = unit.Length,
-            Character = toggle == RunToggles.Strike ? (byte)'~' : (byte)'*',
-            Width = toggle == RunToggles.Italic ? (byte)1 : (byte)2,
-            Closing = closing,
-            Owner = _owner,
-        };
-        if (toggle == RunToggles.Strike)
-        {
-            unit.Write("~~"u8);
-            _markerChar = (byte)'~';
-        }
-        else if (toggle == RunToggles.Bold)
-        {
-            unit.Write("**"u8);
-            _markerChar = (byte)'*';
-        }
-        else
-        {
-            unit.WriteByte((byte)'*');
-            _markerChar = (byte)'*';
-        }
-
+        byte character = toggle == RunToggles.Strike ? (byte)'~' : (byte)'*';
+        byte width = toggle == RunToggles.Italic ? (byte)1 : (byte)2;
+        _markers[_markerCount++] = new EmphasisMarker { Position = unit.Length, Character = character, Width = width, Closing = closing, Owner = _owner };
+        unit.Write(toggle == RunToggles.Strike ? "~~"u8 : "**"u8[..width]);
+        _markerChar = character;
         _markerEnd = unit.Length;
     }
 
@@ -917,20 +887,20 @@ internal sealed class InlineRenderer : IDisposable
         for (int j = index + 1; j < count; j++)
         {
             Run next = _runs[j];
-            if (next.Kind == RunKind.LinkEnd)
+            if (next.Kind == InlineKind.LinkEnd)
             {
                 end = j;
                 break;
             }
 
             // A note reference is not link text: it goes after the link, so it cannot make the link non-empty.
-            if (!(next.Kind is RunKind.Break or RunKind.NoteRef || (next.Kind == RunKind.Text && next.WhiteSpaceOnly)))
+            if (!(next.Kind is InlineKind.HardBreak or InlineKind.NoteRef || (next.Kind == InlineKind.Text && next.WhiteSpaceOnly)))
             {
                 isEmpty = false;
                 break;
             }
 
-            skipsWhiteSpace |= next.Kind == RunKind.Text;
+            skipsWhiteSpace |= next.Kind == InlineKind.Text;
         }
 
         if (!isEmpty)
@@ -1001,7 +971,7 @@ internal sealed class InlineRenderer : IDisposable
         unit.WriteByte((byte)')');
         for (int i = startIndex + 1; i < endIndex; i++)
         {
-            if (_runs[i].Kind == RunKind.NoteRef)
+            if (_runs[i].Kind == InlineKind.NoteRef)
             {
                 AppendNoteRef(_runs[i].AuxStart, unit);
             }
@@ -1027,7 +997,7 @@ internal sealed class InlineRenderer : IDisposable
     {
         for (int i = from; i < to; i++)
         {
-            if (_runs[i].Kind == RunKind.NoteRef)
+            if (_runs[i].Kind == InlineKind.NoteRef)
             {
                 WriteNoteRef(_runs[i].AuxStart, ref state, unit);
             }
@@ -1064,7 +1034,7 @@ internal sealed class InlineRenderer : IDisposable
         state.LineHasContent = true;
     }
 
-    private static bool IsObject(RunKind kind) => kind is RunKind.Image or RunKind.Math;
+    private static bool IsObject(InlineKind kind) => kind is InlineKind.Image or InlineKind.Math;
 
     // An equation: $latex$, with each bare '$' escaped (MD-MTH-04). The earlier block of a table cell may have left a '$' that opens, and the '$' of a span cannot
     // be escaped, so the cell gets the LaTeX as text (MD-MTH-06).
@@ -1138,12 +1108,12 @@ internal sealed class InlineRenderer : IDisposable
 
     private static bool StartsWithWhiteSpace(in Run run, ReadOnlySpan<byte> text)
     {
-        if (run.Kind == RunKind.Break)
+        if (run.Kind == InlineKind.HardBreak)
         {
             return true;
         }
 
-        return run.Kind == RunKind.Text && IndexOfNonWhiteSpace(text.Slice(run.Start, run.Length)) > 0;
+        return run.Kind == InlineKind.Text && IndexOfNonWhiteSpace(text.Slice(run.Start, run.Length)) > 0;
     }
 
     // The destination as the text of a link without text: control characters become spaces.
@@ -1217,7 +1187,7 @@ internal sealed class InlineRenderer : IDisposable
         int count = 0;
         if (buffer.HasContinuedLink)
         {
-            _runs[count++] = new Run { Kind = RunKind.LinkStart, Continued = true, Flags = buffer.ContinuedFlags };
+            _runs[count++] = new Run { Kind = InlineKind.LinkStart, Continued = true, Flags = buffer.ContinuedFlags };
         }
 
         for (int i = 0; i < itemCount; i++)
@@ -1245,7 +1215,7 @@ internal sealed class InlineRenderer : IDisposable
         bool moved = false;
         for (int s = 0; s < count; s++)
         {
-            if (_runs[s].Kind != RunKind.LinkStart)
+            if (_runs[s].Kind != InlineKind.LinkStart)
             {
                 continue;
             }
@@ -1256,11 +1226,11 @@ internal sealed class InlineRenderer : IDisposable
             {
                 switch (_runs[j].Kind)
                 {
-                    case RunKind.LinkEnd:
+                    case InlineKind.LinkEnd:
                         end = j;
                         break;
-                    case RunKind.Text when !_runs[j].WhiteSpaceOnly:
-                    case RunKind.Image or RunKind.Math or RunKind.Checkbox:
+                    case InlineKind.Text when !_runs[j].WhiteSpaceOnly:
+                    case InlineKind.Image or InlineKind.Math or InlineKind.Checkbox:
                         hasText = true;
                         break;
                     default:
@@ -1302,12 +1272,12 @@ internal sealed class InlineRenderer : IDisposable
         for (int j = start + 1; j < end; j++)
         {
             ref Run run = ref _runs[j];
-            if (run.Kind == RunKind.NoteRef)
+            if (run.Kind == InlineKind.NoteRef)
             {
                 continue;
             }
 
-            if (run.Kind != RunKind.Text)
+            if (run.Kind != InlineKind.Text)
             {
                 break;
             }
@@ -1341,7 +1311,7 @@ internal sealed class InlineRenderer : IDisposable
     // The white space that moved after the link already separates it from the text that follows, which then needs none of its own.
     private bool TrimFollowingWhiteSpace(int start, int end, int count, ReadOnlySpan<byte> text)
     {
-        if (_runs[start].AfterLength == 0 || end + 1 >= count || _runs[end + 1].Kind != RunKind.Text)
+        if (_runs[start].AfterLength == 0 || end + 1 >= count || _runs[end + 1].Kind != InlineKind.Text)
         {
             return false;
         }
@@ -1365,12 +1335,12 @@ internal sealed class InlineRenderer : IDisposable
         for (int j = end - 1; j > start; j--)
         {
             ref Run run = ref _runs[j];
-            if (run.Kind == RunKind.NoteRef || run.Removed)
+            if (run.Kind == InlineKind.NoteRef || run.Removed)
             {
                 continue;
             }
 
-            if (run.Kind != RunKind.Text)
+            if (run.Kind != InlineKind.Text)
             {
                 break;
             }
@@ -1422,16 +1392,16 @@ internal sealed class InlineRenderer : IDisposable
             ref Run run = ref _runs[i];
             switch (run.Kind)
             {
-                case RunKind.LinkEnd:
+                case InlineKind.LinkEnd:
                     scan.EnterLink();
                     run.Ahead = Delims.None;
                     break;
-                case RunKind.LinkStart:
+                case InlineKind.LinkStart:
                     // A backtick or '$' in the link text or in the destination pairs with one outside the link: a code span and inline math can cross it.
                     scan.LeaveLink(DestinationSupplies(buffer, run));
                     run.Ahead = Delims.None;
                     break;
-                case RunKind.Text or RunKind.Image or RunKind.Math:
+                case InlineKind.Text or InlineKind.Image or InlineKind.Math:
                     run.Ahead = scan.Add(Supplies(buffer, run));
                     break;
                 default:
@@ -1445,12 +1415,12 @@ internal sealed class InlineRenderer : IDisposable
     // What one run supplies to the delimiters before it.
     private static Delims Supplies(InlineBuffer buffer, in Run run)
     {
-        if (run.Kind == RunKind.Math)
+        if (run.Kind == InlineKind.Math)
         {
             return Delims.Dollar;
         }
 
-        if (run.Kind == RunKind.Image)
+        if (run.Kind == InlineKind.Image)
         {
             // A linked image keeps its alt text in the auxiliary area. Only a backtick of it pairs with a code span.
             return buffer.Aux.Slice(run.AuxStart, run.AuxLength).Contains((byte)'`') ? Delims.Backtick : Delims.None;
@@ -1494,16 +1464,7 @@ internal sealed class InlineRenderer : IDisposable
 
     private static Run MarkerRun(in InlineItem item, int index) => new()
     {
-        Kind = item.Kind switch
-        {
-            InlineKind.HardBreak => RunKind.Break,
-            InlineKind.LinkStart => RunKind.LinkStart,
-            InlineKind.LinkEnd => RunKind.LinkEnd,
-            InlineKind.NoteRef => RunKind.NoteRef,
-            InlineKind.Image => RunKind.Image,
-            InlineKind.Math => RunKind.Math,
-            _ => RunKind.Checkbox,
-        },
+        Kind = item.Kind,
         FirstItem = index,
         EndItem = index + 1,
         AuxStart = item.AuxStart,
@@ -1517,7 +1478,7 @@ internal sealed class InlineRenderer : IDisposable
     {
         bool whiteSpaceOnly = IsAllWhiteSpace(text.Slice(item.Start, item.Length));
         RunToggles style = whiteSpaceOnly ? RunToggles.None : (_forceBold ? item.Style | RunToggles.Bold : item.Style) & EmphasisMask;
-        if (count > 0 && _runs[count - 1].Kind == RunKind.Text && _runs[count - 1].Style == style)
+        if (count > 0 && _runs[count - 1].Kind == InlineKind.Text && _runs[count - 1].Style == style)
         {
             _runs[count - 1].Length += item.Length;
             _runs[count - 1].EndItem = index + 1;
@@ -1528,10 +1489,10 @@ internal sealed class InlineRenderer : IDisposable
         // [styled S][white space][styled S] is one run of style S.
         if (style != RunToggles.None
             && count >= 2
-            && _runs[count - 1].Kind == RunKind.Text
+            && _runs[count - 1].Kind == InlineKind.Text
             && _runs[count - 1].Style == RunToggles.None
             && _runs[count - 1].WhiteSpaceOnly
-            && _runs[count - 2].Kind == RunKind.Text
+            && _runs[count - 2].Kind == InlineKind.Text
             && _runs[count - 2].Style == style)
         {
             _runs[count - 2].Length += _runs[count - 1].Length + item.Length;
@@ -1540,25 +1501,10 @@ internal sealed class InlineRenderer : IDisposable
             return;
         }
 
-        _runs[count++] = new Run { Kind = RunKind.Text, Start = item.Start, Length = item.Length, Style = style, WhiteSpaceOnly = whiteSpaceOnly, FirstItem = index, EndItem = index + 1 };
+        _runs[count++] = new Run { Kind = InlineKind.Text, Start = item.Start, Length = item.Length, Style = style, WhiteSpaceOnly = whiteSpaceOnly, FirstItem = index, EndItem = index + 1 };
     }
 
-    private static int LastIndexOfNonWhiteSpaceEnd(ReadOnlySpan<byte> text)
-    {
-        int end = text.Length;
-        while (end > 0)
-        {
-            Rune.DecodeLastFromUtf8(text[..end], out Rune rune, out int consumed);
-            if (!Rune.IsWhiteSpace(rune))
-            {
-                break;
-            }
 
-            end -= consumed;
-        }
-
-        return end;
-    }
 
     // The reverse pass of AssignAhead: the partners that the runs after the current position supply, outside links and inside the link text that is open.
     [StructLayout(LayoutKind.Auto)]
@@ -1623,7 +1569,7 @@ internal sealed class InlineRenderer : IDisposable
     [StructLayout(LayoutKind.Auto)]
     private struct Run
     {
-        public RunKind Kind;
+        public InlineKind Kind;
         public int Start;
         public int Length;
         public RunToggles Style;

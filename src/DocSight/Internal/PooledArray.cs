@@ -17,6 +17,18 @@ internal static class PooledArray
         array = larger;
     }
 
+    /// <summary>
+    /// Grows <paramref name="array"/> when it has fewer than <paramref name="needed"/> items: to twice its length or
+    /// <paramref name="needed"/>, whichever is larger, but at most <paramref name="max"/>. The first <paramref name="count"/> items are kept.
+    /// </summary>
+    public static void EnsureCapacity<T>(ref T[] array, int needed, int count, int max = int.MaxValue)
+    {
+        if (needed > array.Length)
+        {
+            Grow(ref array, Math.Min(max, Math.Max(array.Length * 2, needed)), count);
+        }
+    }
+
     /// <summary>Returns <paramref name="array"/> to the pool unless it is empty, and leaves an empty array in its place.</summary>
     public static void Release<T>(ref T[] array)
     {

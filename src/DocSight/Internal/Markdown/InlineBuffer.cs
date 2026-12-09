@@ -951,35 +951,15 @@ internal sealed class InlineBuffer : IDisposable
     private void AddItem(InlineItem item)
     {
         Debug.Assert(_itemCount < _maxItems, "AddItem needs a free item slot.");
-        if (_itemCount == _items.Length)
-        {
-            PooledArray.Grow(ref _items, Math.Min(_maxItems, _items.Length * 2), _itemCount);
-        }
-
+        EnsureItemCapacity(_itemCount + 1);
         _items[_itemCount++] = item;
         _startNewItem = false;
         _wordBeforeAnchors = false;
     }
 
-    private void EnsureItemCapacity(int needed)
-    {
-        if (needed <= _items.Length)
-        {
-            return;
-        }
+    private void EnsureItemCapacity(int needed) => PooledArray.EnsureCapacity(ref _items, needed, _itemCount, _maxItems);
 
-        PooledArray.Grow(ref _items, Math.Min(_maxItems, Math.Max(_items.Length * 2, needed)), _itemCount);
-    }
-
-    private void EnsureAuxCapacity(int needed)
-    {
-        if (needed <= _aux.Length)
-        {
-            return;
-        }
-
-        PooledArray.Grow(ref _aux, Math.Min(AuxCapacity, Math.Max(_aux.Length * 2, needed)), AuxLength);
-    }
+    private void EnsureAuxCapacity(int needed) => PooledArray.EnsureCapacity(ref _aux, needed, AuxLength, AuxCapacity);
 
     private int AppendAux(ReadOnlySpan<byte> bytes)
     {
@@ -1042,13 +1022,5 @@ internal sealed class InlineBuffer : IDisposable
         }
     }
 
-    private void EnsureTextCapacity(int needed)
-    {
-        if (needed <= _text.Length)
-        {
-            return;
-        }
-
-        PooledArray.Grow(ref _text, Math.Min(_textCapacity, Math.Max(_text.Length * 2, needed)), TextLength);
-    }
+    private void EnsureTextCapacity(int needed) => PooledArray.EnsureCapacity(ref _text, needed, TextLength, _textCapacity);
 }
