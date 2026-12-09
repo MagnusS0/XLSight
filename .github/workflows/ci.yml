@@ -30,6 +30,13 @@ jobs:
       - name: Test
         run: dotnet test --solution XLSight.slnx --no-build -c Release --max-parallel-test-modules 1 --report-xunit-trx --report-xunit-trx-filename test-results.trx
 
+      - name: Pack (dry run)
+        run: |
+          dotnet pack src/XLSight/XLSight.csproj --no-build -c Release -o "$RUNNER_TEMP/nupkg"
+          dotnet pack src/XLSight.Layout/XLSight.Layout.csproj --no-build -c Release -o "$RUNNER_TEMP/nupkg"
+          dotnet pack src/XLSight.Query/XLSight.Query.csproj --no-build -c Release -o "$RUNNER_TEMP/nupkg"
+          dotnet pack src/DocSight/DocSight.csproj --no-build -c Release -o "$RUNNER_TEMP/nupkg"
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7

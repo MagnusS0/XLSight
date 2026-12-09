@@ -3,7 +3,8 @@ name: Pack and Publish
 on:
   push:
     tags:
-      - 'v*'
+      - 'v*'            # XLSight, XLSight.Layout, XLSight.Query
+      - 'docsight-v*'   # DocSight only
 
 env:
   CI: true
@@ -38,11 +39,17 @@ jobs:
       - name: Test
         run: dotnet test --solution XLSight.slnx --no-build -c Release --max-parallel-test-modules 1
 
-      - name: Pack
+      # Package versions come from the csproj files, not from the tag.
+      - name: Pack XLSight packages
+        if: startsWith(github.ref_name, 'v')
         run: |
           dotnet pack src/XLSight/XLSight.csproj --no-build -c Release -o ./nupkg
           dotnet pack src/XLSight.Layout/XLSight.Layout.csproj --no-build -c Release -o ./nupkg
           dotnet pack src/XLSight.Query/XLSight.Query.csproj --no-build -c Release -o ./nupkg
+
+      - name: Pack DocSight
+        if: startsWith(github.ref_name, 'docsight-v')
+        run: dotnet pack src/DocSight/DocSight.csproj --no-build -c Release -o ./nupkg
 
       - name: NuGet login (OIDC)
         id: login
