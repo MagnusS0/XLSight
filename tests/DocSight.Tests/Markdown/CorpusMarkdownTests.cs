@@ -57,7 +57,7 @@ public sealed class CorpusMarkdownTests
         TestContext.Current.SendDiagnosticMessage($"Corpus: {converted} converted, {typed} typed errors.");
     }
 
-    // The contract for any output: valid UTF-8, no CR, no BOM, no triple newline, and a single final newline when not empty.
+    // The contract for any output: valid UTF-8, no CR, no BOM, no two blank lines in a row outside a fenced code block, and a single final newline when not empty.
     private static string Check(ReadOnlySpan<byte> output)
     {
         if (output.IsEmpty)
@@ -75,9 +75,43 @@ public sealed class CorpusMarkdownTests
         {
             _ when text.StartsWith('﻿') => "byte order mark",
             _ when text.Contains('\r', StringComparison.Ordinal) => "carriage return",
-            _ when text.Contains("\n\n\n", StringComparison.Ordinal) => "two blank lines in a row",
+            _ when HasTwoBlankLinesOutsideCode(text) => "two blank lines in a row",
             _ when !text.EndsWith('\n') || text.EndsWith("\n\n", StringComparison.Ordinal) => "does not end with exactly one newline",
             _ => string.Empty,
         };
+    }
+
+    // A fenced code block keeps its blank lines. The fence closes at a line of the same character, at least as long as the opening one.
+    private static bool HasTwoBlankLinesOutsideCode(string text)
+    {
+        string? fence = null;
+        int blanks = 0;
+        string[] lines = text.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i];
+            string trimmed = line.TrimStart(' ');
+            if (fence is null)
+            {
+                if (trimmed.StartsWith("```", StringComparison.Ordinal) || trimmed.StartsWith("~~~", StringComparison.Ordinal))
+                {
+                    fence = new string(trimmed[0], trimmed.TakeWhile(c => c == trimmed[0]).Count());
+                    blanks = 0;
+                    continue;
+                }
+
+                blanks = trimmed.Length == 0 ? blanks + 1 : 0;
+                if (blanks >= 2 && i < lines.Length - 1)
+                {
+                    return true;
+                }
+            }
+            else if (trimmed.TrimEnd().Length >= fence.Length && trimmed.TrimEnd().All(c => c == fence[0]))
+            {
+                fence = null;
+            }
+        }
+
+        return false;
     }
 }
