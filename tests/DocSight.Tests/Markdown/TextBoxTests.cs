@@ -25,45 +25,63 @@ public sealed class TextBoxTests
 
     // ---- Reading the drawing ----
 
-    [Fact]
-    public void MD_SPC_01_GroupWritesEachBoxInDocumentOrder()
+    public static TheoryData<string, string?, string> BoxCases => new()
     {
-        string group = "<w:r><w:drawing><wp:anchor><a:graphic><a:graphicData><wpg:wgp>"
-            + "<wps:wsp><wps:txbx><w:txbxContent>" + PT("one") + "</w:txbxContent></wps:txbx></wps:wsp>"
-            + "<wpg:grpSp><wps:wsp><wps:txbx><w:txbxContent>" + PT("two") + "</w:txbxContent></wps:txbx></wps:wsp></wpg:grpSp>"
-            + "<wps:wsp><wps:txbx><w:txbxContent>" + PT("three") + "</w:txbxContent></wps:txbx></wps:wsp>"
-            + "</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>";
+        // A group writes each box in document order.
+        {
+            P("<w:r><w:drawing><wp:anchor><a:graphic><a:graphicData><wpg:wgp>"
+                + "<wps:wsp><wps:txbx><w:txbxContent>" + PT("one") + "</w:txbxContent></wps:txbx></wps:wsp>"
+                + "<wpg:grpSp><wps:wsp><wps:txbx><w:txbxContent>" + PT("two") + "</w:txbxContent></wps:txbx></wps:wsp></wpg:grpSp>"
+                + "<wps:wsp><wps:txbx><w:txbxContent>" + PT("three") + "</w:txbxContent></wps:txbx></wps:wsp>"
+                + "</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"),
+            null,
+            "one\n\ntwo\n\nthree\n"
+        },
+        // A VML text box without alternate content is written.
+        { P(R("before"), VmlBox(PT("inside")), R("after")), null, "before\n\ninside\n\nafter\n" },
+        // A Word object holding a text box is written.
+        { P("<w:r><w:object><v:shape><v:textbox><w:txbxContent>" + PT("in object") + "</w:txbxContent></v:textbox></v:shape></w:object></w:r>"), null, "in object\n" },
+        // A text box after the text of its paragraph matches anydoc on the "Objects" section of the anydoc fixture text.docx:
+        // the paragraph text, then an inline text box that has a Fallback copy.
+        {
+            P(
+                R("Text box: "),
+                R(" after the box."),
+                "<w:r>"
+                + Alternate(
+                    Choice("wps", "<w:drawing><wp:inline><a:graphic><a:graphicData><wps:wsp><wps:txbx><w:txbxContent>" + PT("Inside the text box.") + "</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing>"),
+                    VmlPict(PT("Inside the text box.")))
+                + "</w:r>"),
+            null,
+            "Text box:  after the box.\n\nInside the text box.\n"
+        },
+        // The saw-text-box flag is set only for a drawing that holds a box (M2b): a drawing with an empty box writes nothing ...
+        { P(R("x"), Drawing("<w:p/>")), null, "x\n" },
+        // ... and a box with text is written.
+        { P(Box(PT("inside"))), null, "inside\n" },
+        // A box in a cell is further blocks of the cell.
+        { Table(Tr(Tc(P(R("before"), Box(PT("one") + PT("two")), R("after"))), Tc(PT("other")))), null, "|  |  |\n| --- | --- |\n| before<br>one<br>two<br>after | other |\n" },
+        // A framed paragraph is an ordinary paragraph.
+        {
+            PT("before") + "<w:p><w:pPr><w:framePr w:w=\"2000\" w:h=\"1000\" w:hRule=\"exact\" w:wrap=\"around\" w:vAnchor=\"page\" w:hAnchor=\"page\" w:x=\"1\" w:y=\"1\"/></w:pPr>" + R("framed") + "</w:p>" + PT("after"),
+            null,
+            "before\n\nframed\n\nafter\n"
+        },
+        // A box with only hidden text does not split the paragraph.
+        { P(R("before "), Box(P(R("secret", "<w:vanish/>"))), R("after")), null, "before after\n" },
+        // A hidden box holding a table does not split the paragraph.
+        { P(R("before "), HiddenBox(Table(Tr(Tc(PT("a")), Tc(PT("b"))))), R("after")), null, "before after\n" },
+        // A hidden box holding a list does not split the paragraph.
+        { P(R("before "), HiddenBox(Item(2, "boxed")), R("after")), s_numbering, "before after\n" },
+        // A box with only white space does not split the paragraph.
+        { P(R("before "), Box(PT("   ")), R("after")), null, "before after\n" },
+    };
 
-        Assert.Equal("one\n\ntwo\n\nthree\n", Output(P(group)));
-    }
-
-    [Fact]
-    public void MD_SPC_01_VmlTextBoxWithoutAlternateContentIsWritten()
+    [Theory]
+    [MemberData(nameof(BoxCases))]
+    public void MD_SPC_01_TextBoxWritesItsBlocksAfterItsAnchorAndAnEmptyBoxWritesNothing(string body, string? numbering, string expected)
     {
-        Assert.Equal("before\n\ninside\n\nafter\n", Output(P(R("before"), VmlBox(PT("inside")), R("after"))));
-    }
-
-    [Fact]
-    public void MD_SPC_01_WordObjectHoldingATextBoxIsWritten()
-    {
-        string obj = "<w:r><w:object><v:shape><v:textbox><w:txbxContent>" + PT("in object") + "</w:txbxContent></v:textbox></v:shape></w:object></w:r>";
-
-        Assert.Equal("in object\n", Output(P(obj)));
-    }
-
-    [Fact]
-    public void MD_SPC_01_TextBoxAfterTheTextOfItsParagraphMatchesAnydocOnTheFixtureSection()
-    {
-        // The "Objects" section of the anydoc fixture text.docx: the paragraph text, then an inline text box that has a Fallback copy.
-        string box = "<w:r>"
-            + Alternate(
-                Choice("wps", "<w:drawing><wp:inline><a:graphic><a:graphicData><wps:wsp><wps:txbx><w:txbxContent>" + PT("Inside the text box.") + "</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing>"),
-                VmlPict(PT("Inside the text box.")))
-            + "</w:r>";
-
-        string markdown = Output(P(R("Text box: "), R(" after the box."), box));
-
-        Assert.Equal("Text box:  after the box.\n\nInside the text box.\n", markdown);
+        Assert.Equal(expected, Output(body, numbering));
     }
 
     [Fact]
@@ -127,14 +145,6 @@ public sealed class TextBoxTests
         Assert.Equal("ab\n", Output(P(R("a"), shape, R("b"))));
     }
 
-    [Fact]
-    public void MD_SPC_01_SawTextBoxIsSetOnlyForADrawingThatHoldsABox()
-    {
-        // The flag is reserved for the picture of a drawing that also holds a text box (M2b).
-        Assert.Equal("x\n", Output(P(R("x"), Drawing("<w:p/>"))));
-        Assert.Equal("inside\n", Output(P(Box(PT("inside")))));
-    }
-
     // ---- Anchor predicate: the rows that StoryMechanicsTests does not cover ----
 
     [Fact]
@@ -177,64 +187,46 @@ public sealed class TextBoxTests
 
     // ---- Lists around a box ----
 
-    [Fact]
-    public void MD_LST_06_BodyListAfterABoxStartsANewList()
+    public static TheoryData<string, string> BoxListCases => new()
     {
-        string markdown = Output(Item(2, "a") + P(Box(PT("note"))) + Item(2, "b"), s_numbering);
+        // A body list after a box starts a new list.
+        { Item(2, "a") + P(Box(PT("note"))) + Item(2, "b"), "1. a\n\nnote\n\n2. b\n" },
+        // A numbered list around an empty box stays one list.
+        { Item(2, "a") + P(Box("<w:p/>")) + Item(2, "b"), "1. a\n2. b\n" },
+        // A list inside a box does not continue the body list. The boxed items are a list of their own. The counters are shared
+        // (MD-LST-02), so the numbers go on. The delimiter alternates on both sides of the box (MD-LST-09), so that a Markdown parser
+        // does not merge the three lists.
+        { Item(2, "a") + Item(2, "b", Box(Item(2, "boxed") + Item(2, "boxed two"))) + Item(2, "c"), "1. a\n2. b\n\n3) boxed\n4) boxed two\n\n5. c\n" },
+    };
 
-        Assert.Equal("1. a\n\nnote\n\n2. b\n", markdown);
+    [Theory]
+    [MemberData(nameof(BoxListCases))]
+    public void MD_LST_06_BoxEndsTheBodyListUnlessItWritesNothing(string body, string expected)
+    {
+        Assert.Equal(expected, Output(body, s_numbering));
     }
 
-    [Fact]
-    public void MD_LST_06_NumberedListAroundAnEmptyBoxStaysOneList()
+    public static TheoryData<string, string, string> BoxAdjacencyCases => new()
     {
-        string markdown = Output(Item(2, "a") + P(Box("<w:p/>")) + Item(2, "b"), s_numbering);
+        // A bullet list inside a box alternates the marker on both sides.
+        { Item(1, "a") + Item(1, "b", Box(Item(1, "boxed"))) + Item(1, "c"), s_numbering, "- a\n- b\n\n* boxed\n\n- c\n" },
+        // A list of another numId inside a box alternates the delimiter.
+        {
+            Item(2, "a") + Item(2, "b", Box(Item(3, "boxed"))) + Item(2, "c"),
+            Part(Abstract(0, Levels("bullet")) + Abstract(1, Levels()) + Num(1, 0) + Num(2, 1) + Num(3, 1)),
+            "1. a\n2. b\n\n3) boxed\n\n4. c\n"
+        },
+        // A bullet list inside a box next to an ordered list keeps its marker.
+        { Item(2, "a") + Item(2, "b", Box(Item(1, "boxed"))) + Item(2, "c"), s_numbering, "1. a\n2. b\n\n- boxed\n\n3. c\n" },
+        // A paragraph inside a box ends the adjacency before the box list only.
+        { Item(2, "a") + Item(2, "b", Box(PT("note") + Item(2, "boxed"))) + Item(2, "c"), s_numbering, "1. a\n2. b\n\nnote\n\n3. boxed\n\n4) c\n" },
+    };
 
-        Assert.Equal("1. a\n2. b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_06_ListInsideABoxDoesNotContinueTheBodyList()
+    [Theory]
+    [MemberData(nameof(BoxAdjacencyCases))]
+    public void MD_LST_09_ListInsideABoxAlternatesWithTheAdjacentBodyList(string body, string numbering, string expected)
     {
-        string markdown = Output(Item(2, "a") + Item(2, "b", Box(Item(2, "boxed") + Item(2, "boxed two"))) + Item(2, "c"), s_numbering);
-
-        // The boxed items are a list of their own. The counters are shared (MD-LST-02), so the numbers go on. The delimiter alternates on both
-        // sides of the box (MD-LST-09), so that a Markdown parser does not merge the three lists.
-        Assert.Equal("1. a\n2. b\n\n3) boxed\n4) boxed two\n\n5. c\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_09_BulletListInsideABoxAlternatesTheMarkerOnBothSides()
-    {
-        string markdown = Output(Item(1, "a") + Item(1, "b", Box(Item(1, "boxed"))) + Item(1, "c"), s_numbering);
-
-        Assert.Equal("- a\n- b\n\n* boxed\n\n- c\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_09_ListOfAnotherNumIdInsideABoxAlternatesTheDelimiter()
-    {
-        string numbering = Part(Abstract(0, Levels("bullet")) + Abstract(1, Levels()) + Num(1, 0) + Num(2, 1) + Num(3, 1));
-
-        string markdown = Output(Item(2, "a") + Item(2, "b", Box(Item(3, "boxed"))) + Item(2, "c"), numbering);
-
-        Assert.Equal("1. a\n2. b\n\n3) boxed\n\n4. c\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_09_BulletListInsideABoxNextToAnOrderedListKeepsItsMarker()
-    {
-        string markdown = Output(Item(2, "a") + Item(2, "b", Box(Item(1, "boxed"))) + Item(2, "c"), s_numbering);
-
-        Assert.Equal("1. a\n2. b\n\n- boxed\n\n3. c\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LST_09_ParagraphInsideABoxEndsTheAdjacencyBeforeTheBoxListOnly()
-    {
-        string markdown = Output(Item(2, "a") + Item(2, "b", Box(PT("note") + Item(2, "boxed"))) + Item(2, "c"), s_numbering);
-
-        Assert.Equal("1. a\n2. b\n\nnote\n\n3. boxed\n\n4) c\n", markdown);
+        Assert.Equal(expected, Output(body, numbering));
     }
 
     [Fact]
@@ -246,14 +238,6 @@ public sealed class TextBoxTests
     }
 
     // ---- Cells and layout tables ----
-
-    [Fact]
-    public void MD_SPC_01_BoxInACellIsFurtherBlocksOfTheCell()
-    {
-        string markdown = Output(Table(Tr(Tc(P(R("before"), Box(PT("one") + PT("two")), R("after"))), Tc(PT("other")))));
-
-        Assert.Equal("|  |  |\n| --- | --- |\n| before<br>one<br>two<br>after | other |\n", markdown);
-    }
 
     [Fact]
     public void MD_SPC_01_TableInABoxInACellIsFlattened()
@@ -293,14 +277,6 @@ public sealed class TextBoxTests
         Assert.Contains("3. three", markdown, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void MD_SPC_01_FramedParagraphIsAnOrdinaryParagraph()
-    {
-        string frame = "<w:p><w:pPr><w:framePr w:w=\"2000\" w:h=\"1000\" w:hRule=\"exact\" w:wrap=\"around\" w:vAnchor=\"page\" w:hAnchor=\"page\" w:x=\"1\" w:y=\"1\"/></w:pPr>" + R("framed") + "</w:p>";
-
-        Assert.Equal("before\n\nframed\n\nafter\n", Output(PT("before") + frame + PT("after")));
-    }
-
     // ---- Empty boxes: the paragraph of the anchor stays whole ----
 
     // The text before and after the empty boxes of the eight corpus files that hold such boxes.
@@ -327,36 +303,6 @@ public sealed class TextBoxTests
         string expected = string.Join(' ', expectedStartsWith.Split([' '], StringSplitOptions.RemoveEmptyEntries));
         Assert.Equal(expected, normalized);
         Assert.DoesNotContain("\n\n", markdown.TrimEnd('\n'), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_SPC_01_BoxWithOnlyHiddenTextDoesNotSplitTheParagraph()
-    {
-        string markdown = Output(P(R("before "), Box(P(R("secret", "<w:vanish/>"))), R("after")));
-
-        Assert.Equal("before after\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_01_HiddenBoxHoldingATableDoesNotSplitTheParagraph()
-    {
-        string markdown = Output(P(R("before "), HiddenBox(Table(Tr(Tc(PT("a")), Tc(PT("b"))))), R("after")));
-
-        Assert.Equal("before after\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_01_HiddenBoxHoldingAListDoesNotSplitTheParagraph()
-    {
-        string markdown = Output(P(R("before "), HiddenBox(Item(2, "boxed")), R("after")), s_numbering);
-
-        Assert.Equal("before after\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_01_BoxWithOnlyWhiteSpaceDoesNotSplitTheParagraph()
-    {
-        Assert.Equal("before after\n", Output(P(R("before "), Box(PT("   ")), R("after"))));
     }
 
     // ---- Links ----
