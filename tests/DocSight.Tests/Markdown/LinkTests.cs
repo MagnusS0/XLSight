@@ -6,20 +6,31 @@ namespace DocSight.Tests.Markdown;
 
 public sealed class LinkTests
 {
-    [Fact]
-    public void MD_LNK_01_ExternalHyperlinkRendersAsALinkToTheRelationshipTarget()
+    public static TheoryData<string, string, string> ExternalLinkCases => new()
     {
-        string markdown = ConvertWithLinks(P(R("see "), Link("rId1", R("the site")), R(" now")), "https://example.com/a");
+        // An external hyperlink renders as a link to the relationship target.
+        { P(R("see "), Link("rId1", R("the site")), R(" now")), "https://example.com/a", "see [the site](https://example.com/a) now\n" },
+        // Link text keeps its emphasis inside the brackets.
+        { P(Link("rId1", R("plain "), R("bold", "<w:b/>"))), "https://e.com", "[plain **bold**](https://e.com)\n" },
+        // A relative target is kept as written.
+        { P(Link("rId1", R("doc"))), "docs/readme.docx", "[doc](docs/readme.docx)\n" },
+        // A link inside a hyperlink field is not nested.
+        { P(Field("HYPERLINK \"https://outer.com\"", R("a "), Link("rId1", R("b")), R(" c"))), "https://inner.com", "[a b c](https://outer.com)\n" },
+        // A hyperlink field inside a hyperlink is not nested.
+        { P(Link("rId1", R("a "), Field("HYPERLINK \"https://inner.com\"", R("b")), R(" c"))), "https://outer.com", "[a b c](https://outer.com)\n" },
+        // A field inside a hyperlink keeps its result in the link text.
+        { P(Link("rId1", R("page "), Field("PAGE", R("7")))), "https://e.com", "[page 7](https://e.com)\n" },
+        // A hyperlink inside a field result of another kind keeps its link.
+        { P(Field("REF x", Link("rId1", R("inner")))), "https://e.com", "[inner](https://e.com)\n" },
+        // A hard break inside link text stays inside the link.
+        { P(Link("rId1", R("a") + "<w:r><w:br/></w:r>" + R("b"))), "https://e.com", "[a\\\nb](https://e.com)\n" },
+    };
 
-        Assert.Equal("see [the site](https://example.com/a) now\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_01_LinkTextKeepsItsEmphasisInsideTheBrackets()
+    [Theory]
+    [MemberData(nameof(ExternalLinkCases))]
+    public void MD_LNK_01_ExternalHyperlinkRendersAsALinkToItsTarget(string body, string target, string expected)
     {
-        string markdown = ConvertWithLinks(P(Link("rId1", R("plain "), R("bold", "<w:b/>"))), "https://e.com");
-
-        Assert.Equal("[plain **bold**](https://e.com)\n", markdown);
+        Assert.Equal(expected, ConvertWithLinks(body, target));
     }
 
     [Fact]
@@ -28,12 +39,6 @@ public sealed class LinkTests
         string markdown = ConvertWithLinks(P(R("a", "<w:b/>"), Link("rId1", R("b", "<w:b/>")), R("c", "<w:b/>")), "https://e.com");
 
         Assert.Equal("**a**[**b**](https://e.com)**c**\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_01_RelativeTargetIsKeptAsWritten()
-    {
-        Assert.Equal("[doc](docs/readme.docx)\n", ConvertWithLinks(P(Link("rId1", R("doc"))), "docs/readme.docx"));
     }
 
     [Theory]
@@ -64,30 +69,39 @@ public sealed class LinkTests
         Assert.Equal("after\n", Convert(P(BookmarkLink("target", "")) + PT("after")));
     }
 
-    [Fact]
-    public void MD_LNK_04_InternalHyperlinkLinksToTheBookmarkName()
+    public static TheoryData<string, string> InternalLinkCases => new()
     {
-        Assert.Equal("[go](#Section_1)\n", Convert(P(BookmarkLink("Section_1", R("go")))));
-    }
+        // An internal hyperlink links to the bookmark name.
+        { P(BookmarkLink("Section_1", R("go"))), "[go](#Section_1)\n" },
+        // A bookmark name keeps only unreserved characters in the fragment.
+        { P(BookmarkLink("a bé-._~", R("go"))), "[go](#a%20b%C3%A9-._~)\n" },
+        // A link to a missing bookmark stays a link.
+        { P(BookmarkLink("nowhere", R("go"))), "[go](#nowhere)\n" },
+        // A bookmark start writes an anchor at its position.
+        { RefTo("mid") + P(R("one "), "<w:bookmarkStart w:id=\"1\" w:name=\"mid\"/>", R("two")), RefToLine("mid") + "one <a id=\"mid\"></a>two\n" },
+        // An anchor name escapes entities, and duplicates stay.
+        {
+            RefTo("a&b<c>\"d") + P("<w:bookmarkStart w:id=\"1\" w:name=\"a&amp;b&lt;c&gt;&quot;d\"/>", R("x "), "<w:bookmarkStart w:id=\"2\" w:name=\"a&amp;b&lt;c&gt;&quot;d\"/>", R("y")),
+            "[ref](#a%26b%3Cc%3E%22d)\n\n<a id=\"a&amp;b&lt;c&gt;&quot;d\"></a>x <a id=\"a&amp;b&lt;c&gt;&quot;d\"></a>y\n"
+        },
+        // An anchor does not split a styled run or change escaping.
+        { RefTo("m") + P(R("a", "<w:b/>"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R(" b", "<w:b/>")), RefToLine("m") + "**a<a id=\"m\"></a> b**\n" },
+        { RefTo("m") + P(R("# a"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R(" b")), RefToLine("m") + "\\# a<a id=\"m\"></a> b\n" },
+        // An anchor outside a paragraph moves to the next paragraph of the container.
+        { RefTo("loose") + "<w:bookmarkStart w:id=\"1\" w:name=\"loose\"/>" + PT("first") + PT("second"), RefToLine("loose") + "<a id=\"loose\"></a>first\n\nsecond\n" },
+        // An anchor without a following paragraph in its container is dropped.
+        { "<w:tbl><w:tr><w:tc>" + PT("cell") + "<w:bookmarkStart w:id=\"1\" w:name=\"late\"/></w:tc></w:tr></w:tbl>" + PT("after"), "cell\n\nafter\n" },
+        // An anchor in a paragraph with no other visible content moves to the next paragraph.
+        { RefTo("empty") + P("<w:bookmarkStart w:id=\"1\" w:name=\"empty\"/>", R("  ")) + PT("next"), RefToLine("empty") + "<a id=\"empty\"></a>next\n" },
+        // An anchor in hidden text is dropped.
+        { RefTo("m") + P(R("a"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R("hidden", "<w:vanish/>")), RefToLine("m") + "a<a id=\"m\"></a>\n" },
+    };
 
-    [Fact]
-    public void MD_LNK_04_BookmarkNameKeepsOnlyUnreservedCharactersInTheFragment()
+    [Theory]
+    [MemberData(nameof(InternalLinkCases))]
+    public void MD_LNK_04_InternalHyperlinkLinksToTheBookmarkAndTheBookmarkWritesAnAnchor(string body, string expected)
     {
-        Assert.Equal("[go](#a%20b%C3%A9-._~)\n", Convert(P(BookmarkLink("a bé-._~", R("go")))));
-    }
-
-    [Fact]
-    public void MD_LNK_04_LinkToAMissingBookmarkStaysALink()
-    {
-        Assert.Equal("[go](#nowhere)\n", Convert(P(BookmarkLink("nowhere", R("go")))));
-    }
-
-    [Fact]
-    public void MD_LNK_04_BookmarkStartWritesAnAnchorAtItsPosition()
-    {
-        string markdown = Convert(RefTo("mid") + P(R("one "), "<w:bookmarkStart w:id=\"1\" w:name=\"mid\"/>", R("two")));
-
-        Assert.Equal(RefToLine("mid") + "one <a id=\"mid\"></a>two\n", markdown);
+        Assert.Equal(expected, Convert(body));
     }
 
     [Theory]
@@ -96,14 +110,6 @@ public sealed class LinkTests
     public void MD_LNK_04_BookmarksOfWordAndOfTheTableOfContentsGetNoAnchor(string name)
     {
         Assert.Equal("text\n", Convert(P($"<w:bookmarkStart w:id=\"1\" w:name=\"{name}\"/>", R("text"))));
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorNameEscapesEntitiesAndDuplicatesStay()
-    {
-        string markdown = Convert(RefTo("a&b<c>\"d") + P("<w:bookmarkStart w:id=\"1\" w:name=\"a&amp;b&lt;c&gt;&quot;d\"/>", R("x "), "<w:bookmarkStart w:id=\"2\" w:name=\"a&amp;b&lt;c&gt;&quot;d\"/>", R("y")));
-
-        Assert.Equal("[ref](#a%26b%3Cc%3E%22d)\n\n<a id=\"a&amp;b&lt;c&gt;&quot;d\"></a>x <a id=\"a&amp;b&lt;c&gt;&quot;d\"></a>y\n", markdown);
     }
 
     [Fact]
@@ -122,48 +128,6 @@ public sealed class LinkTests
         string markdown = Convert(RefTo("h") + PWith("<w:pStyle w:val=\"Heading1\"/>", "<w:bookmarkStart w:id=\"1\" w:name=\"h\"/>", R("Title")), styles);
 
         Assert.Equal(RefToLine("h") + "# <a id=\"h\"></a>Title\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorDoesNotSplitAStyledRunOrChangeEscaping()
-    {
-        string styled = Convert(RefTo("m") + P(R("a", "<w:b/>"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R(" b", "<w:b/>")));
-        string plain = Convert(RefTo("m") + P(R("# a"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R(" b")));
-
-        Assert.Equal(RefToLine("m") + "**a<a id=\"m\"></a> b**\n", styled);
-        Assert.Equal(RefToLine("m") + "\\# a<a id=\"m\"></a> b\n", plain);
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorOutsideAParagraphMovesToTheNextParagraphOfTheContainer()
-    {
-        string markdown = Convert(RefTo("loose") + "<w:bookmarkStart w:id=\"1\" w:name=\"loose\"/>" + PT("first") + PT("second"));
-
-        Assert.Equal(RefToLine("loose") + "<a id=\"loose\"></a>first\n\nsecond\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorWithoutAFollowingParagraphInItsContainerIsDropped()
-    {
-        string table = "<w:tbl><w:tr><w:tc>" + PT("cell") + "<w:bookmarkStart w:id=\"1\" w:name=\"late\"/></w:tc></w:tr></w:tbl>";
-
-        Assert.Equal("cell\n\nafter\n", Convert(table + PT("after")));
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorInAParagraphWithNoOtherVisibleContentMovesToTheNextParagraph()
-    {
-        string markdown = Convert(RefTo("empty") + P("<w:bookmarkStart w:id=\"1\" w:name=\"empty\"/>", R("  ")) + PT("next"));
-
-        Assert.Equal(RefToLine("empty") + "<a id=\"empty\"></a>next\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorInHiddenTextIsDropped()
-    {
-        string markdown = Convert(RefTo("m") + P(R("a"), "<w:bookmarkStart w:id=\"1\" w:name=\"m\"/>", R("hidden", "<w:vanish/>")));
-
-        Assert.Equal(RefToLine("m") + "a<a id=\"m\"></a>\n", markdown);
     }
 
     [Fact]
@@ -221,43 +185,4 @@ public sealed class LinkTests
         Assert.Equal("[one](https://e.com)\n\ntwo\n", Convert("<w:p>" + body + "</w:p>"));
     }
 
-    [Fact]
-    public void MD_LNK_01_LinkInsideAHyperlinkFieldIsNotNested()
-    {
-        string markdown = ConvertWithLinks(P(Field("HYPERLINK \"https://outer.com\"", R("a "), Link("rId1", R("b")), R(" c"))), "https://inner.com");
-
-        Assert.Equal("[a b c](https://outer.com)\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_01_HyperlinkFieldInsideAHyperlinkIsNotNested()
-    {
-        string markdown = ConvertWithLinks(P(Link("rId1", R("a "), Field("HYPERLINK \"https://inner.com\"", R("b")), R(" c"))), "https://outer.com");
-
-        Assert.Equal("[a b c](https://outer.com)\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_01_FieldInsideAHyperlinkKeepsItsResultInTheLinkText()
-    {
-        string markdown = ConvertWithLinks(P(Link("rId1", R("page "), Field("PAGE", R("7")))), "https://e.com");
-
-        Assert.Equal("[page 7](https://e.com)\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_01_HyperlinkInsideAFieldResultOfAnotherKindKeepsItsLink()
-    {
-        string markdown = ConvertWithLinks(P(Field("REF x", Link("rId1", R("inner")))), "https://e.com");
-
-        Assert.Equal("[inner](https://e.com)\n", markdown);
-    }
-
-    [Fact]
-    public void MD_LNK_01_HardBreakInsideLinkTextStaysInsideTheLink()
-    {
-        string markdown = ConvertWithLinks(P(Link("rId1", R("a") + "<w:r><w:br/></w:r>" + R("b"))), "https://e.com");
-
-        Assert.Equal("[a\\\nb](https://e.com)\n", markdown);
-    }
 }
