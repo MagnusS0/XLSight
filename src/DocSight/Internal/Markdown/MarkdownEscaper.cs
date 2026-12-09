@@ -556,7 +556,7 @@ internal static class MarkdownEscaper
             Enter(text, index);
             if (_canPartner == Fact.Unknown)
             {
-                _canPartner = PartnerSearch.RunCanPartner(text, _runStart, _runEnd, _anchors, _before) ? Fact.Yes : Fact.No;
+                _canPartner = PartnerSearch.CanPartner(text, _runStart, _runEnd, _anchors, _before) ? Fact.Yes : Fact.No;
             }
 
             return _canPartner == Fact.Yes;

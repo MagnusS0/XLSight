@@ -39,8 +39,6 @@ internal ref struct AnchorCursor
         _insideLimit = 0;
     }
 
-    public readonly int Passed => _next;
-
     /// <summary>
     /// Sets the text offset from which the anchors that sit inside the current run of text are held back, or clears the hold with <c>-1</c>.
     /// A held anchor is not part of the text that the renderer writes next: it goes outside the emphasis markers that close there (MD-INL-10).

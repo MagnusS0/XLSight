@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using DocSight.Internal.Styles;
 
@@ -35,24 +36,15 @@ internal static class PartnerSearch
     /// <param name="anchors">The offsets in <paramref name="text"/> where an anchor is written.</param>
     public static Delims Closers(ReadOnlySpan<byte> text, ReadOnlySpan<int> anchors)
     {
+        Span<int> last = stackalloc int[Slots];
+        LastPartners(text, anchors, 0, last);
         Delims result = Delims.None;
-        int at = 0;
-        while (at < text.Length)
+        for (int i = 0; i < Slots; i++)
         {
-            int hit = text[at..].IndexOfAny(s_delimiters);
-            if (hit < 0)
+            if (last[i] >= 0)
             {
-                break;
+                result |= (Delims)(1 << i);
             }
-
-            int start = at + hit;
-            int end = RunEnd(text, start);
-            if (CanPartner(text, start, end, anchors, 0))
-            {
-                result |= SlotOf(text[start]);
-            }
-
-            at = end;
         }
 
         return result;
@@ -132,15 +124,14 @@ internal static class PartnerSearch
             int end = RunEnd(text, start);
             if (CanPartner(text, start, end, anchors, before))
             {
-                last[SlotIndex(text[start])] = end - 1;
+                last[BitOperations.TrailingZeroCount((uint)SlotOf(text[start]))] = end - 1;
             }
 
             at = end;
         }
     }
 
-    public static bool RunCanPartner(ReadOnlySpan<byte> text, int start, int end, ReadOnlySpan<int> anchors, byte before) =>
-        CanPartner(text, start, end, anchors, before);
+
 
     public static Delims SlotOf(byte c) => c switch
     {
@@ -157,15 +148,7 @@ internal static class PartnerSearch
     internal static bool IsAlphanumeric(Rune rune) =>
         rune.Value != 0 && (Rune.IsLetterOrDigit(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber);
 
-    private static int SlotIndex(byte c) => c switch
-    {
-        (byte)'*' => 0,
-        (byte)'_' => 1,
-        (byte)'~' => 2,
-        (byte)'`' => 3,
-        (byte)']' => 4,
-        _ => 5,
-    };
+
 
     private static int RunEnd(ReadOnlySpan<byte> text, int start)
     {
@@ -182,7 +165,7 @@ internal static class PartnerSearch
     // Whether the run start..end can close a pair. The byte before is what precedes the text on its line when the
     // renderer knows it (the text of a table cell follows a space or a <br>), or 0 when the neighbour is unknown and counts as the worst case. A backtick or ']' always can: a code span pairs by the length of its backtick string, also with an
     // escaped backtick, and brackets pair as link structure.
-    private static bool CanPartner(ReadOnlySpan<byte> text, int start, int end, ReadOnlySpan<int> anchors, byte before)
+    public static bool CanPartner(ReadOnlySpan<byte> text, int start, int end, ReadOnlySpan<int> anchors, byte before)
     {
         byte c = text[start];
         if (c == (byte)'`')

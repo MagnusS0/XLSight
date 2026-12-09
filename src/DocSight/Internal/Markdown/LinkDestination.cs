@@ -39,18 +39,9 @@ internal static class LinkDestination
 
             switch (rune.Value)
             {
-                case '<':
-                    unit.Write("%3C"u8);
-                    break;
-                case '>':
-                    unit.Write("%3E"u8);
-                    break;
-                case '|':
-                    unit.Write("%7C"u8);
-                    break;
-                case '\\':
+                case '<' or '>' or '|' or '\\':
                     // A backslash before ')' or '>' would escape it, and a destination that ends in one is no link (MD-LNK-02).
-                    unit.Write("%5C"u8);
+                    WritePercent((byte)rune.Value, unit);
                     break;
                 case '&' when MarkdownEscaper.EntityAhead(destination[position..], textContinues: false):
                     // A renderer decodes a character reference before it reads the scheme, so "javascript&#58;" would be a script

@@ -59,13 +59,8 @@ internal sealed class LinkTargetTable : IDisposable
 
     public void Dispose()
     {
-        if (_slots > 0)
-        {
-            ArrayPool<byte>.Shared.Return(_flags);
-        }
-
+        PooledArray.Release(ref _flags);
         _hashes = [];
-        _flags = [];
         _slots = 0;
         _count = 0;
     }
