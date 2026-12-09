@@ -16,6 +16,7 @@
 | Test one method | add `--filter-method "*MethodName"` |
 | Full CI test | `dotnet test --solution XLSight.slnx -c Release --max-parallel-test-modules 1` |
 | Benchmarks | `dotnet run -c Release --project benchmarks/XLSight.Benchmarks -- --filter "*Name*"` |
+| Test DocSight | `dotnet test --project tests/DocSight.Tests/DocSight.Tests.csproj` |
 
 - Always pass `--project`. `dotnet test path/to.csproj` exits 0 without running any tests.
 - Treat a run as passing only when the `Test run summary` shows a non-zero `total`.
@@ -27,18 +28,21 @@
 - Peak RSS matters more than BenchmarkDotNet "Allocated"; check both for performance changes.
 - Name tests after the behavior under test, not after work phases.
 - Public API changes must update the matching page in `docs/` or the package README.
+- DocSight rule ids (`MD-*`) are permanent anchors in `docs/docsight-markdown.md`. Never renumber, rename or drop one. A test name carries the id of the rule it covers.
 - `dotnet run file.cs` caches stale builds of referenced projects; clear `~/.local/share/dotnet/runfile/` if output contradicts tests.
 
 ## External References
 | Need | File |
 |------|------|
 | Public API usage | `docs/reading.md`, `docs/analysis.md`, `docs/concurrency.md` |
-| Benchmarks and methodology | `docs/performance.md` |
+| DocSight usage and errors | `docs/docsight-converting.md`, `src/DocSight/README.md` |
+| DocSight output rules | `docs/docsight-markdown.md` |
+| Benchmarks and methodology | `docs/performance.md`, `docs/docsight-performance.md` |
 | Layout package | `src/XLSight.Layout/README.md` |
 | Query package | `src/XLSight.Query/README.md` |
 | Code style | `.editorconfig` |
 | CI pipeline | `.github/workflows/ci.yml` |
-| Release / NuGet publish | `.github/workflows/pack.yml` (runs on `v*` tags) |
+| Release / NuGet publish | `.github/workflows/pack.yml` (`v*` tags for the XLSight packages, `docsight-v*` tags for DocSight) |
 | Documentation standards | `.agents/skills/dotnet-documentation/SKILL.md` |
 
 ## Git
