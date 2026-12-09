@@ -15,22 +15,33 @@ public sealed class AnchorWordStartTests
 
     private static string Mark(string name) => BookmarkStart(name);
 
-    [Fact]
-    public void MD_LNK_04_AnchorInsideAWordMovesToTheStartOfTheWord()
+    public static TheoryData<string, string> WordStartCases => new()
     {
-        Assert.Equal(Expect("<a id=\"m\"></a>foobar\n"), Convert(P(R("foo"), Mark("m"), R("bar"))));
-    }
+        // An anchor inside a word moves to the start of the word.
+        { P(R("foo"), Mark("m"), R("bar")), "<a id=\"m\"></a>foobar\n" },
+        // An anchor inside a word moves back only to the word, not to the start of the item.
+        { P(R("see foo"), Mark("m"), R("bar baz")), "see <a id=\"m\"></a>foobar baz\n" },
+        // An anchor inside a number moves to its start.
+        { P(R("x ab12é"), Mark("m"), R("34 y")), "x <a id=\"m\"></a>ab12é34 y\n" },
+        // Anchors in a row move together and keep their order.
+        { P(R("a foo"), Mark("m"), BookmarkStart("n", 2), R("bar")), "a <a id=\"m\"></a><a id=\"n\"></a>foobar\n" },
+        // Anchors at the end of the word and one inside it both go to the start.
+        { P(R("foo"), Mark("m"), R("bar"), BookmarkStart("n", 2), R("baz")), "<a id=\"m\"></a><a id=\"n\"></a>foobarbaz\n" },
+        // A word that is whole in the item before the anchor moves to the start of that item.
+        { P(R("fo", "<w:b/>"), Mark("m"), R("o")), "<a id=\"m\"></a>**fo**o\n" },
+        // A word that starts in another style keeps the anchor inside it.
+        { P(R("f"), R("o", "<w:b/>"), Mark("m"), R("o")), "f**o**<a id=\"m\"></a>o\n" },
+        // An anchor before a word character that follows a non-word character is not inside a word.
+        { P(R("1."), Mark("m"), R("5")), "1.<a id=\"m\"></a>5\n" },
+        // Combining marks belong to the word.
+        { P(R("é"), Mark("m"), R("cole")), "<a id=\"m\"></a>école\n" },
+    };
 
-    [Fact]
-    public void MD_LNK_04_AnchorInsideAWordMovesBackOnlyToTheWordNotToTheStartOfTheItem()
+    [Theory]
+    [MemberData(nameof(WordStartCases))]
+    public void MD_LNK_04_AnchorInsideAWordMovesToTheStartOfTheWord(string body, string expected)
     {
-        Assert.Equal(Expect("see <a id=\"m\"></a>foobar baz\n"), Convert(P(R("see foo"), Mark("m"), R("bar baz"))));
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorInsideANumberMovesToItsStart()
-    {
-        Assert.Equal(Expect("x <a id=\"m\"></a>ab12é34 y\n"), Convert(P(R("x ab12é"), Mark("m"), R("34 y"))));
+        Assert.Equal(Expect(expected), Convert(body));
     }
 
     [Theory]
@@ -42,50 +53,6 @@ public sealed class AnchorWordStartTests
     public void MD_LNK_04_AnchorNextToWhiteSpaceOrPunctuationStaysWhereItIs(string before, string after, string expected)
     {
         Assert.Equal(Expect(expected + "\n"), Convert(P(R(before), Mark("m"), R(after))));
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorsInARowMoveTogetherAndKeepTheirOrder()
-    {
-        string body = P(R("a foo"), Mark("m"), BookmarkStart("n", 2), R("bar"));
-
-        Assert.Equal(Expect("a <a id=\"m\"></a><a id=\"n\"></a>foobar\n"), Convert(body));
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorsAtTheEndOfTheWordAndOneInsideItBothGoToTheStart()
-    {
-        string body = P(R("foo"), Mark("m"), R("bar"), BookmarkStart("n", 2), R("baz"));
-
-        Assert.Equal(Expect("<a id=\"m\"></a><a id=\"n\"></a>foobarbaz\n"), Convert(body));
-    }
-
-    [Fact]
-    public void MD_LNK_04_WordThatIsWholeInTheItemBeforeTheAnchorMovesToTheStartOfThatItem()
-    {
-        string body = P(R("fo", "<w:b/>"), Mark("m"), R("o"));
-
-        Assert.Equal(Expect("<a id=\"m\"></a>**fo**o\n"), Convert(body));
-    }
-
-    [Fact]
-    public void MD_LNK_04_WordThatStartsInAnotherStyleKeepsTheAnchorInsideIt()
-    {
-        string body = P(R("f"), R("o", "<w:b/>"), Mark("m"), R("o"));
-
-        Assert.Equal(Expect("f**o**<a id=\"m\"></a>o\n"), Convert(body));
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorBeforeAWordCharacterThatFollowsANonWordCharacterIsNotInsideAWord()
-    {
-        Assert.Equal(Expect("1.<a id=\"m\"></a>5\n"), Convert(P(R("1."), Mark("m"), R("5"))));
-    }
-
-    [Fact]
-    public void MD_LNK_04_CombiningMarksBelongToTheWord()
-    {
-        Assert.Equal(Expect("<a id=\"m\"></a>école\n"), Convert(P(R("é"), Mark("m"), R("cole"))));
     }
 
     [Fact]
