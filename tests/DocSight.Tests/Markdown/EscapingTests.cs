@@ -31,6 +31,9 @@ public sealed class EscapingTests
     [InlineData("a [b] c", "a [b] c")]
     [InlineData("costs $5", "costs $5")]
     [InlineData("costs $ 5", "costs $ 5")]
+
+    // A delimiter at the end of the paragraph is not escaped.
+    [InlineData("a*", "a*")]
     public void MD_ESC_03_DelimiterWithNoPartnerStaysUnescaped(string text, string expected)
     {
         Assert.Equal(expected + "\n", Convert(PT(text)));
@@ -52,12 +55,6 @@ public sealed class EscapingTests
         Assert.Equal("a\\***b**\n", markdown);
     }
 
-    [Fact]
-    public void MD_ESC_03_DelimiterAtTheEndOfTheParagraphIsNotEscaped()
-    {
-        Assert.Equal("a*\n", Convert(PT("a*")));
-    }
-
     [Theory]
     [InlineData("# not a heading", "\\# not a heading")]
     [InlineData("##", "\\##")]
@@ -77,6 +74,12 @@ public sealed class EscapingTests
     [InlineData("1.5 is a number", "1.5 is a number")]
     [InlineData("2024", "2024")]
     [InlineData("a - b", "a - b")]
+
+    // Leading white space does not hide line-start syntax.
+    [InlineData("   - item", "\\- item")]
+
+    // Line-start markers in the middle of a paragraph are literal.
+    [InlineData("x # y - z > w 1. v", "x # y - z > w 1. v")]
     public void MD_ESC_04_LineStartSyntaxIsEscaped(string text, string expected)
     {
         Assert.Equal(expected + "\n", Convert(PT(text)));
@@ -86,18 +89,6 @@ public sealed class EscapingTests
     public void MD_ESC_04_TextAfterAHardBreakStartsANewLine()
     {
         Assert.Equal("a\\\n\\# b\n", Convert(P(R("a"), Break, R("# b"))));
-    }
-
-    [Fact]
-    public void MD_ESC_04_LeadingWhiteSpaceDoesNotHideLineStartSyntax()
-    {
-        Assert.Equal("\\- item\n", Convert(PT("   - item")));
-    }
-
-    [Fact]
-    public void MD_ESC_04_LineStartMarkersInTheMiddleOfAParagraphAreLiteral()
-    {
-        Assert.Equal("x # y - z > w 1. v\n", Convert(PT("x # y - z > w 1. v")));
     }
 
     [Theory]
@@ -135,10 +126,11 @@ public sealed class EscapingTests
         Assert.Equal("a | b\n", Convert(PT("a | b")));
     }
 
-    [Fact]
-    public void MD_ESC_06_FenceMarkersAtTheStartOfALineAreEscaped()
+    [Theory]
+    [InlineData("```", "\\`\\`\\`")]
+    [InlineData("~~~", "\\~\\~\\~")]
+    public void MD_ESC_06_FenceMarkersAtTheStartOfALineAreEscaped(string text, string expected)
     {
-        Assert.Equal("\\`\\`\\`\n", Convert(PT("```")));
-        Assert.Equal("\\~\\~\\~\n", Convert(PT("~~~")));
+        Assert.Equal(expected + "\n", Convert(PT(text)));
     }
 }

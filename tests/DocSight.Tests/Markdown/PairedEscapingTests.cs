@@ -63,58 +63,44 @@ public sealed class PairedEscapingTests
         Assert.Equal(expected + "\n", Convert(PT(text)));
     }
 
-    [Fact]
-    public void MD_ESC_03_PartnerInTheSameRunCountsOnlyWhenItIsInALaterDelimiterRun()
+    public static TheoryData<string, string> NeighbourRunCases => new()
     {
         // A run of identical delimiters is one delimiter run, which cannot pair with itself.
-        Assert.Equal("a***b\n", Convert(PT("a***b")));
-        Assert.Equal("a __ b\n", Convert(PT("a __ b")));
-    }
+        { PT("a***b"), "a***b\n" },
+        { PT("a __ b"), "a __ b\n" },
+        // A line of only underscores keeps one escape so that it is no thematic break.
+        { PT("_____"), "\\_____\n" },
+        { PT("_ _ _"), "\\_ _ _\n" },
+        { PT("__"), "__\n" },
+        // A partner in a later plain run after a hard break pairs with an earlier delimiter.
+        { P(R("a *b"), Break, R("c*d")), "a \\*b\\\nc*d\n" },
+        { P(R("a [b"), Break, R("c]")), "a \\[b\\\nc]\n" },
+        // No partner in the later runs leaves the delimiter unescaped.
+        { P(R("a *b"), Break, R("c d")), "a *b\\\nc d\n" },
+        // A later styled run supplies its emphasis delimiter but not an underscore.
+        { P(R("a *b"), Break, R("c", Bold)), "a \\*b\\\n**c**\n" },
+        { P(R("a ~b"), Break, R("c", Strike)), "a \\~b\\\n~~c~~\n" },
+        { P(R("a _b"), Break, R("c", Bold)), "a _b\\\n**c**\n" },
+        // A later styled run supplies a backtick and a bracket of its text.
+        { P(R("a `b"), Break, R("c`d", Bold)), "a \\`b\\\n**c\\`d**\n" },
+        { P(R("a [b"), Break, R("c]", Bold)), "a \\[b\\\n**c]**\n" },
+        // A styled run sees the closing bracket of the runs after it, which would turn "](u)" into a link that swallows the marker.
+        { P(R("[a", Bold), R(" b](u)")), "**\\[a** b](u)\n" },
+        // A literal delimiter next to a written marker of the same character is escaped.
+        { P(R("b", Bold), R("*x")), "**b**\\*x\n" },
+        { P(R("s", Strike), R("~x")), "~~s~~\\~x\n" },
+        { P(R("b", Bold), R(" *x")), "**b** *x\n" },
+        { P(R("b", Bold), R("_x")), "**b**_x\n" },
+    };
 
-    [Fact]
-    public void MD_ESC_03_LineOfOnlyUnderscoresKeepsOneEscapeSoThatItIsNoThematicBreak()
+    [Theory]
+    [MemberData(nameof(NeighbourRunCases))]
+    public void MD_ESC_03_PartnerSearchCoversTheLaterRunsAndTheWrittenMarkersOfTheParagraph(string body, string expected)
     {
-        Assert.Equal("\\_____\n", Convert(PT("_____")));
-        Assert.Equal("\\_ _ _\n", Convert(PT("_ _ _")));
-        Assert.Equal("__\n", Convert(PT("__")));
+        Assert.Equal(expected, Convert(body));
     }
 
     // ---- Later runs of the paragraph (delims_of) ----
-
-    [Fact]
-    public void MD_ESC_03_PartnerInALaterPlainRunAfterAHardBreakPairsWithAnEarlierDelimiter()
-    {
-        Assert.Equal("a \\*b\\\nc*d\n", Convert(P(R("a *b"), Break, R("c*d"))));
-        Assert.Equal("a \\[b\\\nc]\n", Convert(P(R("a [b"), Break, R("c]"))));
-    }
-
-    [Fact]
-    public void MD_ESC_03_NoPartnerInTheLaterRunsLeavesTheDelimiterUnescaped()
-    {
-        Assert.Equal("a *b\\\nc d\n", Convert(P(R("a *b"), Break, R("c d"))));
-    }
-
-    [Fact]
-    public void MD_ESC_03_LaterStyledRunSuppliesItsEmphasisDelimiterButNotAnUnderscore()
-    {
-        Assert.Equal("a \\*b\\\n**c**\n", Convert(P(R("a *b"), Break, R("c", Bold))));
-        Assert.Equal("a \\~b\\\n~~c~~\n", Convert(P(R("a ~b"), Break, R("c", Strike))));
-        Assert.Equal("a _b\\\n**c**\n", Convert(P(R("a _b"), Break, R("c", Bold))));
-    }
-
-    [Fact]
-    public void MD_ESC_03_LaterStyledRunSuppliesABacktickAndABracketOfItsText()
-    {
-        Assert.Equal("a \\`b\\\n**c\\`d**\n", Convert(P(R("a `b"), Break, R("c`d", Bold))));
-        Assert.Equal("a \\[b\\\n**c]**\n", Convert(P(R("a [b"), Break, R("c]", Bold))));
-    }
-
-    [Fact]
-    public void MD_ESC_03_StyledRunSeesTheClosingBracketOfTheRunsAfterIt()
-    {
-        // The bracket would turn the later text "](u)" into a link that swallows the emphasis marker.
-        Assert.Equal("**\\[a** b](u)\n", Convert(P(R("[a", Bold), R(" b](u)"))));
-    }
 
     [Fact]
     public void MD_ESC_03_LinkSuppliesOnlyABacktickToTheTextBeforeIt()
@@ -147,24 +133,24 @@ public sealed class PairedEscapingTests
 
     // ---- Written markup is a neighbour (MD-LNK-04) ----
 
-    [Fact]
-    public void MD_LNK_04_AnchorInsideTheTextCountsAsANonSpaceNeighbour()
+    public static TheoryData<string, string> AnchorNeighbourCases => new()
     {
-        Assert.Equal("a * b c*\n", Convert(PT("a * b c*")));
-        Assert.Equal(RefToLine("x") + "a \\*<a id=\"x\"></a> b c*\n", Convert(RefTo("x") + P(R("a *"), Bookmark("x"), R(" b c*"))));
-    }
+        // Without an anchor, a star between spaces is no opener.
+        { PT("a * b c*"), "a * b c*\n" },
+        // An anchor inside the text counts as a non-space neighbour.
+        { RefTo("x") + P(R("a *"), Bookmark("x"), R(" b c*")), RefToLine("x") + "a \\*<a id=\"x\"></a> b c*\n" },
+        // An anchor before a closing delimiter makes it a partner.
+        { RefTo("x") + P(R("a *b "), Bookmark("x"), R("*")), RefToLine("x") + "a \\*b <a id=\"x\"></a>*\n" },
+        // An anchor after the run makes the final delimiter an opener.
+        { RefTo("x") + P(R("a_"), Bookmark("x"), R("b_")), RefToLine("x") + "a\\_<a id=\"x\"></a>b_\n" },
+        { RefTo("x") + P(R("a_"), Bookmark("x")), RefToLine("x") + "a_<a id=\"x\"></a>\n" },
+    };
 
-    [Fact]
-    public void MD_LNK_04_AnchorBeforeAClosingDelimiterMakesItAPartner()
+    [Theory]
+    [MemberData(nameof(AnchorNeighbourCases))]
+    public void MD_LNK_04_AnchorIsANonSpaceNeighbourForTheDelimitersAroundIt(string body, string expected)
     {
-        Assert.Equal(RefToLine("x") + "a \\*b <a id=\"x\"></a>*\n", Convert(RefTo("x") + P(R("a *b "), Bookmark("x"), R("*"))));
-    }
-
-    [Fact]
-    public void MD_LNK_04_AnchorAfterTheRunMakesTheFinalDelimiterAnOpener()
-    {
-        Assert.Equal(RefToLine("x") + "a\\_<a id=\"x\"></a>b_\n", Convert(RefTo("x") + P(R("a_"), Bookmark("x"), R("b_"))));
-        Assert.Equal(RefToLine("x") + "a_<a id=\"x\"></a>\n", Convert(RefTo("x") + P(R("a_"), Bookmark("x"))));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
@@ -185,48 +171,30 @@ public sealed class PairedEscapingTests
 
     // ---- Table cell ----
 
-    [Fact]
-    public void MD_TBL_05_OpenerOfAnEarlierBlockEscapesTheClosersOfTheLaterBlocks()
+    public static TheoryData<string, string> CellCarryCases => new()
     {
-        Assert.Contains("| *a<br>b\\* |", Convert(TwoColumns(PT("*a"), PT("b*"))), StringComparison.Ordinal);
-        Assert.Contains("| a _b<br>c\\_ d |", Convert(TwoColumns(PT("a _b"), PT("c_ d"))), StringComparison.Ordinal);
-        Assert.Contains("| ~a<br>b\\~ |", Convert(TwoColumns(PT("~a"), PT("b~"))), StringComparison.Ordinal);
-    }
+        // The opener of an earlier block escapes the closers of the later blocks.
+        { TwoColumns(PT("*a"), PT("b*")), "| *a<br>b\\* |" },
+        { TwoColumns(PT("a _b"), PT("c_ d")), "| a _b<br>c\\_ d |" },
+        { TwoColumns(PT("~a"), PT("b~")), "| ~a<br>b\\~ |" },
+        // A final underscore before the next block does not pair with an underscore of that block.
+        { TwoColumns(PT("x_"), PT("y_ z")), "| x_<br>y\\_ z |" },
+        // Blocks without an opener are escaped only by their own partners.
+        { TwoColumns(PT("a"), PT("b*")), "| a<br>b* |" },
+        // An unescaped bracket of an earlier block escapes the closing brackets of the later blocks.
+        { TwoColumns(PT("[a"), PT("b](u)")), "| [a<br>b\\](u) |" },
+        { TwoColumns(PT("[a b](u)")), "| \\[a b](u) |" },
+        // The carry reaches across the cells of a table inside a cell.
+        { Table(2, Tr(Tc(Table(2, Tr(Cell("a _b"), Cell("c_ d")))), Cell("x")), Row("p", "q")), "a _b / c\\_ d" },
+        // The carry starts again in the next cell.
+        { Table(2, Tr(Cell("*a"), Cell("b*")), Row("p", "q")), "| *a | b* |" },
+    };
 
-    [Fact]
-    public void MD_TBL_05_FinalUnderscoreBeforeTheNextBlockDoesNotPairWithAnUnderscoreOfThatBlock()
+    [Theory]
+    [MemberData(nameof(CellCarryCases))]
+    public void MD_TBL_05_TableCellCarriesTheOpenersOfItsEarlierBlocks(string body, string expectedRow)
     {
-        Assert.Contains("| x_<br>y\\_ z |", Convert(TwoColumns(PT("x_"), PT("y_ z"))), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_05_BlocksWithoutAnOpenerAreEscapedOnlyByTheirOwnPartners()
-    {
-        Assert.Contains("| a<br>b* |", Convert(TwoColumns(PT("a"), PT("b*"))), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_05_UnescapedBracketOfAnEarlierBlockEscapesTheClosingBracketsOfTheLaterBlocks()
-    {
-        Assert.Contains("| [a<br>b\\](u) |", Convert(TwoColumns(PT("[a"), PT("b](u)"))), StringComparison.Ordinal);
-        Assert.Contains("| \\[a b](u) |", Convert(TwoColumns(PT("[a b](u)"))), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_05_CarryReachesAcrossTheCellsOfATableInsideACell()
-    {
-        string inner = Table(2, Tr(Cell("a _b"), Cell("c_ d")));
-        string markdown = Convert(Table(2, Tr(Tc(inner), Cell("x")), Row("p", "q")));
-
-        Assert.Contains("a _b / c\\_ d", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_05_CarryStartsAgainInTheNextCell()
-    {
-        string markdown = Convert(Table(2, Tr(Cell("*a"), Cell("b*")), Row("p", "q")));
-
-        Assert.Contains("| *a | b* |", markdown, StringComparison.Ordinal);
+        Assert.Contains(expectedRow, Convert(body), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -250,22 +218,25 @@ public sealed class PairedEscapingTests
 
     // ---- The additions to the escaping rules ----
 
-    [Fact]
-    public void MD_ESC_03_LiteralDelimiterNextToAWrittenMarkerOfTheSameCharacterIsEscaped()
+    public static TheoryData<string, string> LineStartCases => new()
     {
-        Assert.Equal("**b**\\*x\n", Convert(P(R("b", Bold), R("*x"))));
-        Assert.Equal("~~s~~\\~x\n", Convert(P(R("s", Strike), R("~x"))));
-        Assert.Equal("**b** *x\n", Convert(P(R("b", Bold), R(" *x"))));
-        Assert.Equal("**b**_x\n", Convert(P(R("b", Bold), R("_x"))));
-    }
+        // A pipe at the start of a line is escaped outside a table.
+        { PT("| a"), "\\| a\n" },
+        { P(R("a"), Break, R("| b")), "a\\\n\\| b\n" },
+        { PT("a | b"), "a | b\n" },
+        { PWith(Heading, R("| a")), "# | a\n" },
+        // Hashes at the end of a paragraph or before markup are not escaped.
+        { PT("Invoice #"), "Invoice #\n" },
+        { PWith(Heading, R("Invoice #"), R("x", Bold)), "# Invoice #**x**\n" },
+        // A delimiter row at the start of a paragraph has no header row before it.
+        { PT("---|---"), "---|---\n" },
+    };
 
-    [Fact]
-    public void MD_ESC_04_PipeAtTheStartOfALineIsEscapedOutsideATable()
+    [Theory]
+    [MemberData(nameof(LineStartCases))]
+    public void MD_ESC_04_PipesHashesAndDelimiterRowsAreEscapedOnlyWhereTheyWouldParse(string body, string expected)
     {
-        Assert.Equal("\\| a\n", Convert(PT("| a")));
-        Assert.Equal("a\\\n\\| b\n", Convert(P(R("a"), Break, R("| b"))));
-        Assert.Equal("a | b\n", Convert(PT("a | b")));
-        Assert.Equal("# | a\n", Convert(PWith(Heading, R("| a"))));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Theory]
@@ -280,13 +251,6 @@ public sealed class PairedEscapingTests
         Assert.Equal(expected + "\n", Convert(PWith(Heading, R(text))));
     }
 
-    [Fact]
-    public void MD_ESC_04_HashesAtTheEndOfAParagraphOrBeforeMarkupAreNotEscaped()
-    {
-        Assert.Equal("Invoice #\n", Convert(PT("Invoice #")));
-        Assert.Equal("# Invoice #**x**\n", Convert(PWith(Heading, R("Invoice #"), R("x", Bold))));
-    }
-
     [Theory]
     [InlineData("---|---", "\\---|---")]
     [InlineData(":--|--:", "\\:--|--:")]
@@ -299,12 +263,6 @@ public sealed class PairedEscapingTests
     public void MD_ESC_04_DelimiterRowAfterAHardBreakDoesNotMakeATable(string line, string expected)
     {
         Assert.Equal("a | b\\\n" + expected + "\n", Convert(P(R("a | b"), Break, R(line))));
-    }
-
-    [Fact]
-    public void MD_ESC_04_DelimiterRowAtTheStartOfAParagraphHasNoHeaderRowBeforeIt()
-    {
-        Assert.Equal("---|---\n", Convert(PT("---|---")));
     }
 
     [Fact]
