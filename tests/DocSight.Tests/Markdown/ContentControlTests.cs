@@ -11,128 +11,90 @@ public sealed class ContentControlTests
 
     private static string Checkbox(string state, string glyph) => Sdt(CheckboxProperties(state), R(glyph));
 
+    // Declares a check mark and a cross of Segoe UI Symbol as the checked and the unchecked symbols.
+    private static string DeclaredStates(string state) =>
+        $"<w14:checkbox><w14:checked w14:val=\"{state}\"/><w14:checkedState w14:val=\"2713\" w14:font=\"Segoe UI Symbol\"/><w14:uncheckedState w14:val=\"2717\" w14:font=\"Segoe UI Symbol\"/></w14:checkbox>";
+
     private static string LegacyCheckbox(string properties) =>
         "<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:name w:val=\"Check1\"/><w:enabled/><w:checkBox>" + properties + "</w:checkBox></w:ffData></w:fldChar></w:r>"
         + FldInstr(" FORMCHECKBOX ") + FldSeparate + FldEnd;
 
-    [Fact]
-    public void MD_SPC_02_ContentControlIsTransparentAtInlineLevel()
+    public static TheoryData<string, string> TransparentCases => new()
     {
-        Assert.Equal("a middle z\n", Convert(P(R("a "), Sdt("<w:alias w:val=\"x\"/><w:tag w:val=\"t\"/>", R("middle")), R(" z"))));
-    }
+        // At inline level.
+        { P(R("a "), Sdt("<w:alias w:val=\"x\"/><w:tag w:val=\"t\"/>", R("middle")), R(" z")), "a middle z\n" },
+        // At block level.
+        { Sdt("<w:alias w:val=\"x\"/>", PT("one") + PT("two")), "one\n\ntwo\n" },
+        // At cell level.
+        { "<w:tbl><w:tr>" + Sdt(string.Empty, "<w:tc>" + PT("cell") + "</w:tc>") + "</w:tr></w:tbl>", "cell\n" },
+        // A row-level content control keeps its rows.
+        { "<w:tbl>" + Sdt(string.Empty, "<w:tr><w:tc>" + PT("row one") + "</w:tc></w:tr><w:tr><w:tc>" + PT("row two") + "</w:tc></w:tr>") + "</w:tbl>", "| row one |\n| --- |\n| row two |\n" },
+    };
 
-    [Fact]
-    public void MD_SPC_02_ContentControlIsTransparentAtBlockLevel()
+    [Theory]
+    [MemberData(nameof(TransparentCases))]
+    public void MD_SPC_02_ContentControlIsTransparent(string body, string expected)
     {
-        Assert.Equal("one\n\ntwo\n", Convert(Sdt("<w:alias w:val=\"x\"/>", PT("one") + PT("two"))));
-    }
-
-    [Fact]
-    public void MD_SPC_02_ContentControlIsTransparentAtCellLevel()
-    {
-        string table = "<w:tbl><w:tr>" + Sdt(string.Empty, "<w:tc>" + PT("cell") + "</w:tc>") + "</w:tr></w:tbl>";
-
-        Assert.Equal("cell\n", Convert(table));
-    }
-
-    [Fact]
-    public void MD_SPC_02_RowLevelContentControlKeepsItsRows()
-    {
-        string table = "<w:tbl>" + Sdt(string.Empty, "<w:tr><w:tc>" + PT("row one") + "</w:tc></w:tr><w:tr><w:tc>" + PT("row two") + "</w:tc></w:tr>") + "</w:tbl>";
-
-        Assert.Equal("| row one |\n| --- |\n| row two |\n", Convert(table));
+        Assert.Equal(expected, Convert(body));
     }
 
     private const string Open = "<!-- placeholder -->";
     private const string Close = "<!-- /placeholder -->";
-
-    [Fact]
-    public void MD_SPC_02_InlinePlaceholderControlIsMarkedAroundItsText()
-    {
-        string body = P(R("Name: "), Sdt("<w:showingPlcHdr/>", R("Click here to enter text."))) + PT("next");
-
-        Assert.Equal($"Name: {Open}Click here to enter text.{Close}\n\nnext\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_02_BlockPlaceholderControlMarksEachOfItsParagraphs()
-    {
-        string markdown = Convert(Sdt("<w:showingPlcHdr/>", PT("Choose an item.") + PT("Or this one.")) + PT("after"));
-
-        Assert.Equal($"{Open}\nChoose an item.{Close}\n\n{Open}\nOr this one.{Close}\n\nafter\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_BlockPlaceholderControlSkipsParagraphsWithoutVisibleText()
-    {
-        string markdown = Convert(Sdt("<w:showingPlcHdr/>", PT("Choose.") + PT("   ") + PT("Again.")));
-
-        Assert.Equal($"{Open}\nChoose.{Close}\n\n{Open}\nAgain.{Close}\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_PlaceholderInATableThatHasOneCellIsAParagraphWithTheOwnLineMarker()
-    {
-        string table = "<w:tbl><w:tr>" + Sdt("<w:showingPlcHdr/>", "<w:tc>" + PT("Pick a date.") + "</w:tc>") + "</w:tr></w:tbl>";
-
-        Assert.Equal($"{Open}\nPick a date.{Close}\n", Convert(table));
-    }
-
-    [Fact]
-    public void MD_SPC_02_PlaceholderInATableCellKeepsTheRowSyntax()
-    {
-        string table = "<w:tbl><w:tr><w:tc>" + PT("Field") + "</w:tc><w:tc>" + P(Sdt("<w:showingPlcHdr/>", R("Pick a date."))) + "</w:tc></w:tr><w:tr><w:tc>" + PT("a") + "</w:tc><w:tc>" + PT("b") + "</w:tc></w:tr></w:tbl>";
-
-        Assert.Equal($"| Field | {Open}Pick a date.{Close} |\n| --- | --- |\n| a | b |\n", Convert(table));
-    }
-
-    [Fact]
-    public void MD_SPC_02_PlaceholderMarkersStayOutsideTheEmphasisOfItsRuns()
-    {
-        string markdown = Convert(P(R("a "), Sdt("<w:showingPlcHdr/>", R("hint", "<w:b/>")), R(" b")));
-
-        Assert.Equal($"a {Open}**hint**{Close} b\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_PlaceholderWithMixedFormattingKeepsEveryRunInsideOnePair()
-    {
-        string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("Click ", "<w:i/>") + R("here", "<w:b/>") + R(" now"))));
-
-        Assert.Equal($"{Open}\n*Click* **here** now{Close}\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_PlaceholderEmphasisThatEndsInPunctuationIsRepairedLikeOtherText()
-    {
-        string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("(hint)", "<w:b/>")), R("text")));
-
-        Assert.Equal($"{Open}\n**(hint**){Close}text\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_PlaceholderPairDoesNotSpanATextBox()
-    {
-        string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("before ") + StoryHarness.Box(PT("inside")) + R(" after"))));
-
-        Assert.Equal($"{Open}\nbefore {Close}\n\n{Open}\ninside{Close}\n\n{Open}\nafter{Close}\n", markdown);
-    }
-
     private const string Break = "<w:r><w:br/></w:r>";
-    private static readonly string s_placeholderProperties = "<w:showingPlcHdr/>";
+    private const string PlaceholderProperties = "<w:showingPlcHdr/>";
 
-    [Fact]
-    public void MD_SPC_02_PlaceholderThatStartsAParagraphGetsItsStartMarkerOnALineOfItsOwn()
+    public static TheoryData<string, string> PlaceholderCases => new()
     {
-        string markdown = Convert(P(Sdt(s_placeholderProperties, R("Insert Project/Site Name"))));
+        // An inline placeholder control is marked around its text.
+        { P(R("Name: "), Sdt(PlaceholderProperties, R("Click here to enter text."))) + PT("next"), $"Name: {Open}Click here to enter text.{Close}\n\nnext\n" },
+        // A block placeholder control marks each of its paragraphs.
+        { Sdt(PlaceholderProperties, PT("Choose an item.") + PT("Or this one.")) + PT("after"), $"{Open}\nChoose an item.{Close}\n\n{Open}\nOr this one.{Close}\n\nafter\n" },
+        // A block placeholder control skips paragraphs without visible text.
+        { Sdt(PlaceholderProperties, PT("Choose.") + PT("   ") + PT("Again.")), $"{Open}\nChoose.{Close}\n\n{Open}\nAgain.{Close}\n" },
+        // A placeholder in a table that has one cell is a paragraph with the own-line marker.
+        { "<w:tbl><w:tr>" + Sdt(PlaceholderProperties, "<w:tc>" + PT("Pick a date.") + "</w:tc>") + "</w:tr></w:tbl>", $"{Open}\nPick a date.{Close}\n" },
+        // A placeholder in a table cell keeps the row syntax.
+        {
+            "<w:tbl><w:tr><w:tc>" + PT("Field") + "</w:tc><w:tc>" + P(Sdt(PlaceholderProperties, R("Pick a date."))) + "</w:tc></w:tr><w:tr><w:tc>" + PT("a") + "</w:tc><w:tc>" + PT("b") + "</w:tc></w:tr></w:tbl>",
+            $"| Field | {Open}Pick a date.{Close} |\n| --- | --- |\n| a | b |\n"
+        },
+        // The placeholder markers stay outside the emphasis of its runs.
+        { P(R("a "), Sdt(PlaceholderProperties, R("hint", "<w:b/>")), R(" b")), $"a {Open}**hint**{Close} b\n" },
+        // A placeholder with mixed formatting keeps every run inside one pair.
+        { P(Sdt(PlaceholderProperties, R("Click ", "<w:i/>") + R("here", "<w:b/>") + R(" now"))), $"{Open}\n*Click* **here** now{Close}\n" },
+        // Placeholder emphasis that ends in punctuation is repaired like other text.
+        { P(Sdt(PlaceholderProperties, R("(hint)", "<w:b/>")), R("text")), $"{Open}\n**(hint**){Close}text\n" },
+        // A placeholder pair does not span a text box.
+        { P(Sdt(PlaceholderProperties, R("before ") + StoryHarness.Box(PT("inside")) + R(" after"))), $"{Open}\nbefore {Close}\n\n{Open}\ninside{Close}\n\n{Open}\nafter{Close}\n" },
+        // A placeholder that starts a paragraph gets its start marker on a line of its own.
+        { P(Sdt(PlaceholderProperties, R("Insert Project/Site Name"))), $"{Open}\nInsert Project/Site Name{Close}\n" },
+        // A placeholder after a hard break goes before the break, so the break stays a hard break.
+        { P(R("Name"), Break, Sdt(PlaceholderProperties, R("Enter name"))), $"Name{Open}\\\nEnter name{Close}\n" },
+        // A placeholder after a hard break and white space goes before the break.
+        { P(R("Name"), Break, R(" "), Sdt(PlaceholderProperties, R("Enter name"))), $"Name{Open}\\\nEnter name{Close}\n" },
+        // A placeholder in the middle of a line stays inline.
+        { P(R("Name: "), Sdt(PlaceholderProperties, R("Enter"))), $"Name: {Open}Enter{Close}\n" },
+        // A placeholder after white space that starts a paragraph gets its start marker on a line of its own.
+        { P(R("  "), Sdt(PlaceholderProperties, R("Enter"))), $"{Open}\nEnter{Close}\n" },
+        // A bold placeholder at the start of a line keeps its emphasis on the text line.
+        { P(Sdt(PlaceholderProperties, R("Bold hint", "<w:b/>"))), $"{Open}\n**Bold hint**{Close}\n" },
+        // A backslash escape on the text line of a placeholder is kept: the marker does not change the escaping of the text.
+        { P(Sdt(PlaceholderProperties, R("1. Name"))), $"{Open}\n1\\. Name{Close}\n" },
+        // A placeholder without visible text gets no marker.
+        { P(R("a")) + P(Sdt(PlaceholderProperties, R("  "))) + P(Sdt(PlaceholderProperties, string.Empty)), "a\n" },
+    };
 
-        Assert.Equal($"{Open}\nInsert Project/Site Name{Close}\n", markdown);
+    [Theory]
+    [MemberData(nameof(PlaceholderCases))]
+    public void MD_SPC_02_PlaceholderControlIsMarkedAroundItsVisibleText(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
     public void MD_SPC_02_PlaceholderThatStartsAListItemKeepsItsLineInsideTheItem()
     {
-        string item = PWith(NumberingXml.NumPr(2, 0), Sdt(s_placeholderProperties, R("Pick one")));
+        string item = PWith(NumberingXml.NumPr(2, 0), Sdt(PlaceholderProperties, R("Pick one")));
 
         string markdown = Md.Convert(item + PWith(NumberingXml.NumPr(2, 0), R("next")), numbering: NumberingXml.BulletAndDecimal());
 
@@ -142,7 +104,7 @@ public sealed class ContentControlTests
     [Fact]
     public void MD_SPC_02_PlaceholderThatStartsABulletItemIsIndentedByTheMarkerWidth()
     {
-        string item = PWith(NumberingXml.NumPr(1, 0), Sdt(s_placeholderProperties, R("Pick one")));
+        string item = PWith(NumberingXml.NumPr(1, 0), Sdt(PlaceholderProperties, R("Pick one")));
 
         Assert.Equal($"- {Open}\n  Pick one{Close}\n", Md.Convert(item, numbering: NumberingXml.BulletAndDecimal()));
     }
@@ -150,69 +112,19 @@ public sealed class ContentControlTests
     [Fact]
     public void MD_SPC_02_PlaceholderThatStartsAQuoteLineGetsTheQuotePrefixOnBothLines()
     {
-        string markdown = Md.Convert(PWith(QuoteTests.UseQuote, Sdt(s_placeholderProperties, R("Quoted hint"))), QuoteTests.s_styles);
+        string markdown = Md.Convert(PWith(QuoteTests.UseQuote, Sdt(PlaceholderProperties, R("Quoted hint"))), QuoteTests.s_styles);
 
         Assert.Equal($"> {Open}\n> Quoted hint{Close}\n", markdown);
     }
 
     [Fact]
-    public void MD_SPC_02_PlaceholderAfterAHardBreakGoesBeforeTheBreakSoTheBreakStaysAHardBreak()
-    {
-        string markdown = Convert(P(R("Name"), Break, Sdt(s_placeholderProperties, R("Enter name"))));
-
-        Assert.Equal($"Name{Open}\\\nEnter name{Close}\n", markdown);
-    }
-
-    [Fact]
     public void MD_SPC_02_PlaceholderAfterAHardBreakInAListItemAndInAQuoteGoesBeforeTheBreak()
     {
-        string item = PWith(NumberingXml.NumPr(1, 0), R("a"), Break, Sdt(s_placeholderProperties, R("b")));
-        string quote = PWith(QuoteTests.UseQuote, R("a"), Break, Sdt(s_placeholderProperties, R("b")));
+        string item = PWith(NumberingXml.NumPr(1, 0), R("a"), Break, Sdt(PlaceholderProperties, R("b")));
+        string quote = PWith(QuoteTests.UseQuote, R("a"), Break, Sdt(PlaceholderProperties, R("b")));
 
         Assert.Equal($"- a{Open}\\\n  b{Close}\n", Md.Convert(item, numbering: NumberingXml.BulletAndDecimal()));
         Assert.Equal($"> a{Open}\\\n> b{Close}\n", Md.Convert(quote, QuoteTests.s_styles));
-    }
-
-    [Fact]
-    public void MD_SPC_02_PlaceholderAfterAHardBreakAndWhiteSpaceGoesBeforeTheBreak()
-    {
-        string markdown = Convert(P(R("Name"), Break, R(" "), Sdt(s_placeholderProperties, R("Enter name"))));
-
-        Assert.Equal($"Name{Open}\\\nEnter name{Close}\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_PlaceholderInTheMiddleOfALineStaysInline()
-    {
-        Assert.Equal($"Name: {Open}Enter{Close}\n", Convert(P(R("Name: "), Sdt(s_placeholderProperties, R("Enter")))));
-    }
-
-    [Fact]
-    public void MD_SPC_02_PlaceholderAfterWhiteSpaceThatStartsAParagraphGetsItsStartMarkerOnALineOfItsOwn()
-    {
-        Assert.Equal($"{Open}\nEnter{Close}\n", Convert(P(R("  "), Sdt(s_placeholderProperties, R("Enter")))));
-    }
-
-    [Fact]
-    public void MD_SPC_02_BoldPlaceholderAtTheStartOfALineKeepsItsEmphasisOnTheTextLine()
-    {
-        string markdown = Convert(P(Sdt(s_placeholderProperties, R("Bold hint", "<w:b/>"))));
-
-        Assert.Equal($"{Open}\n**Bold hint**{Close}\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_BackslashEscapeOnTheTextLineOfAPlaceholderIsKept()
-    {
-        Assert.Equal($"{Open}\n1\\. Name{Close}\n", Convert(P(Sdt(s_placeholderProperties, R("1. Name")))));
-    }
-
-    [Fact]
-    public void MD_SPC_02_MarkerAtTheStartOfALineDoesNotChangeTheEscapingOfTheText()
-    {
-        string markdown = Convert(P(Sdt("<w:showingPlcHdr/>", R("1. Name"))));
-
-        Assert.Equal($"{Open}\n1\\. Name{Close}\n", markdown);
     }
 
     [Fact]
@@ -221,12 +133,6 @@ public sealed class ContentControlTests
         string markdown = Convert(PWith(CodeTests.UseCode, Sdt("<w:showingPlcHdr/>", R("code hint"))), CodeTests.s_styles);
 
         Assert.Equal("```\ncode hint\n```\n", markdown);
-    }
-
-    [Fact]
-    public void MD_SPC_02_PlaceholderWithoutVisibleTextGetsNoMarker()
-    {
-        Assert.Equal("a\n", Convert(P(R("a")) + P(Sdt("<w:showingPlcHdr/>", R("  "))) + P(Sdt("<w:showingPlcHdr/>", string.Empty))));
     }
 
     [Fact]
@@ -266,40 +172,40 @@ public sealed class ContentControlTests
         Assert.Equal(expected + "\n", markdown);
     }
 
-    [Fact]
-    public void MD_SPC_03_CheckedStateWithUncheckedGlyphWritesUnchecked()
+    public static TheoryData<string, string> CheckboxStateCases => new()
     {
-        Assert.Equal("[ ] Charity\n", Convert(P(Checkbox("1", "☐"), R(" Charity"))));
-    }
+        // A checked state with an unchecked glyph writes unchecked.
+        { P(Checkbox("1", "☐"), R(" Charity")), "[ ] Charity\n" },
+        // An unchecked state with a checked glyph writes checked.
+        { P(Checkbox("0", "☒"), R(" Charity")), "[x] Charity\n" },
+        // A checkbox with block-level content follows its glyph and writes its state in the first paragraph.
+        { Sdt(CheckboxProperties("1"), P(R("☐"))), "[ ]\n" },
+        { Sdt(CheckboxProperties("1"), P(R("☒"))), "[x]\n" },
+        // The declared state symbols decide the state.
+        { P(Sdt(DeclaredStates("0"), R("✓")), R(" Yes")), "[x] Yes\n" },
+        { P(Sdt(DeclaredStates("1"), R("✗")), R(" No")), "[ ] No\n" },
+        // The glyph of a symbol element decides the state.
+        {
+            P(Sdt("<w14:checkbox><w14:checked w14:val=\"0\"/><w14:checkedState w14:val=\"2611\" w14:font=\"Wingdings\"/></w14:checkbox>", "<w:r><w:sym w:font=\"Wingdings\" w:char=\"F0FE\"/></w:r>"), R(" Yes")),
+            "[x] Yes\n"
+        },
+        // A checkbox without declared states uses the default symbols.
+        { P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☐")), R(" Opt")), "[ ] Opt\n" },
+        // A legacy checkbox ignores glyph text.
+        { P(LegacyCheckbox("<w:checked/>"), R("☐ Pick")), "[x] ☐ Pick\n" },
+        // A checkbox without a checked element is unchecked.
+        { P(Sdt("<w14:checkbox/>", R("☐")), R("Option")), "[ ] Option\n" },
+        // A checkbox followed by text without a space gets one.
+        { P(Checkbox("1", "☒"), R("Done")), "[x] Done\n" },
+        // A checkbox alone in a paragraph has no trailing space.
+        { P(Checkbox("1", "☒")), "[x]\n" },
+    };
 
-    [Fact]
-    public void MD_SPC_03_UncheckedStateWithCheckedGlyphWritesChecked()
+    [Theory]
+    [MemberData(nameof(CheckboxStateCases))]
+    public void MD_SPC_03_CheckboxWritesTheStateThatItsGlyphOrCheckedElementShows(string body, string expected)
     {
-        Assert.Equal("[x] Charity\n", Convert(P(Checkbox("0", "☒"), R(" Charity"))));
-    }
-
-    [Fact]
-    public void MD_SPC_03_CheckboxWithBlockLevelContentFollowsItsGlyph()
-    {
-        Assert.Equal("[ ]\n", Convert(Sdt(CheckboxProperties("1"), P(R("☐")))));
-    }
-
-    [Fact]
-    public void MD_SPC_03_DeclaredStateSymbolsDecideTheState()
-    {
-        string properties = "<w14:checkbox><w14:checked w14:val=\"0\"/><w14:checkedState w14:val=\"2713\" w14:font=\"Segoe UI Symbol\"/><w14:uncheckedState w14:val=\"2717\" w14:font=\"Segoe UI Symbol\"/></w14:checkbox>";
-
-        Assert.Equal("[x] Yes\n", Convert(P(Sdt(properties, R("✓")), R(" Yes"))));
-        Assert.Equal("[ ] No\n", Convert(P(Sdt(properties.Replace("w14:val=\"0\"", "w14:val=\"1\"", StringComparison.Ordinal), R("✗")), R(" No"))));
-    }
-
-    [Fact]
-    public void MD_SPC_03_GlyphOfASymbolElementDecidesTheState()
-    {
-        string properties = "<w14:checkbox><w14:checked w14:val=\"0\"/><w14:checkedState w14:val=\"2611\" w14:font=\"Wingdings\"/></w14:checkbox>";
-        string symbol = "<w:r><w:sym w:font=\"Wingdings\" w:char=\"F0FE\"/></w:r>";
-
-        Assert.Equal("[x] Yes\n", Convert(P(Sdt(properties, symbol), R(" Yes"))));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Theory]
@@ -319,46 +225,6 @@ public sealed class ContentControlTests
     public void MD_SPC_03_CheckboxWithoutContentKeepsTheCheckedElement(string state, string expected)
     {
         Assert.Equal(expected + " Opt\n", Convert(P(Sdt(CheckboxProperties(state), string.Empty), R(" Opt"))));
-    }
-
-    [Fact]
-    public void MD_SPC_03_CheckboxWithoutDeclaredStatesUsesTheDefaultSymbols()
-    {
-        Assert.Equal("[ ] Opt\n", Convert(P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☐")), R(" Opt"))));
-    }
-
-    [Fact]
-    public void MD_SPC_03_LegacyCheckboxIgnoresGlyphText()
-    {
-        Assert.Equal("[x] ☐ Pick\n", Convert(P(LegacyCheckbox("<w:checked/>"), R("☐ Pick"))));
-    }
-
-    [Fact]
-    public void MD_SPC_03_CheckboxWithoutCheckedElementIsUnchecked()
-    {
-        string body = P(Sdt("<w14:checkbox/>", R("☐")), R("Option"));
-
-        Assert.Equal("[ ] Option\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_03_CheckboxFollowedByTextWithoutASpaceGetsOne()
-    {
-        Assert.Equal("[x] Done\n", Convert(P(Checkbox("1", "☒"), R("Done"))));
-    }
-
-    [Fact]
-    public void MD_SPC_03_CheckboxAloneInAParagraphHasNoTrailingSpace()
-    {
-        Assert.Equal("[x]\n", Convert(P(Checkbox("1", "☒"))));
-    }
-
-    [Fact]
-    public void MD_SPC_03_CheckboxWithBlockLevelContentWritesItsStateInTheFirstParagraph()
-    {
-        string body = Sdt(CheckboxProperties("1"), P(R("☒")));
-
-        Assert.Equal("[x]\n", Convert(body));
     }
 
     [Fact]
@@ -388,29 +254,25 @@ public sealed class ContentControlTests
         Assert.Contains(sidecar, static line => line.Contains("added-text", StringComparison.Ordinal) && line.Contains("[x]", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void MD_SPC_06_SmartTagAndCustomXmlAreTransparent()
+    public static TheoryData<string, string> TransparentWrapperCases => new()
     {
-        string body = P(R("a "), "<w:smartTag w:uri=\"u\" w:element=\"place\">" + R("b ") + "</w:smartTag>", "<w:customXml w:uri=\"u\" w:element=\"x\">" + R("c") + "</w:customXml>")
-            + "<w:customXml w:uri=\"u\" w:element=\"block\">" + PT("block text") + "</w:customXml>";
+        // Smart tags and custom XML are transparent.
+        {
+            P(R("a "), "<w:smartTag w:uri=\"u\" w:element=\"place\">" + R("b ") + "</w:smartTag>", "<w:customXml w:uri=\"u\" w:element=\"x\">" + R("c") + "</w:customXml>")
+                + "<w:customXml w:uri=\"u\" w:element=\"block\">" + PT("block text") + "</w:customXml>",
+            "a b c\n\nblock text\n"
+        },
+        // Bidirectional wrappers are transparent.
+        { P("<w:bdo w:val=\"rtl\">" + R("x") + "</w:bdo>", "<w:dir w:val=\"ltr\">" + R("y") + "</w:dir>"), "xy\n" },
+        // Ruby keeps the base text and drops the guide text.
+        { P(R("a"), "<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val=\"center\"/></w:rubyPr><w:rt>" + R("kan") + "</w:rt><w:rubyBase>" + R("漢") + "</w:rubyBase></w:ruby></w:r>", R("b")), "a漢b\n" },
+    };
 
-        Assert.Equal("a b c\n\nblock text\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_06_BidirectionalWrappersAreTransparent()
+    [Theory]
+    [MemberData(nameof(TransparentWrapperCases))]
+    public void MD_SPC_06_WrapperElementsAreTransparent(string body, string expected)
     {
-        string body = P("<w:bdo w:val=\"rtl\">" + R("x") + "</w:bdo>", "<w:dir w:val=\"ltr\">" + R("y") + "</w:dir>");
-
-        Assert.Equal("xy\n", Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_06_RubyKeepsTheBaseTextAndDropsTheGuideText()
-    {
-        string ruby = "<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val=\"center\"/></w:rubyPr><w:rt>" + R("kan") + "</w:rt><w:rubyBase>" + R("漢") + "</w:rubyBase></w:ruby></w:r>";
-
-        Assert.Equal("a漢b\n", Convert(P(R("a"), ruby, R("b"))));
+        Assert.Equal(expected, Convert(body));
     }
 
     [Fact]
