@@ -39,17 +39,13 @@ jobs:
       - name: Test
         run: dotnet test --solution XLSight.slnx --no-build -c Release --max-parallel-test-modules 1
 
-      - name: Check that the tag matches the package version
+      - name: Check that the DocSight tag matches the package version
+        if: startsWith(github.ref_name, 'docsight-v')
         run: |
-          tag="${GITHUB_REF_NAME}"
-          case "$tag" in
-            docsight-v*) version="${tag#docsight-v}"; project=src/DocSight/DocSight.csproj ;;
-            v*)          version="${tag#v}";          project=src/XLSight/XLSight.csproj ;;
-            *) echo "::error::Unexpected tag '$tag'"; exit 1 ;;
-          esac
-          actual="$(dotnet msbuild "$project" -getProperty:Version | tr -d '[:space:]')"
+          version="${GITHUB_REF_NAME#docsight-v}"
+          actual="$(dotnet msbuild src/DocSight/DocSight.csproj -getProperty:Version | tr -d '[:space:]')"
           if [ "$actual" != "$version" ]; then
-            echo "::error::Tag '$tag' says version '$version', but $project has Version '$actual'."
+            echo "::error::Tag '$GITHUB_REF_NAME' says version '$version', but src/DocSight/DocSight.csproj has Version '$actual'."
             exit 1
           fi
 
@@ -64,6 +60,36 @@ jobs:
       - name: Pack DocSight
         if: startsWith(github.ref_name, 'docsight-v')
         run: dotnet pack src/DocSight/DocSight.csproj --no-build -c Release -o ./nupkg
+
+      - name: Summarize what the push publishes
+        run: |
+          summary="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+          printf '| Package | Version | Result |\n|---|---|---|\n' >> "$summary"
+          new=0
+          for file in ./nupkg/*.nupkg; do
+            name="$(basename "$file" .nupkg)"
+            id="$(echo "$name" | sed -E 's/^(.*)\.([0-9]+\.[0-9]+\.[0-9]+.*)$/\1/')"
+            version="${name#"$id".}"
+            lower="$(echo "$id" | tr '[:upper:]' '[:lower:]')"
+            status="$(curl -s -o /tmp/index.json -w '%{http_code}' "https://api.nuget.org/v3-flatcontainer/$lower/index.json")"
+            if [ "$status" = "404" ]; then
+              published=0
+            elif [ "$status" = "200" ]; then
+              if grep -q "\"$version\"" /tmp/index.json; then published=1; else published=0; fi
+            else
+              echo "::error::nuget.org answered HTTP $status for $id."
+              exit 1
+            fi
+            if [ "$published" = "1" ]; then
+              echo "| $id | $version | already on nuget.org, skipped |" >> "$summary"
+            else
+              echo "| $id | $version | published |" >> "$summary"
+              new=$((new + 1))
+            fi
+          done
+          if [ "$new" = "0" ]; then
+            echo "::warning::Nothing to publish: every package version in this release is already on nuget.org. Bump a version in a csproj file before you tag."
+          fi
 
       - name: NuGet login (OIDC)
         id: login
