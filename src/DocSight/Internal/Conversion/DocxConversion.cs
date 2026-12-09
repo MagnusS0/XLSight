@@ -43,7 +43,6 @@ internal sealed class DocxConversion : IDisposable
     private readonly bool[] _probeDamaged = new bool[2];
 
     // A recorder is attached. A notes part that has no note that shows something is still read then, to report the text that DocSight drops.
-    private readonly bool _reports;
     private readonly DeviationRecorder? _deviations;
 
     // The part that the conversion reads now: the main part, or a notes part. It is null between phases.
@@ -68,7 +67,7 @@ internal sealed class DocxConversion : IDisposable
         _relationships = relationships;
         _limits = package.Limits;
         _notes = new NoteTable(_limits.MaxNotes);
-        _reports = options.Deviations is not null;
+
         _deviations = options.Deviations;
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver) { Tally = options.Deviations?.Tally };
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
@@ -77,19 +76,10 @@ internal sealed class DocxConversion : IDisposable
         _body = new BodyReader(styles, new ListNumbering(numbering, styles, trackAnydoc: options.Deviations is not null), _writer, _buffer, _cleaner, _limits, options.Deviations, _notes, _drawingParts);
         DroppedRelationships = relationships.DroppedCount;
         DroppedStyles = styles.DroppedCount;
-        if (options.Deviations is { } recorder)
-        {
-            // A link through a dropped relationship is its text, an image is its alt text, and a paragraph with a dropped style has no style (MD-LIM-01).
-            if (DroppedRelationships > 0)
-            {
-                recorder.Structure("MD-LIM-01", "relationships", DroppedRelationships);
-            }
 
-            if (DroppedStyles > 0)
-            {
-                recorder.Structure("MD-LIM-01", "styles", DroppedStyles);
-            }
-        }
+        // A link through a dropped relationship is its text, an image is its alt text, and a paragraph with a dropped style has no style (MD-LIM-01).
+        ReportLimit("MD-LIM-01", "relationships", DroppedRelationships);
+        ReportLimit("MD-LIM-01", "styles", DroppedStyles);
     }
 
     /// <summary>Gets the number of relationships that the table cap dropped (MD-LIM-01).</summary>
@@ -104,21 +94,11 @@ internal sealed class DocxConversion : IDisposable
     /// <summary>Gets the number of bookmark names that the full link target table refused so far (MD-LIM-01).</summary>
     internal int DroppedLinkTargets => _body.DroppedLinkTargets;
 
-    // A bookmark name that the table refused gets no anchor, and a link to it stays a link.
-    private void ReportDroppedLinkTargets()
+    private void ReportLimit(string rule, string feature, int count)
     {
-        if (_deviations is not null && DroppedLinkTargets > 0)
+        if (count > 0)
         {
-            _deviations.Structure("MD-LIM-01", "link_targets", DroppedLinkTargets);
-        }
-    }
-
-    // A drawing that the budget cut short writes less than anydoc.
-    private void ReportDroppedDrawings()
-    {
-        if (_deviations is not null && DroppedDrawings > 0)
-        {
-            _deviations.Structure("MD-LIM-08", "drawing_parts", DroppedDrawings);
+            _deviations?.Structure(rule, feature, count);
         }
     }
 
@@ -245,7 +225,7 @@ internal sealed class DocxConversion : IDisposable
             _phase++;
             bool endnotes = _phase == ConversionPhase.Endnotes;
             bool needed = _notes.HasKind(endnotes) || ProbeStopped(endnotes);
-            if (!needed && (!_reports || _probeDamaged[endnotes ? 1 : 0]))
+            if (!needed && (_deviations is null || _probeDamaged[endnotes ? 1 : 0]))
             {
                 continue;
             }
@@ -319,8 +299,9 @@ internal sealed class DocxConversion : IDisposable
                 {
                     _writer.EndStyledRun();
                     _writer.ReportListShape();
-                    ReportDroppedLinkTargets();
-                    ReportDroppedDrawings();
+                    // A bookmark name that the table refused gets no anchor, and a link to it stays a link. A drawing that the budget cut short writes less than anydoc.
+                    ReportLimit("MD-LIM-01", "link_targets", DroppedLinkTargets);
+                    ReportLimit("MD-LIM-08", "drawing_parts", DroppedDrawings);
                     _gate.Finish();
                     return _status = _gate.Truncated ? ConversionStatus.Truncated : ConversionStatus.Completed;
                 }

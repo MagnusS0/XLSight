@@ -12,10 +12,10 @@ internal struct StoryFrame
     /// <summary>The element depth of the element that starts the story.</summary>
     public int Depth;
 
-    /// <summary>Whether the story is shown.</summary>
-    public StoryState State;
+    /// <summary>The anchor of the story is not shown, so the story is read and none of its text is written.</summary>
+    public bool Suppressed;
 
-    /// <summary>The contract rule that hides the story, when <see cref="State"/> is <see cref="StoryState.Suppressed"/>.</summary>
+    /// <summary>The contract rule that hides the story, when <see cref="Suppressed"/> is set.</summary>
     public string? SuppressRule;
 
     /// <summary>The text of the anchor paragraph read so far waits in the stash, and the story has not written a block yet.</summary>

@@ -99,29 +99,9 @@ internal struct ParagraphContext
     /// <param name="serial">The serial number of the new paragraph.</param>
     public void Begin(int serial)
     {
-        Serial = serial;
-        Style = -1;
-        DirectOutlineLevel = -1;
-        Resolved = false;
-        DirectNumId = -1;
-        DirectLevel = -1;
-        MarkerSlot = -1;
-        LabelSlot = -1;
-        NumberingResolved = false;
-        Visible = false;
-        MarkDeleted = false;
-        PlaceholderOpen = false;
-        KindSpent = false;
-        SplitDone = false;
-        EmptyBoxSplit = false;
-        AnydocItem = false;
-        BreakRun = 0;
-        TextBeforeBreaks = false;
-        BreakSplits = 0;
-        AltTail = null;
-        GlueGlued = null;
-        GlueSpaced = null;
-        GlueAddedAtEnd = false;
+        (RunToggles style, int heading, MarkerReport? report) = (Base, HeadingLevel, MarkerReport);
+        Reset();
+        (Serial, Base, HeadingLevel, MarkerReport) = (serial, style, heading, report);
     }
 }
 

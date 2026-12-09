@@ -132,7 +132,7 @@ internal sealed partial class BodyReader
     {
         for (int i = 0; i < _storyTop; i++)
         {
-            if (_stories![i].State == StoryState.Suppressed)
+            if (_stories![i].Suppressed)
             {
                 return _stories[i].SuppressRule!;
             }
@@ -171,7 +171,7 @@ internal sealed partial class BodyReader
         frame = new StoryFrame
         {
             Depth = depth,
-            State = shown ? StoryState.Shown : StoryState.Suppressed,
+            Suppressed = !shown,
             SuppressRule = rule,
             Paragraph = _para,
             Run = _run,
@@ -282,7 +282,7 @@ internal sealed partial class BodyReader
         // anydoc keeps the anchor paragraph whole around a story that writes nothing, and DocSight has already written its first part.
         _para.EmptyBoxSplit |= frame.EagerSplit && !frame.WroteBlock && _para.KindSpent;
 
-        if (frame.State == StoryState.Suppressed)
+        if (frame.Suppressed)
         {
             _hiddenStories--;
         }
