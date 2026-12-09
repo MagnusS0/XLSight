@@ -1,4 +1,5 @@
 using System.Buffers;
+using DocSight.Internal.Xml;
 
 namespace DocSight.Internal.Markdown;
 
@@ -85,7 +86,7 @@ internal sealed class CodeContent : IDisposable
             }
 
             // White space waits. The first character that is not white space shows that the entry is not blank.
-            int position = Xml.Utf8WhiteSpace.IndexOfNonWhiteSpace(text);
+            int position = Utf8WhiteSpace.IndexOfNonWhiteSpace(text);
 
             if (position > 0)
             {

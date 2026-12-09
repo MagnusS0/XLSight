@@ -42,7 +42,7 @@ internal sealed class DocxConversion : IDisposable
     // Whether the probe found the footnotes part (index 0) or the endnotes part (index 1) damaged, so that it counts as absent.
     private readonly bool[] _probeDamaged = new bool[2];
 
-    // A recorder is attached. A notes part that has no note that shows something is still read then, to report the text that DocSight drops.
+    // When a recorder is attached, a notes part that has no note that shows something is still read, to report the text that DocSight drops.
     private readonly DeviationRecorder? _deviations;
 
     // The part that the conversion reads now: the main part, or a notes part. It is null between phases.
@@ -67,7 +67,6 @@ internal sealed class DocxConversion : IDisposable
         _relationships = relationships;
         _limits = package.Limits;
         _notes = new NoteTable(_limits.MaxNotes);
-
         _deviations = options.Deviations;
         _gate = new OutputGate(options.MaxOutputBytes, options.BlockObserver) { Tally = options.Deviations?.Tally };
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);

@@ -8,8 +8,6 @@ namespace DocSight.Internal.Tables;
 /// </summary>
 internal static class TableFormatter
 {
-
-
     /// <summary>
     /// Returns one past the last column of the row that has text or a span. Trailing columns that are empty and not covered by a span
     /// do not count (MD-TBL-04).

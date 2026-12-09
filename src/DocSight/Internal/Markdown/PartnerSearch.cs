@@ -131,8 +131,6 @@ internal static class PartnerSearch
         }
     }
 
-
-
     public static Delims SlotOf(byte c) => c switch
     {
         (byte)'*' => Delims.Star,
@@ -147,8 +145,6 @@ internal static class PartnerSearch
     /// <summary>Matches Rust's <c>char::is_alphanumeric</c> closely: letters and every kind of number.</summary>
     internal static bool IsAlphanumeric(Rune rune) =>
         rune.Value != 0 && (Rune.IsLetterOrDigit(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber);
-
-
 
     private static int RunEnd(ReadOnlySpan<byte> text, int start)
     {

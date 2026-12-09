@@ -713,8 +713,6 @@ internal sealed class InlineRenderer : IDisposable
         return !line.IsEmpty && line.Length <= 9 && line.IndexOfAnyExceptInRange((byte)'0', (byte)'9') < 0;
     }
 
-
-
     private static void WriteEndOfStyledRun(
         ReadOnlySpan<byte> peeledEnd,
         int peeledEndOffset,
@@ -817,6 +815,7 @@ internal sealed class InlineRenderer : IDisposable
         byte character = toggle == RunToggles.Strike ? (byte)'~' : (byte)'*';
         byte width = toggle == RunToggles.Italic ? (byte)1 : (byte)2;
         _markers[_markerCount++] = new EmphasisMarker { Position = unit.Length, Character = character, Width = width, Closing = closing, Owner = _owner };
+        // "**"u8[..width] is "*" for italic and "**" for bold.
         unit.Write(toggle == RunToggles.Strike ? "~~"u8 : "**"u8[..width]);
         _markerChar = character;
         _markerEnd = unit.Length;
@@ -1503,8 +1502,6 @@ internal sealed class InlineRenderer : IDisposable
 
         _runs[count++] = new Run { Kind = InlineKind.Text, Start = item.Start, Length = item.Length, Style = style, WhiteSpaceOnly = whiteSpaceOnly, FirstItem = index, EndItem = index + 1 };
     }
-
-
 
     // The reverse pass of AssignAhead: the partners that the runs after the current position supply, outside links and inside the link text that is open.
     [StructLayout(LayoutKind.Auto)]
