@@ -142,7 +142,7 @@ internal sealed partial class BodyReader
         _recorder!.Replaced(rule, $"{theirs} {snippet}".Trim(), $"{ours} {snippet}".Trim());
     }
 
-    // The word characters of a label, as the deviation report reads them.
+    // The word characters of a label, as the corpus tool reads them.
     private static string Words(string label) => string.Concat(label.Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
     // A held paragraph with no paragraph after it is an ordinary paragraph. Its text is already in the buffer, so a
