@@ -15,96 +15,82 @@ public sealed class EmphasisFlankingTests
     private const string BoldItalic = "<w:b/><w:i/>";
     private const string Strike = "<w:strike/>";
 
-    [Fact]
-    public void MD_INL_10_PunctuationOnlyRunBetweenWordCharactersLosesItsEmphasis()
+    private static readonly string s_reference = P(BookmarkLink("x", R("ref")));
+
+    public static TheoryData<string, string> FlankingCases => new()
     {
-        // "3**:** 22" does not parse: the opening ** follows a digit and precedes a colon.
-        Assert.Equal("3: 22\n", Convert(P(R("3"), R(":", Bold), R(" 22"))));
+        // A punctuation-only run between word characters loses its emphasis: "3**:** 22" does not parse.
+        { P(R("3"), R(":", Bold), R(" 22")), "3: 22\n" },
+        // Closing markers directly before an opening marker are one delimiter run with it: "*a.k.ə***,** s." does not parse as two emphases.
+        { P(R("a.k.ə", Italic), R(",", Bold), R(" s. 35")), "*a.k.ə*, s. 35\n" },
+        // Leading punctuation moves outside the opening marker when a word character precedes it.
+        { P(R("x"), R("(bar)", Bold), R("baz")), "x(**bar**)baz\n" },
+        // Trailing punctuation moves outside the closing marker when a word character follows it.
+        { P(R("Note:", Bold), R("Text")), "**Note**:Text\n" },
+        { P(R("word.", Bold), R("Next")), "**word**.Next\n" },
+        // A run that flanks keeps its punctuation inside the markers.
+        { P(R("a "), R("(x)", Bold), R(" b")), "a **(x)** b\n" },
+        { P(R("a ("), R("bar", Bold), R(") b")), "a (**bar**) b\n" },
+        { P(R("(x)", Bold)), "**(x)**\n" },
+        // A space before the moved punctuation leaves the markers too: the bold run is "3-4 pictures (".
+        { P(R("requires "), R("3-4", Bold), R(" "), R("pictures", Bold), R(" (", Bold), R("not official")), "requires **3-4 pictures** (not official\n" },
+        // A space after the moved punctuation leaves the markers too: the bold run is ") word".
+        { P(R("x"), R(") word", Bold)), "x) **word**\n" },
+        // A punctuation-only italic run between letters is plain text.
+        { P(R("a"), R("-", Italic), R("b")), "a-b\n" },
+        // A peeled '<' is still escaped because a letter follows it.
+        { P(R("x"), R("<tag", Bold)), "x\\<**tag**\n" },
+        // A run that is only punctuation loses its emphasis: the star has no partner, so it needs no backslash.
+        { P(R("x"), R("*", Bold)), "x*\n" },
+        // "***A*B*C***" does not parse, so the chain loses the emphasis of its last run.
+        { P(R("A", BoldItalic), R("B", Bold), R("C", BoldItalic)), "***A*B**C\n" },
+        // "Pr(**>***F*)": the closing "**" and the opening "*" are one run of stars, and a letter follows it.
+        { P(R("Pr("), R(">", Bold), R("F", Italic), R(")")), "Pr(>*F*)\n" },
+        // Punctuation at the end of a run moves out before the opening marker of the next run.
+        { P(R("Students Fill Out Feedback Forms (", Bold), R("Exhibit K)", Italic)), "**Students Fill Out Feedback Forms** (*Exhibit K)*\n" },
+        // A struck run with bold next to a letter keeps only the strike: the outer "~~" cannot open.
+        { P(R("provide"), R("s", Bold + Strike), R(" that")), "provide~~s~~ that\n" },
+        { P(R("2007,"), R("and", Bold + Strike), R("2008")), "2007,~~and~~2008\n" },
+        { P(R("a "), R("b", Bold + Strike), R(" c")), "a ~~**b**~~ c\n" },
+        // A bold italic run that starts with a quote after a bold run pairs its markers (the chain of the FDA guidance).
+        { P(R("see EP17 ", Bold), R("\u201C", BoldItalic), R("Evaluation of Detection", BoldItalic), R(".", Bold), R("\u201D", BoldItalic)), "**see EP17** ***\u201CEvaluation of Detection*.**\u201D\n" },
+        // A colon at the end of a bold run moves out before an Arabic word: anydoc writes "**أولاً:**الوحدة", which cannot close.
+        { P(R("\u0623\u0648\u0644\u0627\u064B:", Bold), R("\u0627\u0644\u0648\u062D\u062F\u0629")), "**\u0623\u0648\u0644\u0627\u064B**:\u0627\u0644\u0648\u062D\u062F\u0629\n" },
+        // A character that leaves the markers at the start of a line is escaped as the start of a line.
+        { P(R(">", Bold), R("x", Italic)), "\\>*x*\n" },
+        { P(R("+", BoldItalic + Strike), R(" x", Strike)), "\\+ ~~x~~\n" },
+        { P(R("1"), R(". x", Bold)), "1\\. **x**\n" },
+        { P(R("+"), "<w:r><w:br/></w:r>", R(" ", BoldItalic)), "\\+\n" },
+        // An anchor at the edge of a styled run is written outside its markers, at the place where the punctuation leaves them.
+        { s_reference + P(R("x", Bold), BookmarkStart("x"), R(".", Bold), R("y")), "[ref](#x)\n\n**x**<a id=\"x\"></a>.y\n" },
+        { s_reference + P(R("a"), R("(", Bold), BookmarkStart("x"), R("x", Bold)), "[ref](#x)\n\na(<a id=\"x\"></a>**x**\n" },
+        { s_reference + P(R("a ", Bold), BookmarkStart("x"), R("b", Bold)), "[ref](#x)\n\n**a <a id=\"x\"></a>b**\n" },
+        { s_reference + P(R("bold", Bold), BookmarkStart("x"), R(" word")), "[ref](#x)\n\n**bold**<a id=\"x\"></a> word\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(FlankingCases))]
+    public void MD_INL_10_MarkersAreWrittenOnlyWhereTheyFlank(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
     }
 
-    [Fact]
-    public void MD_INL_10_ClosingMarkersDirectlyBeforeAnOpeningMarkerAreOneDelimiterRunWithIt()
-    {
-        // "*a.k.ə***,** s." does not parse as two emphases: the opening ** follows a letter and precedes a comma, whatever closed just before it.
-        Assert.Equal("*a.k.ə*, s. 35\n", Convert(P(R("a.k.ə", Italic), R(",", Bold), R(" s. 35"))));
-    }
-
-    [Fact]
-    public void MD_INL_10_LeadingPunctuationMovesOutsideTheOpeningMarkerWhenAWordCharacterPrecedesIt()
-    {
-        Assert.Equal("x(**bar**)baz\n", Convert(P(R("x"), R("(bar)", Bold), R("baz"))));
-    }
-
-    [Fact]
-    public void MD_INL_10_TrailingPunctuationMovesOutsideTheClosingMarkerWhenAWordCharacterFollowsIt()
-    {
-        Assert.Equal("**Note**:Text\n", Convert(P(R("Note:", Bold), R("Text"))));
-        Assert.Equal("**word**.Next\n", Convert(P(R("word.", Bold), R("Next"))));
-    }
-
-    [Fact]
-    public void MD_INL_10_RunThatFlanksKeepsItsPunctuationInsideTheMarkers()
-    {
-        Assert.Equal("a **(x)** b\n", Convert(P(R("a "), R("(x)", Bold), R(" b"))));
-        Assert.Equal("a (**bar**) b\n", Convert(P(R("a ("), R("bar", Bold), R(") b"))));
-        Assert.Equal("**(x)**\n", Convert(P(R("(x)", Bold))));
-    }
-
-    [Fact]
-    public void MD_INL_10_SpaceBeforeTheMovedPunctuationLeavesTheMarkersToo()
-    {
-        // The bold run is "3-4 pictures (": the closing marker cannot follow the space, so the space and the bracket both move out.
-        Assert.Equal("requires **3-4 pictures** (not official\n", Convert(P(R("requires "), R("3-4", Bold), R(" "), R("pictures", Bold), R(" (", Bold), R("not official"))));
-    }
-
-    [Fact]
-    public void MD_INL_10_SpaceAfterTheMovedPunctuationLeavesTheMarkersToo()
-    {
-        // The bold run is ") word": the opening marker cannot precede the space, so the bracket and the space both move out.
-        Assert.Equal("x) **word**\n", Convert(P(R("x"), R(") word", Bold))));
-    }
-
-    [Fact]
-    public void MD_INL_10_PunctuationOnlyItalicRunBetweenLettersIsPlainText()
-    {
-        Assert.Equal("a-b\n", Convert(P(R("a"), R("-", Italic), R("b"))));
-    }
-
-    [Fact]
-    public void MD_INL_10_PeeledCharacterIsStillEscaped()
-    {
-        // The '<' leaves the markers, and still has to be escaped because a letter follows it.
-        Assert.Equal("x\\<**tag**\n", Convert(P(R("x"), R("<tag", Bold))));
-        // A run that is only punctuation loses its emphasis and is plain text: the star has no partner, so it needs no backslash.
-        Assert.Equal("x*\n", Convert(P(R("x"), R("*", Bold))));
-    }
-
-    [Fact]
-    public void MD_INL_03_BoldItalicFollowedByBoldKeepsTheSharedBoldMarkersOpen()
+    public static TheoryData<string, string> SharedMarkerCases => new()
     {
         // "***A*****B**" has a run of five stars that no parser pairs. "***A*B**" is <strong><em>A</em>B</strong>.
-        Assert.Equal("***A*B**\n", Convert(P(R("A", BoldItalic), R("B", Bold))));
-    }
+        { P(R("A", BoldItalic), R("B", Bold)), "***A*B**\n" },
+        // Bold followed by bold italic keeps the shared bold markers open.
+        { P(R("A", Bold), R("B", BoldItalic)), "**A*B***\n" },
+        // Runs that share no outer marker close and open again.
+        { P(R("A", Bold), R(" "), R("B", Italic)), "**A** *B*\n" },
+        { P(R("A", Bold), R("B", Italic)), "**A***B*\n" },
+    };
 
-    [Fact]
-    public void MD_INL_03_BoldFollowedByBoldItalicKeepsTheSharedBoldMarkersOpen()
+    [Theory]
+    [MemberData(nameof(SharedMarkerCases))]
+    public void MD_INL_03_AdjacentStyledRunsKeepTheMarkersTheyShareOpen(string body, string expected)
     {
-        Assert.Equal("**A*B***\n", Convert(P(R("A", Bold), R("B", BoldItalic))));
-    }
-
-    [Fact]
-    public void MD_INL_03_RunsThatShareNoOuterMarkerCloseAndOpenAgain()
-    {
-        Assert.Equal("**A** *B*\n", Convert(P(R("A", Bold), R(" "), R("B", Italic))));
-        Assert.Equal("**A***B*\n", Convert(P(R("A", Bold), R("B", Italic))));
-    }
-
-    [Fact]
-    public void MD_INL_10_ChainThatWouldLeaveAMarkerUnpairedLosesTheEmphasisOfItsLastRun()
-    {
-        // "***A*B*C***" does not parse (markdown-it and cmark-gfm give nested em and a literal "**"): the star before C pairs with the opener that the
-        // closing "***" needs. The check on the written bytes finds the leftover, and the last run loses its emphasis.
-        Assert.Equal("***A*B**C\n", Convert(P(R("A", BoldItalic), R("B", Bold), R("C", BoldItalic))));
+        Assert.Equal(expected, Convert(body));
     }
 
     private static string Chain(int repeats) => P([.. Enumerable.Range(0, repeats).SelectMany(static _ => new[] { R("A", BoldItalic), R("B", Bold), R("C", BoldItalic), R(" ") })]);
@@ -146,47 +132,6 @@ public sealed class EmphasisFlankingTests
 
     // ---- MD-INL-10: the markers that are written are tested on the bytes that are written ----
 
-    [Fact]
-    public void MD_INL_10_PunctuationOnlyRunBetweenTwoStyledRunsLosesItsEmphasis()
-    {
-        // "Pr(**>***F*)": the closing "**" and the opening "*" are one run of stars, and a letter follows it.
-        Assert.Equal("Pr(>*F*)\n", Convert(P(R("Pr("), R(">", Bold), R("F", Italic), R(")"))));
-    }
-
-    [Fact]
-    public void MD_INL_10_PunctuationAtTheEndOfARunMovesOutBeforeTheOpeningMarkerOfTheNextRun()
-    {
-        // "**Students ... Forms (***Exhibit K)*" closes nothing: the three stars follow "(" and a letter follows them.
-        Assert.Equal(
-            "**Students Fill Out Feedback Forms** (*Exhibit K)*\n",
-            Convert(P(R("Students Fill Out Feedback Forms (", Bold), R("Exhibit K)", Italic))));
-    }
-
-    [Fact]
-    public void MD_INL_10_StruckRunWithBoldNextToALetterKeepsOnlyTheStrike()
-    {
-        // "provide~~**s**~~ that": the outer "~~" has a letter before it and a star after it, so it cannot open.
-        Assert.Equal("provide~~s~~ that\n", Convert(P(R("provide"), R("s", Bold + Strike), R(" that"))));
-        Assert.Equal("2007,~~and~~2008\n", Convert(P(R("2007,"), R("and", Bold + Strike), R("2008"))));
-        Assert.Equal("a ~~**b**~~ c\n", Convert(P(R("a "), R("b", Bold + Strike), R(" c"))));
-    }
-
-    [Fact]
-    public void MD_INL_10_BoldItalicRunThatStartsWithAQuoteAfterABoldRunPairsItsMarkers()
-    {
-        // The chain of the FDA guidance: bold, then bold italic from an opening quote, a bold full stop, and a bold italic closing quote.
-        string markdown = Convert(P(R("see EP17 ", Bold), R("\u201C", BoldItalic), R("Evaluation of Detection", BoldItalic), R(".", Bold), R("\u201D", BoldItalic)));
-
-        Assert.Equal("**see EP17** ***\u201CEvaluation of Detection*.**\u201D\n", markdown);
-    }
-
-    [Fact]
-    public void MD_INL_10_ColonAtTheEndOfABoldRunMovesOutBeforeAnArabicWord()
-    {
-        // anydoc writes "**أولاً:**الوحدة", which cannot close.
-        Assert.Equal("**\u0623\u0648\u0644\u0627\u064B**:\u0627\u0644\u0648\u062D\u062F\u0629\n", Convert(P(R("\u0623\u0648\u0644\u0627\u064B:", Bold), R("\u0627\u0644\u0648\u062D\u062F\u0629"))));
-    }
-
     [Theory]
     [InlineData("\u20AC")]
     [InlineData("\u00A9")]
@@ -200,18 +145,6 @@ public sealed class EmphasisFlankingTests
     }
 
     [Fact]
-    public void MD_INL_10_AnchorAtTheEdgeOfAStyledRunIsWrittenOutsideItsMarkers()
-    {
-        string reference = P(BookmarkLink("x", R("ref")));
-
-        // The anchor sits inside the run "x." and "(x", at the place where the punctuation leaves the markers: it goes outside them too.
-        Assert.Equal("[ref](#x)\n\n**x**<a id=\"x\"></a>.y\n", Convert(reference + P(R("x", Bold), BookmarkStart("x"), R(".", Bold), R("y"))));
-        Assert.Equal("[ref](#x)\n\na(<a id=\"x\"></a>**x**\n", Convert(reference + P(R("a"), R("(", Bold), BookmarkStart("x"), R("x", Bold))));
-        Assert.Equal("[ref](#x)\n\n**a <a id=\"x\"></a>b**\n", Convert(reference + P(R("a ", Bold), BookmarkStart("x"), R("b", Bold))));
-        Assert.Equal("[ref](#x)\n\n**bold**<a id=\"x\"></a> word\n", Convert(reference + P(R("bold", Bold), BookmarkStart("x"), R(" word"))));
-    }
-
-    [Fact]
     public void MD_INL_10_NoteReferenceIsPunctuationForTheMarkerThatFollowsIt()
     {
         // The reference "[^1]" is punctuation: a bold run that starts with "(" right after it keeps the "(" inside the markers, where it would leave them after a letter.
@@ -219,15 +152,6 @@ public sealed class EmphasisFlankingTests
         byte[] docx = NotesXml.DocxWithNotes(body, NotesXml.Footnotes(NotesXml.Separators() + NotesXml.TextNote(1, "n")));
 
         Assert.StartsWith("a[^1]**(b**)c\n", Convert(docx), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_INL_10_CharacterThatLeavesTheMarkersAtTheStartOfALineIsEscapedAsTheStartOfALine()
-    {
-        Assert.Equal("\\>*x*\n", Convert(P(R(">", Bold), R("x", Italic))));
-        Assert.Equal("\\+ ~~x~~\n", Convert(P(R("+", BoldItalic + Strike), R(" x", Strike))));
-        Assert.Equal("1\\. **x**\n", Convert(P(R("1"), R(". x", Bold))));
-        Assert.Equal("\\+\n", Convert(P(R("+"), "<w:r><w:br/></w:r>", R(" ", BoldItalic))));
     }
 
     [Fact]
@@ -241,24 +165,23 @@ public sealed class EmphasisFlankingTests
 
     // ---- MD-LNK-01: white space at the edge of link text moves outside the brackets ----
 
-    [Fact]
-    public void MD_LNK_01_WhiteSpaceAtTheEndOfLinkTextMovesAfterTheLink()
+    public static TheoryData<string, string> LinkEdgeCases => new()
     {
-        Assert.Equal("see [link](http://x/) next\n", ConvertWithLinks(P(R("see "), Link("rId1", R("link ")), R("next")), "http://x/"));
-        Assert.Equal("[a](http://x/) b\n", ConvertWithLinks(P(Link("rId1", R("a ")), R(" b")), "http://x/"));
-    }
+        // White space at the end of link text moves after the link.
+        { P(R("see "), Link("rId1", R("link ")), R("next")), "see [link](http://x/) next\n" },
+        { P(Link("rId1", R("a ")), R(" b")), "[a](http://x/) b\n" },
+        // White space at the start of link text moves before the link.
+        { P(R("see"), Link("rId1", R(" link"))), "see [link](http://x/)\n" },
+        { P(Link("rId1", R(" link"))), "[link](http://x/)\n" },
+        // White space inside styled link text moves outside the link and the markers.
+        { P(R("a"), Link("rId1", R(" bold ", Bold)), R("b")), "a [**bold**](http://x/) b\n" },
+    };
 
-    [Fact]
-    public void MD_LNK_01_WhiteSpaceAtTheStartOfLinkTextMovesBeforeTheLink()
+    [Theory]
+    [MemberData(nameof(LinkEdgeCases))]
+    public void MD_LNK_01_WhiteSpaceAtTheEdgeOfLinkTextMovesOutsideTheBrackets(string body, string expected)
     {
-        Assert.Equal("see [link](http://x/)\n", ConvertWithLinks(P(R("see"), Link("rId1", R(" link"))), "http://x/"));
-        Assert.Equal("[link](http://x/)\n", ConvertWithLinks(P(Link("rId1", R(" link"))), "http://x/"));
-    }
-
-    [Fact]
-    public void MD_LNK_01_WhiteSpaceInsideStyledLinkTextMovesOutsideTheLinkAndTheMarkers()
-    {
-        Assert.Equal("a [**bold**](http://x/) b\n", ConvertWithLinks(P(R("a"), Link("rId1", R(" bold ", Bold)), R("b")), "http://x/"));
+        Assert.Equal(expected, ConvertWithLinks(body, "http://x/"));
     }
 
     [Fact]
