@@ -194,13 +194,10 @@ public sealed class CodeTests
     [Fact]
     public void MD_BLK_12_CodeIsOneBlock()
     {
-        var log = new BlockLog();
+        (string markdown, int blocks) = Counted(Docx(PT("a") + C("b") + C("c") + PT("d") + C("e"), s_styles));
 
-        Md.Convert(Docx(PT("a") + C("b") + C("c") + PT("d") + C("e"), s_styles), Options(observer: log));
-
-        Assert.Equal(
-            [(0, DocSight.Internal.Diagnostics.BlockKind.Paragraph), (1, DocSight.Internal.Diagnostics.BlockKind.Code), (2, DocSight.Internal.Diagnostics.BlockKind.Paragraph), (3, DocSight.Internal.Diagnostics.BlockKind.Code)],
-            log.Blocks.Select(static b => (b.Ordinal, b.Kind)));
+        Assert.Equal("a\n\n```\nb\nc\n```\n\nd\n\n```\ne\n```\n", markdown);
+        Assert.Equal(4, blocks);
     }
 
     [Fact]
@@ -238,22 +235,7 @@ public sealed class CodeTests
     {
         string styles = StyleXml.StylesPart(StyleXml.Style("Normal", name: "Preformatted Text", isDefault: true));
 
-        (string markdown, string[] sidecar) = ConvertWithDeviations(PT("A") + PT("B"), styles);
-
-        Assert.Equal("```\nA\nB\n```\n", markdown);
-        Assert.Contains(sidecar, static l => l.Contains("\"MD-BLK-13\"", StringComparison.Ordinal) && l.Contains("\"code_fenced\"", StringComparison.Ordinal) && l.Contains("\"delta\":1", StringComparison.Ordinal));
-        Assert.Contains(sidecar, static l => l.Contains("\"MD-BLK-13\"", StringComparison.Ordinal) && l.Contains("\"paragraphs\"", StringComparison.Ordinal) && l.Contains("\"delta\":-2", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_DOC_06_RecorderDoesNotChangeTheMarkdown()
-    {
-        string body = PT("p") + C("a") + C(R("b"), Tab, R("c")) + PWith(UseCode) + C("d") + PT("q") + C(new string('`', 5));
-
-        string without = Md.Convert(Docx(body, s_styles));
-        (string with, _) = ConvertWithDeviations(body, s_styles);
-
-        Assert.Equal(without, with);
+        Assert.Equal("```\nA\nB\n```\n", Convert(PT("A") + PT("B"), styles));
     }
 
     [Fact]
@@ -317,12 +299,11 @@ public sealed class CodeTests
     public void MD_BLK_12_BlockLargerThanTheHoldKeepsAFenceAndIsOneBlock()
     {
         string body = PT("a") + Lines(40) + PT("b");
-        var log = new BlockLog();
-        string small = Md.Convert(Docx(body, s_styles), Options(new DocxLimits { ParagraphBufferBytes = 64 }, observer: log));
+        (string small, int blocks) = Counted(Docx(body, s_styles), new DocxLimits { ParagraphBufferBytes = 64 });
 
         string expected = "a\n\n```\n" + string.Concat(Enumerable.Range(0, 40).Select(static i => $"line {i}\n")) + "```\n\nb\n";
         Assert.Equal(expected, small);
-        Assert.Equal(3, log.Blocks.Count);
+        Assert.Equal(3, blocks);
     }
 
     [Fact]

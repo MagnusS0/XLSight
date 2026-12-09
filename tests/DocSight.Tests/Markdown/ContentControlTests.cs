@@ -151,14 +151,6 @@ public sealed class ContentControlTests
         Assert.Equal("kept\n", Convert(P(Sdt(properties, R("kept")))));
     }
 
-    [Fact]
-    public void MD_SPC_02_PlaceholderControlIsNotReportedInTheSidecar()
-    {
-        (_, string[] sidecar) = ConvertWithDeviations(P(R("Name "), Sdt("<w:showingPlcHdr/>", R("Click here"))));
-
-        Assert.Empty(sidecar);
-    }
-
     [Theory]
     [InlineData("1", "[x] Terms accepted")]
     [InlineData("true", "[x] Terms accepted")]
@@ -227,14 +219,6 @@ public sealed class ContentControlTests
         Assert.Equal(expected + " Opt\n", Convert(P(Sdt(CheckboxProperties(state), string.Empty), R(" Opt"))));
     }
 
-    [Fact]
-    public void MD_SPC_03_CheckboxStateInTheSidecarReplacesTheGlyph()
-    {
-        (_, string[] sidecar) = ConvertWithDeviations(P(Checkbox("1", "☒"), R(" Yes")));
-
-        Assert.Contains(sidecar, static line => line.Contains("replaced-text", StringComparison.Ordinal) && line.Contains("\"with\":\"[x]\"", StringComparison.Ordinal) && line.Contains('☒'));
-    }
-
     [Theory]
     [InlineData("<w:default w:val=\"1\"/>", "[x] Pick")]
     [InlineData("<w:default w:val=\"0\"/>", "[ ] Pick")]
@@ -244,14 +228,6 @@ public sealed class ContentControlTests
     public void MD_SPC_03_LegacyCheckboxUsesCheckedAndFallsBackToDefault(string properties, string expected)
     {
         Assert.Equal(expected + "\n", Convert(P(LegacyCheckbox(properties), R(" Pick"))));
-    }
-
-    [Fact]
-    public void MD_SPC_03_LegacyCheckboxIsReportedAsAddedTextInTheSidecar()
-    {
-        (_, string[] sidecar) = ConvertWithDeviations(P(LegacyCheckbox("<w:default w:val=\"1\"/>"), R(" Pick")));
-
-        Assert.Contains(sidecar, static line => line.Contains("added-text", StringComparison.Ordinal) && line.Contains("[x]", StringComparison.Ordinal));
     }
 
     public static TheoryData<string, string> TransparentWrapperCases => new()
@@ -273,15 +249,5 @@ public sealed class ContentControlTests
     public void MD_SPC_06_WrapperElementsAreTransparent(string body, string expected)
     {
         Assert.Equal(expected, Convert(body));
-    }
-
-    [Fact]
-    public void MD_SPC_06_RubyBaseTextIsReportedAsTextThatAnydocDrops()
-    {
-        string ruby = "<w:r><w:ruby><w:rt>" + R("kan") + "</w:rt><w:rubyBase>" + R("漢") + "</w:rubyBase></w:ruby></w:r>";
-
-        (_, string[] deviations) = ConvertWithDeviations(P(R("see "), ruby, R(" here")));
-
-        Assert.Equal(["""{"rule":"MD-SPC-06","kind":"added-text","text":"漢"}"""], deviations);
     }
 }

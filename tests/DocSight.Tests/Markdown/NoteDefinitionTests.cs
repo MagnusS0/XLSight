@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Text;
 using DocSight.Internal.Conversion;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
@@ -14,7 +13,7 @@ using static DocSight.Tests.TestSupport.Tbl;
 namespace DocSight.Tests.Markdown;
 
 // The line prefix of a definition in the output gate, the definitions of a truncated document, the safety net for a definition without output
-// (MD-NOTE-03), and what the sidecar reports for notes and references that DocSight drops.
+// (MD-NOTE-03), and the notes and references that DocSight drops.
 public sealed class NoteDefinitionTests
 {
     private const string Pad = " lorem ipsum dolor sit amet consectetur";
@@ -25,14 +24,14 @@ public sealed class NoteDefinitionTests
     private static (string Output, OutputGate Gate) Gated(long maxBytes, Action<OutputGate> script)
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(maxBytes, observer: null);
+        using var gate = new OutputGate(maxBytes);
         gate.Attach(sink);
         script(gate);
         gate.Finish();
         return (Encoding.UTF8.GetString(sink.WrittenSpan), gate);
     }
 
-    private static void Submit(OutputGate gate, string unit, bool endsLine = true) => gate.Submit(Encoding.UTF8.GetBytes(unit), endsLine, block: null);
+    private static void Submit(OutputGate gate, string unit, bool endsLine = true) => gate.Submit(Encoding.UTF8.GetBytes(unit), endsLine, startsBlock: false);
 
     [Fact]
     public void MD_NOTE_03_GateWritesThePrefixBeforeTheFirstNonEmptyLineAndIndentsLaterNonEmptyLines()
@@ -82,7 +81,7 @@ public sealed class NoteDefinitionTests
     public void MD_DOC_06_GatePositionAndTheLimitCountThePrefix()
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(10_000, observer: null);
+        using var gate = new OutputGate(10_000);
         gate.Attach(sink);
         gate.BeginLinePrefix("[^1]: "u8, indent: 4);
 
@@ -111,8 +110,7 @@ public sealed class NoteDefinitionTests
     public void MD_NOTE_03_DefinitionThatWroteNothingGetsTheBareLineAndIsCounted()
     {
         var sink = new ArrayBufferWriter<byte>();
-        var log = new BlockLog();
-        using var gate = new OutputGate(long.MaxValue, log);
+        using var gate = new OutputGate(long.MaxValue);
         using var writer = new MarkdownBlockWriter(gate);
         gate.Attach(sink);
         Assert.True(writer.WriteRawParagraph("body"u8));
@@ -123,8 +121,7 @@ public sealed class NoteDefinitionTests
 
         Assert.Equal("body\n\n[^7]:\n", Encoding.UTF8.GetString(sink.WrittenSpan));
         Assert.Equal(1, gate.NotesWithoutOutput);
-        Assert.Equal(BlockKind.NoteDefinition, log.Blocks[^1].Kind);
-        Assert.Equal(1, log.Blocks[^1].Ordinal);
+        Assert.Equal(2, gate.CommittedBlocks);
     }
 
     [Fact]
@@ -239,85 +236,40 @@ public sealed class NoteDefinitionTests
         }
     }
 
-    // ---- The sidecar ----
-
-    private static (string Markdown, string[] Lines) WithSidecar(byte[] docx)
-    {
-        using var sidecar = new MemoryStream();
-        string markdown;
-        using (var recorder = new DeviationRecorder(sidecar))
-        {
-            markdown = Convert(docx, Options(deviations: recorder));
-        }
-
-        return (markdown, Encoding.UTF8.GetString(sidecar.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries));
-    }
+    // ---- References and notes that are dropped ----
 
     [Fact]
-    public void MD_DOC_05_ReferenceThatIsNotShownIsReportedAsOneLessReference()
+    public void MD_DOC_05_ReferenceThatIsNotShownIsDropped()
     {
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1, "<w:vanish/>"), R(" b"), FootnoteRef(1)), SeparatedFootnotes(TextNote(1, "kept")));
 
-        (_, string[] lines) = WithSidecar(docx);
-
-        Assert.Contains("{\"rule\":\"MD-DOC-05\",\"kind\":\"structure\",\"feature\":\"footnote_refs\",\"delta\":-1}", lines);
+        Assert.Equal("a b[^1]\n\n[^1]: kept\n", Convert(docx));
     }
 
     [Fact]
-    public void MD_DOC_05_NoteWhoseEveryReferenceIsDroppedIsReportedWithItsTextAndOneLessDefinition()
+    public void MD_DOC_05_NoteWhoseEveryReferenceIsDroppedIsDropped()
     {
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1, "<w:vanish/>")), SeparatedFootnotes(TextNote(1, "gone note text")));
 
-        (string markdown, string[] lines) = WithSidecar(docx);
-
-        Assert.Equal("a\n", markdown);
-        Assert.Contains("{\"rule\":\"MD-DOC-05\",\"kind\":\"structure\",\"feature\":\"footnote_refs\",\"delta\":-1}", lines);
-        Assert.Contains("{\"rule\":\"MD-DOC-05\",\"kind\":\"dropped-text\",\"text\":\"gone note text\",\"feature\":\"footnote_defs\",\"delta\":-1}", lines);
+        Assert.Equal("a\n", Convert(docx));
     }
 
     [Fact]
-    public void MD_NOTE_02_NoteWithOnlyHiddenTextIsReportedWithItsTextItsReferencesAndItsDefinition()
+    public void MD_NOTE_02_NoteWithOnlyHiddenTextAndItsReferencesAreDropped()
     {
         string hidden = Note("1", P(R("hidden note words", "<w:vanish/>")));
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1), R(" b"), FootnoteRef(1)), SeparatedFootnotes(hidden));
 
-        (string markdown, string[] lines) = WithSidecar(docx);
-
-        Assert.Equal("a b\n", markdown);
-        Assert.Contains("{\"rule\":\"MD-DOC-05\",\"kind\":\"dropped-text\",\"text\":\"hidden note words\",\"feature\":\"footnote_defs\",\"delta\":-1}", lines);
-        Assert.Contains("{\"rule\":\"MD-NOTE-02\",\"kind\":\"structure\",\"feature\":\"footnote_refs\",\"delta\":-2}", lines);
+        Assert.Equal("a b\n", Convert(docx));
     }
 
     [Fact]
-    public void MD_NOTE_02_BlankNoteAndMissingNoteAndDuplicateAreNotReported()
+    public void MD_NOTE_02_BlankNoteAndMissingNoteAndDuplicateWriteNothingAndTheFirstDefinitionWins()
     {
         byte[] docx = DocxWithNotes(
             P(R("a"), FootnoteRef(1), FootnoteRef(2), FootnoteRef(9), FootnoteRef(3)),
             SeparatedFootnotes(BlankNote(1), Note("2", "<w:p/><w:p/>"), TextNote(3, "first"), TextNote(3, "duplicate")));
 
-        (string markdown, string[] lines) = WithSidecar(docx);
-
-        Assert.Equal("a[^1]\n\n[^1]: first\n", markdown);
-        Assert.DoesNotContain(lines, static l => l.Contains("footnote_", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_NOTE_02_MarkdownIsTheSameWithAndWithoutARecorderWhenNotesAreBlankSuppressedAndHidden()
-    {
-        string notes = SeparatedFootnotes(
-            TextNote(1, "kept"),
-            Note("2", P(R("hidden", "<w:vanish/>"))),
-            TextNote(3, "only suppressed refs"),
-            BlankNote(4),
-            Note("5", Table(Tr(Cell("", VMergeRestart), Cell("")), Tr(Cell("covered", VMergeContinue), Cell("")))),
-            TextNote(6, "unreferenced"));
-        string body = P(R("a"), FootnoteRef(1), FootnoteRef(2), FootnoteRef(3, "<w:vanish/>"), FootnoteRef(4), FootnoteRef(5), FootnoteRef(9)) + PT("b");
-        byte[] docx = DocxWithNotes(body, notes, NotesXml.Endnotes(Separators(endnote: true) + Note("1", P(R("gone", "<w:vanish/>")), endnote: true) + TextNote(2, "end", endnote: true)));
-
-        string withoutRecorder = Convert(docx);
-        (string withRecorder, string[] lines) = WithSidecar(docx);
-
-        Assert.Equal(withoutRecorder, withRecorder);
-        Assert.NotEmpty(lines);
+        Assert.Equal("a[^1]\n\n[^1]: first\n", Convert(docx));
     }
 }

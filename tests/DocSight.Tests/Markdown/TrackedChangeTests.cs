@@ -104,34 +104,12 @@ public sealed partial class TrackedChangeTests
     {
         var small = new DocxLimits { ParagraphBufferBytes = 64 };
         string body = string.Concat(Enumerable.Range(0, 40).Select(static i => PWith(DeletedMark, R("word" + i.ToString(CultureInfo.InvariantCulture) + " ")))) + PT("end");
-        var log = new BlockLog();
 
-        string markdown = Convert(Docx(body), Options(small, observer: log));
+        (string markdown, int counted) = Counted(Docx(body), small);
 
         int blocks = markdown.Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Length;
         Assert.True(blocks > 1);
-        Assert.Equal(blocks, log.Blocks.Count);
-        Assert.Equal(Enumerable.Range(0, blocks), log.Blocks.Select(static b => b.Ordinal));
-    }
-
-    [Fact]
-    public void MD_SPC_04_MergedParagraphIsReportedAsOneParagraphLessInTheSidecar()
-    {
-        (string markdown, string[] sidecar) = ConvertWithDeviations(PWith(DeletedMark, R("first ")) + PT("second"));
-
-        Assert.Equal("first second\n", markdown);
-        string line = Assert.Single(sidecar);
-        Assert.Contains("\"MD-SPC-04\"", line, StringComparison.Ordinal);
-        Assert.Contains("\"feature\":\"paragraphs\"", line, StringComparison.Ordinal);
-        Assert.Contains("\"delta\":-1", line, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_SPC_04_MergingAHeadingIntoAParagraphIsReportedWithBothBlockKinds()
-    {
-        (_, string[] sidecar) = ConvertWithDeviations(PWith("<w:pStyle w:val=\"Heading1\"/>" + DeletedMark, R("Head ")) + PT("body"), s_styles);
-
-        Assert.Contains(sidecar, static line => line.Contains("\"feature\":\"h1\"", StringComparison.Ordinal) && line.Contains("\"delta\":-1", StringComparison.Ordinal));
+        Assert.Equal(blocks, counted);
     }
 
     [Fact]

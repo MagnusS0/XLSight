@@ -20,7 +20,7 @@ public sealed class BodyReaderBindTests
     private static string ReadParts(bool shareReader, params string[] bodies)
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(long.MaxValue, observer: null);
+        using var gate = new OutputGate(long.MaxValue);
         gate.Attach(sink);
         DocxLimits limits = DocxLimits.Default;
         using var buffer = new InlineBuffer(limits.ParagraphBufferBytes, limits.ParagraphBufferItems);
@@ -48,12 +48,12 @@ public sealed class BodyReaderBindTests
                     }
 
                     xml = sharedXml;
-                    reader = sharedBody ??= new BodyReader(StyleTable.Empty, numbering, writer, buffer, cleaner, limits, recorder: null);
+                    reader = sharedBody ??= new BodyReader(StyleTable.Empty, numbering, writer, buffer, cleaner, limits);
                 }
                 else
                 {
                     xml = new OoxmlReader(part);
-                    reader = new BodyReader(StyleTable.Empty, numbering, writer, buffer, cleaner, limits, recorder: null);
+                    reader = new BodyReader(StyleTable.Empty, numbering, writer, buffer, cleaner, limits);
                 }
 
                 reader.Bind(xml, RelationshipTable.Empty);
@@ -121,26 +121,18 @@ public sealed class BodyReaderBindTests
         ["_writer"] = "document",
         ["_buffer"] = "document",
         ["_cleaner"] = "document",
-        ["_recorder"] = "document (null while a probe runs)",
-        ["_outputRecorder"] = "document",
         ["_notes"] = "document (the note table, shared with the conversion)",
         ["_tables"] = "document",
         ["_serialCounter"] = "document",
         ["_markers"] = "document (slot for each story depth)",
         ["_destination"] = "document (scratch)",
-        ["_linkTargets"] = "document (the bookmark names that links named and that were passed; shared by every part, never touched in probe or report mode)",
-        ["_linksCounted"] = "document (recorder: the links that named a bookmark since the last block was written)",
+        ["_linkTargets"] = "document (the bookmark names that links named and that were passed; shared by every part, never touched in a probe)",
         ["_maxLinkTargets"] = "document (the cap of the table)",
-        ["_snippet"] = "story (recorder scratch of the current story)",
-        ["_insertions"] = "story (recorder scratch of the current story, cleared at each paragraph)",
-        ["_checkboxGlyph"] = "story (recorder scratch of the current story)",
-        ["_scratches"] = "document (recorder scratch, one set for each story depth)",
         ["_stories"] = "story (the saved state of each open story)",
         ["_storyTop"] = "story (the number of open stories)",
         ["_hiddenStories"] = "story (the number of open stories that are not shown)",
         ["_stashes"] = "document (the anchor text of each open story, created on first use)",
         ["_sawTextBox"] = "story (one bit for each story: the open drawing holds a text box)",
-        ["_chainFeatures"] = "story (recorder, merge chain)",
         ["_drawing"] = "story (the outermost drawing of the run; a drawing in a text box replaces it, and an outer drawing that holds a box writes nothing)",
         ["_drawingText"] = "document (scratch: the alt text and the ProgID of the open drawing)",
 
@@ -149,16 +141,12 @@ public sealed class BodyReaderBindTests
         ["_relationships"] = "part",
         ["_bodySeen"] = "part",
         ["_root"] = "part (the kind of part)",
-        ["_probe"] = "part (the part, or the note that is read for the report, is read without writing)",
-        ["_probePass"] = "part (the part is read for the note table only)",
+        ["_probe"] = "part (the part is read without writing)",
         ["_probeContent"] = "part (the current note shows something)",
         ["_noteRole"] = "part (what the reader does with the open note)",
         ["_noteIndex"] = "part (the record of the note that is written)",
         ["_noteId"] = "part (the open note)",
         ["_noteStart"] = "part (the open note)",
-        ["_reportRule"] = "part (the rule that drops the note that is read for the report)",
-        ["_reportCountsReferences"] = "part (the note that is read for the report has no record)",
-        ["_droppedReferences"] = "document (recorder only: references to notes without a record)",
         ["_noteOrdinal"] = "part (the note elements read so far)",
         ["_drawingParts"] = "document (the source of chart and diagram parts and their budget)",
         ["_diagramMarker"] = "document (the marker of every item of a diagram)",
@@ -187,7 +175,6 @@ public sealed class BodyReaderBindTests
         ["_checkboxDepth"] = "story (inherited)",
         ["_placeholderDepth"] = "story (inherited)",
         ["_deletedRows"] = "story (inherited)",
-        ["_wrappedRows"] = "story (inherited)",
         ["_fieldLinkOpen"] = "story (cleared when a story starts)",
         ["_pendingAnchors"] = "container",
         ["_heldParagraphs"] = "container",

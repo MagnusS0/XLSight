@@ -1,5 +1,3 @@
-using System.Buffers;
-using System.Text;
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
@@ -109,23 +107,11 @@ public sealed class TextBoxTests
     }
 
     [Fact]
-    public void MD_SPC_12_BoxReadFromAFallbackIsNotReported()
+    public void MD_SPC_12_BoxInAFallbackWritesItsWordsWhenTheChoiceIsNotUnderstood()
     {
-        // anydoc reads the Choice that DocSight does not understand, so both write the words of the box.
         string run = "<w:r>" + Alternate(Choice("wpc", "<w:drawing/>"), VmlPict(PT("canvas words"))) + "</w:r>";
 
-        StoryHarness.Result result = Read(P(R("lead"), run), withRecorder: true);
-
-        Assert.Equal("lead\n\ncanvas words\n", result.Markdown);
-        Assert.DoesNotContain(result.Deviations, static line => line.Contains("MD-SPC-12", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_SPC_12_BoxReadFromTheChoiceIsNotReported()
-    {
-        StoryHarness.Result result = Read(P(Box(PT("plain box"))), withRecorder: true);
-
-        Assert.DoesNotContain(result.Deviations, static line => line.Contains("MD-SPC-12", StringComparison.Ordinal));
+        Assert.Equal("lead\n\ncanvas words\n", Read(P(R("lead"), run)).Markdown);
     }
 
     [Fact]
@@ -253,17 +239,14 @@ public sealed class TextBoxTests
     }
 
     [Fact]
-    public void MD_ORD_02_BoxInAnUnwrappedLayoutTableSharesTheTableOrdinal()
+    public void MD_ORD_02_BoxInAnUnwrappedLayoutTableSharesTheTableBlock()
     {
-        var log = new BlockLog();
         string body = PT("first") + Table(Tr(Tc(P(R("lead"), Box(PT("box one") + PT("box two")), R("tail"))))) + PT("last");
-        using var input = new MemoryStream(Docx(body));
-        var output = new ArrayBufferWriter<byte>();
 
-        DocxMarkdownResult result = DocxMarkdown.Convert(input, output, Options(observer: log));
+        (string markdown, int blocks) = Counted(Docx(body));
 
-        Assert.Equal("first\n\nlead\n\nbox one\n\nbox two\n\ntail\n\nlast\n", Encoding.UTF8.GetString(output.WrittenSpan));
-        Assert.Equal(3, result.BlockCount);
+        Assert.Equal("first\n\nlead\n\nbox one\n\nbox two\n\ntail\n\nlast\n", markdown);
+        Assert.Equal(3, blocks);
     }
 
     // ---- Counters, frames ----
@@ -323,69 +306,33 @@ public sealed class TextBoxTests
         Assert.Equal("[the](https://example.com/a)\n\ninside\n\nsite\n", markdown);
     }
 
-    // ---- Sidecar entries ----
-
-    private static bool IsStructure(string line, string rule, string feature, int delta) =>
-        line.Contains($"\"{rule}\"", StringComparison.Ordinal)
-        && line.Contains("\"structure\"", StringComparison.Ordinal)
-        && line.Contains($"\"{feature}\"", StringComparison.Ordinal)
-        && line.Contains($"\"delta\":{delta}", StringComparison.Ordinal);
+    // ---- The anchor paragraph around a box that writes no block ----
 
     [Fact]
-    public void MD_SPC_01_LongAnchorBeforeAnEmptyBoxReportsOneParagraphMore()
+    public void MD_SPC_01_LongAnchorBeforeAnEmptyBoxIsAlreadyABlockWhenTheTailFollows()
     {
         string longText = string.Join(' ', Enumerable.Repeat("word", 1200));
 
-        StoryHarness.Result result = Read(P(R(longText), Box("<w:p/>"), R("tail")), withRecorder: true);
+        (_, int blocks) = Counted(Docx(P(R(longText), Box("<w:p/>"), R("tail"))));
 
-        Assert.Contains(result.Deviations, static line => IsStructure(line, "MD-SPC-01", "paragraphs", 1));
+        Assert.Equal(2, blocks);
     }
 
     [Fact]
-    public void MD_SPC_01_ShortAnchorBeforeAnEmptyBoxReportsNothing()
+    public void MD_SPC_01_ShortAnchorBeforeAnEmptyBoxStaysOneParagraph()
     {
-        StoryHarness.Result result = Read(P(R("head "), Box("<w:p/>"), R("tail")), withRecorder: true);
-
-        Assert.Empty(result.Deviations);
+        Assert.Equal("head tail\n", Read(P(R("head "), Box("<w:p/>"), R("tail"))).Markdown);
     }
 
     [Fact]
-    public void MD_LST_10_ListItemThatSplitsAndHasNoTextReportsOneItemLess()
+    public void MD_LST_10_ListItemThatSplitsAndHasNoTextWritesNoItem()
     {
-        (_, string[] deviations) = ConvertWithDeviations(PWith(NumPr(2, 0), Box(PT("only box"))), numbering: s_numbering);
-
-        Assert.Contains(deviations, static line => IsStructure(line, "MD-LST-10", "list_items_ordered", -1));
+        Assert.Equal("only box\n", Output(PWith(NumPr(2, 0), Box(PT("only box"))), s_numbering));
     }
 
     [Fact]
-    public void MD_LST_10_ListItemThatSplitsAndKeepsItsTextReportsNoItem()
+    public void MD_LST_10_ListItemThatSplitsAndKeepsItsTextWritesTheItem()
     {
-        (_, string[] deviations) = ConvertWithDeviations(PWith(NumPr(2, 0), Box(PT("box")), R("text")), numbering: s_numbering);
-
-        Assert.DoesNotContain(deviations, static line => line.Contains("MD-LST-10", StringComparison.Ordinal));
-    }
-
-    // ---- The recorder never changes the output ----
-
-    public static TheoryData<string> RecorderFixtures() => new()
-    {
-        P(R("before"), Box(PT("inside")), R("after")),
-        P(R("a "), Box("<w:p/>"), R("b")),
-        P(R("keep "), HiddenBox(PT("secret")), R("more")),
-        Item(2, "a") + P(Box(Item(2, "boxed"))) + Item(2, "b"),
-        P(R("well"), "<w:r><w:noBreakHyphen/></w:r>", R("known "), Box(PT("x")), R("tail")),
-        Table(Tr(Tc(P(R("lead"), Box(PT("one"))), Tc(PT("two"))))),
-        P(R("outer"), Box(P(R("mid"), Box(PT("inner")), R("tail"))), R("end")),
-        P("<w:r>" + Alternate(Choice("wpc", "<w:drawing/>"), VmlPict(PT("fallback"))) + "</w:r>"),
-    };
-
-    [Theory]
-    [MemberData(nameof(RecorderFixtures))]
-    public void MD_SPC_01_MarkdownIsTheSameWithAndWithoutARecorder(string body)
-    {
-        string without = Read(body, s_numbering).Markdown;
-        string with = Read(body, s_numbering, withRecorder: true).Markdown;
-
-        Assert.Equal(without, with);
+        Assert.Equal("box\n\n1. text\n", Output(PWith(NumPr(2, 0), Box(PT("box")), R("text")), s_numbering));
     }
 }

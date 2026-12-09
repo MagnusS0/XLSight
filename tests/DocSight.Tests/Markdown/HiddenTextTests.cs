@@ -46,51 +46,8 @@ public sealed class HiddenTextTests
     }
 
     [Fact]
-    public void MD_DOC_05_HiddenTextIsReportedAsDroppedAndAdjacentHiddenRunsJoin()
+    public void MD_DOC_05_AdjacentHiddenRunsAreDroppedTogether()
     {
-        (string markdown, string[] deviations) = ConvertWithDeviations(P(R("keep "), R("alpha", Hidden), R(" beta", Hidden), R("tail")));
-
-        Assert.Equal("keep tail\n", markdown);
-        Assert.Equal(["""{"rule":"MD-DOC-05","kind":"dropped-text","text":"alpha beta"}"""], deviations);
-    }
-
-    [Fact]
-    public void MD_DOC_05_HiddenRunsSeparatedByVisibleTextAreReportedSeparately()
-    {
-        (_, string[] deviations) = ConvertWithDeviations(P(R("one", Hidden), R("visible"), R("two", Hidden)));
-
-        Assert.Equal(
-            [
-                """{"rule":"MD-DOC-05","kind":"dropped-text","text":"one"}""",
-                """{"rule":"MD-DOC-05","kind":"dropped-text","text":"two"}""",
-            ],
-            deviations);
-    }
-
-    [Fact]
-    public void MD_DOC_05_ParagraphThatVanishesCompletelyChangesTheParagraphCount()
-    {
-        (string markdown, string[] deviations) = ConvertWithDeviations(P(R("secret words", Hidden)) + PT("shown"));
-
-        Assert.Equal("shown\n", markdown);
-        Assert.Equal(["""{"rule":"MD-DOC-05","kind":"dropped-text","text":"secret words","feature":"paragraphs","delta":-1}"""], deviations);
-    }
-
-    [Fact]
-    public void MD_DOC_05_HeadingThatVanishesCompletelyChangesTheHeadingCount()
-    {
-        string styles = StyleXml.StylesPart(StyleXml.Style("Heading2", name: "heading 2", runProperties: Hidden));
-
-        (_, string[] deviations) = ConvertWithDeviations(PWith("<w:pStyle w:val=\"Heading2\"/>", R("hidden title")), styles);
-
-        Assert.Equal(["""{"rule":"MD-DOC-05","kind":"dropped-text","text":"hidden title","feature":"h2","delta":-1}"""], deviations);
-    }
-
-    [Fact]
-    public void MD_DOC_05_DocumentWithoutHiddenTextHasAnEmptySidecar()
-    {
-        (_, string[] deviations) = ConvertWithDeviations(PT("plain"));
-
-        Assert.Empty(deviations);
+        Assert.Equal("keep tail\n", Convert(P(R("keep "), R("alpha", Hidden), R(" beta", Hidden), R("tail"))));
     }
 }

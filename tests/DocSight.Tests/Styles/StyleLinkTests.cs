@@ -325,7 +325,7 @@ public sealed class StyleLinkTests
     }
 
     [Fact]
-    public void MD_BLK_01_TocEntryStyleIsResolvedOnceAsNoHeadingWithTheAnydocLevelKept()
+    public void MD_BLK_01_TocEntryStyleIsResolvedOnceAsNoHeading()
     {
         StyleTable table = ReadStyles(
             Style("Heading11", name: "Heading 11", paragraphProperties: "<w:outlineLvl w:val=\"0\"/>")
@@ -337,7 +337,6 @@ public sealed class StyleLinkTests
         Assert.Equal(0, toc.HeadingLevel);
         Assert.False(toc.HeadingFromName);
         Assert.Equal(StyleClass.TocEntry, toc.Class);
-        Assert.Equal(11, toc.AnydocHeadingLevel);
         Assert.Equal(0, table.HeadingLevel(table.Find("TOC1"), directHeadingLevel: 3));
     }
 

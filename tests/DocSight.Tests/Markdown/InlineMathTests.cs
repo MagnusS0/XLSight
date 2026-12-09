@@ -86,22 +86,17 @@ public sealed class InlineMathTests
     }
 
     [Fact]
-    public void MD_MTH_01_DroppedEquationIsReportedAsALineAndACountThatAnydocWrites()
+    public void MD_MTH_01_EquationInAHiddenBoxIsDropped()
     {
-        (_, string[] sidecar) = ConvertWithStats(P(R("a"), HiddenBox(P(X))));
-
-        Assert.Contains(sidecar, static l => l.Contains("\"kind\":\"math\"", StringComparison.Ordinal) && l.Contains("\"case\":\"dropped\"", StringComparison.Ordinal));
-        Assert.Contains(sidecar, static l => l.Contains("\"feature\":\"math_inline\"", StringComparison.Ordinal) && l.Contains("\"delta\":-1", StringComparison.Ordinal));
+        Assert.Equal("a\n", Out(P(R("a"), HiddenBox(P(X)))));
     }
 
     [Fact]
     public void MD_MTH_03_RunWithVanishInsideAShownEquationIsLeftOut()
     {
         string hidden = "<m:r><w:rPr><w:vanish/></w:rPr><m:t>h</m:t></m:r>";
-        (string markdown, string[] sidecar) = ConvertWithStats(P(Eq(MR("a") + hidden + MR("b"))));
 
-        Assert.Equal("$ab$\n", markdown);
-        Assert.Contains(sidecar, static l => l.Contains("\"case\":\"hidden-run\"", StringComparison.Ordinal) && l.Contains("\"latex\":\"ab\"", StringComparison.Ordinal));
+        Assert.Equal("$ab$\n", Out(P(Eq(MR("a") + hidden + MR("b")))));
     }
 
     [Fact]
@@ -252,10 +247,7 @@ public sealed class InlineMathTests
     [Fact]
     public void MD_INL_10_StarAndUnderscoreInTheLatexDoNotChangeTheEmphasisNextToIt()
     {
-        (string markdown, string[] sidecar) = ConvertWithStats(P(R("b", "<w:b/>"), Sub, R("i", "<w:i/>")));
-
-        Assert.Equal("**b**$x_{1}$*i*\n", markdown);
-        Assert.Contains(sidecar, static l => l.Contains("\"emphasis_dropped\":0", StringComparison.Ordinal) && l.Contains("\"math_inline\":1", StringComparison.Ordinal));
+        Assert.Equal("**b**$x_{1}$*i*\n", Out(P(R("b", "<w:b/>"), Sub, R("i", "<w:i/>"))));
     }
 
     // ---- The notes probe (N4) ----

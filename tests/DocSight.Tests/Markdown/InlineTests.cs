@@ -141,33 +141,12 @@ public sealed class InlineTests
         Assert.Equal("a b\n", markdown);
     }
 
-    public static TheoryData<string, string[]> NoBreakHyphenReportCases => new()
-    {
-        // A no-break hyphen inside a word is reported as a replacement of the joined word.
-        { P(R("a well"), "<w:r><w:noBreakHyphen/></w:r>", R("known word")), ["""{"rule":"MD-INL-06","kind":"replaced-text","text":"wellknown","with":"well-known"}"""] },
-        // A no-break hyphen at the start or end of a paragraph is not reported.
-        { P("<w:r><w:noBreakHyphen/></w:r>", R("word"), "<w:r><w:noBreakHyphen/></w:r>"), [] },
-        // "ri" followed by a combining acute accent: the whole word, accent included, is reported.
-        { P(R("so ndi"), "<w:r><w:noBreakHyphen/></w:r>", R("rí, ok")), ["{\"rule\":\"MD-INL-06\",\"kind\":\"replaced-text\",\"text\":\"ndirí,\",\"with\":\"ndi-rí,\"}"] },
-    };
-
-    [Theory]
-    [MemberData(nameof(NoBreakHyphenReportCases))]
-    public void MD_INL_06_NoBreakHyphenInsideAWordIsReportedWithTheWholeWord(string body, string[] expected)
-    {
-        (_, string[] deviations) = ConvertWithDeviations(body);
-
-        Assert.Equal(expected, deviations);
-    }
-
     [Fact]
-    public void MD_INL_06_NoBreakHyphenAtAWordEdgeIsNotReported()
+    public void MD_INL_06_NoBreakHyphenAtAWordEdgeIsWritten()
     {
-        (string markdown, string[] deviations) = ConvertWithDeviations(
-            P(R("ndi"), "<w:r><w:noBreakHyphen/></w:r>", R(" word"), "<w:r><w:noBreakHyphen/></w:r>", R(" (x)")));
+        string markdown = Convert(P(R("ndi"), "<w:r><w:noBreakHyphen/></w:r>", R(" word"), "<w:r><w:noBreakHyphen/></w:r>", R(" (x)")));
 
         Assert.Equal("ndi- word- (x)\n", markdown);
-        Assert.Empty(deviations);
     }
 
     [Fact]
@@ -194,14 +173,6 @@ public sealed class InlineTests
     }
 
     [Fact]
-    public void MD_INL_08_SymbolIsReportedAsTextThatAnydocDrops()
-    {
-        (_, string[] deviations) = ConvertWithDeviations(P("<w:r><w:sym w:font=\"Symbol\" w:char=\"F061\"/></w:r>"));
-
-        Assert.Equal(["""{"rule":"MD-INL-08","kind":"added-text","text":"α"}"""], deviations);
-    }
-
-    [Fact]
     public void MD_INL_09_TextIsKeptAsWrittenWithOrWithoutXmlSpacePreserve()
     {
         string markdown = Convert(P("<w:r><w:t>one </w:t></w:r><w:r><w:t> two</w:t></w:r>"));
@@ -211,20 +182,18 @@ public sealed class InlineTests
 
     private const string Break = "<w:r><w:br/></w:r>";
 
-    public static TheoryData<string, string[]> HardBreakReportCases => new()
+    public static TheoryData<string, string> HardBreakCases => new()
     {
-        // Extra hard breaks between words are reported as a paragraph split in anydoc.
-        { P(R("a"), Break, Break, Break, R("b")), ["""{"rule":"MD-BLK-08","kind":"structure","feature":"paragraphs","delta":-1}"""] },
-        // Single leading or trailing hard breaks are not reported.
-        { P(Break, Break, R("a"), Break, R("b"), Break, Break), [] },
+        // Several hard breaks between words write one line break.
+        { P(R("a"), Break, Break, Break, R("b")), "a\\\nb\n" },
+        // Hard breaks at the start or the end of a paragraph write nothing.
+        { P(Break, Break, R("a"), Break, R("b"), Break, Break), "a\\\nb\n" },
     };
 
     [Theory]
-    [MemberData(nameof(HardBreakReportCases))]
-    public void MD_BLK_08_ExtraHardBreaksBetweenWordsAreReportedAsAParagraphSplitInAnydoc(string body, string[] expected)
+    [MemberData(nameof(HardBreakCases))]
+    public void MD_BLK_08_HardBreaksBetweenWordsWriteOneLineBreakAndEdgeBreaksWriteNothing(string body, string expected)
     {
-        (_, string[] deviations) = ConvertWithDeviations(body);
-
-        Assert.Equal(expected, deviations);
+        Assert.Equal(expected, Convert(body));
     }
 }

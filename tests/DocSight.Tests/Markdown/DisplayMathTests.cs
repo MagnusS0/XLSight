@@ -1,4 +1,3 @@
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
@@ -128,12 +127,9 @@ public sealed class DisplayMathTests
     }
 
     [Fact]
-    public void MD_MTH_02_EquationInAnUnwrappedLayoutTableIsAMathBlockAndIsReportedAgainstTheCellSpan()
+    public void MD_MTH_02_EquationInAnUnwrappedLayoutTableIsAMathBlock()
     {
-        (string markdown, string[] sidecar) = ConvertWithStats(Table(Tr(Tc(PT("a") + X))));
-
-        Assert.Equal("a\n\n" + Block("x"), markdown);
-        Assert.Contains(sidecar, static l => l.Contains("\"feature\":\"math_display\"", StringComparison.Ordinal) && l.Contains("\"delta\":1", StringComparison.Ordinal));
+        Assert.Equal("a\n\n" + Block("x"), Out(Table(Tr(Tc(PT("a") + X)))));
     }
 
     // ---- Limits (MD-MTH-06) ----
@@ -156,48 +152,29 @@ public sealed class DisplayMathTests
         Assert.Equal(expected, Out(body));
     }
 
-    // ---- Sidecar, ordinals and the output limit ----
+    // ---- Ordinals and the output limit ----
 
     [Fact]
-    public void MD_MTH_02_WrittenDisplayEquationIsCountedAndReportedAsADisplayLine()
+    public void MD_MTH_02_DisplayEquationInAHiddenBoxIsDropped()
     {
-        (_, string[] sidecar) = ConvertWithStats(PT("a") + X);
-
-        Assert.Contains(sidecar, static l => l.Contains("\"math_display\":1", StringComparison.Ordinal) && l.Contains("\"math_inline\":0", StringComparison.Ordinal));
-        Assert.Contains(sidecar, static l => l.Contains("\"kind\":\"math\"", StringComparison.Ordinal) && l.Contains("\"display\":true", StringComparison.Ordinal) && l.Contains("\"latex\":\"x\"", StringComparison.Ordinal));
+        Assert.Equal("a\n", Out(P(R("a"), HiddenBox(X))));
     }
 
     [Fact]
-    public void MD_MTH_02_DroppedDisplayEquationIsReportedAgainstTheCountThatAnydocWrites()
-    {
-        (_, string[] sidecar) = ConvertWithStats(P(R("a"), HiddenBox(X)));
-
-        Assert.Contains(sidecar, static l => l.Contains("\"feature\":\"math_display\"", StringComparison.Ordinal) && l.Contains("\"delta\":-1", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_MTH_03_DisplayEquationWithOnlyHiddenRunsWritesNothingAndIsReportedAgainstAnydoc()
+    public void MD_MTH_03_DisplayEquationWithOnlyHiddenRunsWritesNothing()
     {
         string hidden = Para("<m:oMath><m:r><w:rPr><w:vanish/></w:rPr><m:t>h</m:t></m:r></m:oMath>");
 
-        (string markdown, string[] sidecar) = ConvertWithStats(PT("a") + hidden);
-
-        Assert.Equal("a\n", markdown);
-        Assert.Contains(sidecar, static l => l.Contains("\"kind\":\"math\"", StringComparison.Ordinal) && l.Contains("\"case\":\"hidden-run\"", StringComparison.Ordinal));
-        Assert.Contains(sidecar, static l => l.Contains("\"feature\":\"math_display\"", StringComparison.Ordinal) && l.Contains("\"delta\":-1", StringComparison.Ordinal));
+        Assert.Equal("a\n", Out(PT("a") + hidden));
     }
 
     [Fact]
-    public void MD_ORD_02_MathBlockIsOneBlockWithItsOwnKind()
+    public void MD_ORD_02_MathBlockIsOneBlock()
     {
-        var log = new BlockLog();
-        using var stream = new MemoryStream(Docx(PT("a") + X + P(R("b "), X, R(" c")), s_styles));
-        DocxMarkdown.Convert(stream, new System.Buffers.ArrayBufferWriter<byte>(), Options(observer: log));
+        (string markdown, int blocks) = Counted(Docx(PT("a") + X + P(R("b "), X, R(" c")), s_styles));
 
-        Assert.Equal(
-            [BlockKind.Paragraph, BlockKind.Math, BlockKind.Paragraph, BlockKind.Math, BlockKind.Paragraph],
-            log.Blocks.Select(static b => b.Kind));
-        Assert.Equal([0, 1, 2, 3, 4], log.Blocks.Select(static b => b.Ordinal));
+        Assert.Equal("a\n\n$$\nx\n$$\n\nb\n\n$$\nx\n$$\n\nc\n", markdown);
+        Assert.Equal(5, blocks);
     }
 
     [Fact]

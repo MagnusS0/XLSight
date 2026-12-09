@@ -5,7 +5,7 @@ using Xunit;
 
 namespace DocSight.Tests.Equations;
 
-// LatexTables.tsv is read from anydoc's tex.rs by .local/parity/omml_expect.py (MIT, see Golden/NOTICE).
+// LatexTables.tsv is read from anydoc's tex.rs (MIT, see Golden/NOTICE).
 public sealed class LatexSymbolsTests
 {
     private static readonly string[] s_notFunctions = ["Sin", "sinx", "", "si", "PR"];

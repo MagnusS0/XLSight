@@ -1,6 +1,5 @@
 using System.Text;
 using DocSight.Internal.Conversion;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
@@ -34,18 +33,6 @@ public sealed class NoteStructureTests
     private static string Convert(string noteContent, string bodyBefore = "", DocxLimits? limits = null) =>
         Md.Convert(OneNote(noteContent, bodyBefore), limits is null ? null : Options(limits));
 
-    private static (string Markdown, string[] Lines) WithSidecar(byte[] docx)
-    {
-        using var sidecar = new MemoryStream();
-        string markdown;
-        using (var recorder = new DeviationRecorder(sidecar))
-        {
-            markdown = Md.Convert(docx, Options(deviations: recorder));
-        }
-
-        return (markdown, Encoding.UTF8.GetString(sidecar.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries));
-    }
-
     // ---- Lists, tables and headings ----
 
     // The content of the note that the body references, and the Markdown.
@@ -62,8 +49,7 @@ public sealed class NoteStructureTests
             PT("intro") + Table(Row("h1", "h2"), Row("a", "b")) + PT("tail"),
             "a[^1]\n\n[^1]: intro\n\n    | h1 | h2 |\n    | --- | --- |\n    | a | b |\n\n    tail\n"
         },
-        // A table as the first block starts on the line of the prefix. Both renderers read it as a table inside the definition, so no
-        // deviation is needed.
+        // A table as the first block starts on the line of the prefix. A renderer reads it as a table inside the definition.
         { Table(Row("h1", "h2"), Row("a", "b")), "a[^1]\n\n[^1]: | h1 | h2 |\n    | --- | --- |\n    | a | b |\n" },
         // A table cell with two paragraphs joins them with a break inside the definition.
         { Table(Tr(Tc(PT("one") + PT("two")), Cell("c")), Row("a", "b")), "a[^1]\n\n[^1]: |  |  |\n    | --- | --- |\n    | one<br>two | c |\n    | a | b |\n" },
@@ -173,15 +159,12 @@ public sealed class NoteStructureTests
     [Fact]
     public void MD_ORD_02_TableInANoteIsPartOfTheOneBlockOfTheDefinition()
     {
-        var log = new BlockLog();
         string table = Table(Row("a", "b"), Row("c", "d"));
-        byte[] docx = OneNote(PT("intro") + table + PT("tail"));
-        using var stream = new MemoryStream(docx);
-        var sink = new System.Buffers.ArrayBufferWriter<byte>();
-        DocxMarkdown.Convert(stream, sink, Options(observer: log));
 
-        Assert.Equal([BlockKind.Paragraph, BlockKind.NoteDefinition], log.Blocks.Select(static b => b.Kind).ToArray());
-        Assert.Equal([0, 1], log.Blocks.Select(static b => b.Ordinal).ToArray());
+        (string markdown, int blocks) = Counted(OneNote(PT("intro") + table + PT("tail")));
+
+        Assert.Contains("    | a | b |", markdown, StringComparison.Ordinal);
+        Assert.Equal(2, blocks);
     }
 
     // ---- Text boxes ----
@@ -296,51 +279,38 @@ public sealed class NoteStructureTests
     {
         byte[] docx = DocxWithNotes(P(R("a"), HiddenBox(P(R("boxed"), FootnoteRef(1)))), SeparatedFootnotes(TextNote(1, "only in the hidden box")));
 
-        (string markdown, string[] lines) = WithSidecar(docx);
-
-        Assert.Equal("a\n", markdown);
-        Assert.Contains(lines, static l => l.Contains("\"feature\":\"footnote_refs\",\"delta\":-1", StringComparison.Ordinal));
-        Assert.Contains(lines, static l => l.Contains("\"text\":\"only in the hidden box\"", StringComparison.Ordinal) && l.Contains("\"feature\":\"footnote_defs\",\"delta\":-1", StringComparison.Ordinal));
+        Assert.Equal("a\n", Md.Convert(docx));
     }
 
     [Fact]
-    public void MD_SPC_02_ReferenceInAPlaceholderIsKeptWithItsNoteAndIsNotReported()
+    public void MD_SPC_02_ReferenceInAPlaceholderIsKeptWithItsNote()
     {
         string placeholder = Sdt("<w:showingPlcHdr/>", P(R("Click here"), FootnoteRef(1)));
         byte[] docx = DocxWithNotes(P(R("a")) + placeholder, SeparatedFootnotes(TextNote(1, "placeholder note")));
 
-        (string markdown, string[] lines) = WithSidecar(docx);
-
-        Assert.Contains("[^1]: placeholder note", markdown, StringComparison.Ordinal);
-        Assert.DoesNotContain(lines, static l => l.Contains("\"rule\":\"MD-SPC-02\"", StringComparison.Ordinal));
+        Assert.Contains("[^1]: placeholder note", Md.Convert(docx), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void MD_SPC_04_ReferenceInADeletedRowIsReportedUnderTheRuleOfTheRow()
+    public void MD_SPC_04_ReferenceInADeletedRowIsDropped()
     {
         byte[] docx = DocxWithNotes(
             Table(Row("keep", "x"), TrWith(DeletedRow, Tc(P(R("gone"), FootnoteRef(1))), Cell("y"))),
             SeparatedFootnotes(TextNote(1, "deleted row note")));
 
-        (string markdown, string[] lines) = WithSidecar(docx);
-
-        Assert.DoesNotContain("[^", markdown, StringComparison.Ordinal);
-        Assert.Contains(lines, static l => l.Contains("\"rule\":\"MD-SPC-04\"", StringComparison.Ordinal) && l.Contains("\"feature\":\"footnote_refs\",\"delta\":-1", StringComparison.Ordinal));
+        Assert.DoesNotContain("[^", Md.Convert(docx), StringComparison.Ordinal);
     }
 
     [Fact]
     public void MD_SPC_05_ReferenceInTheInstructionOfAFieldIsDroppedAndItsNoteStaysAnUnreferencedNote()
     {
-        // anydoc keeps only the result of a field. The note has no shown reference, but none was hidden either, so it is written as a note
-        // that nothing refers to, as anydoc writes it.
+        // A field shows only its result. The note has no shown reference, but none was hidden either, so it is written as a note
+        // that nothing refers to.
         byte[] docx = DocxWithNotes(
             P(R("a "), FldBegin, FldInstr("QUOTE x"), FootnoteRef(1), FldSeparate, R("result"), FldEnd),
             SeparatedFootnotes(TextNote(1, "note")));
 
-        (string markdown, string[] lines) = WithSidecar(docx);
-
-        Assert.Equal("a result\n\n[^1]: note\n", markdown);
-        Assert.DoesNotContain(lines, static l => l.Contains("footnote_", StringComparison.Ordinal));
+        Assert.Equal("a result\n\n[^1]: note\n", Md.Convert(docx));
     }
 
     [Fact]
@@ -454,26 +424,4 @@ public sealed class NoteStructureTests
         Assert.Contains(cuts, static c => c.Contains("    | 2 lorem", StringComparison.Ordinal) && !c.Contains("| 3 lorem", StringComparison.Ordinal));
         Assert.Contains(cuts, static c => c.Contains("    | 4 lorem", StringComparison.Ordinal) && !c.Contains("tail", StringComparison.Ordinal));
     }
-
-    // ---- The Markdown is the same with and without a recorder ----
-
-    [Fact]
-    public void MD_DOC_08_RecorderChangesNothingForNotesWithStructure()
-    {
-        string notes = SeparatedFootnotes(
-            Note("1", PT("intro") + Table(Row("h1", "h2"), Row("a", "b")) + Bullet(0, "x") + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head"))),
-            Note("2", P(R("outer "), Box(PT("in box") + Ordered(0, "n")))),
-            Note("3", Table(Tr(Tc(P(R("hidden"), "<w:r><w:rPr><w:vanish/></w:rPr><w:t>v</w:t></w:r>")), Cell("")))),
-            TextNote(4, "only suppressed refs"));
-        string body = P(R("a"), FootnoteRef(1), FootnoteRef(2), FootnoteRef(3), FootnoteRef(4, "<w:vanish/>")) + HiddenBoxParagraph();
-        byte[] docx = DocxWithNotes(body, notes, numbering: s_numbering, styles: s_styles);
-
-        string withoutRecorder = Md.Convert(docx);
-        (string withRecorder, string[] lines) = WithSidecar(docx);
-
-        Assert.Equal(withoutRecorder, withRecorder);
-        Assert.NotEmpty(lines);
-    }
-
-    private static string HiddenBoxParagraph() => P(R("b"), HiddenBox(P(R("x"), FootnoteRef(2))));
 }

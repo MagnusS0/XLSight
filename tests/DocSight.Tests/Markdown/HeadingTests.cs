@@ -95,22 +95,6 @@ public sealed class HeadingTests
     }
 
     [Fact]
-    public void MD_BLK_01_DirectOutlineLevelOfIgnoredHeadingStyleIsReportedAsDeviation()
-    {
-        (string markdown, string[] deviations) = ConvertWithDeviations(
-            PWith(UseHeading1 + "<w:outlineLvl w:val=\"3\"/>", R("T")),
-            Styles(Heading(1)));
-
-        Assert.Equal("# T\n", markdown);
-        Assert.Equal(
-            [
-                """{"rule":"MD-BLK-01","kind":"structure","feature":"h1","delta":1}""",
-                """{"rule":"MD-BLK-01","kind":"structure","feature":"h4","delta":-1}""",
-            ],
-            deviations);
-    }
-
-    [Fact]
     public void MD_BLK_02_LevelsAboveSixRenderAsLevelSix()
     {
         string markdown = Convert(PWith("<w:pStyle w:val=\"Heading7\"/>", R("T")), Styles(Heading(7)));
@@ -189,19 +173,6 @@ public sealed class HeadingTests
         Assert.Equal("# Cell title\n", Convert(table, Styles(Heading(1))));
     }
 
-    [Fact]
-    public void MD_BLK_13_HeadingFromTheDefaultStyleIsReportedAsAParagraphInAnydoc()
-    {
-        string styles = StyleXml.StylesPart(StyleXml.Style("Normal", name: "heading 2", isDefault: true));
-
-        (string markdown, string[] deviations) = ConvertWithDeviations(PT("Title"), styles);
-
-        Assert.Equal("## Title\n", markdown);
-        Assert.Equal(
-            ["""{"rule":"MD-BLK-13","kind":"structure","feature":"h2","delta":1}""", """{"rule":"MD-BLK-13","kind":"structure","feature":"paragraphs","delta":-1}"""],
-            deviations);
-    }
-
     // The LibreOffice shape: `toc 1` is based on a custom `Heading 11` style whose outlineLvl is 0.
     private static string TocStyles(string tocName = "toc 1", string tocParagraphProperties = "") => Styles(
         StyleXml.Style("Heading11", name: "Heading 11", paragraphProperties: "<w:outlineLvl w:val=\"0\"/>"),
@@ -240,27 +211,5 @@ public sealed class HeadingTests
         string table = "<w:tbl><w:tr><w:tc>" + PWith("<w:pStyle w:val=\"TOC1\"/>", R("Cell")) + "</w:tc></w:tr></w:tbl>";
 
         Assert.DoesNotContain('#', Convert(table, TocStyles()));
-    }
-
-    [Fact]
-    public void MD_BLK_01_TocEntryIsReportedAsAParagraphWhereAnydocWritesAClampedHeading()
-    {
-        (string markdown, string[] deviations) = ConvertWithDeviations(PWith("<w:pStyle w:val=\"TOC1\"/>", R("Intro")), TocStyles());
-
-        Assert.Equal("Intro\n", markdown);
-        Assert.Equal(
-            ["""{"rule":"MD-BLK-01","kind":"structure","feature":"paragraphs","delta":1}""", """{"rule":"MD-BLK-01","kind":"structure","feature":"h6","delta":-1}"""],
-            deviations);
-    }
-
-    [Fact]
-    public void MD_BLK_01_TocEntryWithoutAnInheritedLevelReportsNoDeviation()
-    {
-        string styles = Styles(StyleXml.Style("TOC1", name: "toc 1"));
-
-        (string markdown, string[] deviations) = ConvertWithDeviations(PWith("<w:pStyle w:val=\"TOC1\"/>", R("Intro")), styles);
-
-        Assert.Equal("Intro\n", markdown);
-        Assert.Empty(deviations);
     }
 }

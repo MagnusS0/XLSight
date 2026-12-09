@@ -515,59 +515,48 @@ public sealed class ListTests
     [Fact]
     public void MD_ORD_02_EveryListItemAtAnyDepthIsABlockOfItsOwn()
     {
-        var log = new BlockLog();
-
-        string markdown = Md.Convert(PT("p") + Item(Decimals, 0, "a") + Item(Decimals, 1, "b") + Item(Decimals, 0, "c") + PT("q"), options: Options(observer: log), numbering: BulletAndDecimal());
+        (string markdown, int blocks) = Counted(Docx(PT("p") + Item(Decimals, 0, "a") + Item(Decimals, 1, "b") + Item(Decimals, 0, "c") + PT("q"), numbering: BulletAndDecimal()));
 
         Assert.Equal("p\n\n1. a\n   1. b\n2. c\n\nq\n", markdown);
-        Assert.Equal(
-            [(0, "Paragraph"), (1, "ListItem"), (2, "ListItem"), (3, "ListItem"), (4, "Paragraph")],
-            log.Blocks.Select(static b => (b.Ordinal, b.Kind.ToString())));
-        Assert.Equal(markdown.IndexOf("1. a", StringComparison.Ordinal), log.Blocks[1].Offset);
+        Assert.Equal(5, blocks);
     }
 
     [Fact]
     public void MD_ORD_02_EmptyListItemIsABlockAndAListItemInATableCellIsNot()
     {
-        var log = new BlockLog();
         string cell = Tbl.Table(Tbl.Tr(Tbl.Tc(Item(Bullets, 0, "in cell")), Tbl.Tc(PT("x"))));
 
-        Md.Convert(Item(Decimals, 0, "a") + PWith(NumPr(Decimals, 0)) + cell + PT("after"), options: Options(observer: log), numbering: BulletAndDecimal());
+        (_, int blocks) = Counted(Docx(Item(Decimals, 0, "a") + PWith(NumPr(Decimals, 0)) + cell + PT("after"), numbering: BulletAndDecimal()));
 
-        Assert.Equal(
-            [(0, "ListItem"), (1, "ListItem"), (2, "Table"), (3, "Paragraph")],
-            log.Blocks.Select(static b => (b.Ordinal, b.Kind.ToString())));
+        Assert.Equal(4, blocks);
     }
 
-    // ---- Deviation sidecar ----
+    // ---- Counters per numbering instance and definitions that link to each other ----
 
     [Fact]
-    public void MD_LST_02_SidecarReportsTheMarkerThatAnydocWritesFromItsCountersPerNum()
+    public void MD_LST_02_ListsThatShareADefinitionCountTheirItemsPerNum()
     {
         string numbering = Part(Abstract(0, Level(0, "lowerRoman")) + Num(4, 0) + Num(5, 0, Override(0, 4)));
 
-        (string markdown, string[] sidecar) = ConvertWithDeviations(Item(5, 0, "Roman starting at four") + Item(4, 0, "Roman five"), numbering: numbering);
+        string markdown = Convert(Item(5, 0, "Roman starting at four") + Item(4, 0, "Roman five"), numbering);
 
         Assert.Equal("- iv. Roman starting at four\n\n* v. Roman five\n", markdown);
-        Assert.Equal(["""{"rule":"MD-LST-02","kind":"replaced-text","text":"i. Roman five","with":"v. Roman five"}"""], sidecar);
     }
 
     [Fact]
-    public void MD_LST_02_SidecarReportsTheNumberLabelOfAHeadingThatAnydocCountsPerNum()
+    public void MD_LST_02_NumberedHeadingsCountPerNum()
     {
         string numbering = Part(Abstract(0, Level(0, text: "%1.")) + Num(1, 0) + Num(2, 0));
         string heading = "<w:pStyle w:val=\"Heading1\"/>";
         string styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1"));
 
-        (string markdown, string[] sidecar) = ConvertWithDeviations(
-            PWith(heading + NumPr(1, 0), R("First")) + PWith(heading + NumPr(2, 0), R("Second")), styles, numbering);
+        string markdown = Convert(PWith(heading + NumPr(1, 0), R("First")) + PWith(heading + NumPr(2, 0), R("Second")), numbering, styles);
 
         Assert.Equal("# 1. First\n\n# 2. Second\n", markdown);
-        Assert.Equal(["""{"rule":"MD-LST-02","kind":"replaced-text","text":"1. Second","with":"2. Second"}"""], sidecar);
     }
 
     [Fact]
-    public void MD_LST_14_SidecarReportsTheMarkerOfADefinitionThatAnydocDoesNotLink()
+    public void MD_LST_14_NumStyleLinkFallsBackToTheDefinitionWithTheMatchingStyleLink()
     {
         string styles = StyleXml.StylesPart(StyleXml.Style("Outline", type: "numbering", name: "Outline"));
         string numbering = Part(
@@ -575,67 +564,55 @@ public sealed class ListTests
             + Abstract(1, Level(0, text: "%1"), "<w:styleLink w:val=\"Outline\"/>")
             + Num(1, 0));
 
-        (string markdown, string[] sidecar) = ConvertWithDeviations(Item(1, 0, "First item"), styles, numbering);
-
-        Assert.Equal("- 1 First item\n", markdown);
-        Assert.Equal(["""{"rule":"MD-LST-14","kind":"replaced-text","text":"First item","with":"1 First item"}"""], sidecar);
+        Assert.Equal("- 1 First item\n", Convert(Item(1, 0, "First item"), numbering, styles));
     }
 
     [Fact]
-    public void MD_LST_05_SidecarReportsTheItemsThatAnydocLosesBelowALiteralMarker()
+    public void MD_LST_05_ItemsBelowALiteralMarkerKeepTheirDepth()
     {
         string numbering = One(Level(0, "lowerRoman", "%1)", start: 4) + Level(1, "bullet") + Level(2, "bullet"));
 
-        (string markdown, string[] sidecar) = ConvertWithDeviations(Item(1, 0, "one") + Item(1, 1, "child") + Item(1, 2, "grandchild") + Item(1, 0, "two") + Item(1, 1, "child two"), numbering: numbering);
+        string markdown = Convert(Item(1, 0, "one") + Item(1, 1, "child") + Item(1, 2, "grandchild") + Item(1, 0, "two") + Item(1, 1, "child two"), numbering);
 
         Assert.Equal("- iv) one\n  - child\n    - grandchild\n- v) two\n  - child two\n", markdown);
-        Assert.Equal(
-            [
-                """{"rule":"MD-LST-05","kind":"structure","feature":"list_items_unordered","delta":2}""",
-                """{"rule":"MD-LST-05","kind":"structure","feature":"list_max_depth","delta":1}""",
-            ],
-            sidecar);
     }
 
     [Fact]
-    public void MD_LST_05_SidecarReportsTheEmptyParentItemThatAnydocAddsForAFirstItemThatIsDeeperThanTheRun()
+    public void MD_LST_05_FirstItemDeeperThanTheRunIsWrittenAtTheFirstLevel()
     {
-        (string markdown, string[] sidecar) = ConvertWithDeviations(Item(Bullets, 2, "deep first") + Item(Bullets, 0, "shallow"), numbering: BulletAndDecimal());
-
-        Assert.Equal("- deep first\n- shallow\n", markdown);
-        Assert.Equal(
-            [
-                """{"rule":"MD-LST-05","kind":"structure","feature":"list_items_unordered","delta":-1}""",
-                """{"rule":"MD-LST-05","kind":"structure","feature":"list_max_depth","delta":-1}""",
-            ],
-            sidecar);
+        Assert.Equal("- deep first\n- shallow\n", Convert(Item(Bullets, 2, "deep first") + Item(Bullets, 0, "shallow")));
     }
 
     [Fact]
-    public void MD_LST_05_SidecarReportsNothingForAShortLiteralMarker()
+    public void MD_TBL_08_ListItemsOfAnUnwrappedLayoutTableAreWrittenAsBlocks()
     {
-        string numbering = One(Level(0, "lowerLetter", "%1.") + Level(1, "bullet"));
-
-        (_, string[] sidecar) = ConvertWithDeviations(Item(1, 0, "one") + Item(1, 1, "child"), numbering: numbering);
-
-        Assert.Empty(sidecar);
+        Assert.Equal("- a\n\n1. b\n", Convert(Tbl.Table(Tbl.Tr(Tbl.Tc(Item(Bullets, 0, "a") + Item(Decimals, 0, "b"))))));
     }
 
     [Fact]
-    public void MD_TBL_08_SidecarCountsTheListItemsOfAnUnwrappedLayoutTable()
+    public void MD_BLK_13_ListItemThatOnlyTheDefaultStyleNumbersIsAnItem()
     {
-        (string markdown, string[] sidecar) = ConvertWithDeviations(Tbl.Table(Tbl.Tr(Tbl.Tc(Item(Bullets, 0, "a") + Item(Decimals, 0, "b")))), numbering: BulletAndDecimal());
+        string styles = StyleXml.StylesPart(StyleXml.Style("Normal", name: "Normal", isDefault: true, paragraphProperties: NumPr(1, 0)));
 
-        Assert.Equal("- a\n\n1. b\n", markdown);
-        Assert.Equal(
-            [
-                """{"rule":"MD-TBL-08","kind":"structure","feature":"list_items_unordered","delta":1}""",
-                """{"rule":"MD-TBL-08","kind":"structure","feature":"list_items_ordered","delta":1}""",
-                """{"rule":"MD-TBL-08","kind":"structure","feature":"tables","delta":-1}""",
-                """{"rule":"MD-TBL-08","kind":"structure","feature":"table_cells","delta":-2}""",
-                """{"rule":"MD-TBL-08","kind":"structure","feature":"table_header_rows","delta":-1}""",
-            ],
-            sidecar);
+        Assert.Equal("- Default numbered\n", Convert(PT("Default numbered"), styles: styles));
+    }
+
+    [Fact]
+    public void MD_BLK_13_DefaultStyleNumberStepsTheCounterOfTheNumbering()
+    {
+        string numbering = Part(Abstract(0, Level(0, "lowerRoman")) + Num(4, 0));
+        string styles = StyleXml.StylesPart(StyleXml.Style("Normal", name: "Normal", isDefault: true, paragraphProperties: NumPr(4, 0)));
+
+        Assert.Equal("- i. Default one\n- ii. Direct two\n", Convert(PT("Default one") + PWith(NumPr(4, 0), R("Direct two")), numbering, styles));
+    }
+
+    [Fact]
+    public void MD_LST_04_LiteralLabelAndCheckBoxBracketsAreWrittenAsEscapedText()
+    {
+        string numbering = Part(Abstract(0, Level(0, "lowerRoman", text: "[%1]")) + Num(1, 0));
+        string checkbox = Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/><w14:checkedState w14:val=\"2612\" w14:font=\"MS Gothic\"/><w14:uncheckedState w14:val=\"2610\" w14:font=\"MS Gothic\"/></w14:checkbox>", R("\u2612"));
+
+        Assert.Equal("- \\[i] item\n\n[x] done\n", Convert(PWith(NumPr(1, 0), R("item ")) + P(checkbox, R(" done")), numbering));
     }
 
     // ---- Malicious input ----

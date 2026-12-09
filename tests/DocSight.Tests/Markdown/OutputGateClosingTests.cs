@@ -17,7 +17,7 @@ public sealed class OutputGateClosingTests
     private static (string Output, OutputGate Gate) Run(long maxBytes, Action<OutputGate> script, bool closeOpenConstructs = false)
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(maxBytes, observer: null);
+        using var gate = new OutputGate(maxBytes);
         gate.Attach(sink);
         script(gate);
         gate.Finish(closeOpenConstructs);
@@ -27,7 +27,7 @@ public sealed class OutputGateClosingTests
     private static void Submit(OutputGate gate, string unit, byte[]? closing, bool endsLine = true)
     {
         gate.SetClosing(closing);
-        gate.Submit(Encoding.UTF8.GetBytes(unit), endsLine, block: null);
+        gate.Submit(Encoding.UTF8.GetBytes(unit), endsLine, startsBlock: false);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public sealed class OutputGateClosingTests
     [Fact]
     public void MD_BLK_12_ClosingSequenceLongerThanTheReserveIsRefused()
     {
-        using var gate = new OutputGate(long.MaxValue, observer: null);
+        using var gate = new OutputGate(long.MaxValue);
 
         Assert.Throws<ArgumentException>(() => gate.SetClosing(new byte[OutputGate.MaxClosingBytes + 1]));
     }

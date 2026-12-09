@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using DocSight.Internal.Conversion;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
@@ -392,32 +391,6 @@ public sealed class NoteTableTests
         string withoutNotes = Convert(DocxWithoutNotes(body, styles));
 
         Assert.StartsWith(withoutNotes, Convert(DocxWithNotes(body, notes, NotesXml.Endnotes(TextNote(1, "end", endnote: true)), styles)), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_DOC_08_ProbeReportsNothingToTheRecorder()
-    {
-        string body = PT("visible") + P(R("secret", "<w:vanish/>"), R(" shown"));
-        string hiddenNote = Note("1", Hidden("secret note") + P(Sdt("<w:showingPlcHdr/>", R("placeholder"))) + Table(TrWith(DeletedRow, Cell("gone"))));
-        string notes = NotesXml.Footnotes(hiddenNote + TextNote(2, "note text") + Note("3", PWith(NumberingXml.NumPr(1, 0), R("item"))));
-
-        string expected = Sidecar(DocxWithoutNotes(body, numbering: s_numbering));
-        string actual = Sidecar(DocxWithNotes(body, notes, NotesXml.Endnotes(TextNote(1, "end", endnote: true)), numbering: s_numbering));
-
-        // The body reports the same entries. The entries of the notes come after them, from the second pass, and not from the probe.
-        Assert.NotEmpty(expected);
-        Assert.StartsWith(expected, actual, StringComparison.Ordinal);
-    }
-
-    private static string Sidecar(byte[] docx)
-    {
-        using var sidecar = new MemoryStream();
-        using (var recorder = new DeviationRecorder(sidecar))
-        {
-            _ = Convert(docx, Options(deviations: recorder));
-        }
-
-        return Encoding.UTF8.GetString(sidecar.ToArray());
     }
 
     // ---- The table itself ----

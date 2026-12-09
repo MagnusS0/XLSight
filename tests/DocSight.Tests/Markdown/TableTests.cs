@@ -345,22 +345,20 @@ public sealed class TableTests
     [Fact]
     public void MD_ORD_02_UnwrappedLayoutTableCountsAsOneBlock()
     {
-        var log = new BlockLog();
+        (string markdown, int blocks) = Counted(Docx(Table(Tr(Tc(PT("a") + PT("b")))) + PT("after")));
 
-        Convert(Docx(Table(Tr(Tc(PT("a") + PT("b")))) + PT("after")), Options(observer: log));
-
-        Assert.Equal([(0, DocSight.Internal.Diagnostics.BlockKind.Table), (1, DocSight.Internal.Diagnostics.BlockKind.Paragraph)], log.Blocks.Select(static b => (b.Ordinal, b.Kind)));
+        Assert.Equal("a\n\nb\n\nafter\n", markdown);
+        Assert.Equal(2, blocks);
     }
 
     [Fact]
     public void MD_ORD_02_TableWithANestedTableIsOneBlock()
     {
-        var log = new BlockLog();
         string table = Table(Tr(Tc(Table(Row("a", "b"), Row("c", "d"))), Cell("x")));
 
-        Convert(Docx(PT("before") + table + PT("after")), Options(observer: log));
+        (_, int blocks) = Counted(Docx(PT("before") + table + PT("after")));
 
-        Assert.Equal([0, 1, 2], log.Blocks.Select(static b => b.Ordinal));
+        Assert.Equal(3, blocks);
     }
 
     // ---- Content controls and custom XML around rows and cells (MD-SPC-02) ----
@@ -387,25 +385,6 @@ public sealed class TableTests
         Assert.Equal(expected, Convert(body));
     }
 
-    [Fact]
-    public void MD_SPC_02_RowsInsideARowLevelContentControlAreReportedAsTextThatAnydocLoses()
-    {
-        (string markdown, string[] sidecar) = ConvertWithDeviations(Table(Row("a", "b"), Sdt(string.Empty, Row("c", "d")), Row("e", "f")));
-
-        Assert.Equal("| a | b |\n| --- | --- |\n| c | d |\n| e | f |\n", markdown);
-        Assert.Contains(sidecar, static line => line.Contains("\"kind\":\"added-text\"", StringComparison.Ordinal) && line.Contains("\"text\":\"c\"", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_SPC_02_TableWhoseRowsAllSitInAContentControlIsReportedAsATableThatAnydocLoses()
-    {
-        (_, string[] sidecar) = ConvertWithDeviations(Table(Sdt(string.Empty, Row("c", "d"))));
-
-        string all = string.Join('\n', sidecar);
-        Assert.Contains("\"feature\":\"tables\",\"delta\":1", all, StringComparison.Ordinal);
-        Assert.Contains("\"feature\":\"table_header_rows\",\"delta\":1", all, StringComparison.Ordinal);
-    }
-
     // ---- MD-SPC-04 ----
 
     [Fact]
@@ -423,43 +402,11 @@ public sealed class TableTests
     }
 
     [Fact]
-    public void MD_SPC_04_DeletedRowReportsItsTextAndTheMissingCells()
+    public void MD_TBL_05_ParagraphThatVanishesInACellLeavesTheCellEmpty()
     {
-        (_, string[] sidecar) = ConvertWithDeviations(Table(Row("a", "b"), TrWith(DeletedRow, Cell("gone"), Cell("words")), Row("c", "d")));
+        string markdown = Convert(Table(Tr(Tc(P(R("hidden words", "<w:vanish/>"))), Cell("b")), Row("c", "d")));
 
-        Assert.Contains(sidecar, static line => line.Contains("\"kind\":\"dropped-text\"", StringComparison.Ordinal) && line.Contains("gone", StringComparison.Ordinal));
-        Assert.Contains(sidecar, static line => line.Contains("\"feature\":\"table_cells\"", StringComparison.Ordinal) && line.Contains("\"delta\":-2", StringComparison.Ordinal));
-    }
-
-    // ---- Deviation sidecar (MD-TBL-08) ----
-
-    [Fact]
-    public void MD_TBL_08_UnwrappedTableIsReportedAsAStructureDifference()
-    {
-        (_, string[] sidecar) = ConvertWithDeviations(Table(Tr(Tc(PT("one") + PT("two")))));
-
-        string all = string.Join('\n', sidecar);
-        Assert.Contains("\"rule\":\"MD-TBL-08\",\"kind\":\"structure\",\"feature\":\"tables\",\"delta\":-1", all, StringComparison.Ordinal);
-        Assert.Contains("\"feature\":\"table_cells\",\"delta\":-2", all, StringComparison.Ordinal);
-        Assert.Contains("\"feature\":\"table_header_rows\",\"delta\":-1", all, StringComparison.Ordinal);
-        Assert.Contains("\"feature\":\"paragraphs\",\"delta\":1", all, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_TBL_08_DataTableHasNoStructureDifference()
-    {
-        (_, string[] sidecar) = ConvertWithDeviations(Table(Row("a", "b"), Row("c", "d")));
-
-        Assert.Empty(sidecar);
-    }
-
-    [Fact]
-    public void MD_TBL_05_ParagraphThatVanishesInACellDoesNotReportAParagraphCount()
-    {
-        (_, string[] sidecar) = ConvertWithDeviations(Table(Tr(Tc(P(R("hidden words", "<w:vanish/>"))), Cell("b")), Row("c", "d")));
-
-        Assert.DoesNotContain(sidecar, static line => line.Contains("\"feature\":\"paragraphs\"", StringComparison.Ordinal));
-        Assert.Contains(sidecar, static line => line.Contains("MD-DOC-05", StringComparison.Ordinal));
+        Assert.Equal("|  | b |\n| --- | --- |\n| c | d |\n", markdown);
     }
 
     [Fact]
@@ -467,10 +414,9 @@ public sealed class TableTests
     {
         string placeholder = Tc(Sdt("<w:showingPlcHdr/>", PT("Click here to enter text.")));
 
-        (string markdown, string[] sidecar) = ConvertWithDeviations(Table(Tr(Cell("a"), placeholder), Tr(Cell("c"), placeholder)));
+        string markdown = Convert(Table(Tr(Cell("a"), placeholder), Tr(Cell("c"), placeholder)));
 
         Assert.Equal("|  |  |\n| --- | --- |\n| a | <!-- placeholder -->Click here to enter text.<!-- /placeholder --> |\n| c | <!-- placeholder -->Click here to enter text.<!-- /placeholder --> |\n", markdown);
-        Assert.Empty(sidecar);
     }
 
     // ---- Limits (MD-LIM-03) ----
@@ -497,20 +443,6 @@ public sealed class TableTests
         string small = SmallBuffer(body, rows: 3);
 
         Assert.EndsWith("| g | h |\n|  |  |\n|  |  |\n", small, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_LIM_03_OverflowedTableReportsTheTrailingBlankRowsThatAnydocTrims()
-    {
-        string body = Table(2, Row("a", "b"), Row("c", "d"), Row("e", "f"), Row("g", "h"), Row("", ""), Row("", ""));
-        using var sidecar = new MemoryStream();
-        using (var recorder = new DocSight.Internal.Diagnostics.DeviationRecorder(sidecar))
-        {
-            Convert(Docx(body), Options(new DocxLimits { TableBufferRows = 3 }, deviations: recorder));
-        }
-
-        string text = System.Text.Encoding.UTF8.GetString(sidecar.ToArray());
-        Assert.Contains("\"rule\":\"MD-LIM-03\",\"kind\":\"structure\",\"feature\":\"table_cells\",\"delta\":4", text, StringComparison.Ordinal);
     }
 
     [Fact]

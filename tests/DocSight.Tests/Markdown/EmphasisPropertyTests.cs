@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
@@ -11,11 +10,8 @@ using static DocSight.Tests.TestSupport.NotesXml;
 namespace DocSight.Tests.Markdown;
 
 // MD-INL-10: whatever the styles, punctuation and neighbours of the runs are, the markers that DocSight writes pair, and no literal character pairs
-// with them. A renderer check outside the repository pairs the written markers with markdown-it and cmark-gfm. These tests make the cases, assert what no renderer is needed for (the text
-// changes only by markers and backslashes), and write the cases to the file that DOCSIGHT_EMPHASIS_CASES names:
-//
-//   F=$(mktemp); DOCSIGHT_EMPHASIS_CASES=$F DOCSIGHT_EMPHASIS_COUNT=100000 dotnet test --project tests/DocSight.Tests/DocSight.Tests.csproj \
-//       --filter-method "*MD_INL_10_GeneratedRunsKeepTheTextAndWriteMarkersThatThePythonCheckPairs"
+// with them. These tests make the cases and assert what no renderer is needed for: the text changes only by markers and backslashes. DOCSIGHT_EMPHASIS_COUNT
+// sets the number of cases (default 3000).
 public sealed partial class EmphasisPropertyTests
 {
     private const string Heading = "<w:pStyle w:val=\"Heading1\"/>";
@@ -40,7 +36,7 @@ public sealed partial class EmphasisPropertyTests
     [GeneratedRegex(@"\s+", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex WhiteSpace();
 
-    private sealed record Case(string Container, string Body, string Expected, bool HasAnchor, List<(string Text, string Style)> Runs);
+    private sealed record Case(string Body, string Expected, bool HasAnchor);
 
     private static readonly char[] s_runCharacters = ['*', '_', '~', '`', '$'];
 
@@ -156,11 +152,11 @@ public sealed partial class EmphasisPropertyTests
 
         bool heading = random.Next(5) == 0;
         string paragraph = heading ? PWith(Heading, body.ToString()) : P(body.ToString());
-        return new Case(heading ? "heading" : "paragraph", paragraph, string.Concat(written.Select(static w => w.Text)), anchor, written);
+        return new Case(paragraph, string.Concat(written.Select(static w => w.Text)), anchor);
     }
 
     // Every fourth case runs with a paragraph buffer of 160 bytes, which ends a piece inside a long run of delimiters.
-    private static (string Markdown, JsonElement Stats) Render(Case made, DocxLimits? limits = null)
+    private static string Render(Case made, DocxLimits? limits = null)
     {
         string body = (made.HasAnchor ? P(BookmarkLink("x", R("ref"))) : "") + made.Body;
         byte[] docx = DocxWithNotes(
@@ -168,17 +164,7 @@ public sealed partial class EmphasisPropertyTests
             footnotes: NotesXml.Footnotes(Separators() + TextNote(1, "n")),
             styles: s_styleDefinitions,
             links: [("rId1", "http://x/")]);
-        (string markdown, string[] sidecar) = ConvertWithStats(docx, limits);
-        JsonElement stats = default;
-        foreach (string line in sidecar)
-        {
-            if (line.Contains("\"stats\"", StringComparison.Ordinal))
-            {
-                stats = JsonDocument.Parse(line).RootElement.Clone();
-            }
-        }
-
-        return (markdown, stats);
+        return Convert(docx, Options(limits));
     }
 
     private static string Unescape(string markdown)
@@ -231,17 +217,15 @@ public sealed partial class EmphasisPropertyTests
         string.Concat(text.Where(static c => !char.IsWhiteSpace(c) && c is not ('*' or '~' or '[' or ']')));
 
     [Fact]
-    public void MD_INL_10_GeneratedRunsKeepTheTextAndWriteMarkersThatThePythonCheckPairs()
+    public void MD_INL_10_GeneratedRunsKeepTheText()
     {
         int count = int.TryParse(Environment.GetEnvironmentVariable("DOCSIGHT_EMPHASIS_COUNT"), CultureInfo.InvariantCulture, out int n) ? n : 3000;
-        string? path = Environment.GetEnvironmentVariable("DOCSIGHT_EMPHASIS_CASES");
-        using StreamWriter? dump = string.IsNullOrEmpty(path) ? null : new StreamWriter(path, append: false, new UTF8Encoding(false));
         var failures = new List<string>();
         for (int seed = 0; seed < count; seed++)
         {
             var random = new Random(seed);
             Case made = MakeCase(random);
-            (string markdown, JsonElement stats) = Render(made, seed % 4 == 0 ? new DocxLimits { ParagraphBufferBytes = 160 } : null);
+            string markdown = Render(made, seed % 4 == 0 ? new DocxLimits { ParagraphBufferBytes = 160 } : null);
             string paragraph = Paragraph(markdown, made.HasAnchor);
             string actual = Words(paragraph.StartsWith("# ", StringComparison.Ordinal) ? paragraph[2..] : paragraph);
             string want = WhiteSpace().Replace(made.Expected, " ").Trim();
@@ -252,23 +236,6 @@ public sealed partial class EmphasisPropertyTests
             if (!string.Equals(bare, wantBare, StringComparison.Ordinal))
             {
                 failures.Add($"seed {seed}: {markdown.Replace("\n", "\\n", StringComparison.Ordinal)} holds {bare} and not {wantBare}");
-            }
-
-            if (dump is not null)
-            {
-                dump.WriteLine(JsonSerializer.Serialize(new
-                {
-                    seed,
-                    container = made.Container,
-                    anchor = made.HasAnchor,
-                    expected = want,
-                    markdown,
-                    strong = stats.GetProperty("strong").GetInt32(),
-                    em = stats.GetProperty("em").GetInt32(),
-                    strike = stats.GetProperty("strike").GetInt32(),
-                    dropped = stats.GetProperty("emphasis_dropped").GetInt32(),
-                    runs = made.Runs.Select(static r => new { text = r.Text, bold = r.Style.Contains("<w:b/>", StringComparison.Ordinal), italic = r.Style.Contains("<w:i/>", StringComparison.Ordinal), strike = r.Style.Contains("<w:strike/>", StringComparison.Ordinal) }),
-                }));
             }
         }
 

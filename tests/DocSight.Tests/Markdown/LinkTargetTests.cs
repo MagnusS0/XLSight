@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
@@ -25,7 +24,6 @@ public sealed partial class LinkTargetTests
 
     private static string[] Anchors(string markdown) => [.. AnchorPattern().Matches(markdown).Select(static m => m.Groups["id"].Value)];
 
-    private static (string Markdown, string[] Sidecar) WithSidecar(byte[] docx, DocxLimits? limits = null) => ConvertWithStats(docx, limits);
 
     // ---- Forward and backward links ----
 
@@ -153,20 +151,16 @@ public sealed partial class LinkTargetTests
     }
 
     [Fact]
-    public void MD_LNK_04_LinkInANoteThatIsReadOnlyForTheReportNamesNothing()
+    public void MD_LNK_04_LinkInADroppedNoteNamesNothing()
     {
-        // Footnote 2 is referenced from hidden text only, so it is dropped and read for the report (a recorder is attached). Its link marks nothing,
-        // and the endnote that is read after it gets no anchor. The Markdown is the same without a recorder.
+        // Footnote 2 is referenced from hidden text only, so it is dropped. Its link marks nothing, and the endnote that is read after it gets no anchor.
         string body = P(R("a"), FootnoteRef(2, "<w:vanish/>"), EndnoteRef(1));
         byte[] docx = DocxWithNotes(
             body,
             SeparatedFootnotes(Note("2", P(R("dropped "), BookmarkLink("eb", R("l"))))),
             SeparatedEndnotes(Note("1", P(Mark("eb"), R("target")), endnote: true)));
 
-        (string withRecorder, _) = WithSidecar(docx);
-
-        Assert.Equal("a[^1]\n\n[^1]: target\n", withRecorder);
-        Assert.Equal(withRecorder, Convert(docx));
+        Assert.Equal("a[^1]\n\n[^1]: target\n", Convert(docx));
     }
 
     // ---- Text boxes ----
@@ -223,11 +217,10 @@ public sealed partial class LinkTargetTests
         string links = string.Concat(Enumerable.Range(1, 5).Select(static i => P(BookmarkLink("n" + i.ToString(CultureInfo.InvariantCulture), R("l" + i.ToString(CultureInfo.InvariantCulture))))));
         string marks = string.Concat(Enumerable.Range(1, 5).Select(static i => P(Mark("n" + i.ToString(CultureInfo.InvariantCulture), i), R("t" + i.ToString(CultureInfo.InvariantCulture)))));
 
-        (string markdown, string[] sidecar) = WithSidecar(Docx(links + marks), limits);
+        string markdown = Md.Convert(Docx(links + marks), Options(limits));
 
         Assert.Equal(["n1", "n2", "n3"], Anchors(markdown));
         Assert.Equal(5, LinkToNumberedNamePattern().Count(markdown));
-        Assert.Contains(sidecar, static l => l.Contains("\"feature\":\"link_targets\"", StringComparison.Ordinal) && l.Contains("MD-LIM-01", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -264,38 +257,19 @@ public sealed partial class LinkTargetTests
         Assert.Equal("n8191", anchors[^1]);
     }
 
-    // ---- Sidecar ----
-
     [Fact]
-    public void MD_LNK_04_LinkWrittenAsTextIsOneInternalLinkLessInTheSidecar()
+    public void MD_LNK_04_LinkToABookmarkThatWasPassedWithoutAnAnchorIsWrittenAsText()
     {
-        (string markdown, string[] sidecar) = ConvertWithStats(P(Mark("t"), R("x ")) + P(BookmarkLink("t", R("go"))));
-
-        Assert.Equal("x\n\ngo\n", markdown);
-        Assert.Contains("{\"rule\":\"MD-LNK-04\",\"kind\":\"structure\",\"feature\":\"links_internal\",\"delta\":-1}", sidecar);
+        Assert.Equal("x\n\ngo\n", Convert(P(Mark("t"), R("x ")) + P(BookmarkLink("t", R("go")))));
     }
 
     [Fact]
-    public void MD_LNK_04_LinkOfAMergeChainThatEndsInCodeLeavesAnAnchorThatTheSidecarCounts()
+    public void MD_LNK_04_LinkOfAMergeChainThatEndsInCodeLeavesAnAnchorWithoutALink()
     {
         const string DeletedMark = "<w:rPr><w:del w:id=\"1\" w:author=\"a\"/></w:rPr>";
         string body = PWith(DeletedMark, BookmarkLink("c", R("x "))) + CodeTests.C("code") + P(Mark("c"), R("target"));
 
-        (string markdown, string[] sidecar) = ConvertWithStats(body, CodeTests.s_styles);
-
-        Assert.Equal("```\nx code\n```\n\n<a id=\"c\"></a>target\n", markdown);
-        Assert.Contains("{\"rule\":\"MD-LNK-04\",\"kind\":\"structure\",\"feature\":\"anchors\",\"delta\":1}", sidecar);
-    }
-
-    [Fact]
-    public void MD_LNK_04_RecorderChangesNothingInTheMarkdown()
-    {
-        string body = RefTo("a") + P(R("one "), Mark("a", 1), R("two ")) + P(Mark("b", 2), R("x ")) + P(BookmarkLink("b", R("back")));
-        byte[] docx = Docx(body);
-
-        (string withRecorder, _) = WithSidecar(docx);
-
-        Assert.Equal(Convert(docx), withRecorder);
+        Assert.Equal("```\nx code\n```\n\n<a id=\"c\"></a>target\n", Convert(body, CodeTests.s_styles));
     }
 
     // ---- Invariance and truncation ----
@@ -312,16 +286,14 @@ public sealed partial class LinkTargetTests
 
     [Theory]
     [MemberData(nameof(FixtureIndexes))]
-    public void MD_LNK_04_ReadSizeChangesNeitherTheMarkdownNorTheSidecar(int index)
+    public void MD_LNK_04_ReadSizeDoesNotChangeTheMarkdown(int index)
     {
         string body = InvarianceFixtures()[index];
-        (string Markdown, string[] Sidecar) reference = ConvertWithStats(Docx(body));
+        string reference = Convert(Docx(body));
 
         foreach (int readSize in new[] { 1, 7, 64, 257 })
         {
-            (string Markdown, string[] Sidecar) actual = ConvertWithStats(Docx(body), new DocxLimits { LexerReadSize = readSize });
-            Assert.Equal(reference.Markdown, actual.Markdown);
-            Assert.Equal(reference.Sidecar, actual.Sidecar);
+            Assert.Equal(reference, Md.Convert(Docx(body), Options(new DocxLimits { LexerReadSize = readSize })));
         }
     }
 
@@ -353,23 +325,5 @@ public sealed partial class LinkTargetTests
             (byte[] bytes, DocxMarkdownResult result) = TruncationTests.Run(docx, limit);
             TruncationTests.AssertCutAtFlushUnit(full, limit, bytes, result);
         }
-    }
-
-    // ---- Notes of a recorder-free run and the sidecar of a dropped link ----
-
-    [Fact]
-    public void MD_LNK_04_RecorderlessReadWritesTheSameAnchorsAsARecordedRead()
-    {
-        byte[] docx = DocxWithNotes(
-            P(BookmarkLink("nb", R("see")), FootnoteRef(1)),
-            SeparatedFootnotes(Note("1", P(Mark("nb"), R("text")))));
-        using var sidecar = new MemoryStream();
-        string recorded;
-        using (var recorder = new DeviationRecorder(sidecar))
-        {
-            recorded = Convert(docx, Options(deviations: recorder));
-        }
-
-        Assert.Equal(Convert(docx), recorded);
     }
 }

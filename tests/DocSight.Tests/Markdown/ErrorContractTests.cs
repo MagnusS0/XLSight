@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Text;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
@@ -10,9 +9,36 @@ namespace DocSight.Tests.Markdown;
 // What a caller sees when a conversion fails: a typed error for the document, and the caller's own exceptions unchanged.
 public sealed class ErrorContractTests
 {
-    private sealed class ThrowingObserver(Exception exception) : IBlockObserver
+    // An input stream that throws a defect, not an I/O error, from one of its reads: the converter fails the way a defect in DocSight does.
+    private sealed class FaultingStream(byte[] data, int failOnRead, Exception exception) : MemoryStream(data)
     {
-        public void OnBlock(int ordinal, BlockKind kind, long outputOffset) => throw exception;
+        public int Reads { get; private set; }
+
+        // The other read overloads of the stream end in this one.
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (++Reads == failOnRead)
+            {
+                throw exception;
+            }
+
+            return base.Read(buffer, offset, count);
+        }
+    }
+
+    // The number of reads that a conversion of the document makes. The last one fails, after the package is open.
+    private static int LastRead(byte[] docx)
+    {
+        using var counting = new FaultingStream(docx, failOnRead: -1, new InvalidOperationException());
+        DocxMarkdown.Convert(counting, new ArrayBufferWriter<byte>());
+        return counting.Reads;
+    }
+
+    private static async Task<int> LastReadAsync(byte[] docx)
+    {
+        using var counting = new FaultingStream(docx, failOnRead: -1, new InvalidOperationException());
+        await DocxMarkdown.ConvertAsync(counting, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
+        return counting.Reads;
     }
 
     private sealed class ThrowingWriter(Exception exception) : IBufferWriter<byte>
@@ -33,10 +59,10 @@ public sealed class ErrorContractTests
     public void Convert_DefectInTheConverterIsWrappedAsInternalErrorWithTheOriginalAsInnerException()
     {
         var defect = new KeyNotFoundException("simulated");
-        var options = new DocxMarkdownOptions { BlockObserver = new ThrowingObserver(defect) };
-        using var input = new MemoryStream(Docx(PT("a") + PT("b")));
+        byte[] docx = Docx(PT("a") + PT("b"));
+        using var input = new FaultingStream(docx, LastRead(docx), defect);
 
-        DocSightException ex = Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(input, new ArrayBufferWriter<byte>(), options));
+        DocSightException ex = Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(input, new ArrayBufferWriter<byte>()));
 
         Assert.Equal(DocSightErrorKind.InternalError, ex.Kind);
         Assert.Same(defect, ex.InnerException);
@@ -45,10 +71,10 @@ public sealed class ErrorContractTests
     [Fact]
     public async Task ConvertAsync_DefectInTheConverterIsWrappedAsInternalError()
     {
-        var options = new DocxMarkdownOptions { BlockObserver = new ThrowingObserver(new InvalidOperationException("simulated")) };
-        using var input = new MemoryStream(Docx(PT("a")));
+        byte[] docx = Docx(PT("a"));
+        using var input = new FaultingStream(docx, await LastReadAsync(docx), new InvalidOperationException("simulated"));
 
-        DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () => await DocxMarkdown.ConvertAsync(input, new MemoryStream(), options, TestContext.Current.CancellationToken));
+        DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () => await DocxMarkdown.ConvertAsync(input, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(DocSightErrorKind.InternalError, ex.Kind);
     }

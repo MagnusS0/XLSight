@@ -228,13 +228,9 @@ public sealed class NoteReferenceTests
     {
         string body = P(R("a"), FootnoteRef(1));
         byte[] docx = DocxWithNotes(body, SeparatedFootnotes(Note("1", PT("one") + PT("two")), TextNote(2, "unreferenced")));
-        var log = new BlockLog();
-
-        string markdown = Convert(docx, Options(observer: log));
+        (string markdown, int blocks) = Counted(docx);
 
         Assert.Equal("a[^1]\n\n[^1]: one\n\n    two\n\n[^2]: unreferenced\n", markdown);
-        Assert.Equal([(0, DocSight.Internal.Diagnostics.BlockKind.Paragraph), (1, DocSight.Internal.Diagnostics.BlockKind.NoteDefinition), (2, DocSight.Internal.Diagnostics.BlockKind.NoteDefinition)], log.Blocks.Select(static b => (b.Ordinal, b.Kind)));
-        Assert.Equal(markdown.IndexOf("[^1]: one", StringComparison.Ordinal), log.Blocks[1].Offset);
-        Assert.Equal(markdown.IndexOf("[^2]: unref", StringComparison.Ordinal), log.Blocks[2].Offset);
+        Assert.Equal(3, blocks);
     }
 }

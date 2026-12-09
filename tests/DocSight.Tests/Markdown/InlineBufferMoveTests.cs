@@ -63,7 +63,7 @@ public sealed class InlineBufferMoveTests
     private static string Render(InlineBuffer buffer)
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(long.MaxValue, observer: null);
+        using var gate = new OutputGate(long.MaxValue);
         gate.Attach(sink);
         using var writer = new MarkdownBlockWriter(gate);
         Assert.True(writer.WriteParagraphEnd(buffer, new ParagraphInfo(0)));

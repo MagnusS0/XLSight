@@ -9,7 +9,7 @@ using static DocSight.Tests.TestSupport.NotesXml;
 
 namespace DocSight.Tests.Markdown;
 
-// Documents with notes give the same Markdown, block ordinals and sidecar at every input chunk size, with a tiny paragraph buffer and at every
+// Documents with notes give the same Markdown and block count at every input chunk size, with a tiny paragraph buffer and at every
 // pump size (MD-ORD-03, MD-DOC-06). References sit in text, in links, in cells and in notes, and the notes hold several blocks and links.
 public sealed class NoteInvarianceTests
 {
@@ -64,14 +64,14 @@ public sealed class NoteInvarianceTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void MD_ORD_03_InputChunkSizeChangesNeitherTheMarkdownNorTheOrdinalsNorTheSidecarWithNotes(string body, string footnotes, string endnotes)
+    public void MD_ORD_03_InputChunkSizeChangesNeitherTheMarkdownNorTheBlockCountWithNotes(string body, string footnotes, string endnotes)
     {
         byte[] docx = Document(body, footnotes, endnotes);
-        var reference = Observe(docx, new DocxLimits());
+        var reference = Counted(docx, new DocxLimits());
 
         foreach (int readSize in new[] { 1, 16, 64, 257 })
         {
-            Assert.Equal(reference, Observe(docx, new DocxLimits { LexerReadSize = readSize }));
+            Assert.Equal(reference, Counted(docx, new DocxLimits { LexerReadSize = readSize }));
         }
     }
 
@@ -81,15 +81,15 @@ public sealed class NoteInvarianceTests
     {
         byte[] docx = Document(body, footnotes, endnotes);
         var small = new DocxLimits { ParagraphBufferBytes = 48 };
-        var reference = Observe(docx, small);
+        var reference = Counted(docx, small);
 
         foreach (int readSize in new[] { 1, 64 })
         {
-            Assert.Equal(reference, Observe(docx, small with { LexerReadSize = readSize }));
+            Assert.Equal(reference, Counted(docx, small with { LexerReadSize = readSize }));
         }
 
         // The pieces change where the text breaks, never the references, the definitions or their order.
-        string normal = Observe(docx, new DocxLimits()).Markdown;
+        string normal = Counted(docx, new DocxLimits()).Markdown;
         Assert.Equal(Definitions(normal), Definitions(reference.Markdown));
         Assert.Equal(References(normal), References(reference.Markdown));
     }
@@ -99,7 +99,7 @@ public sealed class NoteInvarianceTests
     public void MD_DOC_06_OutputPumpSizeDoesNotChangeTheOutputWithNotes(string body, string footnotes, string endnotes)
     {
         byte[] docx = Document(body, footnotes, endnotes);
-        string reference = Observe(docx, new DocxLimits()).Markdown;
+        string reference = Counted(docx, new DocxLimits()).Markdown;
 
         foreach (int flushBytes in new[] { 1, 7, 64, 1000 })
         {
@@ -112,15 +112,6 @@ public sealed class NoteInvarianceTests
 
             Assert.Equal(reference, Encoding.UTF8.GetString(writer.WrittenSpan));
         }
-    }
-
-    [Theory]
-    [MemberData(nameof(Fixtures))]
-    public void MD_DOC_08_RecorderChangesNothingInTheMarkdownWithNotes(string body, string footnotes, string endnotes)
-    {
-        byte[] docx = Document(body, footnotes, endnotes);
-
-        Assert.Equal(Convert(docx), Observe(docx, new DocxLimits()).Markdown);
     }
 
     private static string[] Definitions(string markdown) =>

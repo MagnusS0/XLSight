@@ -7,8 +7,8 @@ using Xunit;
 
 namespace DocSight.Tests.Equations;
 
-// The expected strings of AnydocExpectations.tsv, AnydocFold.tsv and LatexTables.tsv come from anydoc 0.2.5 (MIT, see Golden/NOTICE);
-// .local/parity/omml_expect.py makes them. A row of AnydocExpectations.tsv is: name, OMML, the LaTeX that anydoc writes.
+// The expected strings of AnydocExpectations.tsv, AnydocFold.tsv and LatexTables.tsv come from anydoc 0.2.5 (MIT, see Golden/NOTICE).
+// A row of AnydocExpectations.tsv is: name, OMML, the LaTeX that anydoc writes.
 public sealed class OmmlLatexWriterTests
 {
     private const string MathNs = "http://schemas.openxmlformats.org/officeDocument/2006/math";

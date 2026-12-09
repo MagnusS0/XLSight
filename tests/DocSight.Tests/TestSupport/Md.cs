@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Text;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 
 namespace DocSight.Tests.TestSupport;
@@ -147,65 +146,15 @@ internal static class Md
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
-    public static DocxMarkdownOptions Options(DocxLimits? limits = null, long? maxOutputBytes = null, IBlockObserver? observer = null, DeviationRecorder? deviations = null) =>
-        new() { MaxOutputBytes = maxOutputBytes, Limits = limits, BlockObserver = observer, Deviations = deviations };
+    public static DocxMarkdownOptions Options(DocxLimits? limits = null, long? maxOutputBytes = null) =>
+        new() { MaxOutputBytes = maxOutputBytes, Limits = limits };
 
-    /// <summary>Converts with a deviation recorder and returns the Markdown and the sidecar lines.</summary>
-    public static (string Markdown, string[] Deviations) ConvertWithDeviations(string body, string? styles = null, string? numbering = null)
+    /// <summary>Converts a document and returns the Markdown and the block count, so that two conversions can be compared as one value.</summary>
+    public static (string Markdown, int BlockCount) Counted(byte[] docx, DocxLimits? limits = null, long? maxOutputBytes = null)
     {
-        using var sidecar = new MemoryStream();
-        string markdown;
-        using (var recorder = new DeviationRecorder(sidecar))
-        {
-            markdown = Convert(body, styles, Options(deviations: recorder), numbering);
-        }
-
-        string text = Encoding.UTF8.GetString(sidecar.ToArray());
-        return (markdown, text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
-    }
-
-    /// <summary>Converts a document with a recorder that also writes the <c>stats</c> line, and returns the Markdown and the sidecar lines.</summary>
-    public static (string Markdown, string[] Sidecar) ConvertWithStats(byte[] docx, DocxLimits? limits = null)
-    {
-        using var sidecar = new MemoryStream();
-        string markdown;
-        using (var recorder = new DeviationRecorder(sidecar, writeStats: true))
-        {
-            markdown = Convert(docx, Options(limits, deviations: recorder));
-        }
-
-        string text = Encoding.UTF8.GetString(sidecar.ToArray());
-        return (markdown, text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
-    }
-
-    /// <summary>Converts a body with a recorder that writes the <c>stats</c> line.</summary>
-    public static (string Markdown, string[] Sidecar) ConvertWithStats(string body, string? styles = null, string? numbering = null) =>
-        ConvertWithStats(Docx(body, styles, numbering: numbering));
-
-    /// <summary>
-    /// Converts a document with a block observer and a recorder that writes the <c>stats</c> line. Returns the Markdown, the reported
-    /// blocks as <c>ordinal:kind:offset</c> entries, and the sidecar text, so that two conversions can be compared as one value.
-    /// </summary>
-    public static (string Markdown, string Ordinals, string Sidecar) Observe(byte[] docx, DocxLimits limits, long maxOutputBytes = long.MaxValue)
-    {
-        var log = new BlockLog();
-        using var sidecar = new MemoryStream();
         var output = new ArrayBufferWriter<byte>();
-        using (var recorder = new DeviationRecorder(sidecar, writeStats: true))
-        using (var input = new MemoryStream(docx))
-        {
-            DocxMarkdown.Convert(input, output, Options(limits, maxOutputBytes, log, recorder));
-        }
-
-        string ordinals = string.Join(';', log.Blocks.Select(static b => $"{b.Ordinal}:{b.Kind}:{b.Offset}"));
-        return (Encoding.UTF8.GetString(output.WrittenSpan), ordinals, Encoding.UTF8.GetString(sidecar.ToArray()));
-    }
-
-    /// <summary>Collects the blocks that a conversion reports.</summary>
-    public sealed class BlockLog : IBlockObserver
-    {
-        public List<(int Ordinal, BlockKind Kind, long Offset)> Blocks { get; } = [];
-
-        public void OnBlock(int ordinal, BlockKind kind, long outputOffset) => Blocks.Add((ordinal, kind, outputOffset));
+        using var input = new MemoryStream(docx);
+        DocxMarkdownResult result = DocxMarkdown.Convert(input, output, Options(limits, maxOutputBytes));
+        return (Encoding.UTF8.GetString(output.WrittenSpan), result.BlockCount);
     }
 }

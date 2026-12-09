@@ -163,12 +163,9 @@ public sealed class StoryMechanicsTests
     // ---- Stories that are not shown ----
 
     [Fact]
-    public void Story_NotShown_ReportsTheDroppedTextUnderTheRuleOfTheAnchor()
+    public void Story_NotShown_WritesNothing()
     {
-        StoryHarness.Result result = Read(P(R("keep"), HiddenBox(PT("secret words"))), withRecorder: true);
-
-        Assert.Equal("keep\n", result.Markdown);
-        Assert.Contains(result.Deviations, static line => line.Contains("\"MD-DOC-05\"", StringComparison.Ordinal) && line.Contains("secret words", StringComparison.Ordinal));
+        Assert.Equal("keep\n", Output(P(R("keep"), HiddenBox(PT("secret words")))));
     }
 
     [Fact]
@@ -189,12 +186,9 @@ public sealed class StoryMechanicsTests
     }
 
     [Fact]
-    public void Story_InsideADroppedStory_IsDroppedWithTheRuleOfTheOuterStory()
+    public void Story_InsideADroppedStory_IsDropped()
     {
-        StoryHarness.Result result = Read(P(R("keep"), HiddenBox(P(R("mid"), Box(PT("deep inner"))))), withRecorder: true);
-
-        Assert.Equal("keep\n", result.Markdown);
-        Assert.Contains(result.Deviations, static line => line.Contains("\"MD-DOC-05\"", StringComparison.Ordinal) && line.Contains("deep inner", StringComparison.Ordinal));
+        Assert.Equal("keep\n", Output(P(R("keep"), HiddenBox(P(R("mid"), Box(PT("deep inner")))))));
     }
 
     // ---- Fields ----
@@ -217,28 +211,17 @@ public sealed class StoryMechanicsTests
         Assert.EndsWith("after\n", markdown, StringComparison.Ordinal);
     }
 
-    // ---- Recorder ----
+    // ---- Anchor paragraphs ----
 
     [Fact]
-    public void Story_Paragraph_DoesNotClearTheRecorderTextOfTheAnchorParagraph()
+    public void Story_WithoutABlock_KeepsTheTextOfTheAnchorParagraphWhole()
     {
-        // The no-break hyphen is text that DocSight adds, so the sidecar names the whole word at the end of the anchor paragraph.
-        // The paragraph in the story has recorder scratch of its own, so it cannot clear the entry of the anchor paragraph.
-        StoryHarness.Result result = Read(P(R("a well"), "<w:r><w:noBreakHyphen/></w:r>", Box("<w:p/>"), R("known word")), withRecorder: true);
-
-        Assert.Equal("a well-known word\n", result.Markdown);
-        Assert.Contains(result.Deviations, static line => line.Contains("\"MD-INL-06\"", StringComparison.Ordinal));
+        Assert.Equal("a well-known word\n", Output(P(R("a well"), "<w:r><w:noBreakHyphen/></w:r>", Box("<w:p/>"), R("known word"))));
     }
 
     [Fact]
-    public void Story_Split_EndsTheJoiningOfDroppedSpans()
+    public void Story_Split_DropsHiddenTextOfTheAnchorAndOfTheStory()
     {
-        // Dropped text of the anchor and dropped text in the story are two entries, not one.
-        StoryHarness.Result result = Read(P(R("keep "), R("alpha", "<w:vanish/>"), Box(P(R("shown"), R("beta", "<w:vanish/>")))), withRecorder: true);
-
-        string[] dropped = [.. result.Deviations.Where(static line => line.Contains("dropped-text", StringComparison.Ordinal))];
-        Assert.Equal(2, dropped.Length);
-        Assert.Contains("alpha", dropped[0], StringComparison.Ordinal);
-        Assert.Contains("beta", dropped[1], StringComparison.Ordinal);
+        Assert.Equal("keep\n\nshown\n", Output(P(R("keep "), R("alpha", "<w:vanish/>"), Box(P(R("shown"), R("beta", "<w:vanish/>"))))));
     }
 }

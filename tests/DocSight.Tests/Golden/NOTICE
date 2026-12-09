@@ -1,9 +1,8 @@
 Third-party notice
 
-The .docx files in Fixtures/ and the Markdown files in Anydoc/ come from the test suite of
-anydoc 0.2.5 (https://github.com/firecrawl/anydoc, directories tests/fixtures and
-tests/snapshots). anydoc is licensed under the MIT License, reproduced below. The files in
-Expected/ are output of DocSight, not of anydoc.
+The .docx files in Fixtures/ come from the test suite of anydoc 0.2.5
+(https://github.com/firecrawl/anydoc, directory tests/fixtures). anydoc is licensed under the
+MIT License, reproduced below. The files in Expected/ are output of DocSight, not of anydoc.
 
 MIT License
 

@@ -1,5 +1,4 @@
 using System.Text;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
@@ -154,13 +153,10 @@ public sealed class QuoteTests
     [Fact]
     public void MD_BLK_11_QuoteIsOneBlock()
     {
-        var log = new BlockLog();
+        (string markdown, int blocks) = Counted(Docx(PT("a") + Q("b") + Q("c") + PT("d") + Q("e"), s_styles));
 
-        Md.Convert(Docx(PT("a") + Q("b") + Q("c") + PT("d") + Q("e"), s_styles), Options(observer: log));
-
-        Assert.Equal(
-            [(0, BlockKind.Paragraph), (1, BlockKind.Quote), (2, BlockKind.Paragraph), (3, BlockKind.Quote)],
-            log.Blocks.Select(static b => (b.Ordinal, b.Kind)));
+        Assert.Equal("a\n\n> b\n>\n> c\n\nd\n\n> e\n", markdown);
+        Assert.Equal(4, blocks);
     }
 
     [Fact]
@@ -172,54 +168,32 @@ public sealed class QuoteTests
     }
 
     [Fact]
-    public void MD_BLK_13_QuoteFromTheDefaultStyleIsReportedAsAQuoteThatAnydocDoesNotHave()
+    public void MD_BLK_13_DefaultParagraphStyleNamedQuoteMakesTheParagraphsQuotes()
     {
         string styles = StyleXml.StylesPart(StyleXml.Style("Normal", name: "Quote", isDefault: true));
 
-        (string markdown, string[] sidecar) = ConvertWithDeviations(PT("A") + PT("B"), styles);
-
-        Assert.Equal("> A\n>\n> B\n", markdown);
-        Assert.Contains(sidecar, static l => l.Contains("\"MD-BLK-13\"", StringComparison.Ordinal) && l.Contains("\"blockquotes\"", StringComparison.Ordinal) && l.Contains("\"delta\":1", StringComparison.Ordinal));
+        Assert.Equal("> A\n>\n> B\n", Md.Convert(PT("A") + PT("B"), styles));
     }
 
     [Theory]
-    [InlineData("D", false, 0)]
-    [InlineData("DED", true, 0)]
-    [InlineData("EDE", true, -1)]
-    [InlineData("EE", false, 0)]
-    public void MD_BLK_13_QuoteCountOfAnydocIsOneForEachRunOfExplicitQuoteParagraphs(string kinds, bool reported, int delta)
+    [InlineData("D")]
+    [InlineData("DED")]
+    [InlineData("EDE")]
+    [InlineData("EE")]
+    public void MD_BLK_13_ParagraphsOfTheDefaultQuoteStyleAndExplicitQuotesAreOneQuote(string kinds)
     {
-        // The default style is a quote, and so is the style "Quote". anydoc applies only the style that a paragraph names.
         string styles = StyleXml.StylesPart(StyleXml.Style("Normal", name: "Quotations", isDefault: true) + StyleXml.Style("Quote", name: "Quote"));
         string body = string.Concat(kinds.Select(static k => k == 'E' ? Q("e") : PT("d")));
 
-        (string markdown, string[] sidecar) = ConvertWithDeviations(body, styles);
-
-        Assert.Single(markdown.Split("\n\n", StringSplitOptions.None));
-        string[] entries = [.. sidecar.Where(static l => l.Contains("\"blockquotes\"", StringComparison.Ordinal))];
-        if (string.Equals(kinds, "D", StringComparison.Ordinal))
-        {
-            Assert.Single(entries);
-        }
-        else if (reported && delta != 0)
-        {
-            Assert.Contains(entries, l => l.Contains($"\"delta\":{delta}", StringComparison.Ordinal));
-        }
-        else
-        {
-            Assert.Empty(entries);
-        }
+        Assert.Single(Md.Convert(body, styles).Split("\n\n", StringSplitOptions.None));
     }
 
     [Fact]
-    public void MD_BLK_13_EmptyDefaultStyleParagraphBetweenExplicitQuotesIsAnEndOfTheQuoteInAnydoc()
+    public void MD_BLK_13_EmptyParagraphBetweenQuotesDoesNotEndTheQuote()
     {
         string styles = StyleXml.StylesPart(StyleXml.Style("Normal", name: "Quotations", isDefault: true) + StyleXml.Style("Quote", name: "Quote"));
 
-        (string markdown, string[] sidecar) = ConvertWithDeviations(Q("a") + "<w:p/>" + Q("b"), styles);
-
-        Assert.Equal("> a\n>\n> b\n", markdown);
-        Assert.Contains(sidecar, static l => l.Contains("\"blockquotes\"", StringComparison.Ordinal) && l.Contains("\"delta\":-1", StringComparison.Ordinal));
+        Assert.Equal("> a\n>\n> b\n", Md.Convert(Q("a") + "<w:p/>" + Q("b"), styles));
     }
 
     public static TheoryData<string, string> MergeChainCases => new()
@@ -252,7 +226,7 @@ public sealed class QuoteTests
         Assert.Equal(2, markdown.Split("\n>\n", StringSplitOptions.None).Length - 1);
     }
 
-    // A document that holds every quote case, for the truncation sweep and the comparison with and without a recorder.
+    // A document that holds every quote case, for the truncation sweep.
     internal static string MixedBody() =>
         PT("intro text") + Q("first quote paragraph") + PWith(UseQuote, R("second "), "<w:r><w:br/></w:r>", R("with break")) + PT("middle")
         + Q("another") + Sdt(string.Empty, Q("in a control")) + "<w:p/>" + Q("after an empty paragraph") + Table(Row("a", "b")) + Q("tail") + PWith(UseHeading, R("Head")) + Q("end");
@@ -336,15 +310,5 @@ public sealed class QuoteTests
         }
 
         Assert.True(seen, Encoding.UTF8.GetString(Run(docx, 100).Bytes));
-    }
-
-    [Fact]
-    public void MD_DOC_06_RecorderDoesNotChangeTheMarkdown()
-    {
-        string withoutRecorder = Md.Convert(Docx(MixedBody(), s_styles));
-
-        (string withRecorder, _) = ConvertWithDeviations(MixedBody(), s_styles);
-
-        Assert.Equal(withoutRecorder, withRecorder);
     }
 }

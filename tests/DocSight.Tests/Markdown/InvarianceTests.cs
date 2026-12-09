@@ -143,12 +143,12 @@ public sealed class InvarianceTests
         Table(3, Tr(Cell("a"), s_bigCell, Cell("wide", Span(2))), Tr(Cell("m", VMergeRestart), Cell("c"), Cell("d")), Tr(Cell("n", VMergeContinue), Cell("e"), Cell("f"))),
     };
 
-    private static (string Markdown, string Ordinals, string Sidecar) Run(string body, DocxLimits limits) =>
-        Observe(Docx(body, s_styles, relationships: s_relationships, numbering: s_numbering), limits);
+    private static (string Markdown, int BlockCount) Run(string body, DocxLimits limits) =>
+        Counted(Docx(body, s_styles, relationships: s_relationships, numbering: s_numbering), limits);
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void MD_ORD_03_InputChunkSizeChangesNeitherTheMarkdownNorTheOrdinalsNorTheSidecar(string body)
+    public void MD_ORD_03_InputChunkSizeChangesNeitherTheMarkdownNorTheBlockCount(string body)
     {
         var reference = Run(body, new DocxLimits());
 

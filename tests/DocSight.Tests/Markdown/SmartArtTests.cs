@@ -18,21 +18,6 @@ public sealed class SmartArtTests
     private static string Out(string body, string? data = null, DocxLimits? limits = null) =>
         Convert(Doc(body, data ?? Data(Pt("One"), Pt("Two"))), Options(limits));
 
-    private static (string Markdown, string[] Deviations) WithDeviations(byte[] docx, DocxLimits? limits = null)
-    {
-        using var sidecar = new MemoryStream();
-        string markdown;
-        using (var recorder = new DocSight.Internal.Diagnostics.DeviationRecorder(sidecar))
-        {
-            markdown = Convert(docx, Options(limits, deviations: recorder));
-        }
-
-        return (markdown, Encoding.UTF8.GetString(sidecar.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries));
-    }
-
-    private static bool IsStructure(string line, string rule, string feature) =>
-        line.Contains($"\"{rule}\"", StringComparison.Ordinal) && line.Contains($"\"{feature}\"", StringComparison.Ordinal);
-
     // ---- The points ----
 
     public static TheoryData<string, string?, string> DiagramCases => new()
@@ -177,12 +162,11 @@ public sealed class SmartArtTests
         ]);
 
         // The inflater fails when it reaches the damaged block, so the points of its last read are lost with it.
-        (string markdown, string[] deviations) = WithDeviations(docx, new DocxLimits { LexerReadSize = 1024 });
+        string markdown = Convert(docx, Options(new DocxLimits { LexerReadSize = 1024 }));
 
         string[] items = markdown.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.InRange(items.Length, Points - 40, Points - 1);
         Assert.Equal("- Point 1", items[0]);
-        Assert.Contains(deviations, line => IsStructure(line, "MD-SPC-09", "list_items_unordered") && line.Contains($"\"delta\":{items.Length}", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -231,11 +215,16 @@ public sealed class SmartArtTests
         // Each point is followed by about 1 KiB that the lexer must read, so the budget ends about the hundredth point.
         string data = PaddedData(pad: 0, points: 300, padPerPoint: 1024);
 
-        (string markdown, string[] deviations) = WithDeviations(Doc(Para(), data), limits);
+        var output = new System.Buffers.ArrayBufferWriter<byte>();
+        using var input = new MemoryStream(Doc(Para(), data));
+        using DocSight.Internal.Conversion.DocxConversion conversion = DocSight.Internal.Conversion.DocxConversion.Open(DocxPackage.Open(input, limits), new DocxMarkdownOptions());
+        while (conversion.Pump(output) == DocSight.Internal.Conversion.ConversionStatus.MoreOutput)
+        {
+        }
 
-        int written = markdown.Split('\n', StringSplitOptions.RemoveEmptyEntries).Count(static l => l.StartsWith("- P", StringComparison.Ordinal));
+        int written = Encoding.UTF8.GetString(output.WrittenSpan).Split('\n', StringSplitOptions.RemoveEmptyEntries).Count(static l => l.StartsWith("- P", StringComparison.Ordinal));
         Assert.InRange(written, 50, 110);
-        Assert.Contains(deviations, static line => IsStructure(line, "MD-LIM-08", "drawing_parts"));
+        Assert.Equal(1, conversion.DroppedDrawings);
     }
 
     [Fact]

@@ -116,16 +116,6 @@ public sealed class FieldTests
     }
 
     [Fact]
-    public void MD_SPC_07_PageNumberInATableOfContentsEntryIsNotReportedInTheSidecar()
-    {
-        string entry = P(R("Overview"), "<w:r><w:tab/></w:r>", Field("PAGEREF _Toc1 \\h", R("2")));
-
-        (_, string[] sidecar) = ConvertWithDeviations(Sdt(TocGallery, entry));
-
-        Assert.Empty(sidecar);
-    }
-
-    [Fact]
     public void MD_SPC_07_TableOfContentsFromTheCorpusPatternLinksToItsHeadingAndAnchorsIt()
     {
         // Word's own markup: a TOC field whose entries are HYPERLINK fields, each with a PAGEREF field and a bookmark on the heading.

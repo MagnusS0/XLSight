@@ -500,7 +500,7 @@ public sealed class PairedEscapingTests
 
     [Theory]
     [MemberData(nameof(Seeds))]
-    public void MD_ORD_03_GeneratedTextGivesTheSameMarkdownAtEveryReadSizeAndWithARecorder(int seed)
+    public void MD_ORD_03_GeneratedTextGivesTheSameMarkdownAtEveryReadSize(int seed)
     {
         var random = new Random(seed + 1000);
         string body = P(R(RandomText(random)), Break, R(RandomText(random), Bold), R(RandomText(random)))
@@ -512,8 +512,6 @@ public sealed class PairedEscapingTests
         {
             Assert.Equal(reference, Md.Convert(docx, Options(new DocxLimits { LexerReadSize = readSize })));
         }
-
-        Assert.Equal(reference, Md.ConvertWithStats(docx).Markdown);
     }
 
     // The cases of the generated tests go to a file for a renderer check when DOCSIGHT_ESCAPE_CASES names one.

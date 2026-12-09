@@ -1,4 +1,3 @@
-using System.Text.Json;
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
@@ -95,39 +94,23 @@ public sealed class EmphasisFlankingTests
 
     private static string Chain(int repeats) => P([.. Enumerable.Range(0, repeats).SelectMany(static _ => new[] { R("A", BoldItalic), R("B", Bold), R("C", BoldItalic), R(" ") })]);
 
-    private static int EmphasisDropped(string[] sidecar)
-    {
-        using JsonDocument stats = JsonDocument.Parse(sidecar[^1]);
-        return stats.RootElement.GetProperty("emphasis_dropped").GetInt32();
-    }
-
     [Fact]
     public void MD_INL_10_RepeatedChainKeepsTheEmphasisOfTheRunsThatStillPair()
     {
-        // One chain of runs: every repeat that needs a repair loses the emphasis of its last runs, and the first repeat, which pairs, keeps it. The loss is reported.
-        (string markdown, string[] sidecar) = ConvertWithStats(Chain(10));
+        // One chain of runs: every repeat that needs a repair loses the emphasis of its last runs, and the first repeat, which pairs, keeps it.
+        string markdown = Convert(Chain(10));
 
         Assert.Equal("***A*B**C " + string.Concat(Enumerable.Repeat("ABC ", 9)).TrimEnd() + "\n", markdown);
-        Assert.True(EmphasisDropped(sidecar) > 0);
     }
 
     [Fact]
     public void MD_INL_10_ChainOfFourHundredRepeatsWritesNoMarkerThatDoesNotPair()
     {
         // Above 512 runs of markers the check used to test flanking only, and the paragraph kept stars that no renderer pairs.
-        (string markdown, string[] sidecar) = ConvertWithStats(Chain(400));
+        string markdown = Convert(Chain(400));
 
         Assert.DoesNotContain('*', markdown);
         Assert.Equal(string.Concat(Enumerable.Repeat("ABC ", 399)) + "ABC\n", markdown);
-        Assert.True(EmphasisDropped(sidecar) > 0);
-    }
-
-    [Fact]
-    public void MD_INL_10_ParagraphWithoutRepairsReportsNoDroppedEmphasis()
-    {
-        (_, string[] sidecar) = ConvertWithStats(P(R("a", Bold), R(" b", Italic)));
-
-        Assert.Equal(0, EmphasisDropped(sidecar));
     }
 
     // ---- MD-INL-10: the markers that are written are tested on the bytes that are written ----

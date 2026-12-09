@@ -184,7 +184,7 @@ public sealed class TextBoxAbuseTests
     }
 
     [Fact]
-    public void MD_SPC_12_FallbackOfAnUnderstoodChoiceIsSkippedAndNothingIsReported()
+    public void MD_SPC_12_FallbackOfAnUnderstoodChoiceIsSkipped()
     {
         string run = "<w:r>"
             + Alternate(
@@ -192,10 +192,7 @@ public sealed class TextBoxAbuseTests
                 VmlPict(PT("fallback words")))
             + "</w:r>";
 
-        (string markdown, string[] deviations) = ConvertWithDeviations(P(R("lead "), run));
-
-        Assert.Equal("lead\n\nchoice words\n", markdown);
-        Assert.Empty(deviations);
+        Assert.Equal("lead\n\nchoice words\n", Md.Convert(P(R("lead "), run)));
     }
 
     [Fact]

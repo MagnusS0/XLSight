@@ -1,5 +1,4 @@
 using System.Text;
-using DocSight.Internal.Diagnostics;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
@@ -90,52 +89,15 @@ public sealed class ImageTests
     }
 
     [Fact]
-    public void MD_LNK_05_SpaceIsReportedAsReplacedTextForEachJoin()
+    public void MD_LNK_05_ConsecutiveAltTextsAndTheTextAfterThemAreSeparatedBySpaces()
     {
-        (string markdown, string[] lines) = WithSidecar(P(R("Stop"), PicRun("a outline"), R("Post")));
-
-        Assert.Equal("Stop a outline Post\n", markdown);
-        string[] entries = [.. lines.Where(static l => l.Contains("MD-LNK-05", StringComparison.Ordinal))];
-        Assert.Equal(2, entries.Length);
-        Assert.Contains("\"text\":\"Stopa\"", entries[0], StringComparison.Ordinal);
-        Assert.Contains("\"with\":\"Stop a\"", entries[0], StringComparison.Ordinal);
-        Assert.Contains("\"text\":\"outlinePost\"", entries[1], StringComparison.Ordinal);
-        Assert.Contains("\"with\":\"outline Post\"", entries[1], StringComparison.Ordinal);
+        Assert.Equal("Red Black Green Yellow tail\n", Out(P(PicRun("Red"), PicRun("Black"), PicRun("Green"), R("Yellow tail"))));
     }
 
     [Fact]
-    public void MD_LNK_05_ChainOfGluedWordsIsReportedAsOneWord()
+    public void MD_LNK_05_PlainTextBetweenTwoAltTextsGetsASpaceOnBothSides()
     {
-        // anydoc writes RedBlackGreenYellow as one word. The parity tool reads words with \w, so it needs the whole word in one entry.
-        (string markdown, string[] lines) = WithSidecar(P(PicRun("Red"), PicRun("Black"), PicRun("Green"), R("Yellow tail")));
-
-        Assert.Equal("Red Black Green Yellow tail\n", markdown);
-        string[] entries = [.. lines.Where(static l => l.Contains("MD-LNK-05", StringComparison.Ordinal))];
-        Assert.Single(entries);
-        Assert.Contains("\"text\":\"RedBlackGreenYellow\"", entries[0], StringComparison.Ordinal);
-        Assert.Contains("\"with\":\"Red Black Green Yellow\"", entries[0], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_LNK_05_WordThatRunsThroughPlainTextBetweenTwoPicturesIsReportedOnce()
-    {
-        (string markdown, string[] lines) = WithSidecar(P(R("x"), PicRun("1"), R("ab"), PicRun("2"), R(" end")));
-
-        Assert.Equal("x 1 ab 2 end\n", markdown);
-        string[] entries = [.. lines.Where(static l => l.Contains("MD-LNK-05", StringComparison.Ordinal))];
-        Assert.Single(entries);
-        Assert.Contains("\"text\":\"x1ab2\"", entries[0], StringComparison.Ordinal);
-        Assert.Contains("\"with\":\"x 1 ab 2\"", entries[0], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MD_LNK_05_WordEndsAtABreakAndTheReportFollows()
-    {
-        (_, string[] lines) = WithSidecar(P(R("Stop"), PicRun("a"), "<w:r><w:br/></w:r>", R("next")));
-
-        string[] entries = [.. lines.Where(static l => l.Contains("MD-LNK-05", StringComparison.Ordinal))];
-        Assert.Single(entries);
-        Assert.Contains("\"text\":\"Stopa\"", entries[0], StringComparison.Ordinal);
+        Assert.Equal("x 1 ab 2 end\n", Out(P(R("x"), PicRun("1"), R("ab"), PicRun("2"), R(" end"))));
     }
 
     // ---- Alt text cap (MD-LIM-01) ----
@@ -156,14 +118,6 @@ public sealed class ImageTests
     public void MD_LIM_01_AltTextOverTheCapIsCutAtACodePoint(string alt, string expected)
     {
         Assert.Equal(expected, Out(P(PicRun(alt))));
-    }
-
-    [Fact]
-    public void MD_LIM_01_CutAltTextIsReportedAsDroppedText()
-    {
-        (_, string[] lines) = WithSidecar(P(PicRun(new string('a', 4090) + " cut rest")));
-
-        Assert.Contains(lines, static l => l.Contains("dropped-text", StringComparison.Ordinal) && l.Contains("MD-LNK-05", StringComparison.Ordinal));
     }
 
     // ---- Linked image ----
@@ -235,41 +189,11 @@ public sealed class ImageTests
     }
 
     [Fact]
-    public void MD_LNK_05_ImageThatIsNotWrittenReportsTheWordsOfItsTargetAsDroppedText()
+    public void MD_LNK_05_AltTextOfAnImageWithAnUnwrittenTargetGetsASpaceNextToWords()
     {
-        // The parity parser does not parse an image with the scheme file, so anydoc's line is text there, and its target is words.
-        (string markdown, string[] lines) = WithSidecar(P(PicRun("see here", LinkedBlip)), Rels(("rIdLink", "file:///C:\\Users\\x\\pic.png", true)));
-
-        Assert.Equal("see here\n", markdown);
-        Assert.Contains(lines, static l => l.Contains("\"kind\":\"dropped-text\"", StringComparison.Ordinal) && l.Contains("MD-LNK-05", StringComparison.Ordinal) && l.Contains("Users", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_LNK_05_ImageWithAPictureDataUriIsReportedAsAnImageThatIsNotWritten()
-    {
-        (string markdown, string[] lines) = WithSidecar(P(PicRun("see here", LinkedBlip)), Rels(("rIdLink", "data:image/png;base64,AAAA", true)));
-
-        Assert.Equal("see here\n", markdown);
-        Assert.Contains(lines, static l => l.Contains("\"feature\":\"images\"", StringComparison.Ordinal) && l.Contains("\"delta\":-1", StringComparison.Ordinal));
-        Assert.Contains(lines, static l => l.Contains("added-text", StringComparison.Ordinal) && l.Contains("see here", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_LNK_05_SpaceNextToAnImageThatIsNotWrittenIsNotReportedAsAGluedWord()
-    {
-        (string markdown, string[] lines) = WithSidecar(P(R("33"), PicRun("C:\\spacer.gif", LinkedBlip), R("tail")), Rels(("rIdLink", "file:///C:/spacer.gif", true)));
+        string markdown = Out(P(R("33"), PicRun("C:\\spacer.gif", LinkedBlip), R("tail")), Rels(("rIdLink", "file:///C:/spacer.gif", true)));
 
         Assert.Equal("33 C:\\\\spacer.gif tail\n", markdown);
-        Assert.DoesNotContain(lines, static l => l.Contains("replaced-text", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_LNK_05_AltTextOfAnImageWithAnUnwrittenTargetInHiddenTextReportsNothingExtra()
-    {
-        (string markdown, string[] lines) = WithSidecar(P(R("x"), PicRun("secret", LinkedBlip, "<w:vanish/>")), Rels(("rIdLink", "file:///C:/s.png", true)));
-
-        Assert.Equal("x\n", markdown);
-        Assert.DoesNotContain(lines, static l => l.Contains("C:", StringComparison.Ordinal));
     }
 
 
@@ -372,11 +296,9 @@ public sealed class ImageTests
     }
 
     [Fact]
-    public void MD_DOC_05_HiddenImageIsReportedAsDroppedText()
+    public void MD_DOC_05_HiddenImageWritesNothing()
     {
-        (_, string[] lines) = WithSidecar(P(R("shown"), PicRun("secret words", runProperties: "<w:vanish/>")));
-
-        Assert.Contains(lines, static l => l.Contains("MD-DOC-05", StringComparison.Ordinal) && l.Contains("secret words", StringComparison.Ordinal));
+        Assert.Equal("shown\n", Out(P(R("shown"), PicRun("secret words", runProperties: "<w:vanish/>"))));
     }
 
     // ---- Embedded objects ----
@@ -438,31 +360,22 @@ public sealed class ImageTests
     }
 
     [Fact]
-    public void MD_NOTE_02_ImageInANoteIsNotReportedAsDroppedWhenTheNoteIsWritten()
+    public void MD_NOTE_02_AltTextOfAnImageInANoteIsWritten()
     {
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", P(PicRun("shown in the note")))));
-        using var sidecar = new MemoryStream();
-        using (var recorder = new DeviationRecorder(sidecar))
-        {
-            _ = Convert(docx, Options(deviations: recorder));
-        }
 
-        Assert.DoesNotContain("shown in the note", Encoding.UTF8.GetString(sidecar.ToArray()), StringComparison.Ordinal);
+        Assert.Equal("a[^1]\n\n[^1]: shown in the note\n", Convert(docx));
     }
 
     [Fact]
-    public void MD_NOTE_02_ProbeRecordsNothingAboutALinkInANote()
+    public void MD_NOTE_02_LinkWithAScriptSchemeInANoteWritesItsTextOnly()
     {
-        // The probe reads the note first and the writer reads it again. Only the writer reports the link that is not written, so it is reported once.
         byte[] docx = DocxWithNotes(
             P(R("a"), FootnoteRef(1)),
             Footnotes(Note("1", P(Link("rId5", R("click"))))),
             footnoteRelationships: HyperlinkRelationships(("rId5", "javascript:alert")));
 
-        (string markdown, string[] lines) = WithSidecar(docx, stats: false);
-
-        Assert.Equal("a[^1]\n\n[^1]: click\n", markdown);
-        Assert.Single(lines, static l => l.Contains("MD-LNK-03", StringComparison.Ordinal));
+        Assert.Equal("a[^1]\n\n[^1]: click\n", Convert(docx));
     }
 
     // ---- Destinations ----
@@ -521,22 +434,11 @@ public sealed class ImageTests
     }
 
     [Fact]
-    public void MD_LNK_03_LinkWithAScriptSchemeReportsItsDestinationAsDroppedText()
+    public void MD_LNK_02_FileLinkWithBackslashesWritesThemPercentEncoded()
     {
-        string[] lines = WithSidecar(P(Link("rId1", R("click"))), HyperlinkRelationships(("rId1", "javascript:alert"))).Sidecar;
-
-        Assert.Contains(lines, static l => l.Contains("\"kind\":\"dropped-text\"", StringComparison.Ordinal) && l.Contains("MD-LNK-03", StringComparison.Ordinal) && l.Contains("javascript:alert", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void MD_LNK_02_FileLinkWithBackslashesReportsTheTwoSpellingsOfItsDestination()
-    {
-        (string markdown, string[] lines) = WithSidecar(P(Link("rId1", R("x"))), HyperlinkRelationships(("rId1", "file:///C:\\Users\\a\\b.docx")));
+        string markdown = Out(P(Link("rId1", R("x"))), HyperlinkRelationships(("rId1", "file:///C:\\Users\\a\\b.docx")));
 
         Assert.Equal("[x](file:///C:%5CUsers%5Ca%5Cb.docx)\n", markdown);
-        Assert.Contains(lines, static l => l.Contains("replaced-text", StringComparison.Ordinal) && l.Contains("MD-LNK-02", StringComparison.Ordinal) && l.Contains("%5CUsers", StringComparison.Ordinal));
-        (_, string[] http) = WithSidecar(P(Link("rId1", R("x"))), HyperlinkRelationships(("rId1", "http://a/b\\c")));
-        Assert.DoesNotContain(http, static l => l.Contains("MD-LNK-02", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -569,25 +471,6 @@ public sealed class ImageTests
         Assert.Equal(usable, DocSight.Internal.Markdown.LinkDestination.IsUsable(Encoding.UTF8.GetBytes(destination), isImage));
     }
 
-    // ---- Statistics for the structural check ----
-
-    public static TheoryData<string, string> ImageStatsCases => new()
-    {
-        // The stats line counts the images that are written.
-        { P(PicRun("a", LinkedBlip), R(" and "), PicRun("b", LinkedBlip), PicRun("embedded")), "\"images\":2" },
-        // The stats line counts an image in a table cell once.
-        { Table(Row("h1", "h2"), Tr(Tc(P(PicRun("x", LinkedBlip))), Cell("y"))), "\"images\":1" },
-    };
-
-    [Theory]
-    [MemberData(nameof(ImageStatsCases))]
-    public void MD_INL_01_StatsLineCountsTheImagesThatAreWritten(string body, string expectedCount)
-    {
-        (_, string[] sidecar) = WithSidecar(body, stats: true);
-
-        Assert.Contains(expectedCount, sidecar[^1], StringComparison.Ordinal);
-    }
-
     // ---- Invariance and limits ----
 
     private static string Document() =>
@@ -611,15 +494,6 @@ public sealed class ImageTests
         // A tiny paragraph buffer writes the long paragraphs in pieces. The words stay the same.
         string pieces = Convert(docx, Options(new DocxLimits { ParagraphBufferBytes = 64 }));
         Assert.Equal(reference.Replace("\n", " ", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, pieces.Replace("\n", " ", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
-    }
-
-    [Fact]
-    public void MD_DOC_06_RecorderDoesNotChangeTheMarkdown()
-    {
-        byte[] docx = DocumentBytes();
-
-        Assert.Equal(Convert(docx), WithSidecar(docx, stats: false).Markdown);
-        Assert.Equal(Convert(docx), WithSidecar(docx, stats: true).Markdown);
     }
 
     [Fact]
@@ -685,22 +559,5 @@ public sealed class ImageTests
         }
 
         return smallest;
-    }
-
-    // ---- Helpers ----
-
-    private static (string Markdown, string[] Sidecar) WithSidecar(string body, string? relationships = null, bool stats = false) =>
-        WithSidecar(Docx(body, relationships: relationships ?? StandardRels()), stats);
-
-    private static (string Markdown, string[] Sidecar) WithSidecar(byte[] docx, bool stats)
-    {
-        using var sidecar = new MemoryStream();
-        string markdown;
-        using (var recorder = new DeviationRecorder(sidecar, writeStats: stats))
-        {
-            markdown = Convert(docx, Options(deviations: recorder));
-        }
-
-        return (markdown, Encoding.UTF8.GetString(sidecar.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 }
