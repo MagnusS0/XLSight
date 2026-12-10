@@ -178,6 +178,104 @@ public sealed class HostilePackageShapeTests
         AssertLimit(() => DocxMarkdown.ConvertToString(new MemoryStream(bytes)));
     }
 
+    // Both directions of a disagreement between the guard and ZipArchive: the end record and the zip64 record state
+    // different counts, and each reader picks the record by its own rule. The archive must open only what the guard approved.
+    [Theory]
+    [InlineData(ZipRecordRule.DiskNumberAsTrigger)]
+    [InlineData(ZipRecordRule.DirectorySizeAsTrigger)]
+    public void Open_Zip64RecordThatTheArchiveReadsAndTheEndRecordDisagreeOnEntriesIsHeldToTheLimit(ZipRecordRule rule)
+    {
+        byte[] bytes = Zip64Disagreement(WithEntries(5000), rule);
+
+        AssertLimit(() => DocxMarkdown.ConvertToString(new MemoryStream(bytes)));
+    }
+
+    [Fact]
+    public void Open_Zip64RecordPlacedAfterTheEndRecordIsHeldToTheLimit()
+    {
+        byte[] bytes = Zip64Disagreement(WithEntries(5000), ZipRecordRule.RecordAfterEndRecord);
+
+        AssertLimit(() => DocxMarkdown.ConvertToString(new MemoryStream(bytes)));
+    }
+
+    public enum ZipRecordRule
+    {
+        // The archive reads the zip64 record when the disk number is 0xFFFF. The end record states one entry.
+        DiskNumberAsTrigger,
+
+        // The archive ignores the zip64 record unless the disk number, the offset or the count is at the maximum.
+        // The directory size at the maximum is no trigger. The end record states 5000 entries, the zip64 record one.
+        DirectorySizeAsTrigger,
+
+        // The locator points to a zip64 record after the end record, inside the comment.
+        RecordAfterEndRecord,
+    }
+
+    private static byte[] Zip64Disagreement(byte[] docx, ZipRecordRule rule)
+    {
+        int end = docx.Length - 22;
+        Assert.Equal(0x06054b50u, BinaryPrimitives.ReadUInt32LittleEndian(docx.AsSpan(end)));
+        ushort entries = BinaryPrimitives.ReadUInt16LittleEndian(docx.AsSpan(end + 10));
+        uint directoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(docx.AsSpan(end + 16));
+
+        bool afterEnd = rule == ZipRecordRule.RecordAfterEndRecord;
+        ulong zip64Entries = rule == ZipRecordRule.DirectorySizeAsTrigger ? 1UL : entries;
+        byte[] record = new byte[56];
+        BinaryPrimitives.WriteUInt32LittleEndian(record, 0x06064b50);
+        BinaryPrimitives.WriteUInt64LittleEndian(record.AsSpan(4), 44);
+        BinaryPrimitives.WriteUInt16LittleEndian(record.AsSpan(12), 45);
+        BinaryPrimitives.WriteUInt16LittleEndian(record.AsSpan(14), 45);
+        BinaryPrimitives.WriteUInt64LittleEndian(record.AsSpan(24), zip64Entries);
+        BinaryPrimitives.WriteUInt64LittleEndian(record.AsSpan(32), zip64Entries);
+        BinaryPrimitives.WriteUInt64LittleEndian(record.AsSpan(40), (ulong)end - directoryOffset);
+        BinaryPrimitives.WriteUInt64LittleEndian(record.AsSpan(48), directoryOffset);
+
+        byte[] locator = new byte[20];
+        BinaryPrimitives.WriteUInt32LittleEndian(locator, 0x07064b50);
+        BinaryPrimitives.WriteUInt32LittleEndian(locator.AsSpan(16), 1);
+
+        byte[] endRecord = docx.AsSpan(end, 22).ToArray();
+        switch (rule)
+        {
+            case ZipRecordRule.DiskNumberAsTrigger:
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(4), ushort.MaxValue);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(6), ushort.MaxValue);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(8), 1);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(10), 1);
+                break;
+            case ZipRecordRule.DirectorySizeAsTrigger:
+                BinaryPrimitives.WriteUInt32LittleEndian(endRecord.AsSpan(12), uint.MaxValue);
+                break;
+            case ZipRecordRule.RecordAfterEndRecord:
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(4), ushort.MaxValue);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(6), ushort.MaxValue);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(8), 1);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(10), 1);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(20), 56);
+                break;
+        }
+
+        using var result = new MemoryStream();
+        result.Write(docx, 0, end);
+        if (afterEnd)
+        {
+            // The locator sits before the end record, as the archive expects, and names the record in the comment.
+            BinaryPrimitives.WriteUInt64LittleEndian(locator.AsSpan(8), (ulong)(end + 20 + 22));
+            result.Write(locator);
+            result.Write(endRecord);
+            result.Write(record);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(locator.AsSpan(8), (ulong)end);
+            result.Write(record);
+            result.Write(locator);
+            result.Write(endRecord);
+        }
+
+        return result.ToArray();
+    }
+
     [Fact]
     public void Open_EndRecordInsideACommentOrTruncatedDataIsLeftToTheArchive()
     {

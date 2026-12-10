@@ -20,7 +20,10 @@ namespace DocSight.Internal.Package;
 /// bytes between those two points whatever the record states as count.
 /// </para>
 /// <para>
-/// A stream that has no readable end record passes. The archive then rejects it as it would without the guard.
+/// The guard follows the rules of <see cref="System.IO.Compression.ZipArchive"/> for the choice of the end record and
+/// for the fields that make it read the zip64 records, so that the limits hold for the directory the archive reads.
+/// A stream that has no readable end record, or whose records the archive rejects, passes. The archive then rejects it
+/// as it would without the guard.
 /// </para>
 /// </remarks>
 internal static class ZipDirectoryGuard
@@ -79,9 +82,10 @@ internal static class ZipDirectoryGuard
             ulong directoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(record[16..]);
             long endPosition = tailStart + end;
 
+            // The same three fields make ZipArchive look for the zip64 records. The size of the directory is not one of them.
             bool needsZip64 = entries == ushort.MaxValue
                 || directoryOffset == uint.MaxValue
-                || BinaryPrimitives.ReadUInt32LittleEndian(record[12..]) == uint.MaxValue;
+                || BinaryPrimitives.ReadUInt16LittleEndian(record[4..]) == ushort.MaxValue;
             if (needsZip64 && TryReadZip64(stream, endPosition, out ulong zip64Entries, out ulong zip64Offset))
             {
                 entries = zip64Entries;
@@ -109,15 +113,16 @@ internal static class ZipDirectoryGuard
         }
     }
 
-    // The last record with the signature whose comment length reaches the end of the data is the end record.
+    // ZipArchive takes the last record with the signature, and rejects the archive when its comment is longer than
+    // the data that follows. The guard picks the same record, so that both read the same values. A record that the
+    // archive rejects ends the check, and the archive reports the error.
     private static int FindEndRecord(ReadOnlySpan<byte> tail)
     {
         for (int i = tail.Length - EndRecordLength; i >= 0; i--)
         {
-            if (BinaryPrimitives.ReadUInt32LittleEndian(tail[i..]) == EndRecordSignature
-                && i + EndRecordLength + BinaryPrimitives.ReadUInt16LittleEndian(tail[(i + 20)..]) <= tail.Length)
+            if (BinaryPrimitives.ReadUInt32LittleEndian(tail[i..]) == EndRecordSignature)
             {
-                return i;
+                return i + EndRecordLength + BinaryPrimitives.ReadUInt16LittleEndian(tail[(i + 20)..]) <= tail.Length ? i : -1;
             }
         }
 
@@ -141,16 +146,17 @@ internal static class ZipDirectoryGuard
             return false;
         }
 
+        // ZipArchive reads the record wherever the locator points inside the stream, also after the end record.
         ulong recordPosition = BinaryPrimitives.ReadUInt64LittleEndian(locator[8..]);
-        if (recordPosition > (ulong)(endPosition - Zip64EndRecordMinimumLength))
+        if (recordPosition > (ulong)stream.Length)
         {
             return false;
         }
 
         Span<byte> record = stackalloc byte[Zip64EndRecordMinimumLength];
         stream.Position = (long)recordPosition;
-        stream.ReadExactly(record);
-        if (BinaryPrimitives.ReadUInt32LittleEndian(record) != Zip64EndRecordSignature)
+        if (stream.ReadAtLeast(record, record.Length, throwOnEndOfStream: false) < record.Length
+            || BinaryPrimitives.ReadUInt32LittleEndian(record) != Zip64EndRecordSignature)
         {
             return false;
         }
