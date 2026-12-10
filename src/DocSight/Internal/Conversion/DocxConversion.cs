@@ -231,7 +231,7 @@ internal sealed class DocxConversion : IDisposable
     /// <exception cref="DocSightException">
     /// The document is damaged or exceeds a limit, or a defect in DocSight raised another exception, which the method wraps with
     /// <see cref="DocSightErrorKind.InternalError"/>. Units written before the error stay valid Markdown. Exceptions of the caller's
-    /// writer, I/O errors and cancellation pass through unchanged.
+    /// writer, I/O errors and cancellation pass through unchanged. After an I/O error of the input, the completed units go to the writer first.
     /// </exception>
     public ConversionStatus Pump(IBufferWriter<byte> output)
     {
@@ -272,6 +272,12 @@ internal sealed class DocxConversion : IDisposable
         }
         catch (DocSightException)
         {
+            EndAfterError();
+            throw;
+        }
+        catch (IOException ex) when (!ReferenceEquals(ex, _gate.SinkFailure))
+        {
+            // The input failed. The writer still works, so the units that are complete go to it before the exception passes on unchanged.
             EndAfterError();
             throw;
         }

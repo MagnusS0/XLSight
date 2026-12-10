@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using DocSight.Internal.Conversion;
 using DocSight.Internal.Package;
+using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
 
@@ -19,6 +20,32 @@ public sealed class ErrorContractTests
         // The other synchronous read overloads end in this one.
         public override int Read(byte[] buffer, int offset, int count) =>
             Armed ? throw exception : base.Read(buffer, offset, count);
+    }
+
+    // An input stream whose bytes from one offset on cannot be read: the read that starts at the offset throws an I/O error. The bytes after
+    // the damaged range, such as the central directory, still read, so the package opens.
+    private sealed class DamagedStream(byte[] data, int damageStart, int damageEnd, IOException exception) : MemoryStream(data, 0, data.Length, writable: false, publiclyVisible: true)
+    {
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            int position = (int)Position;
+            if (position >= damageStart && position < damageEnd)
+            {
+                throw exception;
+            }
+
+            if (position < damageStart && position + buffer.Length > damageStart)
+            {
+                buffer = buffer[..(damageStart - position)];
+            }
+
+            int count = Math.Min(buffer.Length, (int)Length - position);
+            GetBuffer().AsSpan(position, count).CopyTo(buffer);
+            Position += count;
+            return count;
+        }
     }
 
     private sealed class ThrowingWriter(Exception exception) : IBufferWriter<byte>
@@ -67,6 +94,44 @@ public sealed class ErrorContractTests
         using var input = new MemoryStream(Docx(PT("a")));
 
         Assert.Throws<IOException>(() => DocxMarkdown.Convert(input, new ThrowingWriter(new IOException("disk full"))));
+    }
+
+    // A stored main part, so that an offset in the file is an offset in the XML. The input breaks right after paragraph number 5 ends.
+    private static (byte[] Docx, int DamageStart, int DamageEnd) DocxBrokenAfterParagraph5()
+    {
+        string xml = DocumentXml(Paragraphs(8000));
+        byte[] docx = DocxBuilder.Standard(xml).Remove("word/document.xml").Add("word/document.xml", xml, System.IO.Compression.CompressionLevel.NoCompression).ToBytes();
+        int start = docx.AsSpan().IndexOf("paragraph number 5</w:t></w:r></w:p>"u8) + "paragraph number 5</w:t></w:r></w:p>"u8.Length;
+
+        // The checks of the package read the last 64 KiB of the file when it opens, so the damage ends before them.
+        int end = docx.AsSpan().IndexOf("</w:body></w:document>"u8) - 70_000;
+        return (docx, start, end);
+    }
+
+    [Fact]
+    public void Convert_StreamOverloadKeepsTheCompletedOutputWhenTheInputFailsWithAnIoError()
+    {
+        (byte[] docx, int start, int end) = DocxBrokenAfterParagraph5();
+        var failure = new IOException("the input is broken");
+        using var toStream = new MemoryStream();
+
+        IOException ex = Assert.Throws<IOException>(() => DocxMarkdown.Convert(new DamagedStream(docx, start, end, failure), toStream));
+
+        Assert.Same(failure, ex);
+        Assert.EndsWith("paragraph number 4\n\nparagraph number 5\n", Encoding.UTF8.GetString(toStream.ToArray()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Convert_WriterOverloadKeepsTheCompletedOutputWhenTheInputFailsWithAnIoError()
+    {
+        (byte[] docx, int start, int end) = DocxBrokenAfterParagraph5();
+        var failure = new IOException("the input is broken");
+        var output = new ArrayBufferWriter<byte>();
+
+        IOException ex = Assert.Throws<IOException>(() => DocxMarkdown.Convert(new DamagedStream(docx, start, end, failure), output));
+
+        Assert.Same(failure, ex);
+        Assert.EndsWith("paragraph number 4\n\nparagraph number 5\n", Encoding.UTF8.GetString(output.WrittenSpan), StringComparison.Ordinal);
     }
 
     [Fact]
