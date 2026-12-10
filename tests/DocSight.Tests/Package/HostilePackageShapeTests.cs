@@ -211,6 +211,29 @@ public sealed class HostilePackageShapeTests
         RecordAfterEndRecord,
     }
 
+    private static void ApplyRule(byte[] endRecord, ZipRecordRule rule)
+    {
+        switch (rule)
+        {
+            case ZipRecordRule.DiskNumberAsTrigger:
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(4), ushort.MaxValue);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(6), ushort.MaxValue);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(8), 1);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(10), 1);
+                break;
+            case ZipRecordRule.DirectorySizeAsTrigger:
+                BinaryPrimitives.WriteUInt32LittleEndian(endRecord.AsSpan(12), uint.MaxValue);
+                break;
+            case ZipRecordRule.RecordAfterEndRecord:
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(4), ushort.MaxValue);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(6), ushort.MaxValue);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(8), 1);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(10), 1);
+                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(20), 56);
+                break;
+        }
+    }
+
     private static byte[] Zip64Disagreement(byte[] docx, ZipRecordRule rule)
     {
         int end = docx.Length - 22;
@@ -235,25 +258,7 @@ public sealed class HostilePackageShapeTests
         BinaryPrimitives.WriteUInt32LittleEndian(locator.AsSpan(16), 1);
 
         byte[] endRecord = docx.AsSpan(end, 22).ToArray();
-        switch (rule)
-        {
-            case ZipRecordRule.DiskNumberAsTrigger:
-                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(4), ushort.MaxValue);
-                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(6), ushort.MaxValue);
-                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(8), 1);
-                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(10), 1);
-                break;
-            case ZipRecordRule.DirectorySizeAsTrigger:
-                BinaryPrimitives.WriteUInt32LittleEndian(endRecord.AsSpan(12), uint.MaxValue);
-                break;
-            case ZipRecordRule.RecordAfterEndRecord:
-                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(4), ushort.MaxValue);
-                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(6), ushort.MaxValue);
-                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(8), 1);
-                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(10), 1);
-                BinaryPrimitives.WriteUInt16LittleEndian(endRecord.AsSpan(20), 56);
-                break;
-        }
+        ApplyRule(endRecord, rule);
 
         using var result = new MemoryStream();
         result.Write(docx, 0, end);

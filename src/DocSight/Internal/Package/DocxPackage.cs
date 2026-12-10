@@ -36,8 +36,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     private const string FallbackMainPartPath = "word/document.xml";
     private const string PackageRelationshipsPath = "_rels/.rels";
 
-    private static readonly byte[] s_transitionalWordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"u8.ToArray();
-    private static readonly byte[] s_strictWordNamespace = "http://purl.oclc.org/ooxml/wordprocessingml/main"u8.ToArray();
 
     private readonly OpcPackage _package;
     private readonly Stream? _ownedStream;
@@ -487,7 +485,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
                 ? attributes.Name.SequenceEqual("xmlns"u8)
                 : attributes.Prefix.SequenceEqual("xmlns"u8) && attributes.LocalName.SequenceEqual(prefix);
             if (declaresPrefix
-                && (attributes.RawValue.SequenceEqual(s_transitionalWordNamespace) || attributes.RawValue.SequenceEqual(s_strictWordNamespace)))
+                && NamespaceClassifier.FromRawValue(attributes.RawValue) == NsClass.W)
             {
                 return true;
             }

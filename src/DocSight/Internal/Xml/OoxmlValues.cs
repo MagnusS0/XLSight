@@ -1,4 +1,5 @@
 using System.Globalization;
+using Sight.Common.Xml;
 
 namespace DocSight.Internal.Xml;
 
@@ -7,14 +8,27 @@ internal static class OoxmlValues
 {
     /// <summary>
     /// Reads an <c>ST_OnOff</c> value from a toggle element. A missing <c>w:val</c> (an empty span) is true.
-    /// The values <c>0</c>, <c>false</c>, <c>off</c> and <c>none</c> are false. Every other value is true.
+    /// The values <c>0</c>, <c>false</c>, <c>off</c> and <c>none</c> are false, also when entity or character references spell them. Every other value is true.
     /// </summary>
     /// <remarks>
     /// This is the rule of anydoc (<c>on_off</c> in <c>src/formats/docx/styles.rs</c>,
     /// https://github.com/firecrawl/anydoc), so both converters treat unexpected values alike.
     /// </remarks>
-    public static bool IsOn(ReadOnlySpan<byte> rawValue) =>
-        !(rawValue.SequenceEqual("0"u8) || rawValue.SequenceEqual("false"u8) || rawValue.SequenceEqual("off"u8) || rawValue.SequenceEqual("none"u8));
+    public static bool IsOn(ReadOnlySpan<byte> rawValue)
+    {
+        if (!Utf8XmlText.NeedsDecoding(rawValue))
+        {
+            return !IsOffToken(rawValue);
+        }
+
+        // A character reference can spell an off value, such as "f&#97;lse". Compare the decoded value.
+        // A decoded value has at most 5 bytes of interest, but padded references can make the raw value long.
+        Span<byte> decoded = rawValue.Length <= 128 ? stackalloc byte[128] : new byte[rawValue.Length];
+        return !IsOffToken(decoded[..Utf8XmlText.Decode(rawValue, decoded)]);
+    }
+
+    private static bool IsOffToken(ReadOnlySpan<byte> value) =>
+        value.SequenceEqual("0"u8) || value.SequenceEqual("false"u8) || value.SequenceEqual("off"u8) || value.SequenceEqual("none"u8);
 
     /// <summary>Reads a non-negative decimal integer. A sign, white space or a value over <see cref="int.MaxValue"/> fails.</summary>
     public static bool TryParseNonNegative(ReadOnlySpan<byte> rawValue, out int value) =>

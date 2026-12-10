@@ -97,6 +97,18 @@ public sealed class DocxPackageTests
     }
 
     [Theory]
+    [InlineData("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/m&#97;in\"/>")]
+    [InlineData("<document xmlns='http://schemas.openxmlformats.org/wordprocessingml/2006/m&#x61;in'/>")]
+    public void Open_AcceptsAWordNamespaceThatAnEntityReferenceSpells(string root)
+    {
+        byte[] bytes = new DocxBuilder().Add("word/document.xml", root).ToBytes();
+
+        using var package = DocxPackage.Open(new MemoryStream(bytes));
+
+        Assert.Equal("word/document.xml", package.MainPartPath);
+    }
+
+    [Theory]
     [InlineData("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>")]
     [InlineData("<w:body xmlns:w=\"" + DocxBuilder.TransitionalWordNamespace + "\"/>")]
     [InlineData("<w:document xmlns:w=\"urn:not-word\"/>")]

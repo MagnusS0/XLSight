@@ -1,3 +1,5 @@
+using Sight.Common.Xml;
+
 namespace DocSight.Internal.Xml;
 
 /// <summary>Maps namespace URIs to <see cref="NsClass"/> values.</summary>
@@ -5,6 +7,8 @@ internal static class NamespaceClassifier
 {
     // The URIs match the constants in anydoc's package/xml.rs. A Strict URI is the Transitional
     // URI re-rooted under http://purl.oclc.org/ooxml/ with the "2006" segment dropped.
+    private const int MaxUriBytes = 128;
+
     private static readonly (byte[] Uri, NsClass Class)[] s_known =
     [
         ("http://schemas.openxmlformats.org/wordprocessingml/2006/main"u8.ToArray(), NsClass.W),
@@ -49,6 +53,28 @@ internal static class NamespaceClassifier
         }
 
         return NsClass.Other;
+    }
+
+    /// <summary>
+    /// Returns the class of a namespace URI as it appears in an attribute value. The method decodes entity and
+    /// character references first, because the namespace is the decoded value. A value longer than
+    /// 128 bytes is <see cref="NsClass.Other"/>, because no namespace that DocSight reads is that long.
+    /// </summary>
+    public static NsClass FromRawValue(ReadOnlySpan<byte> rawValue)
+    {
+        if (rawValue.Length > MaxUriBytes)
+        {
+            return NsClass.Other;
+        }
+
+        if (!Utf8XmlText.NeedsDecoding(rawValue))
+        {
+            return FromUri(rawValue);
+        }
+
+        Span<byte> decoded = stackalloc byte[MaxUriBytes];
+        int length = Utf8XmlText.Decode(rawValue, decoded);
+        return FromUri(decoded[..length]);
     }
 
     /// <summary>

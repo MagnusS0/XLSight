@@ -44,9 +44,6 @@ internal sealed class OoxmlReader
     private const int NameSlotBytes = 32;
     private const int MaxLocalNameBytes = NameSlotBytes - 1;
 
-    // A namespace URI that DocSight reads is shorter than this. A longer value is Other.
-    private const int MaxNamespaceUriBytes = 128;
-
     private XmlPart _part;
     private XmlLexer _lexer;
     private readonly ElementFrame[] _frames = new ElementFrame[MaxElementDepth];
@@ -594,7 +591,7 @@ internal sealed class OoxmlReader
                 continue;
             }
 
-            NsClass cls = ClassifyDeclaration(attributes.RawValue);
+            NsClass cls = NamespaceClassifier.FromRawValue(attributes.RawValue);
             NsClass previous = _scope.Resolve(prefixKey);
             if (previous != NsClass.Unbound && previous != cls)
             {
@@ -608,23 +605,6 @@ internal sealed class OoxmlReader
                     $"The part '{_part.PartPath}' declares more than {NamespaceScope.MaxBindings} namespace prefixes in scope at once.");
             }
         }
-    }
-
-    private static NsClass ClassifyDeclaration(ReadOnlySpan<byte> rawValue)
-    {
-        if (rawValue.Length > MaxNamespaceUriBytes)
-        {
-            return NsClass.Other;
-        }
-
-        if (!Utf8XmlText.NeedsDecoding(rawValue))
-        {
-            return NamespaceClassifier.FromUri(rawValue);
-        }
-
-        Span<byte> decoded = stackalloc byte[MaxNamespaceUriBytes];
-        int length = Utf8XmlText.Decode(rawValue, decoded);
-        return NamespaceClassifier.FromUri(decoded[..length]);
     }
 
     private static FrameRole RoleOf(ReadOnlySpan<byte> local)
