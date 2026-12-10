@@ -378,6 +378,8 @@ internal sealed class OmmlLatexWriter : IDisposable
     }
 
     // The elements that the conversion would classify as skipped, a property element, a run or a text are tracked by their depth. Everything else is walked.
+    // The fallback has no frames for the elements after the overflow, so it cannot repeat the argument rules of ClassifyArgument: it writes the visible text of
+    // an argument that the structure does not take, and of a second copy of an argument, which the conversion drops (MD-MTH-06).
     private void TrackFallbackStart(NsClass ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
     {
         int depth = ++_fallbackDepth;

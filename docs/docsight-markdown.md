@@ -1883,7 +1883,9 @@ equation. A display equation outside a paragraph becomes a paragraph of its own.
 
 The plain text follows the rules of hidden text ([MD-DOC-05](#md-doc-05)). DocSight drops the text of a run with a
 `vanish` property, and the text of a deleted element or a property element, also when the run or the element comes
-after the limit.
+after the limit. The plain text does not follow the structure of the equation. After the limit, DocSight cannot tell
+that a structure does not take an element as an argument, or that the element repeats an argument. It writes the visible
+text of such an element, which the conversion before the limit would have dropped.
 
 ## 8. Block ordinal
 
