@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Text;
 
 namespace DocSight.Internal.Package;
@@ -9,68 +10,129 @@ namespace DocSight.Internal.Package;
 /// <c>EncryptedPackage</c>.
 /// </summary>
 /// <remarks>
-/// DocSight has no CFB reader. It does not parse the container: it looks for the UTF-16 names of
-/// the two streams that hold the encryption data, which CFB stores in its directory as UTF-16 text.
-/// The scan reads the whole input, so callers use it only after the zip open has failed.
+/// DocSight has no CFB reader. The probe reads the CFB header and the directory entries, and looks for a
+/// stream entry named <c>EncryptedPackage</c> or <c>EncryptionInfo</c>. It follows the directory sector
+/// chain through the file allocation table that the header lists, and it reads at most
+/// <see cref="MaxDirectoryBytes"/> bytes of directory. Text with the same name in other parts of the
+/// file does not count. A file whose directory is damaged, or is longer than the bound, is not reported
+/// as encrypted.
 /// </remarks>
 internal static class OfficeFileProbe
 {
-    private const int ChunkSize = 64 * 1024;
+    /// <summary>The most directory bytes the probe reads.</summary>
+    public const int MaxDirectoryBytes = 64 * 1024;
+
+    private const int HeaderLength = 512;
+    private const int DirectoryEntryLength = 128;
+    private const int HeaderFatListOffset = 0x4C;
+    private const int HeaderFatListCount = 109;
+    private const uint MaxRegularSector = 0xFFFFFFFA;
+    private const uint EndOfChain = 0xFFFFFFFE;
+    private const byte StreamObjectType = 2;
 
     private static readonly byte[] s_cfbSignature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
     private static readonly byte[] s_encryptedPackage = Encoding.Unicode.GetBytes("EncryptedPackage");
     private static readonly byte[] s_encryptionInfo = Encoding.Unicode.GetBytes("EncryptionInfo");
 
     /// <summary>
-    /// Determines whether <paramref name="stream"/> is a CFB container that holds encryption
-    /// streams. The method moves the stream position.
+    /// Determines whether <paramref name="stream"/> is a CFB container whose directory holds an
+    /// encryption stream. The method moves the stream position.
     /// </summary>
     /// <param name="stream">A seekable stream.</param>
-    /// <returns><see langword="true"/> when the input starts with the CFB signature and names an encryption stream.</returns>
+    /// <returns><see langword="true"/> when the input starts with the CFB signature and its directory names an encryption stream.</returns>
     public static bool IsEncryptedOfficeFile(Stream stream)
     {
+        Span<byte> header = stackalloc byte[HeaderLength];
         stream.Position = 0;
-        Span<byte> header = stackalloc byte[8];
         if (stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) < header.Length
-            || !header.SequenceEqual(s_cfbSignature))
+            || !header.StartsWith(s_cfbSignature))
         {
             return false;
         }
 
-        return ContainsEncryptionStreamName(stream);
-    }
+        // Version 3 files use 512-byte sectors and version 4 files use 4096-byte sectors.
+        int sectorShift = BinaryPrimitives.ReadUInt16LittleEndian(header[0x1E..]);
+        if (sectorShift is not (9 or 12))
+        {
+            return false;
+        }
 
-    private static bool ContainsEncryptionStreamName(Stream stream)
-    {
-        // The overlap keeps a name that straddles two chunks visible to the search.
-        int overlap = Math.Max(s_encryptedPackage.Length, s_encryptionInfo.Length) - 1;
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(ChunkSize + overlap);
+        int sectorSize = 1 << sectorShift;
+        uint sector = BinaryPrimitives.ReadUInt32LittleEndian(header[0x30..]);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(sectorSize);
         try
         {
-            int filled = 0;
-            while (true)
+            for (int read = 0; read < MaxDirectoryBytes && sector <= MaxRegularSector; read += sectorSize)
             {
-                int read = stream.Read(buffer.AsSpan(filled, ChunkSize));
-                if (read == 0)
+                Span<byte> content = buffer.AsSpan(0, sectorSize);
+                stream.Position = (((long)sector) + 1) * sectorSize;
+                if (stream.ReadAtLeast(content, sectorSize, throwOnEndOfStream: false) < sectorSize)
                 {
                     return false;
                 }
 
-                filled += read;
-                ReadOnlySpan<byte> window = buffer.AsSpan(0, filled);
-                if (window.IndexOf(s_encryptedPackage) >= 0 || window.IndexOf(s_encryptionInfo) >= 0)
+                if (HasEncryptionStream(content))
                 {
                     return true;
                 }
 
-                int keep = Math.Min(overlap, filled);
-                buffer.AsSpan(filled - keep, keep).CopyTo(buffer);
-                filled = keep;
+                sector = NextSector(stream, header, sector, sectorSize);
             }
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
+
+        return false;
+    }
+
+    private static bool HasEncryptionStream(ReadOnlySpan<byte> sector)
+    {
+        for (int offset = 0; offset + DirectoryEntryLength <= sector.Length; offset += DirectoryEntryLength)
+        {
+            ReadOnlySpan<byte> entry = sector.Slice(offset, DirectoryEntryLength);
+            if (entry[66] != StreamObjectType)
+            {
+                continue;
+            }
+
+            // The name length counts the UTF-16 terminator.
+            int nameBytes = BinaryPrimitives.ReadUInt16LittleEndian(entry[64..]) - 2;
+            if (nameBytes is > 0 and <= 64)
+            {
+                ReadOnlySpan<byte> name = entry[..nameBytes];
+                if (name.SequenceEqual(s_encryptedPackage) || name.SequenceEqual(s_encryptionInfo))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Reads the file allocation table entry of a sector. The probe uses only the table sectors that the header lists,
+    // which cover files up to about 7 MB (version 3) or 450 MB (version 4) of sectors. A directory beyond them is not read.
+    private static uint NextSector(Stream stream, ReadOnlySpan<byte> header, uint sector, int sectorSize)
+    {
+        uint entriesPerSector = (uint)sectorSize / 4;
+        uint tableIndex = sector / entriesPerSector;
+        if (tableIndex >= HeaderFatListCount)
+        {
+            return EndOfChain;
+        }
+
+        uint tableSector = BinaryPrimitives.ReadUInt32LittleEndian(header[(HeaderFatListOffset + (4 * (int)tableIndex))..]);
+        if (tableSector > MaxRegularSector)
+        {
+            return EndOfChain;
+        }
+
+        Span<byte> entry = stackalloc byte[4];
+        stream.Position = ((((long)tableSector) + 1) * sectorSize) + (4L * (sector % entriesPerSector));
+        return stream.ReadAtLeast(entry, entry.Length, throwOnEndOfStream: false) < entry.Length
+            ? EndOfChain
+            : BinaryPrimitives.ReadUInt32LittleEndian(entry);
     }
 }

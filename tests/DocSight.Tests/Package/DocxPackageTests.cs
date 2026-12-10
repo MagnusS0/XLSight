@@ -166,15 +166,46 @@ public sealed class DocxPackageTests
     }
 
     [Theory]
-    [InlineData(64 * 1024 - 5)]
-    [InlineData(64 * 1024 - 20)]
-    [InlineData(64 * 1024)]
-    [InlineData(300 * 1024 + 3)]
-    public void Open_ReportsAnEncryptedFileWhenTheStreamNameIsFarIntoTheFile(int markerOffset)
+    [InlineData(9, 1, 0)]
+    [InlineData(9, 100, 0)]
+    [InlineData(9, 100, 7)]
+    [InlineData(9, 1, 40)]
+    [InlineData(12, 1, 0)]
+    [InlineData(12, 1, 33)]
+    public void Open_ReportsAnEncryptedFileWhenTheDirectoryNamesAnEncryptionStreamInALaterSector(int sectorShift, int directorySector, int fillerEntries)
     {
-        byte[] bytes = DocxBuilder.CompoundFile("EncryptedPackage", markerOffset, length: markerOffset + 1024);
+        byte[] bytes = DocxBuilder.CompoundFile("EncryptedPackage", directorySector, fillerEntries, sectorShift);
 
         AssertOpenFails(bytes, DocSightErrorKind.Encrypted);
+    }
+
+    [Theory]
+    [InlineData("EncryptedPackage")]
+    [InlineData("EncryptionInfo")]
+    public void Open_DoesNotReportEncryptionForAnEncryptionNameThatIsStreamDataAndNoDirectoryEntry(string text)
+    {
+        byte[] bytes = DocxBuilder.CompoundFile("WordDocument", directorySector: 3, dataText: text);
+
+        AssertOpenFails(bytes, DocSightErrorKind.InvalidPackage);
+    }
+
+    [Fact]
+    public void Open_DoesNotReportEncryptionForADirectoryEntryWhoseNameOnlyStartsWithAnEncryptionName()
+    {
+        AssertOpenFails(DocxBuilder.CompoundFile("EncryptedPackage2"), DocSightErrorKind.InvalidPackage);
+    }
+
+    [Fact]
+    public void Open_ReadsOnlyABoundedPartOfALargeCompoundFileToDecideOnEncryption()
+    {
+        // A directory of 20000 entries has no encryption stream. A decision cannot need all of it.
+        byte[] bytes = DocxBuilder.CompoundFile("EncryptedPackage", directorySector: 40, fillerEntries: 20_000);
+        using var stream = new CountingStream(new MemoryStream(bytes));
+
+        DocSightException ex = Assert.Throws<DocSightException>(() => DocxPackage.Open(stream));
+
+        Assert.Equal(DocSightErrorKind.InvalidPackage, ex.Kind);
+        Assert.True(stream.BytesRead < 200 * 1024, "the probe read " + stream.BytesRead + " bytes");
     }
 
     [Fact]
@@ -427,5 +458,43 @@ public sealed class DocxPackageTests
     private sealed class NonSeekableStream(byte[] data) : MemoryStream(data)
     {
         public override bool CanSeek => false;
+    }
+
+    private sealed class CountingStream(MemoryStream inner) : Stream
+    {
+        public long BytesRead { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => true;
+
+        public override bool CanWrite => false;
+
+        public override long Length => inner.Length;
+
+        public override long Position
+        {
+            get => inner.Position;
+            set => inner.Position = value;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            int read = inner.Read(buffer);
+            BytesRead += read;
+            return read;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
+        public override void Flush()
+        {
+        }
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

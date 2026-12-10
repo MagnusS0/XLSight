@@ -2049,7 +2049,9 @@ If the conversion fails because of a defect in DocSight and not because of the d
 <a id="md-lim-06"></a>**MD-LIM-06 Rejected input.** DocSight rejects a file before it writes output, with a typed error
 (see [Converting Word documents](docsight-converting.md)), in these cases:
 - The file is an encrypted Office file (a compound file that holds an encrypted package). DocSight detects this from the
-  first bytes of the input. The error says that the file is encrypted. It is not a general error for a damaged file.
+  header and the directory of the compound file: a stream entry named `EncryptedPackage` or `EncryptionInfo`. It reads
+  at most 64 KiB of directory and does not scan the rest of the input. The error says that the file is encrypted. It is
+  not a general error for a damaged file.
 - The main document part has an XML declaration whose `encoding` names anything other than UTF-8, or UTF-16 with a byte
   order mark. DocSight does not transcode. A part without a declaration is UTF-8.
 

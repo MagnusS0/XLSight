@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using Xunit;
 
 namespace DocSight.Tests.TestSupport;
 
@@ -66,20 +68,78 @@ internal sealed class DocxBuilder
 
     public MemoryStream ToStream() => new(ToBytes());
 
-    /// <summary>Returns a Compound File Binary file whose directory names the given stream, as an encrypted Word file does.</summary>
-    /// <param name="streamName">The stream name to embed as UTF-16 text, or <see langword="null"/> for a CFB file with no marker.</param>
-    /// <param name="markerOffset">The byte offset of the name, at least 512.</param>
-    /// <param name="length">The total length of the file.</param>
-    public static byte[] CompoundFile(string? streamName, int markerOffset = 512, int length = 2048)
+    /// <summary>
+    /// Returns a Compound File Binary file with a directory chain, as an Office file has. The directory lists a root
+    /// entry, <paramref name="fillerEntries"/> stream entries, and then the stream named <paramref name="streamName"/>.
+    /// </summary>
+    /// <param name="streamName">The name of the last directory stream, or <see langword="null"/> for none.</param>
+    /// <param name="directorySector">The index of the first directory sector. Sectors before it are empty, so a high value puts the directory far into the file.</param>
+    /// <param name="fillerEntries">The number of other stream entries before the named one. A high value moves the named entry into a later directory sector.</param>
+    /// <param name="sectorShift">9 for 512-byte sectors (version 3), 12 for 4096-byte sectors (version 4).</param>
+    /// <param name="dataText">UTF-16 text to write into the first empty sector after the header, or <see langword="null"/> for none.</param>
+    public static byte[] CompoundFile(string? streamName, int directorySector = 1, int fillerEntries = 0, int sectorShift = 9, string? dataText = null)
     {
-        byte[] bytes = new byte[Math.Max(length, markerOffset + 64)];
+        int sectorSize = 1 << sectorShift;
+        int entriesPerSector = sectorSize / 128;
+        int entryCount = 1 + fillerEntries + (streamName is null ? 0 : 1);
+        int directorySectors = (entryCount + entriesPerSector - 1) / entriesPerSector;
+        int fatEntriesPerSector = sectorSize / 4;
+        int fatSectors = (directorySector + directorySectors + fatEntriesPerSector - 1) / fatEntriesPerSector;
+        Assert.True(directorySector >= fatSectors && fatSectors <= 109, "the directory must follow the FAT sectors");
+
+        byte[] bytes = new byte[sectorSize * (1 + directorySector + directorySectors)];
         byte[] signature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
         signature.CopyTo(bytes, 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0x18), 0x003E);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0x1A), (ushort)(sectorShift == 9 ? 3 : 4));
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0x1C), 0xFFFE);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0x1E), (ushort)sectorShift);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0x20), 6);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(0x2C), (uint)fatSectors);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(0x30), (uint)directorySector);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(0x38), 4096);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(0x3C), 0xFFFFFFFE);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(0x44), 0xFFFFFFFE);
+        for (int i = 0; i < 109; i++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(0x4C + (4 * i)), i < fatSectors ? (uint)i : 0xFFFFFFFF);
+        }
+
+        // FAT: the FAT sectors, the empty sectors, then the directory chain.
+        for (int sector = 0; sector < fatSectors * fatEntriesPerSector; sector++)
+        {
+            uint next = sector < fatSectors ? 0xFFFFFFFD
+                : sector < directorySector ? 0xFFFFFFFF
+                : sector < directorySector + directorySectors - 1 ? (uint)(sector + 1)
+                : sector == directorySector + directorySectors - 1 ? 0xFFFFFFFE
+                : 0xFFFFFFFF;
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(sectorSize * (1 + (sector / fatEntriesPerSector)) + (4 * (sector % fatEntriesPerSector))), next);
+        }
+
+        int directoryStart = sectorSize * (1 + directorySector);
+        WriteDirectoryEntry(bytes.AsSpan(directoryStart), "Root Entry", objectType: 5);
+        for (int i = 0; i < fillerEntries; i++)
+        {
+            WriteDirectoryEntry(bytes.AsSpan(directoryStart + (128 * (1 + i))), "Filler" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), objectType: 2);
+        }
+
         if (streamName is not null)
         {
-            Encoding.Unicode.GetBytes(streamName).CopyTo(bytes, markerOffset);
+            WriteDirectoryEntry(bytes.AsSpan(directoryStart + (128 * (1 + fillerEntries))), streamName, objectType: 2);
+        }
+
+        if (dataText is not null)
+        {
+            Encoding.Unicode.GetBytes(dataText).CopyTo(bytes, sectorSize * (1 + fatSectors));
         }
 
         return bytes;
+    }
+
+    private static void WriteDirectoryEntry(Span<byte> entry, string name, byte objectType)
+    {
+        int length = Encoding.Unicode.GetBytes(name, entry);
+        BinaryPrimitives.WriteUInt16LittleEndian(entry[64..], (ushort)(length + 2));
+        entry[66] = objectType;
     }
 }
