@@ -41,7 +41,7 @@ internal sealed partial class TableWriter : ICodeSink
     }
 
     // The content of the run, in order (ICodeSink). A part that reaches the part size is written as a span.
-    void ICodeSink.Content(ReadOnlySpan<byte> content)
+    bool ICodeSink.Content(ReadOnlySpan<byte> content)
     {
         while (!content.IsEmpty && !Stopped)
         {
@@ -49,7 +49,7 @@ internal sealed partial class TableWriter : ICodeSink
             if (content.Length <= room)
             {
                 AppendCellCodeBytes(content);
-                return;
+                return true;
             }
 
             // The part is full. The span ends at the last line end in the part, or at the end of the part.
@@ -66,6 +66,8 @@ internal sealed partial class TableWriter : ICodeSink
             _cellCode.AsSpan(_cellCodeLength - keep, keep).CopyTo(_cellCode);
             _cellCodeLength = keep;
         }
+
+        return !Stopped;
     }
 
     private void AppendCellCodeBytes(ReadOnlySpan<byte> bytes)

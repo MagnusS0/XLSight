@@ -36,6 +36,9 @@ internal sealed class CodeContent : IDisposable
     // Line ends at the end of the text so far. They are not written until more text follows.
     private int _newlines;
 
+    // The sink refused content. The rest of the block is dropped until Reset.
+    private bool _stopped;
+
     /// <summary>Creates the normalizer.</summary>
     /// <param name="sink">The receiver of the content.</param>
     public CodeContent(ICodeSink sink) => _sink = sink;
@@ -75,7 +78,7 @@ internal sealed class CodeContent : IDisposable
     /// <param name="text">UTF-8 text.</param>
     public void Add(ReadOnlySpan<byte> text)
     {
-        while (!text.IsEmpty)
+        while (!text.IsEmpty && !_stopped)
         {
             if (_entryHasText)
             {
@@ -112,7 +115,7 @@ internal sealed class CodeContent : IDisposable
         ReadOnlySpan<byte> text = buffer.Text;
         ReadOnlySpan<int> marks = tabs ? buffer.TabMarks : default;
         int mark = 0;
-        for (int i = 0; i < itemCount; i++)
+        for (int i = 0; i < itemCount && !_stopped; i++)
         {
             InlineItem item = items[i];
             switch (item.Kind)
@@ -156,6 +159,7 @@ internal sealed class CodeContent : IDisposable
         _started = false;
         _entryHasText = false;
         _newlines = 0;
+        _stopped = false;
         HasEntries = false;
     }
 
@@ -182,7 +186,7 @@ internal sealed class CodeContent : IDisposable
         {
             int length = _waitingLength;
             _waitingLength = 0;
-            _sink.Content(_waiting.AsSpan(0, length));
+            Emit(_waiting.AsSpan(0, length));
         }
     }
 
@@ -208,7 +212,7 @@ internal sealed class CodeContent : IDisposable
         }
 
         WriteNewlines();
-        _sink.Content(text[..end]);
+        Emit(text[..end]);
         return text[end..];
     }
 
@@ -221,11 +225,20 @@ internal sealed class CodeContent : IDisposable
 
         Span<byte> chunk = stackalloc byte[64];
         chunk.Fill((byte)'\n');
-        while (_newlines > 0)
+        while (_newlines > 0 && !_stopped)
         {
             int take = Math.Min(_newlines, chunk.Length);
-            _sink.Content(chunk[..take]);
+            Emit(chunk[..take]);
             _newlines -= take;
+        }
+    }
+
+    // The sink takes the content in bounded units, so a long run of line ends is never held whole. A refusal stops the block.
+    private void Emit(ReadOnlySpan<byte> content)
+    {
+        if (!_stopped && !_sink.Content(content))
+        {
+            _stopped = true;
         }
     }
 
@@ -235,7 +248,7 @@ internal sealed class CodeContent : IDisposable
         {
             // Too much white space to wait for: it is content from here on.
             StartText();
-            _sink.Content(bytes);
+            Emit(bytes);
             return;
         }
 

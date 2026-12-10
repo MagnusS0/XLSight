@@ -17,6 +17,9 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
     // The bytes before a unit that the unit may need for the blank line.
     private const int CodeHeadroom = 1;
 
+    // A streamed unit that reaches this size is offered to the gate at once, so a long run of deferred line ends is not built as one unit.
+    private const int CodeUnitFlushBytes = 32 * 1024;
+
     private readonly CodeContent _codeContent;
     private readonly int _codeHoldBytes;
     private UnitBuffer? _codeHold;
@@ -25,6 +28,7 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
     private bool _codeEntryOpen;
     private bool _codeStreaming;
     private bool _codeOpened;
+    private bool _codeRefused;
     private int _codeRun;
     private int _codeLongest;
 
@@ -64,7 +68,7 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
         }
 
         _codeContent.AddItems(buffer, itemCount, tabs: true);
-        bool written = !_codeStreaming || SubmitCodeUnit(closesBlock: false);
+        bool written = !_codeStreaming || (!_codeRefused && SubmitCodeUnit(closesBlock: false));
         if (isLast)
         {
             _codeEntryOpen = false;
@@ -79,6 +83,7 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
         EndQuote();
         _codeOpen = true;
         _codeOpened = false;
+        _codeRefused = false;
         _codeStreaming = false;
         _codeRun = 0;
         _codeLongest = 0;
@@ -87,19 +92,23 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
     }
 
     // The content of the block, in order (ICodeSink). The hold takes it until the hold is full. Then the block streams.
-    void ICodeSink.Content(ReadOnlySpan<byte> content)
+    bool ICodeSink.Content(ReadOnlySpan<byte> content)
     {
+        if (_codeRefused)
+        {
+            return false;
+        }
+
         if (_codeStreaming)
         {
-            StreamCode(content);
-            return;
+            return StreamAndFlush(content);
         }
 
         int room = _codeHoldBytes - _codeHold!.Length;
         if (content.Length <= room)
         {
             HoldCode(content);
-            return;
+            return true;
         }
 
         // The hold is filled to the byte, so the fence of the block does not depend on how the text came in.
@@ -111,7 +120,19 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
 
         HoldCode(content[..take]);
         StartStreaming();
-        StreamCode(content[take..]);
+        return StreamAndFlush(content[take..]);
+    }
+
+    // Streams the content, and offers the unit to the gate when it is large. A refused unit stops the block.
+    private bool StreamAndFlush(ReadOnlySpan<byte> content)
+    {
+        StreamCode(content);
+        if (_codeUnit!.Length >= CodeUnitFlushBytes && !SubmitCodeUnit(closesBlock: false))
+        {
+            _codeRefused = true;
+        }
+
+        return !_codeRefused;
     }
 
     private void HoldCode(ReadOnlySpan<byte> content)
@@ -281,7 +302,11 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
         bool anyText = _codeContent.HasText;
         _codeContent.Reset();
         bool ok = true;
-        if (_codeStreaming)
+        if (_codeStreaming && _codeRefused)
+        {
+            ok = false;
+        }
+        else if (_codeStreaming)
         {
             bool lineOpen = !_atLineStart || _lineStartLength > 0;
             ReleaseLineStart();
@@ -326,6 +351,7 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
         _codeOpen = false;
         _codeEntryOpen = false;
         _codeStreaming = false;
+        _codeRefused = false;
         _closing = null;
         _lineStartLength = 0;
         _codeContent.Reset();
