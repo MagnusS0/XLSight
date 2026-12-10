@@ -208,6 +208,22 @@ public sealed class ChartTests
         Assert.Equal("a\n", Convert(docx));
     }
 
+    [Fact]
+    public void MD_SPC_08_ChartPartCutAtTheEndOfTheInputWritesNothingAndKeepsTheParagraphWhole()
+    {
+        string part = s_sales[..s_sales.IndexOf("</c:val>", StringComparison.Ordinal)];
+
+        Assert.Equal("ab\n", Convert(Doc(P(R("a"), Run(), R("b")), part)));
+    }
+
+    [Fact]
+    public void MD_SPC_08_LinkedTitleWritesTheCachedTextWithoutTheFormula()
+    {
+        string title = "<c:title><c:tx><c:strRef><c:f>Sheet1!$A$1</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>Sales</c:v></c:pt></c:strCache></c:strRef></c:tx></c:title>";
+
+        Assert.StartsWith("**Sales**\n", Out(ChartXml.Para(), Part(title, "")), StringComparison.Ordinal);
+    }
+
     // ---- Output cut and damage ----
 
     [Fact]

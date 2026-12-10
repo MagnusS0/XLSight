@@ -218,7 +218,9 @@ internal sealed partial class BodyReader
         try
         {
             ReadChart(part, chart);
-            complete = true;
+
+            // A part that ends inside an element is cut: the reader closes the open elements, and the cached values may be partial.
+            complete = part.UnclosedAtEndCount == 0;
         }
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
         {
@@ -333,7 +335,12 @@ internal sealed partial class BodyReader
         ReadOnlySpan<byte> local = part.LocalName;
         if (chart.TitleDepth >= 0)
         {
-            if (part.Namespace == NsClass.A && chart.ParaDepth < 0 && Is(local, "p"u8))
+            if (part.Namespace == NsClass.Chart && Is(local, "f"u8))
+            {
+                // The formula of a linked title is not text of the title. The cached text is.
+                part.SkipChildren();
+            }
+            else if (part.Namespace == NsClass.A && chart.ParaDepth < 0 && Is(local, "p"u8))
             {
                 int slot = ChartBuffer.Title(chart.TitleBase);
                 (chart.ParaDepth, chart.ParaStart, chart.ParaText) = (depth, chart.Length(slot), false);

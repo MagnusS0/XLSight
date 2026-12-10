@@ -1622,6 +1622,7 @@ Points and rows:
 - DocSight does not write a row in which every cell is empty.
 - If the chart has no series or no categories, DocSight omits the table. A scatter or bubble chart
   (`c:xVal`) has no categories, so it writes its title only.
+- The title of a linked chart is its cached text. The `c:f` formula of the title is not part of it.
 - DocSight does not read `c:f` formula references, `cx:chart`, or the layout of the chart.
 - DocSight writes a cached number as it is stored.
 
@@ -1636,7 +1637,8 @@ Limits:
 Reading the part:
 
 - DocSight reads the part when the drawing ends, and writes nothing while it reads.
-- A part that is damaged writes nothing, and the paragraph that holds the drawing stays whole. The
+- A part that is damaged, or that ends inside an element, writes nothing, and the paragraph that holds
+  the drawing stays whole. The
   same applies when the budget of [MD-LIM-08](#md-lim-08) is spent, and to a chart that has neither
   title nor table.
 - The part is the target of the relationship that `c:chart@r:id` names. DocSight looks it up in the
