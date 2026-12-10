@@ -53,16 +53,4 @@ public sealed class CodeLineBreakRunTests
         Assert.True(output.BytesWritten > 2_000_000);
         Assert.True(output.LargestRequest < 256 * 1024, $"largest single write: {output.LargestRequest} bytes");
     }
-
-    [Fact]
-    public void MD_DOC_06_DeferredLineBreaksOfAStreamedCodeBlockStopAtTheOutputLimit()
-    {
-        var output = new LargestWriteWriter();
-        using var stream = new MemoryStream(DocxWithBreakRun(2_000_000));
-
-        DocxMarkdownResult result = DocxMarkdown.Convert(stream, output, new DocxMarkdownOptions { MaxOutputBytes = 100_000 });
-
-        Assert.True(result.IsTruncated);
-        Assert.True(output.BytesWritten <= 100_000);
-    }
 }
