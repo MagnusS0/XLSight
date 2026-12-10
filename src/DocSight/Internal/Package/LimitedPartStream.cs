@@ -88,7 +88,7 @@ internal sealed class LimitedPartStream : Stream
         int read;
         try
         {
-            read = _inner.Read(buffer);
+            read = _inner.Read(buffer[..ReadSize(buffer.Length)]);
         }
         catch (InvalidDataException ex)
         {
@@ -123,6 +123,15 @@ internal sealed class LimitedPartStream : Stream
         }
 
         return read;
+    }
+
+    // A read stops one byte after the nearest boundary (part size, inflate ratio or budget), so the check that follows sees the earliest boundary
+    // that the read crossed, and bytes beyond it are never inflated.
+    private int ReadSize(int requested)
+    {
+        long boundary = Math.Min(Math.Min(_maxBytes, Math.Max(_ratioThreshold, _maxRatioBytes)), _budget);
+        long room = Math.Max(0, boundary - _count);
+        return room < requested ? (int)room + 1 : requested;
     }
 
     /// <inheritdoc/>

@@ -239,6 +239,43 @@ public sealed class SmartArtTests
     }
 
     [Fact]
+    public void MD_LIM_08_DrawingsWhoseTargetIsMissingUseUpTheBudgetAtTheMinimumCharge()
+    {
+        var limits = new DocxLimits { MaxDrawingPartBytes = 100 * 1024 };
+        string body = PT("a") + string.Concat(Enumerable.Repeat(Para(), 40)) + PT("b");
+
+        var output = new System.Buffers.ArrayBufferWriter<byte>();
+        using var input = new MemoryStream(Doc(body, data: null));
+        using DocSight.Internal.Conversion.DocxConversion conversion = DocSight.Internal.Conversion.DocxConversion.Open(DocxPackage.Open(input, limits), new DocxMarkdownOptions());
+        while (conversion.Pump(output) == DocSight.Internal.Conversion.ConversionStatus.MoreOutput)
+        {
+        }
+
+        Assert.Equal("a\n\nb\n", Encoding.UTF8.GetString(output.WrittenSpan));
+        Assert.Equal(40 - 100 / 4, conversion.DroppedDrawings);
+    }
+
+    [Fact]
+    public void MD_LIM_08_PartThatPassesTheBudgetAndTheAuxiliaryLimitInOneReadEndsAtTheBudget()
+    {
+        var limits = new DocxLimits { MaxDrawingPartBytes = 4 * 1024, MaxAuxiliaryPartBytes = 8 * 1024 };
+
+        string markdown = Convert(Doc(PT("a") + Para() + PT("b"), PaddedData(pad: 64 * 1024, points: 1)), Options(limits));
+
+        Assert.Equal("a\n\nb\n", markdown);
+    }
+
+    [Fact]
+    public void MD_LIM_08_PartThatPassesTheAuxiliaryLimitBeforeTheBudgetIsALimitError()
+    {
+        var limits = new DocxLimits { MaxDrawingPartBytes = 1024 * 1024, MaxAuxiliaryPartBytes = 8 * 1024 };
+
+        DocSightException error = Assert.Throws<DocSightException>(() => Convert(Doc(Para(), PaddedData(pad: 64 * 1024, points: 1)), Options(limits)));
+
+        Assert.Equal(DocSightErrorKind.LimitExceeded, error.Kind);
+    }
+
+    [Fact]
     public void MD_LIM_08_PartAboveTheAuxiliaryLimitIsALimitError()
     {
         var limits = new DocxLimits { MaxAuxiliaryPartBytes = 8 * 1024 };

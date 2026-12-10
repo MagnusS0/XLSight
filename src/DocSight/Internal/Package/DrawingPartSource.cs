@@ -45,15 +45,17 @@ internal sealed class DrawingPartSource : IDisposable
     /// <exception cref="DocSightException">The part exceeds a limit.</exception>
     public OoxmlReader? Open(string ownerPartPath, in Relationship relationship)
     {
-        string? path = PartPath.Resolve(ownerPartPath, Encoding.UTF8.GetString(relationship.Target));
-        if (path is null)
+        if (Remaining <= 0)
         {
+            // The budget is checked before the target is resolved, so a spent budget costs no lookup in the zip directory.
+            DroppedDrawings++;
             return null;
         }
 
-        if (Remaining <= 0)
+        string? path = Resolve(ownerPartPath, in relationship);
+        if (path is null)
         {
-            DroppedDrawings++;
+            Remaining -= MinimumCharge;
             return null;
         }
 
@@ -70,12 +72,24 @@ internal sealed class DrawingPartSource : IDisposable
 
         if (_part is null)
         {
+            // A missing target costs a scan of the zip directory, so it is charged like a small part.
+            Remaining -= MinimumCharge;
             return null;
         }
 
         _reader = OoxmlReader.Bind(_reader, _part);
         return _reader;
     }
+
+    /// <summary>Tests whether the target of a relationship names a part of the package, without opening the part. It charges no budget.</summary>
+    /// <param name="ownerPartPath">The name of the part that holds the drawing.</param>
+    /// <param name="relationship">An internal relationship of the right kind.</param>
+    /// <returns><see langword="true"/> when the package holds the part.</returns>
+    public bool Exists(string ownerPartPath, in Relationship relationship) =>
+        Resolve(ownerPartPath, in relationship) is { } path && _package.HasPart(path);
+
+    private static string? Resolve(string ownerPartPath, in Relationship relationship) =>
+        PartPath.Resolve(ownerPartPath, Encoding.UTF8.GetString(relationship.Target));
 
     /// <summary>Closes the open part and charges the budget with the bytes that were inflated, and at least <see cref="MinimumCharge"/>.</summary>
     /// <param name="stoppedEarly">The reader stopped before the end of the part, because of a cap of its own.</param>

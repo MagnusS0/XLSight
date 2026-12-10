@@ -2087,7 +2087,8 @@ The numbering tables hold at most about 0.8 MiB.
 limits of an auxiliary part ([MD-LIM-05](#md-lim-05)).
 - One conversion reads at most 64 MiB of such parts. DocSight counts the bytes that it inflates, not the size that the
   zip directory declares.
-- Each drawing counts at least 4 KiB, also a drawing whose part cannot be opened.
+- Each drawing counts at least 4 KiB, also a drawing whose part cannot be opened or whose target is missing. DocSight
+  checks the budget before it looks for the target.
 - DocSight reads and counts a part twice when two drawings refer to it.
 
 When the 64 MiB are used up, DocSight stops reading the open part, and the conversion goes on:
@@ -2096,7 +2097,8 @@ When the 64 MiB are used up, DocSight stops reading the open part, and the conve
 - Every later chart or diagram drawing writes nothing.
 
 A part that passes the size limit of an auxiliary part, or the inflate ratio, gives a `LimitExceeded` error. This is
-different from the end of the 64 MiB.
+different from the end of the 64 MiB. DocSight stops at the nearer of the two: a part that has
+more bytes than the rest of the 64 MiB ends there, also when a limit of the part lies further on.
 
 ## See also
 

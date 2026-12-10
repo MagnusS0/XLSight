@@ -168,6 +168,11 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
     public XmlPart? OpenPart(string path) => OpenPart(path, Limits.MaxAuxiliaryPartBytes);
 
+    /// <summary>Tests whether the package holds a part, without opening it.</summary>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <returns><see langword="true"/> when the part is in the zip directory.</returns>
+    public bool HasPart(string path) => _package.GetEntry(path) is not null;
+
     /// <summary>Opens a chart or diagram part for reading as XML, with the auxiliary part-size limit and a share of the drawing budget (MD-LIM-08).</summary>
     /// <param name="path">The part name, without a leading slash.</param>
     /// <param name="budgetBytes">The bytes that the part may still inflate for the budget. The part ends there without an error.</param>
