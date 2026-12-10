@@ -41,7 +41,7 @@ internal sealed partial class BodyReader
     private bool _legacyDefault;
 
     private bool LinkAllowed() =>
-        !_buffer.LinkOpen && _checkboxDepth == 0 && _deletedRows == 0 && !_fields.InInstruction;
+        !_buffer.LinkOpen && _hiddenStories == 0 && _checkboxDepth == 0 && _deletedRows == 0 && !_fields.InInstruction;
 
     // ---- Links ----
 
@@ -254,7 +254,7 @@ internal sealed partial class BodyReader
         byte flags = 0;
         if (control.HasCheckbox)
         {
-            if (_deletedRows == 0 && _checkboxDepth == 0 && !_fields.InInstruction)
+            if (_hiddenStories == 0 && _deletedRows == 0 && _checkboxDepth == 0 && !_fields.InInstruction)
             {
                 _checkboxControl = _controlTop - 1;
                 _glyphCount = 0;
@@ -405,7 +405,7 @@ internal sealed partial class BodyReader
     private void EmitLegacyCheckbox()
     {
         EnsureRun();
-        if (_run.Value.IsHidden || _deletedRows > 0 || _checkboxDepth > 0 || _fields.InInstructionBelowTop)
+        if (_hiddenStories > 0 || _run.Value.IsHidden || _deletedRows > 0 || _checkboxDepth > 0 || _fields.InInstructionBelowTop)
         {
             return;
         }
@@ -430,7 +430,7 @@ internal sealed partial class BodyReader
         }
 
         // An anchor in text that is not shown is dropped with the text. A probe keeps no anchors and passes no name.
-        if (_probe || _checkboxDepth > 0 || _deletedRows > 0 || _fields.InInstruction)
+        if (_probe || _hiddenStories > 0 || _checkboxDepth > 0 || _deletedRows > 0 || _fields.InInstruction)
         {
             return;
         }
