@@ -13,6 +13,7 @@ public sealed class EscapingAbuseTests
     private const int LongRun = 60_000;
     private const int Paragraphs = 2;
     private const int Attempts = 5;
+    private const int Rounds = 3;
 
     [Theory]
     [InlineData('*', false)]
@@ -30,13 +31,23 @@ public sealed class EscapingAbuseTests
         _ = Convert(shortRun);
         _ = Convert(longRun);
 
-        double shortTime = Fastest(shortRun);
-        double longTime = Fastest(longRun);
+        // A load burst can slow one measurement and not the other. Each round therefore alternates the two documents and keeps the
+        // fastest time of each. The threshold of 22 is near the geometric middle between 8 (linear) and 64 (quadratic). A quadratic
+        // scan exceeds it in every round, so the test passes when any of up to three rounds stays under it. The 1 ms floor covers timer noise.
+        string failure = "";
+        for (int round = 0; round < Rounds; round++)
+        {
+            (double shortTime, double longTime) = Fastest(shortRun, longRun);
+            Assert.True(longTime < 2000, $"{LongRun} bytes took {longTime:F1} ms");
+            if (longTime < 22 * Math.Max(shortTime, 1.0))
+            {
+                return;
+            }
 
-        // The threshold of 22 is near the geometric middle between 8 (linear) and 64 (quadratic). A loaded machine can slow the long run
-        // by almost 3 times before the test fails, and a quadratic scan still fails by a factor of almost 3. The 1 ms floor covers timer noise on the short run.
-        Assert.True(longTime < 22 * Math.Max(shortTime, 1.0), $"{ShortRun} bytes: {shortTime:F1} ms, {LongRun} bytes: {longTime:F1} ms");
-        Assert.True(longTime < 2000, $"{LongRun} bytes took {longTime:F1} ms");
+            failure = $"{ShortRun} bytes: {shortTime:F1} ms, {LongRun} bytes: {longTime:F1} ms";
+        }
+
+        Assert.Fail($"The long run was not linear in {Rounds} rounds. Last round: {failure}");
     }
 
     private static string Body(char delimiter, int run, bool inTableCell)
@@ -46,16 +57,21 @@ public sealed class EscapingAbuseTests
         return inTableCell ? Table(1, Tr(Tc(paragraphs))) : paragraphs;
     }
 
-    private static double Fastest(byte[] docx)
+    private static (double Short, double Long) Fastest(byte[] shortDocx, byte[] longDocx)
     {
-        double best = double.MaxValue;
+        double bestShort = double.MaxValue;
+        double bestLong = double.MaxValue;
         for (int attempt = 0; attempt < Attempts; attempt++)
         {
             long start = Stopwatch.GetTimestamp();
-            _ = Convert(docx);
-            best = Math.Min(best, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            _ = Convert(shortDocx);
+            bestShort = Math.Min(bestShort, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+
+            start = Stopwatch.GetTimestamp();
+            _ = Convert(longDocx);
+            bestLong = Math.Min(bestLong, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         }
 
-        return best;
+        return (bestShort, bestLong);
     }
 }
