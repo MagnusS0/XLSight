@@ -539,7 +539,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     }
 
     /// <summary>
-    /// Ends the Markdown list that is open, so that the next list item starts a list of its own (MD-LST-08). a story, such as a text box,
+    /// Ends the Markdown list that is open, so that the next list item starts a list of its own (MD-LST-08). A story, such as a text box,
     /// calls this where it starts to write and where it ends: its lists do not continue the lists around it.
     /// </summary>
     public void BreakList()

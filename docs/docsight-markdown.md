@@ -1880,8 +1880,8 @@ equation. A display equation outside a paragraph becomes a paragraph of its own.
 ## 8. Block ordinal
 
 <a id="md-ord-01"></a>**MD-ORD-01 Definition.** The *block ordinal* of an output block is its 0-based position in the
-sequence of top-level output blocks, in document order. DocSight assigns ordinals as it writes, and the first block has
-ordinal 0. Callers use ordinals as stable addresses in one document.
+sequence of top-level output blocks, in the order that DocSight writes them. The first block has ordinal 0, and
+`BlockCount` is the number of blocks written. Callers use ordinals as stable addresses in one document.
 
 <a id="md-ord-02"></a>**MD-ORD-02 What counts.** Each of these counts as one block:
 - a paragraph, a heading, a block quote, and a code block (after the merges in [MD-BLK-11](#md-blk-11) and
