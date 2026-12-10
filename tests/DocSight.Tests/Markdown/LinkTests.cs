@@ -34,6 +34,17 @@ public sealed class LinkTests
     }
 
     [Fact]
+    public void MD_LNK_01_TargetModeSpelledWithACharacterReferenceIsExternal()
+    {
+        string body = P(R("see "), Link("rId1", R("site")));
+        string plain = HyperlinkRelationships(("rId1", "https://e.com"));
+        string spelled = plain.Replace("TargetMode=\"External\"", "TargetMode=\"Ext&#101;rnal\"", StringComparison.Ordinal);
+
+        Assert.NotEqual(plain, spelled);
+        Assert.Equal(Convert(Docx(body, relationships: plain)), Convert(Docx(body, relationships: spelled)));
+    }
+
+    [Fact]
     public void MD_INL_05_EmphasisNeverSpansALinkBoundary()
     {
         string markdown = ConvertWithLinks(P(R("a", "<w:b/>"), Link("rId1", R("b", "<w:b/>")), R("c", "<w:b/>")), "https://e.com");

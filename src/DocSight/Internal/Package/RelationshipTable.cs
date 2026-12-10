@@ -178,9 +178,21 @@ internal sealed class RelationshipTable
 
         lexer.TryGetAttribute(default, "Type"u8, out ReadOnlySpan<byte> type);
         isExternal = lexer.TryGetAttribute(default, "TargetMode"u8, out ReadOnlySpan<byte> mode)
-            && Ascii.EqualsIgnoreCase(mode, "External"u8);
+            && IsExternalMode(mode);
         kind = KindOf(type);
         return isExternal || IsKeptInternal(kind);
+    }
+
+    // The mode is read as the XML reader reads it: a character reference that spells "External" counts.
+    private static bool IsExternalMode(ReadOnlySpan<byte> mode)
+    {
+        if (!Utf8XmlText.NeedsDecoding(mode))
+        {
+            return Ascii.EqualsIgnoreCase(mode, "External"u8);
+        }
+
+        Span<byte> decoded = mode.Length <= 128 ? stackalloc byte[128] : new byte[mode.Length];
+        return Ascii.EqualsIgnoreCase(decoded[..Utf8XmlText.Decode(mode, decoded)], "External"u8);
     }
 
     private static bool IsKeptInternal(RelationshipKind kind) =>
@@ -190,7 +202,19 @@ internal sealed class RelationshipTable
     // (".../2006/relationships/styles" and "http://purl.oclc.org/.../relationships/styles") match alike.
     private static RelationshipKind KindOf(ReadOnlySpan<byte> type)
     {
-        ReadOnlySpan<byte> name = type[(type.LastIndexOf((byte)'/') + 1)..];
+        if (Utf8XmlText.NeedsDecoding(type))
+        {
+            Span<byte> decoded = type.Length <= 256 ? stackalloc byte[256] : new byte[type.Length];
+            return KindOfName(LastSegment(decoded[..Utf8XmlText.Decode(type, decoded)]));
+        }
+
+        return KindOfName(LastSegment(type));
+    }
+
+    private static ReadOnlySpan<byte> LastSegment(ReadOnlySpan<byte> type) => type[(type.LastIndexOf((byte)'/') + 1)..];
+
+    private static RelationshipKind KindOfName(ReadOnlySpan<byte> name)
+    {
         return name switch
         {
             _ when name.SequenceEqual("officeDocument"u8) => RelationshipKind.OfficeDocument,
