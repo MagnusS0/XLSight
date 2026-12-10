@@ -42,7 +42,8 @@ internal sealed partial class BodyReader
 
         if (_probe)
         {
-            _probeContent = true;
+            // The part is not opened, but it must be in the package: a drawing without a part writes nothing and does not make a note visible.
+            _probeContent |= _drawingParts.Exists(_reader.PartPath, in relationship);
             return null;
         }
 

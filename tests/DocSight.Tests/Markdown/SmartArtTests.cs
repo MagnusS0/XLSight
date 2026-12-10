@@ -102,6 +102,20 @@ public sealed class SmartArtTests
         return (relationshipInNotesPart ? builder.Add("word/_rels/footnotes.xml.rels", Rels()) : builder).ToBytes();
     }
 
+    [Fact]
+    public void MD_NOTE_02_NoteWhoseDiagramRelationshipNamesNoPartIsBlank()
+    {
+        string main = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            + $"<Relationship Id=\"rIdF\" Type=\"{RelationshipNamespace}/footnotes\" Target=\"footnotes.xml\"/></Relationships>";
+        byte[] docx = DocxBuilder.Standard(DocumentXml(P(R("a"), FootnoteRef(1))))
+            .Add("word/_rels/document.xml.rels", main)
+            .Add("word/footnotes.xml", Footnotes(Note("1", Para())))
+            .Add("word/_rels/footnotes.xml.rels", Rels())
+            .ToBytes();
+
+        Assert.Equal("a\n", Convert(docx));
+    }
+
     // ---- Shown or not (3.1 rule 3) ----
 
     [Fact]

@@ -196,6 +196,18 @@ public sealed class ChartTests
         Assert.StartsWith("**" + full + "**\n", Out(ChartXml.Para(), Part(title, "")), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void MD_NOTE_02_NoteWhoseChartRelationshipNamesNoPartIsBlank()
+    {
+        byte[] docx = DocxBuilder.Standard(DocumentXml(P(R("a"), FootnoteRef(1))))
+            .Add("word/_rels/document.xml.rels", MainRels)
+            .Add("word/footnotes.xml", Footnotes(Note("1", ChartXml.Para())))
+            .Add("word/_rels/footnotes.xml.rels", Rels())
+            .ToBytes();
+
+        Assert.Equal("a\n", Convert(docx));
+    }
+
     // ---- Output cut and damage ----
 
     [Fact]
