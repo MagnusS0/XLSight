@@ -172,7 +172,11 @@ internal sealed partial class BodyReader
 
         if (_mathFallback)
         {
-            EmitMathText(text);
+            if (_math!.FallbackTextShown)
+            {
+                EmitMathText(text);
+            }
+
             return;
         }
 
@@ -197,7 +201,10 @@ internal sealed partial class BodyReader
         }
 
         EmitMathText(_math.TakeFragments());
-        EmitMathText(own);
+        if (_math.FallbackTextShown)
+        {
+            EmitMathText(own);
+        }
     }
 
     private void EmitMathText(ReadOnlySpan<byte> decoded)

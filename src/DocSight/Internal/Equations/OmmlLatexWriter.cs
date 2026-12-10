@@ -46,8 +46,25 @@ internal sealed class OmmlLatexWriter : IDisposable
     private bool _afterMacro;
     private bool _overflowed;
 
+    // After an overflow the writer converts nothing more, but it keeps the visibility state of the elements, so the caller can drop the same
+    // text that the conversion drops: text in a skipped subtree and text of a run that has a vanish property (MD-DOC-05, MD-MTH-06).
+    // A depth is the number of open elements, as for the frames. A value of 0 means that no such element is open.
+    private int _fallbackDepth;
+    private int _fallbackSkipAt;
+    private int _fallbackRunAt;
+    private int _fallbackPropertiesAt;
+    private int _fallbackTextAt;
+    private bool _fallbackRunHidden;
+    private bool _fallbackVanishSeen;
+
     /// <summary>Gets a value indicating whether a limit was passed. The caller then takes the fragments and the rest of the equation as plain text.</summary>
     public bool Overflowed => _overflowed;
+
+    /// <summary>
+    /// Gets a value indicating whether the text of the open <c>m:t</c> is shown after an overflow. It is not shown in a skipped subtree, in
+    /// a property element, or in a run that has a vanish property.
+    /// </summary>
+    public bool FallbackTextShown => _overflowed && _fallbackSkipAt == 0 && _fallbackTextAt != 0 && !(_fallbackRunAt != 0 && _fallbackRunHidden);
 
     /// <summary>Starts an equation. The root element of the equation is not reported.</summary>
     public void Begin()
@@ -57,21 +74,48 @@ internal sealed class OmmlLatexWriter : IDisposable
         _frames[0] = default;
         _depth = _len = 0;
         _afterMacro = _overflowed = false;
+        _fallbackDepth = _fallbackSkipAt = _fallbackRunAt = _fallbackPropertiesAt = _fallbackTextAt = 0;
+        _fallbackRunHidden = _fallbackVanishSeen = false;
     }
 
     public void StartElement(NsClass ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
     {
-        if (_overflowed) { return; }
+        if (_overflowed)
+        {
+            TrackFallbackStart(ns, localName, value);
+            return;
+        }
 
         _mark = _len;
         if (_depth == MaxDepth)
         {
             Overflow();
+            BeginFallback();
+            TrackFallbackStart(ns, localName, value);
             return;
         }
 
         ref Frame parent = ref _frames[_depth];
         var child = new Frame { Kind = OmmlKind.Skipped, Mode = parent.Mode };
+        ClassifyChild(ref parent, ref child, ns, localName, value);
+
+        if (_overflowed)
+        {
+            BeginFallback();
+            TrackFallbackStart(ns, localName, value);
+            return;
+        }
+
+        child.Start = _len;
+        child.AfterMacroAtStart = _afterMacro;
+        _frames[++_depth] = child;
+        if (child.Kind is OmmlKind.Argument or OmmlKind.EqArray) { _afterMacro = false; }
+        else if (child.Kind == OmmlKind.Matrix) { PushStr("\\begin{matrix}"u8); }
+    }
+
+    // The kind of a child element, from the kind of its parent. An element that anydoc does not visit stays skipped.
+    private void ClassifyChild(ref Frame parent, ref Frame child, NsClass ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
+    {
         switch (parent.Kind)
         {
             case OmmlKind.Walk or OmmlKind.Argument:
@@ -106,14 +150,6 @@ internal sealed class OmmlLatexWriter : IDisposable
                 Classify(ref parent, ref child, ns, localName);
                 break;
         }
-
-        if (_overflowed) { return; }
-
-        child.Start = _len;
-        child.AfterMacroAtStart = _afterMacro;
-        _frames[++_depth] = child;
-        if (child.Kind is OmmlKind.Argument or OmmlKind.EqArray) { _afterMacro = false; }
-        else if (child.Kind == OmmlKind.Matrix) { PushStr("\\begin{matrix}"u8); }
     }
 
     /// <summary>Reports text of the open element. Text that is not in an <c>m:t</c> is not read.</summary>
@@ -125,6 +161,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         if (_len + utf8.Length > ArenaBytes)
         {
             Overflow();
+            BeginFallback();
             return;
         }
 
@@ -135,7 +172,13 @@ internal sealed class OmmlLatexWriter : IDisposable
     /// <summary>Reports the end of the open child element.</summary>
     public void EndElement()
     {
-        if (_overflowed || _depth == 0) { return; }
+        if (_overflowed)
+        {
+            TrackFallbackEnd();
+            return;
+        }
+
+        if (_depth == 0) { return; }
 
         _mark = _len;
         ref Frame f = ref _frames[_depth];
@@ -173,6 +216,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         }
 
         _depth--;
+        if (_overflowed) { BeginFallback(); }
     }
 
     /// <summary>
@@ -293,6 +337,104 @@ internal sealed class OmmlLatexWriter : IDisposable
     {
         _overflowed = true;
         _fragmentEnd = _mark;
+    }
+
+    // Copies the visibility state of the open elements to the fallback state.
+    private void BeginFallback()
+    {
+        _fallbackDepth = _depth;
+        _fallbackSkipAt = _fallbackRunAt = _fallbackPropertiesAt = _fallbackTextAt = 0;
+        _fallbackRunHidden = _fallbackVanishSeen = false;
+        int rawStart = -1;
+        for (int i = 1; i <= _depth; i++)
+        {
+            ref Frame f = ref _frames[i];
+            switch (f.Kind)
+            {
+                case OmmlKind.Skipped when _fallbackSkipAt == 0:
+                    _fallbackSkipAt = i;
+                    break;
+                case OmmlKind.Properties:
+                    _fallbackPropertiesAt = i;
+                    break;
+                case OmmlKind.Run:
+                    _fallbackRunAt = i;
+                    _fallbackVanishSeen = f.Props[Prop.Vanish] != 0;
+                    _fallbackRunHidden = On(f.Props[Prop.Vanish]);
+                    rawStart = f.Start;
+                    break;
+                case OmmlKind.Text:
+                    rawStart = f.Start;
+                    _fallbackTextAt = i;
+                    break;
+                case OmmlKind.RunText:
+                    _fallbackTextAt = i;
+                    break;
+            }
+        }
+
+        // The raw text of an open run is not LaTeX yet. It is part of the fragments, unless the run is hidden.
+        if (_fallbackRunHidden && rawStart >= 0) { _fragmentEnd = Math.Min(_fragmentEnd, rawStart); }
+    }
+
+    // The elements that the conversion would classify as skipped, a property element, a run or a text are tracked by their depth. Everything else is walked.
+    private void TrackFallbackStart(NsClass ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
+    {
+        int depth = ++_fallbackDepth;
+        if (_fallbackSkipAt != 0) { return; }
+
+        if (_fallbackPropertiesAt != 0)
+        {
+            if (!_fallbackVanishSeen && localName.SequenceEqual("vanish"u8) && _fallbackRunAt != 0)
+            {
+                _fallbackVanishSeen = true;
+                _fallbackRunHidden = On(Encode(Prop.Vanish, value));
+            }
+
+            return;
+        }
+
+        bool isM = ns == NsClass.M;
+        if (_fallbackRunAt != 0)
+        {
+            // The children of a run: m:t, the property element, and nothing else.
+            if (isM && localName.SequenceEqual("t"u8)) { _fallbackTextAt = depth; }
+            else if (localName.SequenceEqual("rPr"u8)) { _fallbackPropertiesAt = depth; }
+            else { _fallbackSkipAt = depth; }
+
+            return;
+        }
+
+        if (!isM)
+        {
+            if (Chars(localName, stackalloc char[16]) is "del" or "moveFrom" or "rPr" or "pPr") { _fallbackSkipAt = depth; }
+        }
+        else if (localName.SequenceEqual("r"u8))
+        {
+            _fallbackRunAt = depth;
+            _fallbackRunHidden = _fallbackVanishSeen = false;
+        }
+        else if (localName.SequenceEqual("t"u8))
+        {
+            _fallbackTextAt = depth;
+        }
+        else if (localName.EndsWith("Pr"u8))
+        {
+            _fallbackSkipAt = depth;
+        }
+    }
+
+    private void TrackFallbackEnd()
+    {
+        int depth = _fallbackDepth--;
+        if (_fallbackSkipAt == depth) { _fallbackSkipAt = 0; }
+        if (_fallbackPropertiesAt == depth) { _fallbackPropertiesAt = 0; }
+        if (_fallbackTextAt == depth) { _fallbackTextAt = 0; }
+        if (_fallbackRunAt == depth)
+        {
+            _fallbackRunAt = 0;
+            _fallbackRunHidden = false;
+        }
     }
 
     // The children of a list or of a structure: only the property element and the arguments that anydoc visits.

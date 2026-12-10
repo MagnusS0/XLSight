@@ -1881,6 +1881,10 @@ The plain text holds the LaTeX fragments that DocSight converted so far, then th
 document order, escaped as text. It is not math. DocSight writes the text in its paragraph, for an inline or a display
 equation. A display equation outside a paragraph becomes a paragraph of its own.
 
+The plain text follows the rules of hidden text ([MD-DOC-05](#md-doc-05)). DocSight drops the text of a run with a
+`vanish` property, and the text of a deleted element or a property element, also when the run or the element comes
+after the limit.
+
 ## 8. Block ordinal
 
 <a id="md-ord-01"></a>**MD-ORD-01 Definition.** The *block ordinal* of an output block is its 0-based position in the
