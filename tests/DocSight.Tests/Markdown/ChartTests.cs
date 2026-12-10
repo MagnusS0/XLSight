@@ -187,6 +187,15 @@ public sealed class ChartTests
         Assert.Equal("a[^1]\n\n[^1]:\n", Convert(NotePackage(ChartXml.Para(), Part("", ""))));
     }
 
+    [Fact]
+    public void MD_SPC_08_TitleThatFillsItsCapKeepsTheCapWhenAnotherParagraphAndLooseTextFollow()
+    {
+        string full = new('x', 1024);
+        string title = $"<c:title><c:tx><c:rich><a:p><a:r><a:t>{full}</a:t></a:r></a:p><a:p><a:r><a:t>y</a:t></a:r></a:p>Z</c:rich></c:tx></c:title>";
+
+        Assert.StartsWith("**" + full + "**\n", Out(ChartXml.Para(), Part(title, "")), StringComparison.Ordinal);
+    }
+
     // ---- Output cut and damage ----
 
     [Fact]

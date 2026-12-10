@@ -78,11 +78,15 @@ internal sealed class ChartBuffer : IDisposable
     }
 
     /// <summary>Gets the number of bytes that the slot can still take: the cap of the slot, and for a cell what is left of the text area.</summary>
-    public int Room(int slot) => slot >= CellSlots ? MaxTitleBytes - _slots[slot].Length : Math.Min(MaxCellBytes - _slots[slot].Length, Capacity - _used);
+    public int Room(int slot) => Math.Max(0, slot >= CellSlots ? MaxTitleBytes - _slots[slot].Length : Math.Min(MaxCellBytes - _slots[slot].Length, Capacity - _used));
 
-    /// <summary>Appends text to a slot. The caller has cut it to <see cref="Room"/>. Only one cell is open at a time.</summary>
+    /// <summary>
+    /// Appends text to a slot and drops what does not fit in <see cref="Room"/>, so a slot never writes into the bytes of the next one.
+    /// The caller cuts text at a code point boundary. Only one cell is open at a time.
+    /// </summary>
     public void Store(int slot, ReadOnlySpan<byte> text)
     {
+        text = text[..Math.Min(text.Length, Room(slot))];
         Slot value = _slots[slot];
         text.CopyTo(_text.AsSpan(value.Offset + value.Length));
         _slots[slot] = value with { Length = value.Length + text.Length };
