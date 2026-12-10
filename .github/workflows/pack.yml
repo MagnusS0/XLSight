@@ -61,41 +61,43 @@ jobs:
         if: startsWith(github.ref_name, 'docsight-v')
         run: dotnet pack src/DocSight/DocSight.csproj --no-build -c Release -o ./nupkg
 
-      - name: Summarize what the push publishes
-        run: |
-          summary="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
-          printf '| Package | Version | Result |\n|---|---|---|\n' >> "$summary"
-          new=0
-          for file in ./nupkg/*.nupkg; do
-            name="$(basename "$file" .nupkg)"
-            id="$(echo "$name" | sed -E 's/^(.*)\.([0-9]+\.[0-9]+\.[0-9]+.*)$/\1/')"
-            version="${name#"$id".}"
-            lower="$(echo "$id" | tr '[:upper:]' '[:lower:]')"
-            status="$(curl -s -o /tmp/index.json -w '%{http_code}' "https://api.nuget.org/v3-flatcontainer/$lower/index.json")"
-            if [ "$status" = "404" ]; then
-              published=0
-            elif [ "$status" = "200" ]; then
-              if grep -qiF "\"$version\"" /tmp/index.json; then published=1; else published=0; fi
-            else
-              echo "::error::nuget.org answered HTTP $status for $id."
-              exit 1
-            fi
-            if [ "$published" = "1" ]; then
-              echo "| $id | $version | already on nuget.org, skipped |" >> "$summary"
-            else
-              echo "| $id | $version | published |" >> "$summary"
-              new=$((new + 1))
-            fi
-          done
-          if [ "$new" = "0" ]; then
-            echo "::warning::Nothing to publish: every package version in this release is already on nuget.org. Bump a version in a csproj file before you tag."
-          fi
-
       - name: NuGet login (OIDC)
         id: login
         uses: NuGet/login@v1
         with:
           user: ${{ secrets.NUGET_USER }}
 
+      # Push each package on its own so the summary reports what nuget.org
+      # answered. A duplicate is not an error (a release without a new version
+      # is normal); any other failure fails the job after all packages ran.
       - name: Push to NuGet
-        run: dotnet nuget push ./nupkg/*.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          summary="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+          printf '| Package | Result |\n|---|---|\n' >> "$summary"
+          pushed=0
+          failed=0
+          for file in ./nupkg/*.nupkg; do
+            name="$(basename "$file" .nupkg)"
+            if output="$(dotnet nuget push "$file" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate 2>&1)"; then
+              if grep -qF 'already exists at feed' <<< "$output"; then
+                result='skipped, already on nuget.org'
+              else
+                result='pushed'
+                pushed=$((pushed + 1))
+              fi
+            else
+              result='FAILED'
+              failed=$((failed + 1))
+            fi
+            echo "$output"
+            echo "| $name | $result |" >> "$summary"
+          done
+          if [ "$failed" != "0" ]; then
+            echo "::error::$failed package(s) failed to push."
+            exit 1
+          fi
+          if [ "$pushed" = "0" ]; then
+            echo "::warning::Nothing was published: every package version in this release is already on nuget.org. Bump a version in a csproj file before you tag."
+          fi
