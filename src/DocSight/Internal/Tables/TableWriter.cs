@@ -319,7 +319,9 @@ internal sealed partial class TableWriter : IDisposable
         public int RowsKept;
 
         // The width of the last row, in grid columns. A vertical merge continues only below a column that the row above covers.
-        public int PrevWidth;
+        // The grid columns that have a cell in the row before. A gridBefore or gridAfter column has none.
+        public int PrevStart;
+        public int PrevEnd;
 
         // The current row.
         public bool RowOpen;

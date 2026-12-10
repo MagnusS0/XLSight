@@ -120,6 +120,44 @@ public sealed class TableTests
         Assert.Equal(expected, Convert(body));
     }
 
+    public static TheoryData<string, string> VerticalMergeBelowOmittedCellCases => new()
+    {
+        // A continuation below a gridBefore column has no cell above it, so it starts a merge and keeps its text.
+        {
+            Table(2, TrWith("<w:gridBefore w:val=\"1\"/>", Cell("m", VMergeRestart)), Tr(Cell("kept", VMergeContinue), Cell("y"))),
+            "|  | m |\n| --- | --- |\n| kept | y |\n"
+        },
+        // The same for a gridAfter column.
+        {
+            Table(2, TrWith("<w:gridAfter w:val=\"1\"/>", Cell("m")), Tr(Cell("x"), Cell("kept", VMergeContinue))),
+            "|  |  |\n| --- | --- |\n| m |  |\n| x | kept |\n"
+        },
+        // A continuation below a short row keeps its text as well.
+        {
+            Table(2, Tr(Cell("m")), Tr(Cell("x"), Cell("kept", VMergeContinue))),
+            "|  |  |\n| --- | --- |\n| m |  |\n| x | kept |\n"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(VerticalMergeBelowOmittedCellCases))]
+    public void MD_TBL_03_VerticalMergeContinuationBelowAnOmittedGridCellKeepsItsText(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
+    }
+
+    [Fact]
+    public void MD_LIM_03_TextInColumn1001FoldsIntoColumn1000()
+    {
+        string[] cells = [.. Enumerable.Repeat(Cell(""), 1000), Cell("far")];
+
+        string markdown = Convert(Table(Tr(cells)));
+
+        string row = markdown.Split('\n')[2];
+        Assert.EndsWith("| far |", row, StringComparison.Ordinal);
+        Assert.Equal(1001, row.Count(static c => c == '|'));
+    }
+
     [Fact]
     public void MD_TBL_03_GridSpanOfTwoToThe31DoesNotGrowTheTableBeyondTheColumnLimit()
     {

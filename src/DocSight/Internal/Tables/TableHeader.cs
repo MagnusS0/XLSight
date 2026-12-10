@@ -332,9 +332,9 @@ internal static class TableHeader
         for (int i = 0; i < record.CellCount; i++)
         {
             ref readonly CellRecord cell = ref buffer.Cell(record.FirstCell + i);
-            if (cell.Kind != PlainKind.Blank && !cell.IsCovered && cell.Column < MaxColumns)
+            if (cell.Kind != PlainKind.Blank && !cell.IsCovered)
             {
-                width = Math.Max(width, cell.Column + 1);
+                width = Math.Max(width, Math.Min(cell.Column, MaxColumns - 1) + 1);
             }
         }
 

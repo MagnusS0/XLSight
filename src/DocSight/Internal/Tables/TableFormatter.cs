@@ -21,12 +21,12 @@ internal static class TableFormatter
         for (int i = 0; i < record.CellCount; i++)
         {
             ref readonly CellRecord cell = ref buffer.Cell(record.FirstCell + i);
-            int column = Math.Min(cell.Column, TableHeader.MaxColumns);
+            int column = Math.Min(cell.Column, TableHeader.MaxColumns - 1);
             if (cell.IsCovered || cell.Span > 1)
             {
                 end = Math.Max(end, Math.Min(column + cell.Span, TableHeader.MaxColumns));
             }
-            else if (cell.Length > 0 && column < TableHeader.MaxColumns)
+            else if (cell.Length > 0)
             {
                 end = Math.Max(end, column + 1);
             }

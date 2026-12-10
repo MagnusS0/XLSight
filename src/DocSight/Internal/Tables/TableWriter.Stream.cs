@@ -122,7 +122,7 @@ internal sealed partial class TableWriter
         frame.RowRecord = -1;
         frame.CellRecord = -1;
         frame.RowsKept++;
-        frame.PrevWidth = Math.Min(Saturate(frame.Column, frame.TrailingFill), TableHeader.MaxColumns);
+        RecordOccupiedColumns(ref frame);
         frame.LastColumnHasText = false;
     }
 }

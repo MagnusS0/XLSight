@@ -86,7 +86,7 @@ internal sealed partial class TableWriter
         AppendEmptySlots(index, frame.PendingExtra);
         frame.PendingExtra = 0;
         AppendEmptySlots(index, frame.TrailingFill);
-        frame.PrevWidth = Math.Min(Saturate(frame.Column, frame.TrailingFill), TableHeader.MaxColumns);
+        RecordOccupiedColumns(ref frame);
         frame.RowsKept++;
         if (Stopped)
         {

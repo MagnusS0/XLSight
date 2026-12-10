@@ -78,7 +78,7 @@ internal sealed partial class TableWriter
 
         int span = frame.CellSpan;
         bool continues = frame.CellHContinue && frame.HasPrevCell && !frame.PrevCovered;
-        bool covered = !continues && frame.CellVContinue && frame.Column < frame.PrevWidth;
+        bool covered = !continues && frame.CellVContinue && frame.Column >= frame.PrevStart && frame.Column < frame.PrevEnd;
         frame.CellContinues = continues;
         frame.CellCovered = covered;
         if (frame.RowDeleted)
@@ -175,7 +175,7 @@ internal sealed partial class TableWriter
         ref RowRecord row = ref _buffer.Row(frame.RowRecord);
         row.CellCount = _buffer.CellCount - row.FirstCell;
         row.Width = Math.Min(Saturate(frame.Column, frame.TrailingFill), TableHeader.MaxColumns);
-        frame.PrevWidth = row.Width;
+        RecordOccupiedColumns(ref frame);
         frame.RowsKept++;
         if (frame.State == RealState.Streaming)
         {
@@ -194,8 +194,16 @@ internal sealed partial class TableWriter
             return;
         }
 
-        frame.PrevWidth = Math.Min(Saturate(frame.Column, frame.TrailingFill), TableHeader.MaxColumns);
+        RecordOccupiedColumns(ref frame);
         frame.RowsKept++;
+    }
+
+    // The columns of the row that has just ended that hold a cell: after gridBefore and before gridAfter. A vertical merge continuation covers a cell only in
+    // these columns (MD-TBL-03). Every kind of row, buffered, streamed, flat or unwrapped, ends with this one calculation.
+    private static void RecordOccupiedColumns(ref Frame frame)
+    {
+        frame.PrevStart = frame.LeadingFill;
+        frame.PrevEnd = Math.Min(frame.Column, TableHeader.MaxColumns);
     }
 
     private static int Saturate(int column, int add) => (int)Math.Min((long)column + add, 1 << 24);
