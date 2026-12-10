@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using DocSight.Internal.Conversion;
 using DocSight.Internal.Package;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
@@ -9,36 +10,15 @@ namespace DocSight.Tests.Markdown;
 // What a caller sees when a conversion fails: a typed error for the document, and the caller's own exceptions unchanged.
 public sealed class ErrorContractTests
 {
-    // An input stream that throws a defect, not an I/O error, from one of its reads: the converter fails the way a defect in DocSight does.
-    private sealed class FaultingStream(byte[] data, int failOnRead, Exception exception) : MemoryStream(data)
+    // An input stream that throws a defect, not an I/O error, from every read once it is armed. A test arms it after the package is open and
+    // before the converter reads the main part, so the failure is a defect inside the conversion however many reads it makes.
+    private sealed class FaultingStream(byte[] data, Exception exception) : MemoryStream(data)
     {
-        public int Reads { get; private set; }
+        public bool Armed { get; set; }
 
-        // The other read overloads of the stream end in this one.
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            if (++Reads == failOnRead)
-            {
-                throw exception;
-            }
-
-            return base.Read(buffer, offset, count);
-        }
-    }
-
-    // The number of reads that a conversion of the document makes. The last one fails, after the package is open.
-    private static int LastRead(byte[] docx)
-    {
-        using var counting = new FaultingStream(docx, failOnRead: -1, new InvalidOperationException());
-        DocxMarkdown.Convert(counting, new ArrayBufferWriter<byte>());
-        return counting.Reads;
-    }
-
-    private static async Task<int> LastReadAsync(byte[] docx)
-    {
-        using var counting = new FaultingStream(docx, failOnRead: -1, new InvalidOperationException());
-        await DocxMarkdown.ConvertAsync(counting, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
-        return counting.Reads;
+        // The other synchronous read overloads end in this one.
+        public override int Read(byte[] buffer, int offset, int count) =>
+            Armed ? throw exception : base.Read(buffer, offset, count);
     }
 
     private sealed class ThrowingWriter(Exception exception) : IBufferWriter<byte>
@@ -60,9 +40,11 @@ public sealed class ErrorContractTests
     {
         var defect = new KeyNotFoundException("simulated");
         byte[] docx = Docx(PT("a") + PT("b"));
-        using var input = new FaultingStream(docx, LastRead(docx), defect);
+        using var input = new FaultingStream(docx, defect);
+        DocxPackage package = DocxPackage.Open(input);
+        input.Armed = true;
 
-        DocSightException ex = Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(input, new ArrayBufferWriter<byte>()));
+        DocSightException ex = Assert.Throws<DocSightException>(() => DocxConversion.Open(package, new DocxMarkdownOptions()));
 
         Assert.Equal(DocSightErrorKind.InternalError, ex.Kind);
         Assert.Same(defect, ex.InnerException);
@@ -72,9 +54,11 @@ public sealed class ErrorContractTests
     public async Task ConvertAsync_DefectInTheConverterIsWrappedAsInternalError()
     {
         byte[] docx = Docx(PT("a"));
-        using var input = new FaultingStream(docx, await LastReadAsync(docx), new InvalidOperationException("simulated"));
+        using var input = new FaultingStream(docx, new InvalidOperationException("simulated"));
+        DocxPackage package = await DocxPackage.OpenAsync(input, cancellationToken: TestContext.Current.CancellationToken);
+        input.Armed = true;
 
-        DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () => await DocxMarkdown.ConvertAsync(input, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken));
+        DocSightException ex = Assert.Throws<DocSightException>(() => DocxConversion.Open(package, new DocxMarkdownOptions()));
 
         Assert.Equal(DocSightErrorKind.InternalError, ex.Kind);
     }

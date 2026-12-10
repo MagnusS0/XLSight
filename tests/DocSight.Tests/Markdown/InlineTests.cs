@@ -173,6 +173,12 @@ public sealed class InlineTests
     }
 
     [Fact]
+    public void MD_INL_08_SymbolFontLetterRendersItsGlyph()
+    {
+        Assert.Equal("\u03B1\n", Convert(P("<w:r><w:sym w:font=\"Symbol\" w:char=\"F061\"/></w:r>")));
+    }
+
+    [Fact]
     public void MD_INL_09_TextIsKeptAsWrittenWithOrWithoutXmlSpacePreserve()
     {
         string markdown = Convert(P("<w:r><w:t>one </w:t></w:r><w:r><w:t> two</w:t></w:r>"));

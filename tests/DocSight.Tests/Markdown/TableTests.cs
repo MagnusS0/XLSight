@@ -356,8 +356,11 @@ public sealed class TableTests
     {
         string table = Table(Tr(Tc(Table(Row("a", "b"), Row("c", "d"))), Cell("x")));
 
-        (_, int blocks) = Counted(Docx(PT("before") + table + PT("after")));
+        (string markdown, int blocks) = Counted(Docx(PT("before") + table + PT("after")));
 
+        Assert.StartsWith("before\n\n", markdown, StringComparison.Ordinal);
+        Assert.EndsWith("\n\nafter\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("a / b<br>c / d", markdown, StringComparison.Ordinal);
         Assert.Equal(3, blocks);
     }
 
