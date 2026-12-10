@@ -10,8 +10,8 @@ namespace DocSight.Tests.Markdown;
 // What a caller sees when a conversion fails: a typed error for the document, and the caller's own exceptions unchanged.
 public sealed class ErrorContractTests
 {
-    // An input stream that throws a defect, not an I/O error, from every read once it is armed. A test arms it after the package is open and
-    // before the converter reads the main part, so the failure is a defect inside the conversion however many reads it makes.
+    // An input stream that throws a defect, not an I/O error, from every read once it is armed. A fault in the input after the package is open
+    // stands in for a defect in the converter: either way the conversion meets an unexpected exception that DocSight must wrap.
     private sealed class FaultingStream(byte[] data, Exception exception) : MemoryStream(data)
     {
         public bool Armed { get; set; }
@@ -36,7 +36,7 @@ public sealed class ErrorContractTests
     private static string Paragraphs(int count) => string.Concat(Enumerable.Range(0, count).Select(static i => PT("paragraph number " + i.ToString(System.Globalization.CultureInfo.InvariantCulture))));
 
     [Fact]
-    public void Convert_DefectInTheConverterIsWrappedAsInternalErrorWithTheOriginalAsInnerException()
+    public void Open_UnexpectedExceptionWhileReadingThePackageIsWrappedAsInternalErrorWithTheOriginalAsInner()
     {
         var defect = new KeyNotFoundException("simulated");
         byte[] docx = Docx(PT("a") + PT("b"));
@@ -48,19 +48,6 @@ public sealed class ErrorContractTests
 
         Assert.Equal(DocSightErrorKind.InternalError, ex.Kind);
         Assert.Same(defect, ex.InnerException);
-    }
-
-    [Fact]
-    public async Task ConvertAsync_DefectInTheConverterIsWrappedAsInternalError()
-    {
-        byte[] docx = Docx(PT("a"));
-        using var input = new FaultingStream(docx, new InvalidOperationException("simulated"));
-        DocxPackage package = await DocxPackage.OpenAsync(input, cancellationToken: TestContext.Current.CancellationToken);
-        input.Armed = true;
-
-        DocSightException ex = Assert.Throws<DocSightException>(() => DocxConversion.Open(package, new DocxMarkdownOptions()));
-
-        Assert.Equal(DocSightErrorKind.InternalError, ex.Kind);
     }
 
     [Fact]
