@@ -475,6 +475,9 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
             if (nested)
             {
                 depth++;
+
+                // After a skipped level (levels 0, 2, 1) the list at this depth is already open. The item is its sibling, not a new child.
+                nested = depth > _listDepth;
             }
         }
 

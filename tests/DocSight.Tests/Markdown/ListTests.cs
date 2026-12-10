@@ -567,6 +567,29 @@ public sealed class ListTests
         Assert.Equal("- 1 First item\n", Convert(Item(1, 0, "First item"), numbering, styles));
     }
 
+    private static string TwoDecimalLists() => Part(Abstract(0, Levels()) + Num(1, 0) + Num(2, 0));
+
+    public static TheoryData<string, string> SkippedLevelCases => new()
+    {
+        // A level that returns to a skipped level is a sibling of the item that is already there, so it continues that list. Markdown renumbers it.
+        {
+            Item(1, 0, "a") + Item(1, 2, "b") + Item(1, 1, "c"),
+            "1. a\n   1. b\n   1. c\n"
+        },
+        // Another list at the skipped level is a list of its own. Its marker differs and its number is kept.
+        {
+            Item(1, 0, "a") + Item(1, 2, "b") + Item(2, 1, "c") + Item(2, 1, "d"),
+            "1. a\n   1. b\n\n   1) c\n   2) d\n"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(SkippedLevelCases))]
+    public void MD_LST_09_ListThatReturnsToASkippedLevelIsComparedWithTheListAtThatDepth(string body, string expected)
+    {
+        Assert.Equal(expected, Md.Convert(body, numbering: TwoDecimalLists()));
+    }
+
     [Fact]
     public void MD_LST_05_ItemsBelowALiteralMarkerKeepTheirDepth()
     {
