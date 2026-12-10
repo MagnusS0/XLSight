@@ -65,8 +65,8 @@ internal static class OfficeFileProbe
             for (int read = 0; read < MaxDirectoryBytes && sector <= MaxRegularSector; read += sectorSize)
             {
                 Span<byte> content = buffer.AsSpan(0, sectorSize);
-                stream.Position = (((long)sector) + 1) * sectorSize;
-                if (stream.ReadAtLeast(content, sectorSize, throwOnEndOfStream: false) < sectorSize)
+                if (!TrySeek(stream, (((long)sector) + 1) * sectorSize)
+                    || stream.ReadAtLeast(content, sectorSize, throwOnEndOfStream: false) < sectorSize)
                 {
                     return false;
                 }
@@ -130,9 +130,22 @@ internal static class OfficeFileProbe
         }
 
         Span<byte> entry = stackalloc byte[4];
-        stream.Position = ((((long)tableSector) + 1) * sectorSize) + (4L * (sector % entriesPerSector));
-        return stream.ReadAtLeast(entry, entry.Length, throwOnEndOfStream: false) < entry.Length
+        long position = ((((long)tableSector) + 1) * sectorSize) + (4L * (sector % entriesPerSector));
+        return !TrySeek(stream, position) || stream.ReadAtLeast(entry, entry.Length, throwOnEndOfStream: false) < entry.Length
             ? EndOfChain
             : BinaryPrimitives.ReadUInt32LittleEndian(entry);
+    }
+
+    // A position at or past the end holds no data. Setting it can throw on a stream with a smaller position range,
+    // such as a MemoryStream, and the header values can name any sector up to 4 billion.
+    private static bool TrySeek(Stream stream, long position)
+    {
+        if (position >= stream.Length)
+        {
+            return false;
+        }
+
+        stream.Position = position;
+        return true;
     }
 }

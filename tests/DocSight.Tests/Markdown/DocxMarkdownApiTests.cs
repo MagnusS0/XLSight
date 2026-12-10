@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Text;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
@@ -168,6 +169,31 @@ public sealed class DocxMarkdownApiTests
         DocSightException exception = Assert.Throws<DocSightException>(() => DocxMarkdown.ConvertToString(input));
 
         Assert.Equal(DocSightErrorKind.Encrypted, exception.Kind);
+    }
+
+    [Fact]
+    public void Convert_CompoundFileWhoseDirectorySectorLiesFarBeyondTheEndIsNotEncrypted()
+    {
+        byte[] bytes = new byte[512];
+        DocxBuilder.CompoundFile(null).AsSpan(0, 512).CopyTo(bytes);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(0x30), 0x00400000);
+        using var input = new MemoryStream(bytes);
+
+        DocSightException exception = Assert.Throws<DocSightException>(() => DocxMarkdown.ConvertToString(input));
+
+        Assert.Equal(DocSightErrorKind.InvalidPackage, exception.Kind);
+    }
+
+    [Fact]
+    public void Convert_CompoundFileWhoseFatSectorLiesFarBeyondTheEndIsNotEncrypted()
+    {
+        byte[] bytes = DocxBuilder.CompoundFile(null);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(0x4C), 0x00400000);
+        using var input = new MemoryStream(bytes);
+
+        DocSightException exception = Assert.Throws<DocSightException>(() => DocxMarkdown.ConvertToString(input));
+
+        Assert.Equal(DocSightErrorKind.InvalidPackage, exception.Kind);
     }
 
     [Fact]
