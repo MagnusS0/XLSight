@@ -124,12 +124,12 @@ internal sealed class NumberingTableBuilder
 
     private static NumberFormat ParseFormat(ReadOnlySpan<byte> raw) => raw switch
     {
-        _ when raw.SequenceEqual("none"u8) => NumberFormat.None,
-        _ when raw.SequenceEqual("bullet"u8) => NumberFormat.Bullet,
-        _ when raw.SequenceEqual("lowerLetter"u8) => NumberFormat.LowerLetter,
-        _ when raw.SequenceEqual("upperLetter"u8) => NumberFormat.UpperLetter,
-        _ when raw.SequenceEqual("lowerRoman"u8) => NumberFormat.LowerRoman,
-        _ when raw.SequenceEqual("upperRoman"u8) => NumberFormat.UpperRoman,
+        _ when OoxmlValues.IsToken(raw, "none"u8) => NumberFormat.None,
+        _ when OoxmlValues.IsToken(raw, "bullet"u8) => NumberFormat.Bullet,
+        _ when OoxmlValues.IsToken(raw, "lowerLetter"u8) => NumberFormat.LowerLetter,
+        _ when OoxmlValues.IsToken(raw, "upperLetter"u8) => NumberFormat.UpperLetter,
+        _ when OoxmlValues.IsToken(raw, "lowerRoman"u8) => NumberFormat.LowerRoman,
+        _ when OoxmlValues.IsToken(raw, "upperRoman"u8) => NumberFormat.UpperRoman,
         _ => NumberFormat.Decimal,
     };
 

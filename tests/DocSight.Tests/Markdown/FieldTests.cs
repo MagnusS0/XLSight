@@ -53,6 +53,14 @@ public sealed class FieldTests
     }
 
     [Fact]
+    public void MD_SPC_05_FieldCharacterTypeSpelledWithACharacterReferenceIsRead()
+    {
+        string body = P(R("a "), "<w:r><w:fldChar w:fldCharType=\"b&#101;gin\"/></w:r>", FldInstr("HYPERLINK \"https://e.com\""), "<w:r><w:fldChar w:fldCharType=\"sep&#97;rate\"/></w:r>", R("t"), "<w:r><w:fldChar w:fldCharType=\"&#x65;nd\"/></w:r>", R(" z"));
+
+        Assert.Equal("a [t](https://e.com) z\n", Convert(body));
+    }
+
+    [Fact]
     public void MD_LIM_05_MoreOpenFieldsThanTheFieldStackHoldsIsALimitError()
     {
         string deep = FldBegin + FldInstr("A") + FldSeparate;

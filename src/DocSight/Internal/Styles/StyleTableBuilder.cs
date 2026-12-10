@@ -232,7 +232,7 @@ internal sealed class StyleTableBuilder
             Ilvl = StyleRecord.NoIlvl,
             Kind = ReadKind(),
             IsDefault = _reader.TryGetWordAttribute("default"u8, out ReadOnlySpan<byte> isDefault)
-                && (isDefault.SequenceEqual("1"u8) || isDefault.SequenceEqual("true"u8) || isDefault.SequenceEqual("on"u8)),
+                && (OoxmlValues.IsToken(isDefault, "1"u8) || OoxmlValues.IsToken(isDefault, "true"u8) || OoxmlValues.IsToken(isDefault, "on"u8)),
         };
         _nameSeen = false;
         _currentActive = true;
@@ -248,10 +248,10 @@ internal sealed class StyleTableBuilder
 
         return type switch
         {
-            _ when type.SequenceEqual("paragraph"u8) => StyleKind.Paragraph,
-            _ when type.SequenceEqual("character"u8) => StyleKind.Character,
-            _ when type.SequenceEqual("table"u8) => StyleKind.Table,
-            _ when type.SequenceEqual("numbering"u8) => StyleKind.Numbering,
+            _ when OoxmlValues.IsToken(type, "paragraph"u8) => StyleKind.Paragraph,
+            _ when OoxmlValues.IsToken(type, "character"u8) => StyleKind.Character,
+            _ when OoxmlValues.IsToken(type, "table"u8) => StyleKind.Table,
+            _ when OoxmlValues.IsToken(type, "numbering"u8) => StyleKind.Numbering,
             _ => StyleKind.Other,
         };
     }

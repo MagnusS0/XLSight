@@ -778,11 +778,11 @@ internal sealed partial class BodyReader : IDisposable
     private void ApplyBreak()
     {
         _reader.TryGetWordAttribute("type"u8, out ReadOnlySpan<byte> type);
-        if (type.IsEmpty || type.SequenceEqual("textWrapping"u8))
+        if (type.IsEmpty || OoxmlValues.IsToken(type, "textWrapping"u8))
         {
             AppendBreak();
         }
-        else if (type.SequenceEqual("page"u8) || type.SequenceEqual("column"u8))
+        else if (OoxmlValues.IsToken(type, "page"u8) || OoxmlValues.IsToken(type, "column"u8))
         {
             // A page or column break is layout. It only keeps the words on both sides apart (MD-BLK-09).
             if (Accepts(default) && _buffer.TextLength > 0 && !IsAsciiWhiteSpace(_buffer.Text[^1]))

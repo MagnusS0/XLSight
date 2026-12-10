@@ -155,11 +155,11 @@ internal sealed partial class BodyReader
         }
         else if (Is(local, "vMerge"u8))
         {
-            Tables?.SetCellVerticalMerge(restart: value.SequenceEqual("restart"u8));
+            Tables?.SetCellVerticalMerge(restart: OoxmlValues.IsToken(value, "restart"u8));
         }
         else if (Is(local, "hMerge"u8))
         {
-            Tables?.SetCellHorizontalMerge(restart: value.SequenceEqual("restart"u8));
+            Tables?.SetCellHorizontalMerge(restart: OoxmlValues.IsToken(value, "restart"u8));
         }
     }
 

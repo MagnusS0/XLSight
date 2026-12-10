@@ -176,15 +176,15 @@ internal sealed partial class BodyReader
     private void ApplyFieldChar()
     {
         _reader.TryGetWordAttribute("fldCharType"u8, out ReadOnlySpan<byte> type);
-        if (type.SequenceEqual("begin"u8))
+        if (OoxmlValues.IsToken(type, "begin"u8))
         {
             _fields.Begin(_para.Serial);
         }
-        else if (type.SequenceEqual("separate"u8))
+        else if (OoxmlValues.IsToken(type, "separate"u8))
         {
             OnSeparate();
         }
-        else if (type.SequenceEqual("end"u8))
+        else if (OoxmlValues.IsToken(type, "end"u8))
         {
             OnFieldEnd(_fields.End());
         }

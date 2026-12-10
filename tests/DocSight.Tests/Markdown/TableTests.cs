@@ -96,6 +96,8 @@ public sealed class TableTests
         { Table(TrWith(HeaderRow, Cell("Wide", Span(2)), Cell("End")), Row("a", "b", "c")), "| Wide |  | End |\n| --- | --- | --- |\n| a | b | c |\n" },
         // A vertical merge continuation renders empty and its text is dropped.
         { Table(Tr(Cell("Group", VMergeRestart), Cell("a")), Tr(Cell("ignored", VMergeContinue), Cell("b"))), "|  |  |\n| --- | --- |\n| Group | a |\n|  | b |\n" },
+        // A restart that a character reference spells is a restart.
+        { Table(Tr(Cell("a", VMergeRestart), Cell("b")), Tr(Cell("c", "<w:vMerge w:val=\"r&#101;start\"/>"), Cell("d"))), "| a | b |\n| --- | --- |\n| c | d |\n" },
         // A vMerge continue without a restart starts the merge.
         { Table(Tr(Cell("kept", VMergeContinue), Cell("x"))), "|  |  |\n| --- | --- |\n| kept | x |\n" },
         // A vertical merge continues below a cell that does not restart.

@@ -27,6 +27,23 @@ internal static class OoxmlValues
         return !IsOffToken(decoded[..Utf8XmlText.Decode(rawValue, decoded)]);
     }
 
+    /// <summary>
+    /// Tests whether an attribute value of an enumerated type is <paramref name="token"/>. A value without an ampersand is compared as it is.
+    /// A value with entity or character references is decoded first, so <c>b&amp;#101;gin</c> is <c>begin</c>.
+    /// </summary>
+    /// <param name="rawValue">The raw attribute value.</param>
+    /// <param name="token">The expected value, in ASCII.</param>
+    public static bool IsToken(ReadOnlySpan<byte> rawValue, ReadOnlySpan<byte> token)
+    {
+        if (!Utf8XmlText.NeedsDecoding(rawValue))
+        {
+            return rawValue.SequenceEqual(token);
+        }
+
+        Span<byte> decoded = rawValue.Length <= 128 ? stackalloc byte[128] : new byte[rawValue.Length];
+        return decoded[..Utf8XmlText.Decode(rawValue, decoded)].SequenceEqual(token);
+    }
+
     private static bool IsOffToken(ReadOnlySpan<byte> value) =>
         value.SequenceEqual("0"u8) || value.SequenceEqual("false"u8) || value.SequenceEqual("off"u8) || value.SequenceEqual("none"u8);
 

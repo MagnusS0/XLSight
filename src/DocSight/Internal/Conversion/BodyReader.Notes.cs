@@ -58,7 +58,7 @@ internal sealed partial class BodyReader
 
         uint ordinal = _noteOrdinal++;
         _reader.TryGetWordAttribute("type"u8, out ReadOnlySpan<byte> type);
-        if (Is(type, "separator"u8) || Is(type, "continuationSeparator"u8) || Is(type, "continuationNotice"u8))
+        if (OoxmlValues.IsToken(type, "separator"u8) || OoxmlValues.IsToken(type, "continuationSeparator"u8) || OoxmlValues.IsToken(type, "continuationNotice"u8))
         {
             return Mode.Skip;
         }
