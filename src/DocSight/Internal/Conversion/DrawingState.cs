@@ -37,8 +37,11 @@ internal struct DrawingState
     /// <summary>The position in the relationship table of the image relationship, or -1 when the table has no relationship with that id.</summary>
     public int ImageRecord;
 
-    /// <summary>The position in the relationship table of the relationship of the first chart or diagram, or -1 when the table has no relationship with that id.</summary>
-    public int PartRecord;
+    /// <summary>The position in the relationship table of the relationship of the first chart, or -1 when there is none or the table has no relationship with that id.</summary>
+    public int ChartRecord;
+
+    /// <summary>The position in the relationship table of the relationship of the first diagram, or -1 when there is none or the table has no relationship with that id.</summary>
+    public int DiagramRecord;
 
     /// <summary>Tests whether the drawing holds any of the given things.</summary>
     /// <param name="flags">The things to look for.</param>
@@ -46,10 +49,10 @@ internal struct DrawingState
     public readonly bool Has(DrawingFlags flags) => (Flags & flags) != DrawingFlags.None;
 
     /// <summary>Gets a state with no open drawing.</summary>
-    public static DrawingState Closed => new() { RootDepth = -1, ImageRecord = -1, PartRecord = -1 };
+    public static DrawingState Closed => new() { RootDepth = -1, ImageRecord = -1, ChartRecord = -1, DiagramRecord = -1 };
 
     /// <summary>Starts a drawing at the given depth.</summary>
     /// <param name="depth">The depth of the drawing element.</param>
     /// <returns>The state of a drawing that holds nothing yet.</returns>
-    public static DrawingState Open(int depth) => new() { RootDepth = depth, ImageRecord = -1, PartRecord = -1 };
+    public static DrawingState Open(int depth) => new() { RootDepth = depth, ImageRecord = -1, ChartRecord = -1, DiagramRecord = -1 };
 }

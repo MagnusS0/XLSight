@@ -224,6 +224,27 @@ public sealed class ChartTests
         Assert.StartsWith("**Sales**\n", Out(ChartXml.Para(), Part(title, "")), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MD_SPC_11_ChartWinsOverSmartArtWhicheverComesFirstInTheDrawing(bool diagramFirst)
+    {
+        string diagram = $"<dgm:relIds xmlns:dgm=\"{DiagramXml.DiagramNamespace}\" r:dm=\"rIdD\" r:lo=\"rIdL\"/>";
+        string chart = $"<c:chart xmlns:c=\"{ChartNamespace}\" r:id=\"rIdC\"/>";
+        string drawing = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Group\"/><a:graphic><a:graphicData>"
+            + (diagramFirst ? diagram + chart : chart + diagram)
+            + "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>";
+        string rels = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            + $"<Relationship Id=\"rIdC\" Type=\"{ChartType}\" Target=\"charts/chart1.xml\"/>"
+            + $"<Relationship Id=\"rIdD\" Type=\"{DiagramXml.DiagramDataType}\" Target=\"diagrams/data1.xml\"/></Relationships>";
+        byte[] docx = DiagramXml.Pack(
+            P(drawing),
+            [(ChartPath, Encoding.UTF8.GetBytes(s_sales)), (DiagramXml.DataPath, Encoding.UTF8.GetBytes(DiagramXml.Data(DiagramXml.Pt("One"))))],
+            rels);
+
+        Assert.Equal(SalesTable, Convert(docx));
+    }
+
     // ---- Output cut and damage ----
 
     [Fact]

@@ -117,12 +117,20 @@ internal sealed partial class BodyReader
         _drawing.ImageRecord = _relationships.TryFind(id, out int record) ? record : -1;
     }
 
-    // The first chart or diagram of the drawing names the part that it writes from.
+    // The first chart and the first diagram of the drawing each keep their own relationship, so the choice between them (a chart wins) does not depend on the XML order.
     private void SetPartRelationship(ReadOnlySpan<byte> id, DrawingFlags flag)
     {
-        if (!_drawing.Has(DrawingFlags.Chart | DrawingFlags.Diagram))
+        if (!_drawing.Has(flag))
         {
-            _drawing.PartRecord = _relationships.TryFind(id, out int record) ? record : -1;
+            int record = _relationships.TryFind(id, out int found) ? found : -1;
+            if (flag == DrawingFlags.Chart)
+            {
+                _drawing.ChartRecord = record;
+            }
+            else
+            {
+                _drawing.DiagramRecord = record;
+            }
         }
 
         _drawing.Flags |= flag;
@@ -159,14 +167,14 @@ internal sealed partial class BodyReader
         if (drawing.Has(DrawingFlags.Chart))
         {
             // A chart writes its title and table, and no alt text (MD-SPC-08).
-            WriteChart(drawing.PartRecord);
+            WriteChart(drawing.ChartRecord);
             return;
         }
 
         if (drawing.Has(DrawingFlags.Diagram))
         {
             // A diagram writes the list of its points and no alt text (MD-SPC-09).
-            WriteDiagram(drawing.PartRecord);
+            WriteDiagram(drawing.DiagramRecord);
             return;
         }
 

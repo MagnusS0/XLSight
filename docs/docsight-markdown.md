@@ -1739,6 +1739,8 @@ first match decides the output:
   drawing inside it as part of it.
 - A drawing in a text box is a drawing of its own, inside the content of the box.
 - The first `wp:docPr` and the first `a:blip` of the drawing are the ones that count.
+- A drawing that holds a chart and a SmartArt diagram writes the chart, in whichever order they
+  appear, and reads the first chart relationship.
 
 <a id="md-spc-12"></a>**MD-SPC-12 Alternate content.** For `mc:AlternateContent`, DocSight takes the
 first `mc:Choice` whose `Requires` prefixes all name understood namespaces.
