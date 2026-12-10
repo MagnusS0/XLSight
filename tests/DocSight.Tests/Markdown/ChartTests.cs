@@ -245,6 +245,32 @@ public sealed class ChartTests
         Assert.Equal(SalesTable, Convert(docx));
     }
 
+    [Fact]
+    public void MD_LIM_08_NotesWithMissingChartPartsDoNotScanThePackageDirectoryForEachDrawing()
+    {
+        const int Notes = 200;
+        string refs = string.Concat(Enumerable.Range(1, Notes).Select(id => FootnoteRef(id)));
+        string notes = string.Concat(Enumerable.Range(1, Notes).Select(id => Note(id.ToString(System.Globalization.CultureInfo.InvariantCulture), ChartXml.Para() + ChartXml.Para() + ChartXml.Para())));
+        DocxBuilder builder = DocxBuilder.Standard(DocumentXml(P(R("a") + refs)))
+            .Add("word/_rels/document.xml.rels", MainRels)
+            .Add("word/footnotes.xml", Footnotes(notes))
+            .Add("word/_rels/footnotes.xml.rels", Rels());
+        for (int i = 0; i < 3000; i++)
+        {
+            builder.Add($"customXml\\item{i}.xml", "<a/>");
+        }
+
+        byte[] docx = builder.ToBytes();
+        _ = Convert(docx);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        string output = Convert(docx);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal("a\n", output);
+        Assert.True(allocated < 16_000_000, $"{allocated} bytes allocated");
+    }
+
     // ---- Output cut and damage ----
 
     [Fact]

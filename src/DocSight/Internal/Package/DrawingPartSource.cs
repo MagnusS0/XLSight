@@ -20,6 +20,7 @@ internal sealed class DrawingPartSource : IDisposable
     private readonly DocxPackage _package;
     private OoxmlReader? _reader;
     private XmlPart? _part;
+    private Dictionary<string, bool>? _known;
 
     /// <summary>Creates a source over <paramref name="package"/>, which the caller keeps.</summary>
     /// <param name="package">The package. Its limits give the budget.</param>
@@ -81,12 +82,29 @@ internal sealed class DrawingPartSource : IDisposable
         return _reader;
     }
 
-    /// <summary>Tests whether the target of a relationship names a part of the package, without opening the part. It charges no budget.</summary>
+    /// <summary>
+    /// Tests whether the target of a relationship names a part of the package, without opening the part. It charges no budget. A part that is
+    /// not in the package costs a scan of the zip directory, so the source remembers the answer for each part name.
+    /// </summary>
     /// <param name="ownerPartPath">The name of the part that holds the drawing.</param>
     /// <param name="relationship">An internal relationship of the right kind.</param>
     /// <returns><see langword="true"/> when the package holds the part.</returns>
-    public bool Exists(string ownerPartPath, in Relationship relationship) =>
-        Resolve(ownerPartPath, in relationship) is { } path && _package.HasPart(path);
+    public bool Exists(string ownerPartPath, in Relationship relationship)
+    {
+        if (Resolve(ownerPartPath, in relationship) is not { } path)
+        {
+            return false;
+        }
+
+        _known ??= new Dictionary<string, bool>(StringComparer.Ordinal);
+        if (!_known.TryGetValue(path, out bool exists))
+        {
+            exists = _package.HasPart(path);
+            _known[path] = exists;
+        }
+
+        return exists;
+    }
 
     private static string? Resolve(string ownerPartPath, in Relationship relationship) =>
         PartPath.Resolve(ownerPartPath, Encoding.UTF8.GetString(relationship.Target));

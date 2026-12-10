@@ -2098,6 +2098,8 @@ limits of an auxiliary part ([MD-LIM-05](#md-lim-05)).
 - Each drawing counts at least 4 KiB, also a drawing whose part cannot be opened or whose target is missing. DocSight
   checks the budget before it looks for the target.
 - DocSight reads and counts a part twice when two drawings refer to it.
+- The check of a note ([MD-NOTE-02](#md-note-02)) only looks for the part in the zip directory. It reads no part,
+  charges no budget, and looks up each part name once.
 
 When the 64 MiB are used up, DocSight stops reading the open part, and the conversion goes on:
 - A chart writes nothing.

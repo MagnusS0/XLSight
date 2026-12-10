@@ -246,7 +246,9 @@ internal sealed class OpcPackage : IDisposable, IAsyncDisposable
         return archive.GetEntry(normalizedPath)
             ?? archive.GetEntry(path)
             ?? archive.Entries.FirstOrDefault(entry =>
-                string.Equals(
+                // Names of different lengths never match, so only a name of the right length is normalized and allocates.
+                entry.FullName.Length == normalizedPath.Length
+                && string.Equals(
                     entry.FullName.Replace('\\', '/'),
                     normalizedPath,
                     StringComparison.OrdinalIgnoreCase));
