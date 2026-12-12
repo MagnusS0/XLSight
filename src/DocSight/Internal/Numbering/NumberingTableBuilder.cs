@@ -97,8 +97,9 @@ internal sealed class NumberingTableBuilder
             _styles);
     }
 
-    private static bool TryParseStart(ReadOnlySpan<byte> raw, out int value)
+    private static bool TryParseStart(ReadOnlySpan<byte> rawValue, out int value)
     {
+        ReadOnlySpan<byte> raw = OoxmlValues.Decoded(rawValue);
         value = 1;
         bool negative = !raw.IsEmpty && raw[0] == (byte)'-';
         ReadOnlySpan<byte> digits = negative ? raw[1..] : raw;

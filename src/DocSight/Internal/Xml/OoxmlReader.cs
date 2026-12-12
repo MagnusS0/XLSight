@@ -503,6 +503,8 @@ internal sealed class OoxmlReader
             return true;
         }
 
+        // A prefix can be spelled with character references, as in Requires="&#119;".
+        requires = OoxmlValues.Decoded(requires);
         while (true)
         {
             requires = requires.TrimStart(" \t\r\n"u8);

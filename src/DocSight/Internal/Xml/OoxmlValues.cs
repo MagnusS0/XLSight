@@ -47,13 +47,30 @@ internal static class OoxmlValues
     private static bool IsOffToken(ReadOnlySpan<byte> value) =>
         value.SequenceEqual("0"u8) || value.SequenceEqual("false"u8) || value.SequenceEqual("off"u8) || value.SequenceEqual("none"u8);
 
-    /// <summary>Reads a non-negative decimal integer. A sign, white space or a value over <see cref="int.MaxValue"/> fails.</summary>
-    public static bool TryParseNonNegative(ReadOnlySpan<byte> rawValue, out int value) =>
-        int.TryParse(rawValue, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+    /// <summary>
+    /// Returns the attribute value with its entity and character references decoded. A value without an ampersand is returned as it is,
+    /// without a copy. Use it before any comparison or parse of a raw attribute value that <see cref="IsOn"/> and <see cref="IsToken"/> do not cover.
+    /// </summary>
+    /// <param name="rawValue">The raw attribute value.</param>
+    public static ReadOnlySpan<byte> Decoded(ReadOnlySpan<byte> rawValue)
+    {
+        if (!Utf8XmlText.NeedsDecoding(rawValue))
+        {
+            return rawValue;
+        }
 
-    /// <summary>Reads a decimal 32-bit integer that can have a sign. White space or a value outside the range of <see cref="int"/> fails.</summary>
+        // A value with a reference is rare, so the copy is not on the common path.
+        byte[] decoded = new byte[rawValue.Length];
+        return decoded.AsSpan(0, Utf8XmlText.Decode(rawValue, decoded));
+    }
+
+    /// <summary>Reads a non-negative decimal integer. A sign, white space or a value over <see cref="int.MaxValue"/> fails. References are decoded first.</summary>
+    public static bool TryParseNonNegative(ReadOnlySpan<byte> rawValue, out int value) =>
+        int.TryParse(Decoded(rawValue), NumberStyles.None, CultureInfo.InvariantCulture, out value);
+
+    /// <summary>Reads a decimal 32-bit integer that can have a sign. White space or a value outside the range of <see cref="int"/> fails. References are decoded first.</summary>
     public static bool TryParseInt32(ReadOnlySpan<byte> rawValue, out int value) =>
-        int.TryParse(rawValue, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
+        int.TryParse(Decoded(rawValue), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
 
     /// <summary>
     /// Reads an <c>outlineLvl</c> value as a heading level. Values 0 to 8 give the levels 1 to 9. A value

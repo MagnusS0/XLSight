@@ -419,7 +419,10 @@ internal sealed partial class BodyReader
     // The index of a point, or its place in the list when the index is missing.
     private static int PointIndex(OoxmlReader part, int ordinal) =>
         (part.TryGetAttribute(NsClass.Unbound, "idx"u8, out ReadOnlySpan<byte> raw) || part.TryGetAttribute(NsClass.Chart, "idx"u8, out raw))
-        && Utf8Parser.TryParse(raw, out int index, out int used) && used == raw.Length && index >= 0 ? index : ordinal;
+        && ParsePointIndex(OoxmlValues.Decoded(raw), out int index) ? index : ordinal;
+
+    private static bool ParsePointIndex(ReadOnlySpan<byte> raw, out int index) =>
+        Utf8Parser.TryParse(raw, out index, out int used) && used == raw.Length && index >= 0;
 
     // The slot of a point. Only the first series with a category point gives the categories, and they give the rows. Rows beyond the cap are dropped.
     private static int PointSlot(ChartBuffer chart)

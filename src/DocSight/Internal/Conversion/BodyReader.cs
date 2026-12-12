@@ -625,7 +625,7 @@ internal sealed partial class BodyReader : IDisposable
         {
             // A state without a usable w14:val keeps the default symbol of its state.
             int glyph = _reader.TryGetAttribute(NsClass.W14, "val"u8, out ReadOnlySpan<byte> code)
-                && int.TryParse(code, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out int parsed)
+                && int.TryParse(OoxmlValues.Decoded(code), System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out int parsed)
                 && parsed > 0
                 ? parsed
                 : 0;

@@ -163,6 +163,7 @@ public sealed class InlineTests
     {
         // A Symbol font code renders the mapped character.
         { P("<w:r><w:sym w:font=\"Symbol\" w:char=\"F0B7\"/></w:r>", R(" item")), "• item\n" },
+        { P("<w:r><w:sym w:font=\"Sy&#109;bol\" w:char=\"&#70;0B7\"/></w:r>", R(" item")), "• item\n" },
         // A Wingdings code renders the mapped character.
         { P(R("a"), "<w:r><w:sym w:font=\"Wingdings\" w:char=\"F0FC\"/></w:r>"), "a✓\n" },
         // An unknown symbol code is dropped and never writes a replacement character.

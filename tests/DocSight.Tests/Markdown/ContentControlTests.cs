@@ -181,6 +181,11 @@ public sealed class ContentControlTests
             P(Sdt("<w14:checkbox><w14:checked w14:val=\"0\"/><w14:checkedState w14:val=\"2611\" w14:font=\"Wingdings\"/></w14:checkbox>", "<w:r><w:sym w:font=\"Wingdings\" w:char=\"F0FE\"/></w:r>"), R(" Yes")),
             "[x] Yes\n"
         },
+        // The state symbol and the glyph can be written with character references.
+        {
+            P(Sdt("<w14:checkbox><w14:checked w14:val=\"0\"/><w14:checkedState w14:val=\"&#50;611\" w14:font=\"Wingdings\"/></w14:checkbox>", "<w:r><w:sym w:font=\"W&#105;ngdings\" w:char=\"&#70;0FE\"/></w:r>"), R(" Yes")),
+            "[x] Yes\n"
+        },
         // A checkbox without declared states uses the default symbols.
         { P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☐")), R(" Opt")), "[ ] Opt\n" },
         // A legacy checkbox ignores glyph text.

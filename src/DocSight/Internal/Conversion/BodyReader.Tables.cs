@@ -170,8 +170,9 @@ internal sealed partial class BodyReader
 
     // A count of columns. A value that is not a number gives the fallback. A number that does not fit gives the widest table, so a hostile
     // span cannot grow anything.
-    private static int ParseColumns(ReadOnlySpan<byte> value, int fallback)
+    private static int ParseColumns(ReadOnlySpan<byte> rawValue, int fallback)
     {
+        ReadOnlySpan<byte> value = OoxmlValues.Decoded(rawValue);
         if (value.IsEmpty)
         {
             return fallback;

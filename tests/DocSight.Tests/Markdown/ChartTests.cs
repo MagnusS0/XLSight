@@ -39,6 +39,12 @@ public sealed class ChartTests
         { PT("a") + ChartXml.Para() + PT("b"), Part("", ""), "a\n\nb\n" },
         // A value stays under its category when a point is missing. anydoc appends the values in file order, so the 12 would sit in the row of Q2.
         { ChartXml.Para(), Part("", "", Ser("S", Points("Q1", "Q2", "Q3"), Points((0, "10"), (2, "12")))), "|  | S |\n| --- | --- |\n| Q1 | 10 |\n| Q2 |  |\n| Q3 | 12 |\n" },
+        // A point index written with a character reference is the same index.
+        {
+            ChartXml.Para(),
+            Part("", "", Ser("S", Points("Q1", "Q2", "Q3"), Points((0, "10"), (2, "12")))).Replace("idx=\"2\"", "idx=\"&#50;\"", StringComparison.Ordinal),
+            "|  | S |\n| --- | --- |\n| Q1 | 10 |\n| Q2 |  |\n| Q3 | 12 |\n"
+        },
         // A row without any text is not written.
         { ChartXml.Para(), Part("", "", Ser("S", Points((0, "Q1"), (3, "Q4")), Points((0, "10"), (3, "13")))), "|  | S |\n| --- | --- |\n| Q1 | 10 |\n| Q4 | 13 |\n" },
         // The axis title is the title when the chart has none.

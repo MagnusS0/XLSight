@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Text;
+using DocSight.Internal.Xml;
 
 namespace DocSight.Internal.Conversion;
 
@@ -14,12 +15,14 @@ internal static class SymbolMap
     private static readonly int[] s_symbol = BuildSymbol();
 
     /// <summary>Looks up a symbol.</summary>
-    /// <param name="font">The value of <c>w:font</c>.</param>
-    /// <param name="hexCode">The value of <c>w:char</c>, four hexadecimal digits.</param>
+    /// <param name="rawFont">The raw value of <c>w:font</c>.</param>
+    /// <param name="rawHexCode">The raw value of <c>w:char</c>, four hexadecimal digits.</param>
     /// <param name="rune">The character.</param>
     /// <returns><see langword="false"/> for an unknown font or code.</returns>
-    public static bool TryMap(ReadOnlySpan<byte> font, ReadOnlySpan<byte> hexCode, out Rune rune)
+    public static bool TryMap(ReadOnlySpan<byte> rawFont, ReadOnlySpan<byte> rawHexCode, out Rune rune)
     {
+        ReadOnlySpan<byte> font = OoxmlValues.Decoded(rawFont);
+        ReadOnlySpan<byte> hexCode = OoxmlValues.Decoded(rawHexCode);
         rune = default;
         if (!Utf8Parser.TryParse(hexCode, out uint code, out int consumed, 'x') || consumed != hexCode.Length)
         {
