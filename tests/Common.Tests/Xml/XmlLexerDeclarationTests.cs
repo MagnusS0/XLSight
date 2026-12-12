@@ -32,7 +32,7 @@ public sealed class XmlLexerDeclarationTests
         {
             (string encoding, bool unreadable) = Read(xml, readSize);
 
-            Assert.True(expectedRead == (encoding == "windows-1252"), $"read size {readSize}");
+            Assert.True(expectedRead == string.Equals(encoding, "windows-1252", StringComparison.Ordinal), $"read size {readSize}");
             Assert.True(expectedRead != unreadable, $"read size {readSize}");
         }
     }
