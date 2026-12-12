@@ -122,6 +122,41 @@ public sealed class TableRowStateTests
         Assert.Empty(broken);
     }
 
+    // ---- A nested row written as a paragraph of a layout container (MD-TBL-08, MD-ESC-04) ----
+
+    [Theory]
+    [InlineData("# Title", "value")]
+    [InlineData("## Title", "value")]
+    [InlineData("- item", "value")]
+    [InlineData("> quote", "value")]
+    [InlineData("1. first", "value")]
+    [InlineData("12) twelfth", "value")]
+    [InlineData("+ plus", "value")]
+    [InlineData("* star", "value")]
+    [InlineData("---", "")]
+    [InlineData("===", "")]
+    [InlineData("___", "")]
+    [InlineData("~~~ fence", "")]
+    [InlineData("#hashtag", "value")]
+    [InlineData("2024.", "value")]
+    public void MD_TBL_08_NestedRowInALayoutContainerEscapesLineStartSyntax(string first, string second)
+    {
+        string row = second.Length > 0 ? Row(first, second) : Row(first);
+        string markdown = Convert(Wrap(Table(row)));
+
+        // The row is a paragraph of the body, so it starts a line and gets the escapes of any paragraph with the same text.
+        string expected = Convert(PT(second.Length > 0 ? first + " / " + second : first));
+        Assert.Equal(expected, markdown);
+    }
+
+    [Fact]
+    public void MD_TBL_08_NestedRowInALayoutContainerKeepsTheCellFormOfBoldText()
+    {
+        string markdown = Convert(Wrap(Table(Tr(Tc(P(R("bold", "<w:b/>"))), Tc(PT("text"))))));
+
+        Assert.Equal("**bold** / text\n", markdown);
+    }
+
     // ---- The 1000-column cap in a nested row (MD-TBL-03) ----
 
     [Fact]
@@ -145,4 +180,5 @@ public sealed class TableRowStateTests
 
         Assert.Equal("|  |  |\n| --- | --- |\n| City | Nested<br>Name |\n| Oslo | Ann |\n| Rome | Bob |\n", markdown);
     }
+
 }

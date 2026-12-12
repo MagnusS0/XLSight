@@ -369,12 +369,17 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     /// Writes a line of text that is already Markdown as a paragraph of the normal path. The table writer uses it for a row of a nested
     /// table that sits in a layout container (MD-TBL-08).
     /// </summary>
-    /// <param name="markdown">The line.</param>
+    /// <remarks>
+    /// The line keeps the form of a table cell (MD-TBL-05). A cell has no line start, so the line can begin with characters that open
+    /// block syntax at the start of a paragraph. The method escapes them as MD-ESC-04 does for any paragraph.
+    /// </remarks>
+    /// <param name="markdown">The line, rendered for a table cell.</param>
     /// <returns><see langword="false"/> when the gate refused the unit.</returns>
     public bool WriteRawParagraph(ReadOnlySpan<byte> markdown)
     {
         _unit.Clear();
         _unit.Reserve(Headroom);
+        WriteLineStartEscapes(_unit, ref markdown);
         _unit.Write(markdown);
         _unit.TrimEndWhiteSpace(Headroom);
         if (_unit.Length == Headroom)
@@ -392,6 +397,61 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         bool written = SubmitParagraphUnit(new ParagraphInfo(0), isLast: true);
         _blockStarted = false;
         return written;
+    }
+
+    // Writes the start of a line that was rendered for a table cell, with the escapes that MD-ESC-04 gives the start of a paragraph, and
+    // removes the bytes it wrote from the line. A '*' that is followed by text is emphasis that the renderer wrote, so it stays.
+    private static void WriteLineStartEscapes(UnitBuffer unit, ref ReadOnlySpan<byte> line)
+    {
+        if (line.IsEmpty)
+        {
+            return;
+        }
+
+        byte first = line[0];
+        int run = line.IndexOfAnyExcept(first);
+        run = run < 0 ? line.Length : run;
+        if (first is (byte)'~' or (byte)'`' && run >= 3)
+        {
+            // A fence: every character of the run is escaped (MD-ESC-06).
+            for (int i = 0; i < run; i++)
+            {
+                unit.WriteByte((byte)'\\');
+                unit.WriteByte(first);
+            }
+
+            line = line[run..];
+            return;
+        }
+
+        int escapeAt = first switch
+        {
+            (byte)'#' => SpaceOrEndAt(line, run) ? 0 : -1,
+            (byte)'-' or (byte)'+' or (byte)'*' => SpaceOrEndAt(line, 1) || (first != (byte)'+' && OnlyByteAndSpaces(line, first)) ? 0 : -1,
+            (byte)'>' => 0,
+            (byte)'=' => OnlyByteAndSpaces(line, first) ? 0 : -1,
+            (byte)'_' => line.Count(first) >= 3 && OnlyByteAndSpaces(line, first) ? 0 : -1,
+            >= (byte)'0' and <= (byte)'9' => NumberMarkerDelimiter(line),
+            _ => -1,
+        };
+
+        if (escapeAt >= 0)
+        {
+            unit.Write(line[..escapeAt]);
+            unit.WriteByte((byte)'\\');
+            line = line[escapeAt..];
+        }
+    }
+
+    private static bool SpaceOrEndAt(ReadOnlySpan<byte> line, int index) => index >= line.Length || line[index] is (byte)' ' or (byte)'\t';
+
+    private static bool OnlyByteAndSpaces(ReadOnlySpan<byte> line, byte value) => !line.ContainsAnyExcept(value, (byte)' ', (byte)'\t');
+
+    // The index of the '.' or ')' of a list marker such as "12. " or "3)", or -1.
+    private static int NumberMarkerDelimiter(ReadOnlySpan<byte> line)
+    {
+        int end = line.IndexOfAnyExceptInRange((byte)'0', (byte)'9');
+        return end > 0 && line[end] is (byte)'.' or (byte)')' && SpaceOrEndAt(line, end + 1) ? end : -1;
     }
 
     /// <summary>
