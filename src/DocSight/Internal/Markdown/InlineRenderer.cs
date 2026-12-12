@@ -882,7 +882,7 @@ internal sealed class InlineRenderer : IDisposable
         }
 
         skipTo = end >= 0 ? end : count - 1;
-        if (start.Continued || end < 0 || (start.Flags & (InlineFlags.InternalLink | InlineFlags.FromField)) != InlineFlags.None)
+        if (start.Continued || end < 0 || (start.Flags & (InlineFlags.InternalLink | InlineFlags.FromField | InlineFlags.TextSuppressed)) != InlineFlags.None)
         {
             // The link goes on in another piece, so the white space that it has here still separates the words around it.
             if ((start.Continued || end < 0) && skipsWhiteSpace && state.LineHasContent)

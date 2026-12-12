@@ -13,4 +13,10 @@ internal enum InlineFlags : byte
     FromField = 2,
 
     Checked = 4,
+
+    /// <summary>
+    /// A link that held hidden or deleted content. When nothing else in its text is shown, the link writes nothing, not its destination
+    /// (MD-LNK-03).
+    /// </summary>
+    TextSuppressed = 8,
 }

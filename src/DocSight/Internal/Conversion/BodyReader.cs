@@ -660,6 +660,11 @@ internal sealed partial class BodyReader : IDisposable
         {
             AddAnchor(inParagraph: false);
         }
+        else if (transparentMode == Mode.Inline && (Is(local, "del"u8) || Is(local, "moveFrom"u8)))
+        {
+            // Deleted link text must not turn into the destination fallback of an empty link (MD-LNK-03).
+            _buffer.MarkLinkTextSuppressed();
+        }
 
         return Mode.Skip;
     }
@@ -878,6 +883,8 @@ internal sealed partial class BodyReader : IDisposable
 
         if (!blockLevel && _run.Value.IsHidden)
         {
+            // Hidden link text must not turn into the destination fallback of an empty link (MD-LNK-03).
+            _buffer.MarkLinkTextSuppressed();
             return false;
         }
 

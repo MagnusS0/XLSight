@@ -71,6 +71,8 @@ document properties.
   hidden text can carry instructions that a person never sees but an AI agent reads.
 - DocSight still reads field characters and field instructions in hidden runs, so the field state stays correct.
 - DocSight drops a hidden run inside a field result like any other hidden run.
+- A hyperlink whose text is all hidden writes nothing. DocSight does not write its destination in place of the text
+  ([MD-LNK-03](#md-lnk-03)).
 
 <a id="md-doc-06"></a>**MD-DOC-06 Truncation.** When the output reaches `MaxOutputBytes` (see
 [Converting Word documents](docsight-converting.md)), DocSight truncates it after the last complete unit that fits, and then
@@ -691,6 +693,10 @@ URL that the document has:
 - A link with no destination renders its content as plain inline text.
 - A link with empty link text renders the destination as the link text (`[url](url)`). An internal link with empty
   link text renders nothing.
+- A link whose text was hidden ([MD-DOC-05](#md-doc-05)) or deleted ([MD-SPC-04](#md-spc-04)), with no other text
+  that is shown, renders nothing. Its destination never stands in for the text that DocSight dropped. Such a link
+  is empty for the rules of empty blocks ([MD-DOC-04](#md-doc-04)), blank notes ([MD-NOTE-02](#md-note-02)), and
+  anchors ([MD-LNK-04](#md-lnk-04)).
 - A destination longer than 4096 bytes is not usable.
 - A destination whose scheme is `javascript`, `vbscript` or `data` is not usable either, and the link text stays as
   text. So DocSight never writes a link that runs a script when a reader follows it.
@@ -1517,6 +1523,8 @@ Word shows after Accept All.
 
 - DocSight keeps `w:ins` and `w:moveTo` content.
 - DocSight ignores `w:del`, `w:moveFrom`, `w:delText`, and all `*Change` property history elements.
+- A hyperlink whose text is all deleted writes nothing. DocSight does not write its destination in place of the text
+  ([MD-LNK-03](#md-lnk-03)).
 - **Deleted paragraph mark.** If a paragraph mark has a tracked deletion (`w:del` in `w:pPr/w:rPr`),
   DocSight merges the paragraph with the next one.
   - The content of the paragraph with the deleted mark joins the following paragraph.

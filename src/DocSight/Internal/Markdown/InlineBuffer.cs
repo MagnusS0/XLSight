@@ -378,6 +378,18 @@ internal sealed class InlineBuffer : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Records that the open link held content that is not shown: hidden text (MD-DOC-05) or deleted text (MD-SPC-04). Does nothing when no
+    /// link is open, or when the link started in an earlier piece.
+    /// </summary>
+    public void MarkLinkTextSuppressed()
+    {
+        if (_linkOpen && _openLinkItem >= 0)
+        {
+            _items[_openLinkItem].Flags |= InlineFlags.TextSuppressed;
+        }
+    }
+
     /// <summary>Adds a bookmark anchor at the current position (MD-LNK-04). Inside link text the anchor goes directly before the link.</summary>
     /// <param name="name">The bookmark name.</param>
     /// <returns><see langword="false"/> when the anchor was dropped because a cap is reached.</returns>

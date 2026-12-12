@@ -80,6 +80,33 @@ public sealed class LinkTests
         Assert.Equal("after\n", Convert(P(BookmarkLink("target", "")) + PT("after")));
     }
 
+    public static TheoryData<string> SuppressedLinkTextCases => new()
+    {
+        // Hidden link text after other text.
+        { P(R("a"), Link("rId1", R("secret", "<w:vanish/>"))) + PT("b") },
+        // A paragraph whose only content is a link with hidden text.
+        { PT("a") + P(Link("rId1", R("secret", "<w:vanish/>"))) + PT("b") },
+        // Hidden link text next to shown white space.
+        { P(R("a"), Link("rId1", R(" "), R("secret", "<w:vanish/>"))) + PT("b") },
+        // Deleted link text.
+        { P(R("a"), Link("rId1", "<w:del w:id=\"1\" w:author=\"x\"><w:r><w:delText>gone</w:delText></w:r></w:del>")) + PT("b") },
+        // Link text that moved away.
+        { P(R("a"), Link("rId1", "<w:moveFrom w:id=\"1\" w:author=\"x\"><w:r><w:t>moved</w:t></w:r></w:moveFrom>")) + PT("b") },
+    };
+
+    [Theory]
+    [MemberData(nameof(SuppressedLinkTextCases))]
+    public void MD_LNK_03_LinkWhoseTextIsAllHiddenOrDeletedWritesNothing(string body)
+    {
+        Assert.Equal("a\n\nb\n", ConvertWithLinks(body, "https://secret.example/leak"));
+    }
+
+    [Fact]
+    public void MD_LNK_03_LinkWithHiddenAndShownTextWritesTheShownText()
+    {
+        Assert.Equal("[shown](https://e.com)\n", ConvertWithLinks(P(Link("rId1", R("secret", "<w:vanish/>"), R("shown"))), "https://e.com"));
+    }
+
     public static TheoryData<string, string> InternalLinkCases => new()
     {
         // An internal hyperlink links to the bookmark name.
