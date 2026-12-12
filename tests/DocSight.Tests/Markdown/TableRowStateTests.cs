@@ -75,4 +75,16 @@ public sealed class TableRowStateTests
         Assert.Equal(expected, markdown);
     }
 
+    // ---- A nested table in a label cell (MD-TBL-02) ----
+
+    [Fact]
+    public void MD_TBL_02_LabelCellWithANestedTableHasNoPlainTextSoTheFirstRowIsData()
+    {
+        string body = Table(Tr(Cell("City"), Tc(Table(Tr(Cell("Nested"))) + PT("Name"))), Row("Oslo", "Ann"), Row("Rome", "Bob"));
+
+        string markdown = Convert(body);
+
+        Assert.Equal("|  |  |\n| --- | --- |\n| City | Nested<br>Name |\n| Oslo | Ann |\n| Rome | Bob |\n", markdown);
+    }
+
 }

@@ -190,11 +190,12 @@ internal sealed partial class TableWriter : IDisposable
         _cellState = new InlineRenderer.State { CellCarry = frame.IsFlat ? _cellState.CellCarry : Delims.None };
         if (!frame.IsFlat)
         {
+            // The plain text belongs to the cell of the real table. A cell of a nested table is part of that cell and does not start a new summary (MD-TBL-02).
             _cellHasText = false;
+            ResetPlain();
         }
 
         _cellBlockStarted = false;
-        ResetPlain();
     }
 
     /// <summary>Reports <c>w:gridSpan</c> of the current cell.</summary>
