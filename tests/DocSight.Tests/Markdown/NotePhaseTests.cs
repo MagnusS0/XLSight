@@ -81,15 +81,11 @@ public sealed class NotePhaseTests
     private static string ThirdNoteTooDeep() => NotesXml.Footnotes(TextNote(1, "one"), TextNote(2, "two"), Note("3", "<w:p><w:r><w:t>three</w:t></w:r></w:p>" + Deep(300)), TextNote(4, "four"));
 
     [Fact]
-    public void MD_LIM_06_NoteNestedTooDeepDoesNotFailOpenAndKeepsTheNotesBeforeIt()
+    public void MD_LIM_06_NoteNestedTooDeepDoesNotFailOpen()
     {
         using var stream = new MemoryStream(DocxWithNotes(PT("body"), ThirdNoteTooDeep()));
         using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream), new DocxMarkdownOptions());
 
-        // Notes 1 and 2, and note 3 where the limit was met, which counts as content. Note 4 was never read.
-        Assert.Equal(3, conversion.Notes.Count);
-        Assert.True(conversion.Notes.TryFind(endnote: false, 3, out _));
-        Assert.False(conversion.Notes.TryFind(endnote: false, 4, out _));
         Assert.True(conversion.ProbeStopped(endnotes: false));
         Assert.False(conversion.ProbeStopped(endnotes: true));
     }
@@ -99,6 +95,7 @@ public sealed class NotePhaseTests
     {
         (string markdown, DocSightException? error) = TryConvert(DocxWithNotes(PT("body") + PT("second"), ThirdNoteTooDeep()));
 
+        // Notes 1 and 2, and note 3 where the limit was met, which counts as content. Note 4 was never read.
         Assert.Equal("body\n\nsecond\n\n[^1]: one\n\n[^2]: two\n\n[^3]: three\n", markdown);
         Assert.NotNull(error);
         Assert.Equal(DocSightErrorKind.LimitExceeded, error.Kind);

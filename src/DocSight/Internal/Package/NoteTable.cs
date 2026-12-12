@@ -34,9 +34,6 @@ internal sealed class NoteTable : IDisposable
 
     public int Count => _count;
 
-    /// <summary>Gets a value indicating whether a note was left out because the table was full.</summary>
-    public bool Capped { get; private set; }
-
     public bool IsEmpty => _count == 0;
 
     /// <summary>Gets the record at <paramref name="index"/>, from <see cref="TryFind"/> or from the range of <see cref="Count"/>.</summary>
@@ -81,7 +78,6 @@ internal sealed class NoteTable : IDisposable
 
         if (_count >= _maxNotes)
         {
-            Capped = true;
             return NoteAddResult.Capped;
         }
 

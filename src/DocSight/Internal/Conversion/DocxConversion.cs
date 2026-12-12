@@ -67,9 +67,6 @@ internal sealed class DocxConversion : IDisposable
         _body = new BodyReader(styles, new ListNumbering(numbering, styles), _writer, _buffer, _cleaner, _limits, _notes, _drawingParts);
     }
 
-    /// <summary>Gets the notes that show something. The table is complete after <see cref="Open"/>.</summary>
-    internal NoteTable Notes => _notes;
-
     /// <summary>Tests whether a limit error stopped the probe of a notes part, so that the phase of the part meets the error again.</summary>
     /// <param name="endnotes"><see langword="true"/> for the endnotes part.</param>
     internal bool ProbeStopped(bool endnotes) => _probeStopped[endnotes ? 1 : 0];
