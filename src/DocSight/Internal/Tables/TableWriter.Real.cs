@@ -34,7 +34,7 @@ internal sealed partial class TableWriter
             CancelCandidate(ref frame);
         }
 
-        frame.Column = frame.LeadingFill;
+        frame.Cursor.StartRow(frame.LeadingFill, slotLimit: 0);
         while (frame.State is RealState.Buffering or RealState.Streaming && !_buffer.Fits(0, 0, 1))
         {
             if (!MakeRoom(index))
@@ -77,13 +77,13 @@ internal sealed partial class TableWriter
         }
 
         int span = frame.CellSpan;
-        bool continues = frame.CellHContinue && frame.HasPrevCell && !frame.PrevCovered;
-        bool covered = !continues && frame.CellVContinue && frame.Column >= frame.PrevStart && frame.Column < frame.PrevEnd;
+        CellEntry entry = frame.Cursor.EnterCell(span, frame.CellHContinue, frame.CellVContinue, frame.RowDeleted);
+        bool continues = entry.Continues;
+        bool covered = entry.Covered;
         frame.CellContinues = continues;
         frame.CellCovered = covered;
         if (frame.RowDeleted)
         {
-            frame.Column = Saturate(frame.Column, span);
             return;
         }
 
@@ -100,7 +100,7 @@ internal sealed partial class TableWriter
 
         while (frame.State is RealState.Buffering or RealState.Streaming)
         {
-            if (TryAddBufferedCell(index, continues, covered) || !MakeRoom(index))
+            if (TryAddBufferedCell(index, entry) || !MakeRoom(index))
             {
                 return;
             }
@@ -112,21 +112,17 @@ internal sealed partial class TableWriter
             return;
         }
 
-        frame.Column = Saturate(frame.Column, span);
         frame.CellsInRow++;
     }
 
     // Adds the cell to the buffer, or extends the cell before it. Returns false when the buffer has no room for a cell record.
-    private bool TryAddBufferedCell(int index, bool continues, bool covered)
+    private bool TryAddBufferedCell(int index, CellEntry entry)
     {
         ref Frame frame = ref _frames[index];
-        int span = frame.CellSpan;
-        if (continues)
+        if (entry.Continues)
         {
-            ref CellRecord previous = ref _buffer.Cell(frame.PrevCellRecord);
-            previous.Span = Math.Min(previous.Span + span, TableHeader.MaxColumns);
+            _buffer.Cell(frame.PrevCellRecord).Span = frame.Cursor.OriginSpan;
             frame.CellRecord = frame.PrevCellRecord;
-            frame.Column = Saturate(frame.Column, span);
             return true;
         }
 
@@ -138,11 +134,10 @@ internal sealed partial class TableWriter
         frame.CellRecord = _buffer.AddCell(new CellRecord
         {
             Start = _buffer.ByteLength,
-            Column = frame.Column,
-            Span = span,
-            Flags = covered ? CellFlags.Covered : CellFlags.None,
+            Column = entry.Column,
+            Span = frame.CellSpan,
+            Flags = entry.Covered ? CellFlags.Covered : CellFlags.None,
         });
-        frame.Column = Saturate(frame.Column, span);
         frame.CellsInRow++;
         return true;
     }
@@ -174,8 +169,8 @@ internal sealed partial class TableWriter
 
         ref RowRecord row = ref _buffer.Row(frame.RowRecord);
         row.CellCount = _buffer.CellCount - row.FirstCell;
-        row.Width = Math.Min(Saturate(frame.Column, frame.TrailingFill), TableHeader.MaxColumns);
-        RecordOccupiedColumns(ref frame);
+        row.Width = frame.Cursor.Width(frame.TrailingFill);
+        frame.Cursor.EndRow();
         frame.RowsKept++;
         if (frame.State == RealState.Streaming)
         {
@@ -194,19 +189,9 @@ internal sealed partial class TableWriter
             return;
         }
 
-        RecordOccupiedColumns(ref frame);
+        frame.Cursor.EndRow();
         frame.RowsKept++;
     }
-
-    // The columns of the row that has just ended that hold a cell: after gridBefore and before gridAfter. A vertical merge continuation covers a cell only in
-    // these columns (MD-TBL-03). Every kind of row, buffered, streamed, flat or unwrapped, ends with this one calculation.
-    private static void RecordOccupiedColumns(ref Frame frame)
-    {
-        frame.PrevStart = frame.LeadingFill;
-        frame.PrevEnd = Math.Min(frame.Column, TableHeader.MaxColumns);
-    }
-
-    private static int Saturate(int column, int add) => (int)Math.Min((long)column + add, 1 << 24);
 
     // ---- The overflow ladder (MD-LIM-03) ----
 
@@ -247,7 +232,7 @@ internal sealed partial class TableWriter
 
         if (frame.RowRecord >= 0)
         {
-            widest = Math.Max(widest, Math.Min(Saturate(frame.Column, frame.TrailingFill), TableHeader.MaxColumns));
+            widest = Math.Max(widest, frame.Cursor.Width(frame.TrailingFill));
         }
 
         int columns = frame.GridColumns > 0 ? frame.GridColumns : Math.Clamp(widest, 1, TableHeader.MaxColumns);
@@ -289,7 +274,7 @@ internal sealed partial class TableWriter
             // Word marks this row as a header: a cut inside the row would leave a header row without its delimiter row.
             frame.Columns = frame.GridColumns > 0
                 ? frame.GridColumns
-                : Math.Clamp(Math.Min(Saturate(frame.Column, frame.TrailingFill), TableHeader.MaxColumns), 1, TableHeader.MaxColumns);
+                : Math.Clamp(frame.Cursor.Width(frame.TrailingFill), 1, TableHeader.MaxColumns);
             BeginUnit();
             TableFormatter.WriteHeader(_unit, _buffer, promote: false, frame.Columns);
             if (!SubmitUnit(ref frame, endsLine: true, opensCell: false))
@@ -309,12 +294,6 @@ internal sealed partial class TableWriter
             ref CellRecord cell = ref _buffer.Cell(cellIndex);
             bool current = frame.CellOpen && cellIndex == frame.CellRecord;
             StreamCellOpen(ref frame, cell.Span, continues: false);
-            if (current && frame.CellContinues && !frame.CellFold)
-            {
-                // The open cell continues a horizontal merge, so the buffered origin already holds the span of both. The close of the
-                // continuation adds no covered columns, so they are pending now.
-                frame.PendingExtra += cell.Span - 1;
-            }
 
             ReadOnlySpan<byte> text = current ? _buffer.Slice(cell.Start, tail - cell.Start) : _buffer.TextOf(in cell);
             if (!text.IsEmpty && !StreamBlock(ref frame, text, startsBlock: true))
@@ -324,7 +303,7 @@ internal sealed partial class TableWriter
 
             if (!current)
             {
-                StreamCellClose(ref frame, cell.Span, continues: false);
+                StreamCellClose();
             }
         }
 

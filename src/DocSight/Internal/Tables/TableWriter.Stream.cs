@@ -11,23 +11,16 @@ internal sealed partial class TableWriter
     {
         _pending.Clear();
         _pending.WriteByte((byte)'|');
-        frame.Column = 0;
-        frame.StreamSlots = 0;
-        frame.PendingExtra = 0;
         frame.CellEmitted = false;
-        StreamEmptySlots(ref frame, frame.LeadingFill);
-        frame.Column = frame.LeadingFill;
+        StreamEmptySlots(frame.Cursor.StartSlots(frame.Columns));
     }
 
-    private void StreamEmptySlots(ref Frame frame, int count)
+    private void StreamEmptySlots(int count)
     {
-        int inside = Math.Clamp(Math.Min(count, frame.Columns - frame.StreamSlots), 0, TableHeader.MaxColumns);
-        for (int i = 0; i < inside; i++)
+        for (int i = 0; i < count; i++)
         {
             _pending.Write("  |"u8);
         }
-
-        frame.StreamSlots += inside;
     }
 
     // Starts a cell of the row. A cell past the last column, and a cell that continues a horizontal merge, join the cell before them.
@@ -40,43 +33,28 @@ internal sealed partial class TableWriter
 
     private void StreamCellOpen(ref Frame frame, int span, bool continues)
     {
-        if (continues)
+        SlotPlacement placement = frame.Cursor.PlaceSlot(span, continues);
+        if (placement.Kind == SlotKind.Joined)
         {
             _pending.Shrink(2);
-            frame.PendingExtra += span;
-            frame.Column = Saturate(frame.Column, span);
             return;
         }
 
-        StreamEmptySlots(ref frame, frame.PendingExtra);
-        frame.PendingExtra = 0;
-        frame.CellEmitted = false;
-        frame.CellFold = frame.StreamSlots >= frame.Columns;
-        if (frame.CellFold)
+        StreamEmptySlots(placement.EmptyBefore);
+        if (placement.Kind == SlotKind.Fold)
         {
             // The cell has no column of its own, so its text joins the text of the last column (MD-LIM-03).
             _pending.Shrink(2);
-            frame.CellEmitted = frame.LastColumnHasText;
-            frame.CellIsLastColumn = true;
+            frame.CellEmitted = placement.AfterText;
         }
         else
         {
             _pending.WriteByte((byte)' ');
-            frame.StreamSlots++;
-            frame.CellIsLastColumn = frame.StreamSlots == frame.Columns;
-        }
-
-        frame.Column = Saturate(frame.Column, span);
-    }
-
-    private void StreamCellClose(ref Frame frame, int span, bool continues)
-    {
-        _pending.Write(" |"u8);
-        if (!frame.CellFold && !continues)
-        {
-            frame.PendingExtra += span - 1;
+            frame.CellEmitted = false;
         }
     }
+
+    private void StreamCellClose() => _pending.Write(" |"u8);
 
     // Writes one block of the current cell, with the pending bytes before it.
     private bool StreamBlock(ref Frame frame, ReadOnlySpan<byte> text, bool startsBlock)
@@ -96,10 +74,7 @@ internal sealed partial class TableWriter
 
         _unit.Write(text);
         frame.CellEmitted = true;
-        if (frame.CellIsLastColumn)
-        {
-            frame.LastColumnHasText = true;
-        }
+        frame.Cursor.MarkText();
 
         return SubmitUnit(ref frame, endsLine: false, opensCell: true);
     }
@@ -108,10 +83,7 @@ internal sealed partial class TableWriter
     private void StreamRowEnd(int index)
     {
         ref Frame frame = ref _frames[index];
-        StreamEmptySlots(ref frame, frame.PendingExtra);
-        frame.PendingExtra = 0;
-        StreamEmptySlots(ref frame, frame.TrailingFill);
-        StreamEmptySlots(ref frame, frame.Columns - frame.StreamSlots);
+        StreamEmptySlots(frame.Cursor.EndSlots(frame.TrailingFill, pad: true));
         _pending.WriteByte((byte)'\n');
         BeginUnit();
         _unit.Write(_pending.Written);
@@ -122,7 +94,6 @@ internal sealed partial class TableWriter
         frame.RowRecord = -1;
         frame.CellRecord = -1;
         frame.RowsKept++;
-        RecordOccupiedColumns(ref frame);
-        frame.LastColumnHasText = false;
+        frame.Cursor.EndRow();
     }
 }

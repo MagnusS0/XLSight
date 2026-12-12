@@ -149,11 +149,8 @@ internal sealed partial class TableWriter : IDisposable
         frame.RowRecord = -1;
         frame.LeadingFill = 0;
         frame.TrailingFill = 0;
-        frame.Column = 0;
         frame.CellsInRow = 0;
-        frame.HasPrevCell = false;
-        frame.PrevCovered = false;
-        frame.PendingExtra = 0;
+        frame.Cursor.BeginRow();
         frame.RowsStarted++;
         if (!frame.IsFlat && frame.RowsStarted > 1)
         {
@@ -236,13 +233,11 @@ internal sealed partial class TableWriter : IDisposable
                     BufferedCellEnd(ref frame);
                     break;
                 case RealState.RowStreaming:
-                    StreamCellClose(ref frame, frame.CellSpan, frame.CellContinues);
+                    StreamCellClose();
                     break;
             }
         }
 
-        frame.PrevCovered = frame.CellCovered;
-        frame.HasPrevCell = !frame.RowDeleted;
         frame.CellOpen = false;
     }
 
@@ -319,10 +314,8 @@ internal sealed partial class TableWriter : IDisposable
         public int RowsStarted;
         public int RowsKept;
 
-        // The width of the last row, in grid columns. A vertical merge continues only below a column that the row above covers.
-        // The grid columns that have a cell in the row before. A gridBefore or gridAfter column has none.
-        public int PrevStart;
-        public int PrevEnd;
+        // The grid columns and slots of the cells of the rows.
+        public RowCursor Cursor;
 
         // The current row.
         public bool RowOpen;
@@ -332,10 +325,7 @@ internal sealed partial class TableWriter : IDisposable
         public int RowRecord;
         public int LeadingFill;
         public int TrailingFill;
-        public int Column;
         public int CellsInRow;
-        public bool HasPrevCell;
-        public bool PrevCovered;
         public int PrevCellRecord;
         public int PrevCellStart;
 
@@ -357,15 +347,5 @@ internal sealed partial class TableWriter : IDisposable
         public int LineStart;
         public bool LineHasBreak;
         public bool LineAny;
-        public int Slots;
-
-        // Columns that the last cell covers. They are written when the next cell is known, because a merged cell can still extend it.
-        public int PendingExtra;
-
-        // A table that is written cell by cell: the slots written so far, and what the last column holds.
-        public int StreamSlots;
-        public bool CellFold;
-        public bool CellIsLastColumn;
-        public bool LastColumnHasText;
     }
 }

@@ -63,17 +63,39 @@ internal static class TableFormatter
     {
         RowRecord record = buffer.Row(row);
         unit.WriteByte((byte)'|');
-        var layout = new RowLayout(unit, columns);
-        layout.WriteEmpty(record.LeadingFill);
+        var cursor = default(RowCursor);
+        WriteEmpty(unit, cursor.StartRow(record.LeadingFill, columns));
         for (int i = 0; i < record.CellCount; i++)
         {
             ref readonly CellRecord cell = ref buffer.Cell(record.FirstCell + i);
-            layout.Write(cell.IsCovered ? default : buffer.TextOf(in cell));
-            layout.WriteEmpty(cell.Span - 1);
+            ReadOnlySpan<byte> text = cell.IsCovered ? default : buffer.TextOf(in cell);
+            SlotPlacement placement = cursor.PlaceSlot(cell.Span, continues: false);
+            WriteEmpty(unit, placement.EmptyBefore);
+            if (placement.Kind == SlotKind.Slot)
+            {
+                unit.WriteByte((byte)' ');
+                unit.Write(text);
+                unit.Write(" |"u8);
+            }
+            else if (!text.IsEmpty && columns > 0)
+            {
+                unit.Shrink(2);
+                if (placement.AfterText)
+                {
+                    unit.Write("<br>"u8);
+                }
+
+                unit.Write(text);
+                unit.Write(" |"u8);
+            }
+
+            if (!text.IsEmpty)
+            {
+                cursor.MarkText();
+            }
         }
 
-        layout.WriteEmpty(record.TrailingFill);
-        layout.Pad();
+        WriteEmpty(unit, cursor.EndSlots(record.TrailingFill, pad: true));
         unit.WriteByte((byte)'\n');
     }
 
@@ -92,68 +114,20 @@ internal static class TableFormatter
         WriteUniformRow(unit, columns, " --- |"u8);
     }
 
+    private static void WriteEmpty(UnitBuffer unit, int count) => WriteUniformCells(unit, count, "  |"u8);
+
     private static void WriteUniformRow(UnitBuffer unit, int columns, ReadOnlySpan<byte> cell)
     {
         unit.WriteByte((byte)'|');
-        for (int i = 0; i < columns; i++)
-        {
-            unit.Write(cell);
-        }
-
+        WriteUniformCells(unit, columns, cell);
         unit.WriteByte((byte)'\n');
     }
 
-    // The cells of one row as they are written: the column that comes next, and the fold into the last column.
-    private ref struct RowLayout
+    private static void WriteUniformCells(UnitBuffer unit, int count, ReadOnlySpan<byte> cell)
     {
-        private readonly UnitBuffer _unit;
-        private readonly int _columns;
-        private int _column;
-        private bool _lastHasText;
-
-        public RowLayout(UnitBuffer unit, int columns)
+        for (int i = 0; i < count; i++)
         {
-            _unit = unit;
-            _columns = columns;
+            unit.Write(cell);
         }
-
-        public void Write(ReadOnlySpan<byte> text)
-        {
-            if (_column < _columns)
-            {
-                _unit.WriteByte((byte)' ');
-                _unit.Write(text);
-                _unit.Write(" |"u8);
-                _lastHasText = !text.IsEmpty;
-                _column++;
-                return;
-            }
-
-            if (_columns == 0 || text.IsEmpty)
-            {
-                return;
-            }
-
-            _unit.Shrink(2);
-            if (_lastHasText)
-            {
-                _unit.Write("<br>"u8);
-            }
-
-            _unit.Write(text);
-            _unit.Write(" |"u8);
-            _lastHasText = true;
-        }
-
-        public void WriteEmpty(int count)
-        {
-            int inside = Math.Min(count, _columns - _column);
-            for (int i = 0; i < inside; i++)
-            {
-                Write(default);
-            }
-        }
-
-        public void Pad() => WriteEmpty(_columns - _column);
     }
 }

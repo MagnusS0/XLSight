@@ -22,9 +22,7 @@ internal sealed partial class TableWriter
         ref Frame frame = ref _frames[index];
         frame.LineHasBreak = false;
         frame.LineAny = false;
-        frame.Slots = 0;
-        frame.PendingExtra = 0;
-        frame.Column = frame.LeadingFill;
+        int leading = frame.Cursor.StartRow(frame.LeadingFill, TableHeader.MaxColumns);
         bool needBreak = ParentCellHasContent(index);
         frame.LineStart = _buffer.ByteLength;
         if (needBreak)
@@ -37,7 +35,7 @@ internal sealed partial class TableWriter
             frame.LineHasBreak = true;
         }
 
-        AppendEmptySlots(index, frame.LeadingFill);
+        AppendSlots(index, leading);
     }
 
     // True when the cell that holds the table already has text in the arena. A cell that is written cell by cell holds none there.
@@ -57,39 +55,22 @@ internal sealed partial class TableWriter
     private void FlatCellReady(int index)
     {
         ref Frame frame = ref _frames[index];
-        int span = frame.CellSpan;
-        if (frame.CellContinues)
+        SlotPlacement placement = frame.Cursor.PlaceSlot(frame.CellSpan, frame.CellContinues);
+        if (placement.Kind == SlotKind.Joined)
         {
-            // The cell continues the one before it. Its text follows the text of that cell, and the slots wait for the next cell.
+            // The cell continues the one before it. Its text follows the text of that cell.
             frame.CellStart = frame.PrevCellStart;
-            frame.PendingExtra += span;
-            frame.Column = Saturate(frame.Column, span);
             return;
         }
 
-        int slotsBefore = frame.Slots;
-        AppendEmptySlots(index, frame.PendingExtra);
-        frame.PendingExtra = 0;
-        if (frame.Slots >= TableHeader.MaxColumns)
+        AppendSlots(index, placement.EmptyBefore + (placement.Kind == SlotKind.Slot ? 1 : 0));
+        if (placement.Kind == SlotKind.Slot || placement.EmptyBefore > 0 || frame.CellsInRow == 0)
         {
-            // The cell is past the last column, so its text joins the last slot (MD-TBL-03). The last slot holds the cell before
-            // unless empty slots followed that cell.
-            if (frame.Slots > slotsBefore || frame.CellsInRow == 0)
-            {
-                frame.CellStart = _buffer.ByteLength;
-                frame.CellEmitted = false;
-            }
-
-            frame.Column = Saturate(frame.Column, span);
-            frame.CellsInRow++;
-            return;
+            // A cell that folds into the last slot (MD-TBL-03) continues the text of the cell before it, unless empty slots followed that cell.
+            frame.CellStart = _buffer.ByteLength;
+            frame.CellEmitted = false;
         }
 
-        AppendSlotSeparator(index);
-        frame.CellStart = _buffer.ByteLength;
-        frame.CellEmitted = false;
-        frame.Column = Saturate(frame.Column, span);
-        frame.PendingExtra = span - 1;
         frame.CellsInRow++;
     }
 
@@ -103,10 +84,8 @@ internal sealed partial class TableWriter
             return;
         }
 
-        AppendEmptySlots(index, frame.PendingExtra);
-        frame.PendingExtra = 0;
-        AppendEmptySlots(index, frame.TrailingFill);
-        RecordOccupiedColumns(ref frame);
+        AppendSlots(index, frame.Cursor.EndSlots(frame.TrailingFill, pad: false));
+        frame.Cursor.EndRow();
         frame.RowsKept++;
         if (Stopped)
         {
@@ -166,27 +145,13 @@ internal sealed partial class TableWriter
         }
     }
 
-    private void AppendSlotSeparator(int index)
+    // Writes the last count slots that the cursor placed. Each slot after the first of the row starts with the separator.
+    private void AppendSlots(int index, int count)
     {
-        ref Frame frame = ref _frames[index];
-        if (frame.Slots >= TableHeader.MaxColumns)
-        {
-            return;
-        }
-
-        if (frame.Slots > 0)
+        int first = _frames[index].Cursor.Slots - count;
+        for (int slot = Math.Max(first, 1); slot < first + count && !Stopped; slot++)
         {
             ArenaAppend(index, SlotSeparator);
-        }
-
-        frame.Slots++;
-    }
-
-    private void AppendEmptySlots(int index, int count)
-    {
-        for (int i = 0; i < count && _frames[index].Slots < TableHeader.MaxColumns && !Stopped; i++)
-        {
-            AppendSlotSeparator(index);
         }
     }
 
