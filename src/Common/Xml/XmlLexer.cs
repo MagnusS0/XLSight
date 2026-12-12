@@ -446,7 +446,7 @@ internal sealed class XmlLexer : IDisposable
                 }
                 else
                 {
-                    IsDeclarationUnreadable = true;
+                    IsDeclarationUnreadable = IsDeclarationTarget(available);
                 }
 
                 return;
@@ -455,7 +455,7 @@ internal sealed class XmlLexer : IDisposable
             // Without a terminator in the first MaxDeclarationBytes + 2 bytes, "?>" cannot start at or before MaxDeclarationBytes.
             if (available.Length >= MaxDeclarationBytes + 2)
             {
-                IsDeclarationUnreadable = true;
+                IsDeclarationUnreadable = IsDeclarationTarget(available);
                 return;
             }
 
@@ -465,6 +465,10 @@ internal sealed class XmlLexer : IDisposable
             }
         }
     }
+
+    // The target must be exactly "xml": "<?xml-stylesheet" and other long instructions are not declarations.
+    private static bool IsDeclarationTarget(ReadOnlySpan<byte> instruction) =>
+        instruction.StartsWith("<?xml"u8) && instruction.Length > 5 && instruction[5] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)'?';
 
     private void ParseXmlDeclaration(ReadOnlySpan<byte> declaration)
     {

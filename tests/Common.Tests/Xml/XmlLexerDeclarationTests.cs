@@ -67,4 +67,36 @@ public sealed class XmlLexerDeclarationTests
             Assert.False(Read(xml, readSize).Unreadable);
         }
     }
+
+    // Only an instruction whose target is exactly "xml" is a declaration.
+    [Theory]
+    [InlineData("other-pi")]
+    [InlineData("xml-stylesheet")]
+    [InlineData("xmlx")]
+    public void IsDeclarationUnreadable_IsFalseForALongInstructionWithAnotherTarget(string target)
+    {
+        string xml = $"<?{target} data=\"{new string('x', 600)}\"?><a/>";
+
+        foreach (int readSize in s_readSizes)
+        {
+            using var lexer = new XmlLexer(new MemoryStream(Encoding.UTF8.GetBytes(xml)), readSize);
+
+            Assert.True(lexer.Read());
+            Assert.False(lexer.IsDeclarationUnreadable);
+            Assert.Equal("a", Encoding.UTF8.GetString(lexer.Name));
+        }
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\n")]
+    public void IsDeclarationUnreadable_IsTrueForALongDeclarationWhateverWhitespaceFollowsTheTarget(string separator)
+    {
+        string xml = $"<?xml{separator}version=\"1.0\" comment=\"{new string('x', 600)}\"?><a/>";
+
+        foreach (int readSize in s_readSizes)
+        {
+            Assert.True(Read(xml, readSize).Unreadable);
+        }
+    }
 }
