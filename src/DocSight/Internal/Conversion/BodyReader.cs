@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Numbering;
@@ -64,7 +65,7 @@ internal sealed partial class BodyReader : IDisposable
     private readonly TextCleaner _cleaner;
 
     // The per-depth arrays below start with InitialDepth entries and double up to MaxDepthEntries as the reader goes deeper (EnsureDepth).
-    // New entries are zero, so no array depends on a value that an earlier depth left.
+    // A slot is reused by later elements and by later parts. It is safe because OnStart writes the slot of an element before anything reads it: the mode, the flags and the role for every element, the content mode for a content control, the field index for a simple field.
     private const int InitialDepth = 32;
     private const int MaxDepthEntries = OoxmlReader.MaxElementDepth + 1;
 
@@ -265,11 +266,15 @@ internal sealed partial class BodyReader : IDisposable
     // Makes the per-depth arrays long enough for an element at this depth. The reader limits the depth, so the cap is never passed.
     private void EnsureDepth(int depth)
     {
-        if (depth < _modes.Length)
+        if (depth >= _modes.Length)
         {
-            return;
+            GrowDepth(depth);
         }
+    }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void GrowDepth(int depth)
+    {
         int length = Math.Min(MaxDepthEntries, Math.Max(_modes.Length * 2, depth + 1));
         Array.Resize(ref _modes, length);
         Array.Resize(ref _contentModes, length);
