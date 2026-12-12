@@ -6,7 +6,8 @@ namespace DocSight.Tests.Markdown;
 
 /// <summary>
 /// Converts every file of a local corpus. The corpus is not part of the repository, so this test skips
-/// unless the <c>SIGHT_CORPUS</c> environment variable is <c>1</c> and the directory exists.
+/// unless the <c>SIGHT_CORPUS</c> environment variable is <c>1</c> and the directory exists. A file may fail with a typed
+/// error that reports a document defect. An <see cref="DocSightErrorKind.InternalError"/> is a converter defect and fails the test.
 /// </summary>
 public sealed class CorpusMarkdownTests
 {
@@ -32,6 +33,11 @@ public sealed class CorpusMarkdownTests
             {
                 DocxMarkdown.Convert(path, writer);
                 converted++;
+            }
+            catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InternalError)
+            {
+                untyped.Add($"{path}: {ex.Kind}: {ex.InnerException?.GetType().Name}: {ex.Message}");
+                continue;
             }
             catch (DocSightException)
             {
