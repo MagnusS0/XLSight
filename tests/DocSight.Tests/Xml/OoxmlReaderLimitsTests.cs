@@ -34,6 +34,22 @@ public sealed class OoxmlReaderLimitsTests
     }
 
     [Fact]
+    public void NamespaceBindingsAtTheCap_AreReadAndOneBindingBeyondFailsWithLimitExceeded()
+    {
+        // The w prefix of Doc takes one binding.
+        string atCap = Doc("<w:p/>", Declarations(NamespaceScope.MaxBindings - 1));
+        string beyond = Doc("<w:p/>", Declarations(NamespaceScope.MaxBindings));
+
+        Assert.Contains("<W:p>", Dump(atCap), StringComparison.Ordinal);
+        DocSightException ex = Assert.Throws<DocSightException>(() => Dump(beyond));
+        Assert.Equal(DocSightErrorKind.LimitExceeded, ex.Kind);
+        Assert.Contains($"more than {NamespaceScope.MaxBindings} namespace prefixes", ex.Message, StringComparison.Ordinal);
+
+        static string Declarations(int count) =>
+            string.Concat(Enumerable.Range(0, count).Select(static i => $""" xmlns:p{i}="urn:p{i}" """));
+    }
+
+    [Fact]
     public void ElementNestingInsideASkippedSubtree_CountsAgainstTheCap()
     {
         string xml = Doc(
