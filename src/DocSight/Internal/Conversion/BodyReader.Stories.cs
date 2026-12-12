@@ -56,21 +56,9 @@ internal sealed partial class BodyReader
         _stashes = null;
     }
 
-    // Tests whether the story of a drawing is shown, from the state of the anchor paragraph and run. This is not
-    // Accepts: a field instruction, a page number of a table of contents, a table of contents and a check box control do not hide a story.
+    // Tests whether the story of a drawing, a drawing part or a note reference is shown, from the state of the anchor paragraph and run.
     // Evaluating it resolves the anchor paragraph, so the anchor steps its list counter before the paragraphs of the story do.
-    // A hidden run marks the open link, so that the hidden content does not leave the link to write its destination (MD-LNK-03).
-    private bool AnchorShown()
-    {
-        EnsureRun();
-        if (_run.Value.IsHidden)
-        {
-            _buffer.MarkLinkTextSuppressed();
-            return false;
-        }
-
-        return _hiddenStories == 0 && _deletedRows == 0;
-    }
+    private bool AnchorShown() => !IsSuppressed(Suppression.Anchor);
 
     // Starts a story at the current element, which becomes a container of blocks.
     private Mode EnterStory()
@@ -257,7 +245,7 @@ internal sealed partial class BodyReader
                 frame.LinkEndedBySplit = true;
             }
 
-            if (fromBuffer && _hiddenStories == 0)
+            if (fromBuffer && !IsSuppressed(Suppression.HiddenStory))
             {
                 // This block belongs to the story of an outer anchor, whose own text comes first.
                 EnsureAnchorsWritten();

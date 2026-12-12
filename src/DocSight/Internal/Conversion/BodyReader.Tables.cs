@@ -42,7 +42,7 @@ internal sealed partial class BodyReader
         {
             case RoleTable:
                 FlushHeldParagraphs();
-                if (_hiddenStories == 0)
+                if (!IsSuppressed(Suppression.HiddenStory))
                 {
                     // A table in a story that is not shown writes nothing that could split the anchor paragraph (MD-SPC-01).
                     EnsureAnchorsWritten();

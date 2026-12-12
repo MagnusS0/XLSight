@@ -40,8 +40,8 @@ internal sealed partial class BodyReader
     private int _legacyChecked = -1;
     private bool _legacyDefault;
 
-    private bool LinkAllowed() =>
-        !_buffer.LinkOpen && _hiddenStories == 0 && _checkboxDepth == 0 && _deletedRows == 0 && !_fields.InInstruction;
+    // A link inside link text starts no second link (MD-LNK-03).
+    private bool LinkAllowed() => !_buffer.LinkOpen && !IsSuppressed(Suppression.Container);
 
     // ---- Links ----
 
@@ -263,7 +263,7 @@ internal sealed partial class BodyReader
         byte flags = 0;
         if (control.HasCheckbox)
         {
-            if (_hiddenStories == 0 && _deletedRows == 0 && _checkboxDepth == 0 && !_fields.InInstruction)
+            if (!IsSuppressed(Suppression.Container))
             {
                 _checkboxControl = _controlTop - 1;
                 _glyphCount = 0;
@@ -414,15 +414,7 @@ internal sealed partial class BodyReader
     // A form-field check box: w:checked decides, and w:default decides when w:checked is absent (MD-SPC-03).
     private void EmitLegacyCheckbox()
     {
-        EnsureRun();
-        if (_run.Value.IsHidden)
-        {
-            // A hidden check box in a link is suppressed link content (MD-LNK-03).
-            _buffer.MarkLinkTextSuppressed();
-            return;
-        }
-
-        if (_hiddenStories > 0 || _deletedRows > 0 || _checkboxDepth > 0 || _fields.InInstructionBelowTop)
+        if (IsSuppressed(Suppression.LegacyCheckbox))
         {
             return;
         }
@@ -447,7 +439,7 @@ internal sealed partial class BodyReader
         }
 
         // An anchor in text that is not shown is dropped with the text. A probe keeps no anchors and passes no name.
-        if (_probe || _hiddenStories > 0 || _checkboxDepth > 0 || _deletedRows > 0 || _fields.InInstruction)
+        if (_probe || IsSuppressed(Suppression.Container))
         {
             return;
         }

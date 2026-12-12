@@ -882,41 +882,83 @@ internal sealed partial class BodyReader : IDisposable
     // Tests whether content of the current run is shown. A probe applies the same rules.
     private bool IsShown(ReadOnlySpan<byte> text, bool blockLevel = false)
     {
-        if (!blockLevel)
+        Suppression active = Suppressed(blockLevel ? Suppression.Container : Suppression.Text);
+        if (active == Suppression.None)
         {
-            EnsureRun();
-        }
-        if (_hiddenStories > 0)
-        {
-            // The anchor of an open story is not shown, so nothing in the story is.
-            return false;
+            return true;
         }
 
-        if (!blockLevel && _run.Value.IsHidden)
+        // In a hidden story nothing counts: the story writes nothing at all.
+        if ((active & Suppression.HiddenStory) == Suppression.None)
         {
-            // Hidden link text must not turn into the destination fallback of an empty link (MD-LNK-03).
+            if ((active & Suppression.HiddenRun) != Suppression.None)
+            {
+                // Hidden link text must not turn into the destination fallback of an empty link (MD-LNK-03).
+                _buffer.MarkLinkTextSuppressed();
+            }
+            else if ((active & (Suppression.DeletedRow | Suppression.Checkbox)) == Suppression.Checkbox)
+            {
+                // The check box writes its own state, and the glyph of the control decides that state (MD-SPC-03).
+                CountGlyph(text);
+            }
+        }
+
+        return false;
+    }
+
+    // Tests whether a reason in the mask hides content at the current position. A hidden run marks the open link, so that the hidden content does
+    // not leave the link to write its destination (MD-LNK-03).
+    private bool IsSuppressed(Suppression mask)
+    {
+        Suppression active = Suppressed(mask);
+        if ((active & Suppression.HiddenRun) != Suppression.None)
+        {
             _buffer.MarkLinkTextSuppressed();
-            return false;
+        }
+
+        return active != Suppression.None;
+    }
+
+    // The reasons in the mask that hold at the current position. Only a mask with HiddenRun resolves the run, so content outside a run never
+    // resolves one.
+    private Suppression Suppressed(Suppression mask)
+    {
+        Suppression active = Suppression.None;
+        if (_hiddenStories > 0)
+        {
+            active |= Suppression.HiddenStory;
         }
 
         if (_deletedRows > 0)
         {
-            return false;
+            active |= Suppression.DeletedRow;
         }
 
         if (_checkboxDepth > 0)
         {
-            // The check box writes its own state, so the glyph of the control is not shown (MD-SPC-03).
-            CountGlyph(text);
-            return false;
+            active |= Suppression.Checkbox;
         }
 
         if (_fields.InInstruction)
         {
-            return false;
+            active |= Suppression.Instruction;
         }
 
-        return true;
+        if ((mask & Suppression.InstructionBelowTop) != Suppression.None && _fields.InInstructionBelowTop)
+        {
+            active |= Suppression.InstructionBelowTop;
+        }
+
+        if ((mask & Suppression.HiddenRun) != Suppression.None)
+        {
+            EnsureRun();
+            if (_run.Value.IsHidden)
+            {
+                active |= Suppression.HiddenRun;
+            }
+        }
+
+        return active & mask;
     }
 
     private void EmitRunText(ReadOnlySpan<byte> cleaned)
