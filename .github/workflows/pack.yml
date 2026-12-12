@@ -3,7 +3,8 @@ name: Pack and Publish
 on:
   push:
     tags:
-      - 'v*'
+      - 'v*'            # XLSight, XLSight.Layout, XLSight.Query
+      - 'docsight-v*'   # DocSight only
 
 env:
   CI: true
@@ -38,11 +39,27 @@ jobs:
       - name: Test
         run: dotnet test --solution XLSight.slnx --no-build -c Release --max-parallel-test-modules 1
 
-      - name: Pack
+      - name: Check that the DocSight tag matches the package version
+        if: startsWith(github.ref_name, 'docsight-v')
+        run: |
+          version="${GITHUB_REF_NAME#docsight-v}"
+          actual="$(dotnet msbuild src/DocSight/DocSight.csproj -getProperty:Version | tr -d '[:space:]')"
+          if [ "$actual" != "$version" ]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' says version '$version', but src/DocSight/DocSight.csproj has Version '$actual'."
+            exit 1
+          fi
+
+      # Package versions come from the csproj files, not from the tag.
+      - name: Pack XLSight packages
+        if: startsWith(github.ref_name, 'v')
         run: |
           dotnet pack src/XLSight/XLSight.csproj --no-build -c Release -o ./nupkg
           dotnet pack src/XLSight.Layout/XLSight.Layout.csproj --no-build -c Release -o ./nupkg
           dotnet pack src/XLSight.Query/XLSight.Query.csproj --no-build -c Release -o ./nupkg
+
+      - name: Pack DocSight
+        if: startsWith(github.ref_name, 'docsight-v')
+        run: dotnet pack src/DocSight/DocSight.csproj --no-build -c Release -o ./nupkg
 
       - name: NuGet login (OIDC)
         id: login
@@ -50,5 +67,37 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }}
 
+      # Push each package on its own so the summary reports what nuget.org
+      # answered. A duplicate is not an error (a release without a new version
+      # is normal); any other failure fails the job after all packages ran.
       - name: Push to NuGet
-        run: dotnet nuget push ./nupkg/*.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          summary="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+          printf '| Package | Result |\n|---|---|\n' >> "$summary"
+          pushed=0
+          failed=0
+          for file in ./nupkg/*.nupkg; do
+            name="$(basename "$file" .nupkg)"
+            if output="$(dotnet nuget push "$file" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate 2>&1)"; then
+              if grep -qF 'already exists at feed' <<< "$output"; then
+                result='skipped, already on nuget.org'
+              else
+                result='pushed'
+                pushed=$((pushed + 1))
+              fi
+            else
+              result='FAILED'
+              failed=$((failed + 1))
+            fi
+            echo "$output"
+            echo "| $name | $result |" >> "$summary"
+          done
+          if [ "$failed" != "0" ]; then
+            echo "::error::$failed package(s) failed to push."
+            exit 1
+          fi
+          if [ "$pushed" = "0" ]; then
+            echo "::warning::Nothing was published: every package version in this release is already on nuget.org. Bump a version in a csproj file before you tag."
+          fi

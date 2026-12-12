@@ -1,0 +1,136 @@
+using System.Buffers;
+using System.Text;
+using DocSight.Internal.Conversion;
+using DocSight.Internal.Package;
+using DocSight.Tests.TestSupport;
+using Xunit;
+using static DocSight.Tests.TestSupport.Md;
+using static DocSight.Tests.TestSupport.NotesXml;
+
+namespace DocSight.Tests.Markdown;
+
+// Documents with notes give the same Markdown and block count at every input chunk size, with a tiny paragraph buffer and at every
+// pump size (MD-ORD-03, MD-DOC-06). References sit in text, in links, in cells and in notes, and the notes hold several blocks and links.
+public sealed class NoteInvarianceTests
+{
+    private static readonly (string Id, string Target)[] s_links = [("rId1", "https://example.com/a")];
+
+
+    private static readonly string s_numbering = NumberingXml.Part(NumberingXml.Abstract(0, NumberingXml.Levels()) + NumberingXml.Num(1, 0));
+
+    private static readonly string s_noteLinks = NoteLinks(("rId7", "https://example.com/note"));
+
+    private static byte[] Document(string body, string footnotes, string endnotes) =>
+        DocxWithNotes(body, footnotes, endnotes, numbering: s_numbering, links: s_links, footnoteRelationships: s_noteLinks);
+
+    public static TheoryData<string, string, string> Fixtures() => new()
+    {
+        {
+            P(R("plain "), FootnoteRef(2), R("(text) and "), EndnoteRef(1), R(" more ", "<w:b/>"), FootnoteRef(1)),
+            SeparatedFootnotes(TextNote(1, "one"), Note("2", PT("two") + PT("two b") + P(R("c"), "<w:r><w:br/></w:r>", R("d")))),
+            SeparatedEndnotes(TextNote(1, "end", endnote: true))
+        },
+        {
+            P(Link("rId1", R("link "), FootnoteRef(1), R(" text")), FootnoteRef(2), R(": colon")) + Tbl.Table(Tbl.Row("h", "i"), Tbl.Tr(Tbl.Tc(P(R("cell"), FootnoteRef(3))), Tbl.Cell("x"))),
+            SeparatedFootnotes(TextNote(1, "one"), TextNote(2, "two"), TextNote(3, "three")),
+            SeparatedEndnotes()
+        },
+        {
+            PWith(NumberingXml.NumPr(1, 0), R("item"), FootnoteRef(1)) + PWith(NumberingXml.NumPr(1, 0), R("item two")),
+            SeparatedFootnotes(Note("1", PWith(NumberingXml.NumPr(1, 0), R("note item")) + PWith(NumberingXml.NumPr(1, 0), R("note item two")) + PT("tail"))),
+            SeparatedEndnotes(Note("1", PWith(NumberingXml.NumPr(1, 0), R("end item")), endnote: true))
+        },
+        {
+            P(R("a "), FootnoteRef(1, "<w:vanish/>"), R("b "), FootnoteRef(2), FootnoteRef(9)),
+            SeparatedFootnotes(TextNote(1, "suppressed only"), Note("2", P(R("see "), Link("rId7", R("link")), FootnoteRef(1))), BlankNote(3), Note("4", Hidden("hidden note"))),
+            SeparatedEndnotes(TextNote(5, "unreferenced end", endnote: true))
+        },
+        {
+            P(R("a"), FootnoteRef(1), FootnoteRef(2)) + Tbl.Table(Tbl.Row("h", "i"), Tbl.Tr(Tbl.Tc(P(R("cell"), FootnoteRef(3))), Tbl.Cell("x"))),
+            SeparatedFootnotes(
+                Note("1", PT("intro") + Tbl.Table(Tbl.Row("h1", "h2"), Tbl.Row("a", "b"), Tbl.Row("c", "d")) + PWith(NumberingXml.NumPr(1, 0), R("item")) + PT("tail")),
+                Note("2", P(R("outer "), StoryHarness.Box(PT("in box") + Tbl.Table(Tbl.Row("p", "q")) + P(R("deep"), FootnoteRef(3))), R(" after"))),
+                TextNote(3, "inner")),
+            SeparatedEndnotes(Note("1", Tbl.Table(Tbl.Tr(Tbl.Tc(PT("outer") + Tbl.Table(Tbl.Row("a", "b"))), Tbl.Cell("x"))), endnote: true))
+        },
+        {
+            P(R(string.Join(' ', Enumerable.Repeat("long text", 150))), FootnoteRef(1), R(string.Join(' ', Enumerable.Repeat("(more) text", 100))), FootnoteRef(2)),
+            SeparatedFootnotes(Note("1", PT(string.Join(' ', Enumerable.Repeat("note words", 200)))), TextNote(2, "short")),
+            SeparatedEndnotes()
+        },
+    };
+
+    private static string Hidden(string text) => P(R(text, "<w:vanish/>"));
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void MD_ORD_03_InputChunkSizeChangesNeitherTheMarkdownNorTheBlockCountWithNotes(string body, string footnotes, string endnotes)
+    {
+        byte[] docx = Document(body, footnotes, endnotes);
+        var reference = Counted(docx, new DocxLimits());
+
+        foreach (int readSize in new[] { 1, 16, 64, 257 })
+        {
+            Assert.Equal(reference, Counted(docx, new DocxLimits { LexerReadSize = readSize }));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void MD_ORD_03_TinyParagraphBufferGivesTheSameWordsAndOrdinalsWithNotes(string body, string footnotes, string endnotes)
+    {
+        byte[] docx = Document(body, footnotes, endnotes);
+        var small = new DocxLimits { ParagraphBufferBytes = 48 };
+        var reference = Counted(docx, small);
+
+        foreach (int readSize in new[] { 1, 64 })
+        {
+            Assert.Equal(reference, Counted(docx, small with { LexerReadSize = readSize }));
+        }
+
+        // The pieces change where the text breaks, never the references, the definitions or their order.
+        string normal = Counted(docx, new DocxLimits()).Markdown;
+        Assert.Equal(Definitions(normal), Definitions(reference.Markdown));
+        Assert.Equal(References(normal), References(reference.Markdown));
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void MD_DOC_06_OutputPumpSizeDoesNotChangeTheOutputWithNotes(string body, string footnotes, string endnotes)
+    {
+        byte[] docx = Document(body, footnotes, endnotes);
+        string reference = Counted(docx, new DocxLimits()).Markdown;
+
+        foreach (int flushBytes in new[] { 1, 7, 64, 1000 })
+        {
+            using var stream = new MemoryStream(docx);
+            using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream, new DocxLimits { OutputFlushBytes = flushBytes }), new DocxMarkdownOptions());
+            var writer = new ArrayBufferWriter<byte>();
+            while (conversion.Pump(writer) == ConversionStatus.MoreOutput)
+            {
+            }
+
+            Assert.Equal(reference, Encoding.UTF8.GetString(writer.WrittenSpan));
+        }
+    }
+
+    private static string[] Definitions(string markdown) =>
+        [.. markdown.Split('\n').Where(static l => l.StartsWith("[^", StringComparison.Ordinal) && l.Contains("]: ", StringComparison.Ordinal)).Select(static l => l[..(l.IndexOf("]: ", StringComparison.Ordinal) + 3)])];
+
+    private static string[] References(string markdown)
+    {
+        var found = new List<string>();
+        foreach (string line in markdown.Split('\n').Where(static l => !l.StartsWith("[^", StringComparison.Ordinal)))
+        {
+            for (int i = line.IndexOf("[^", StringComparison.Ordinal); i >= 0; i = line.IndexOf("[^", i + 2, StringComparison.Ordinal))
+            {
+                if (i == 0 || line[i - 1] != '\\')
+                {
+                    found.Add(line[i..(line.IndexOf(']', i) + 1)]);
+                }
+            }
+        }
+
+        return [.. found];
+    }
+}

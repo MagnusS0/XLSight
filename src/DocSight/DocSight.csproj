@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- XML docs — required for NuGet consumers and enables IDE0005 on build -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- AOT and trimming compatibility — enforced from day one -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>DocSight</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Magnus</Authors>
+    <Description>Streaming Word (.docx) to Markdown converter for .NET 10. Zero dependencies, AOT-compatible, ZipArchive based.</Description>
+    <PackageTags>word;docx;markdown;openxml;wordprocessingml;dotnet;streaming</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/MagnusS0/XLSight</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/MagnusS0/XLSight</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <!-- Internal source shared with the other Sight packages; see src/Common/README.md -->
+  <ItemGroup>
+    <Compile Include="..\Common\**\*.cs" LinkBase="Common" />
+  </ItemGroup>
+</Project>

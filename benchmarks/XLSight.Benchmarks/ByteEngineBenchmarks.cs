@@ -1,5 +1,6 @@
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Jobs;
+using Sight.Common.Packaging;
 using XLSight;
 using XLSight.Internal.Metadata;
 using XLSight.Internal.Packaging;
@@ -182,7 +183,7 @@ public class ByteEngineBenchmarks
     private (SharedStringTable sst, StyleTable styles, byte[] wsBytes, bool isDate1904)
         LoadFixture(string path, string sheetName)
     {
-        using var package = XlsxPackage.Open(File.OpenRead(path), ownsStream: true);
+        using var package = OpcPackage.Open(File.OpenRead(path), ownsStream: true);
 
         using var workbookStream = package.GetEntry("xl/workbook.xml")!.OpenBuffered();
         using var relationshipsStream = package.GetEntry("xl/_rels/workbook.xml.rels")!.OpenBuffered();

@@ -1,0 +1,62 @@
+using System.Runtime.InteropServices;
+
+namespace DocSight.Internal.Markdown;
+
+/// <summary>
+/// A pooled log of flush units that the block writer holds back instead of sending them to the output gate. The table writer
+/// uses it to keep the first cell of a table that may turn out to be a layout container (MD-TBL-08). It replays the units to the
+/// gate when the table is unwrapped, and drops them when the table is a data table.
+/// </summary>
+internal sealed class UnitLog : IDisposable
+{
+    private byte[] _bytes = [];
+    private Entry[] _entries = [];
+
+    /// <summary>The state of one logged unit.</summary>
+    /// <param name="Offset">The offset of the unit in the byte store.</param>
+    /// <param name="Length">The length of the unit in bytes.</param>
+    /// <param name="EndsLine">Whether the unit ends with a line end.</param>
+    /// <param name="StartsBlock">Whether a block starts in the unit.</param>
+    /// <param name="Closing">The sequence that closes the construct that the unit leaves open, or <see langword="null"/> (<see cref="OutputGate.SetClosing"/>).</param>
+    [StructLayout(LayoutKind.Auto)]
+    public readonly record struct Entry(int Offset, int Length, bool EndsLine, bool StartsBlock, byte[]? Closing);
+
+    public int Length { get; private set; }
+
+    public int Count { get; private set; }
+
+    public Entry this[int index] => _entries[index];
+
+    public ReadOnlySpan<byte> BytesOf(int index) => _bytes.AsSpan(_entries[index].Offset, _entries[index].Length);
+
+    public void Add(ReadOnlySpan<byte> unit, bool endsLine, bool startsBlock, byte[]? closing = null)
+    {
+        if (Length + unit.Length > _bytes.Length)
+        {
+            PooledArray.Grow(ref _bytes, Math.Max(Math.Max(_bytes.Length * 2, 4096), Length + unit.Length), Length);
+        }
+
+        if (Count == _entries.Length)
+        {
+            PooledArray.Grow(ref _entries, Math.Max(_entries.Length * 2, 16), Count);
+        }
+
+        unit.CopyTo(_bytes.AsSpan(Length));
+        _entries[Count++] = new Entry(Length, unit.Length, endsLine, startsBlock, closing);
+        Length += unit.Length;
+    }
+
+    public void Clear()
+    {
+        Length = 0;
+        Count = 0;
+    }
+
+    public void Dispose()
+    {
+        PooledArray.Release(ref _bytes);
+        PooledArray.Release(ref _entries);
+        Length = 0;
+        Count = 0;
+    }
+}

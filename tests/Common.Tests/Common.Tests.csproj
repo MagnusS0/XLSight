@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <!-- Compiles the shared source directly, so these tests reference no product assembly. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Common\**\*.cs" LinkBase="Common" />
+  </ItemGroup>
+</Project>

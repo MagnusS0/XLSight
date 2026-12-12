@@ -112,7 +112,9 @@ public sealed class ExcelWorkbookTests
         using var ms = CreateWorkbook();
         using var nonSeekable = new NonSeekableStream(ms);
 
-        Assert.Throws<InvalidOperationException>(() => XLSight.ExcelWorkbook.Open(nonSeekable));
+        var exception = Assert.Throws<InvalidOperationException>(() => XLSight.ExcelWorkbook.Open(nonSeekable));
+
+        Assert.Contains("OpenAsync", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
