@@ -70,6 +70,49 @@ public sealed class EquationRevisionAndHiddenTests
 
     private static string HiddenFraction => "<m:f><m:num>" + Hidden("x") + "</m:num><m:den>" + Hidden("y") + "</m:den></m:f>";
 
+    public static TheoryData<string> DeletedWrappers => new() { "w:del", "m:del", "m:moveFrom", "w:moveFrom" };
+
+    private static string Fraction(string num, string den) => "<m:f><m:num>" + num + "</m:num><m:den>" + den + "</m:den></m:f>";
+
+    [Theory]
+    [MemberData(nameof(DeletedWrappers))]
+    public void MD_MTH_02_EquationWithOnlyDeletedRunsWritesNothing(string wrapper)
+    {
+        string deleted(string text) => $"<{wrapper}>" + MR(text) + $"</{wrapper}>";
+        string equation = Eq(Fraction(deleted("x"), deleted("y")));
+
+        Assert.Equal("before after\n", Inline(equation));
+        Assert.Equal("before after\n", Display(equation));
+    }
+
+    [Theory]
+    [MemberData(nameof(DeletedWrappers))]
+    public void MD_MTH_02_EquationWithDeletedAndHiddenRunsWritesNothing(string wrapper)
+    {
+        string equation = Eq(Fraction($"<{wrapper}>" + MR("x") + $"</{wrapper}>", Hidden("y")));
+
+        Assert.Equal("before after\n", Inline(equation));
+        Assert.Equal("before after\n", Display(equation));
+    }
+
+    [Theory]
+    [MemberData(nameof(DeletedWrappers))]
+    public void MD_MTH_03_VisibleEmptyRunKeepsTheStructureNextToDeletedRuns(string wrapper)
+    {
+        string equation = Eq(Fraction(MR(""), $"<{wrapper}>" + MR("y") + $"</{wrapper}>"));
+
+        Assert.Equal("before $\\frac{}{}$after\n", Inline(equation));
+    }
+
+    [Theory]
+    [MemberData(nameof(DeletedWrappers))]
+    public void MD_MTH_06_EquationWithOnlyDeletedRunsBeforeTheDepthLimitWritesNoLatex(string wrapper)
+    {
+        string equation = Eq(Fraction($"<{wrapper}>" + MR("x") + $"</{wrapper}>", $"<{wrapper}>" + MR("y") + $"</{wrapper}>") + Deep(Hidden("z")));
+
+        Assert.Equal("before after\n", Inline(equation));
+    }
+
     [Fact]
     public void MD_MTH_02_InlineEquationWithOnlyHiddenRunsDoesNotSplitTheParagraph()
     {

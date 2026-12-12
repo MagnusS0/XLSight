@@ -46,7 +46,8 @@ internal sealed class OmmlLatexWriter : IDisposable
     private bool _afterMacro;
     private bool _overflowed;
 
-    // The runs that ended. A structure whose runs are all hidden still composes LaTeX such as \frac{}{}, so the equation writes nothing then.
+    // The runs that ended, and the hidden ones include each deleted revision subtree. A structure whose runs are all hidden still composes LaTeX such
+    // as \frac{}{}, so the equation writes nothing then.
     private int _visibleRuns;
     private int _hiddenRuns;
 
@@ -103,6 +104,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         ref Frame parent = ref _frames[_depth];
         var child = new Frame { Kind = OmmlKind.Skipped, Mode = parent.Mode };
         ClassifyChild(ref parent, ref child, ns, localName, value);
+        if (child.Kind == OmmlKind.Skipped && IsDeletedRevision(localName)) { _hiddenRuns++; }
 
         if (_overflowed)
         {
@@ -426,6 +428,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         if (_fallbackRunAt == 0 && IsDeletedRevision(localName))
         {
             _fallbackSkipAt = depth;
+            _hiddenRuns++;
             return;
         }
 
