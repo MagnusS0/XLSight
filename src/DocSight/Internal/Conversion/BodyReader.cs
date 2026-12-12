@@ -865,14 +865,20 @@ internal sealed partial class BodyReader : IDisposable
 
     private void EnsureParagraph()
     {
-        if (_para.Resolved)
+        if (!_para.Resolved)
+        {
+            _para.Resolved = true;
+            _para.Base = _styles.ParagraphBase(_para.Style);
+            _para.HeadingLevel = _styles.HeadingLevel(_para.Style, _para.DirectOutlineLevel);
+            _para.NumberingPending = true;
+        }
+
+        if (!_para.NumberingPending || _deferNumbering)
         {
             return;
         }
 
-        _para.Resolved = true;
-        _para.Base = _styles.ParagraphBase(_para.Style);
-        _para.HeadingLevel = _styles.HeadingLevel(_para.Style, _para.DirectOutlineLevel);
+        _para.NumberingPending = false;
         ResolveNumbering();
         if (_para.PendingCheckbox >= 0)
         {
@@ -884,12 +890,13 @@ internal sealed partial class BodyReader : IDisposable
 
     private void EnsureRun()
     {
+        // A story check can have resolved the run and left the numbering of the paragraph pending.
+        EnsureParagraph();
         if (_run.Resolved)
         {
             return;
         }
 
-        EnsureParagraph();
         _run.Resolved = true;
         _run.Value = _styles.ResolveRun(_para.Base, _run.CharacterStyle, in _run.Direct);
     }

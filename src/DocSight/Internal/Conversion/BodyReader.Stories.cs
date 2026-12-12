@@ -56,9 +56,24 @@ internal sealed partial class BodyReader
         _stashes = null;
     }
 
+    // True while a visibility check resolves the style of the paragraph and the run but must not resolve the numbering, because that would step
+    // the list counters. Counters step in output order: a story that comes before the text of its anchor paragraph numbers first.
+    private bool _deferNumbering;
+
     // Tests whether the story of a drawing, a drawing part or a note reference is shown, from the state of the anchor paragraph and run.
-    // Evaluating it resolves the anchor paragraph, so the anchor steps its list counter before the paragraphs of the story do.
-    private bool AnchorShown() => !IsSuppressed(Suppression.Anchor);
+    // The check leaves the numbering of the anchor paragraph unresolved. EnsureParagraph resolves it when the paragraph writes content, or at its end.
+    private bool AnchorShown()
+    {
+        _deferNumbering = true;
+        try
+        {
+            return !IsSuppressed(Suppression.Anchor);
+        }
+        finally
+        {
+            _deferNumbering = false;
+        }
+    }
 
     // Starts a story at the current element, which becomes a container of blocks.
     private Mode EnterStory()

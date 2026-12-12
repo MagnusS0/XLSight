@@ -1392,7 +1392,8 @@ These rules decide the output:
      inside the box is a nested table in the cell.
    - A list in a box is a list of its own. It does not continue a list around the box, and a list
      after the box does not continue it ([MD-LST-08](#md-lst-08)).
-   - The list counters are shared ([MD-LST-02](#md-lst-02)).
+   - The list counters are shared ([MD-LST-02](#md-lst-02)). They advance in output order, so the content of a box
+     that DocSight writes before its anchor paragraph numbers first.
    - The list of the box and the list around it are adjacent lists with no block between them. So
      [MD-LST-09](#md-lst-09) gives them different markers on the two sides of the box.
 5. **A link ends where the paragraph is split.** The text after the box is plain text, not link text

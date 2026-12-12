@@ -1,5 +1,6 @@
 using DocSight.Internal.Equations;
 using DocSight.Internal.Markdown;
+using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
 using Sight.Common.Xml;
 
@@ -55,7 +56,11 @@ internal sealed partial class BodyReader
             _run.Begin();
         }
 
-        if (!IsShown(default, blockLevel))
+        // A display equation in a paragraph is a story: the check must not step the counters of the paragraph, as for a text box.
+        _deferNumbering = display && !blockLevel;
+        bool shown = IsShown(default, blockLevel);
+        _deferNumbering = false;
+        if (!shown)
         {
             return Mode.Skip;
         }
@@ -120,6 +125,12 @@ internal sealed partial class BodyReader
     // A display equation in a code paragraph is its LaTeX as text. A probe reads the equation as content and writes nothing.
     private void FinishEquation(ReadOnlySpan<byte> latex)
     {
+        if (_mathDisplay && !_mathBlockLevel && _styles.BlockClass(_para.Style) == StyleClass.Code)
+        {
+            // A numbered paragraph is a list item, not a code paragraph, so the style alone cannot decide until the numbering is resolved.
+            EnsureParagraph();
+        }
+
         if (_mathDisplay && !_probe && (_mathBlockLevel || BlockStyleOf(in _para) != BlockStyle.Code))
         {
             WriteDisplayMath(latex);

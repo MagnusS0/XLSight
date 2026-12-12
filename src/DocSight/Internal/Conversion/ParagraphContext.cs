@@ -34,6 +34,9 @@ internal struct ParagraphContext
     /// <summary>The numbering is resolved. It steps the list counters, so it happens once for each paragraph.</summary>
     public bool NumberingResolved;
 
+    /// <summary>The style is resolved but the numbering is not, because only a visibility check of a story has looked at the paragraph so far.</summary>
+    public bool NumberingPending;
+
     /// <summary>A placeholder start marker is in the paragraph buffer and its end marker is not (MD-SPC-02).</summary>
     public bool PlaceholderOpen;
 
