@@ -112,7 +112,7 @@ internal sealed partial class BodyReader : IDisposable
         _maxLinkTargets = limits.MaxLinkTargets;
         _para.Reset();
         _run.Reset();
-        _tables =new TableWriter(writer, limits);
+        _tables = new TableWriter(writer, limits);
         _destination = System.Buffers.ArrayPool<byte>.Shared.Rent(InlineBuffer.MaxDestinationBytes);
     }
 

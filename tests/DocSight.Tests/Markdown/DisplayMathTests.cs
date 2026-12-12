@@ -61,7 +61,7 @@ public sealed class DisplayMathTests
         { PWith(QuoteTests.UseQuote, R("q "), X), "> q\n\n" + Block("x") },
         // An equation in a code paragraph is its LaTeX as text.
         { PWith("<w:pStyle w:val=\"Code\"/>", R("a "), Sub), "```\na x_{1}\n```\n" },
-        // Where text is not shown: a display equation writes nothing and splits nothing where text is not shown.
+        // Where text is not shown, a display equation writes nothing and splits nothing.
         { P(R("a"), FldBegin, FldInstr("PAGE"), X, FldSeparate, R("7"), FldEnd, R("b")), "a7b\n" },
         { P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", X + R("☒"))), "[x]\n" },
         { P(R("a"), HiddenBox(X)), "a\n" },

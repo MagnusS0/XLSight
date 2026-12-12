@@ -304,7 +304,8 @@ internal sealed class StyleTable
 
         result.HeadingLevel = (byte)fold.Level;
         result.HeadingFromName = fold.FromName;
-        result.Class = fold.Level > 0 ? (fold.IsTitle ? StyleClass.Title : StyleClass.Heading) : fold.Block;    }
+        result.Class = fold.Level > 0 ? (fold.IsTitle ? StyleClass.Title : StyleClass.Heading) : fold.Block;
+    }
 
     // The values that one walk up a basedOn chain collects. For each property the first style that
     // specifies it wins, except toggles, which combine by XOR. anydoc does the same walks (heading_level,
