@@ -800,20 +800,42 @@ internal sealed class InlineBuffer : IDisposable
         return best;
     }
 
-    /// <summary>Tests whether the paragraph has content that is not white space: text, a check box or a note reference.</summary>
+    /// <summary>
+    /// Tests whether a link with these properties writes its destination as its text when the link text is empty (MD-LNK-03). The renderer
+    /// and <see cref="HasVisibleContent"/> both apply this rule, so a paragraph that writes a destination is never judged empty.
+    /// </summary>
+    /// <param name="flags">The flags of the link start.</param>
+    public static bool WritesDestinationWhenEmpty(InlineFlags flags) =>
+        (flags & (InlineFlags.InternalLink | InlineFlags.FromField | InlineFlags.TextSuppressed)) == InlineFlags.None;
+
+    /// <summary>
+    /// Tests whether the renderer writes something for the items that is not white space or an anchor: text, a check box, a note reference,
+    /// an image, an equation, or the destination of an empty link (MD-LNK-03).
+    /// </summary>
     public bool HasVisibleContent()
     {
+        int linkStart = -1;
         for (int i = 0; i < _itemCount; i++)
         {
             InlineItem item = _items[i];
-            if (item.Kind is InlineKind.Checkbox or InlineKind.NoteRef or InlineKind.Image or InlineKind.Math)
+            switch (item.Kind)
             {
-                return true;
-            }
+                case InlineKind.Checkbox or InlineKind.NoteRef or InlineKind.Image or InlineKind.Math:
+                    return true;
+                case InlineKind.Text when !IsAllWhiteSpace(_text.AsSpan(item.Start, item.Length)):
+                    return true;
+                case InlineKind.LinkStart:
+                    linkStart = i;
+                    break;
+                case InlineKind.LinkEnd when linkStart >= 0:
+                    // Nothing between the start and the end was content, so the link is empty.
+                    if (WritesDestinationWhenEmpty(_items[linkStart].Flags))
+                    {
+                        return true;
+                    }
 
-            if (item.Kind == InlineKind.Text && !IsAllWhiteSpace(_text.AsSpan(item.Start, item.Length)))
-            {
-                return true;
+                    linkStart = -1;
+                    break;
             }
         }
 

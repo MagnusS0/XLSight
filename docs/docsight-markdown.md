@@ -64,6 +64,9 @@ order mark.
 no output. The exception is a numbered paragraph with no text: it is a list item, and it keeps its marker
 ([MD-LST-10](#md-lst-10)).
 
+Visible content is anything that DocSight writes other than white space and anchors: text, a check box, a note
+reference, an image, an equation, or the destination that an empty link writes as its text ([MD-LNK-03](#md-lnk-03)).
+
 <a id="md-doc-05"></a>**MD-DOC-05 Excluded parts and hidden text.** DocSight does not write headers, footers, comments, or
 document properties.
 
@@ -753,8 +756,9 @@ DocSight writes the anchor itself like this:
 - The anchor sits in the inline flow at the bookmark position. In a heading it is part of the heading text
   ([MD-BLK-06](#md-blk-06)). Inside link text, DocSight writes it directly before the link.
 - A `bookmarkStart` outside a paragraph (child of the body, a row, or a cell), and an anchor in a paragraph with no
-  other visible content, move to the start of the next paragraph in the same container. If there is none,
-  DocSight drops the anchor.
+  other visible content ([MD-DOC-04](#md-doc-04)), move to the start of the next paragraph in the same container. If
+  there is none, DocSight drops the anchor. An empty link that writes its destination is visible content, so the
+  anchor stays with it ([MD-LNK-03](#md-lnk-03)).
 - DocSight drops an anchor inside a code block or inside text that is not rendered (hidden or deleted text). A
   bookmark in such text is neither linked nor passed.
 - An anchor is not text. It never splits a styled span or a run merge ([MD-INL-03](#md-inl-03)).

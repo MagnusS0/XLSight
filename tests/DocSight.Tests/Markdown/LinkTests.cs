@@ -1,6 +1,8 @@
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
+using static DocSight.Tests.TestSupport.StoryHarness;
+using static DocSight.Tests.TestSupport.Tbl;
 
 namespace DocSight.Tests.Markdown;
 
@@ -99,6 +101,29 @@ public sealed class LinkTests
     public void MD_LNK_03_LinkWhoseTextIsAllHiddenOrDeletedWritesNothing(string body)
     {
         Assert.Equal("a\n\nb\n", ConvertWithLinks(body, "https://secret.example/leak"));
+    }
+
+    public static TheoryData<string, string> EmptyLinkContentCases => new()
+    {
+        // A paragraph whose only content is an empty link.
+        { P(Link("rId1", R("  "))), "[https://e.com](https://e.com)\n" },
+        // An empty link before a text box is the text of the anchor paragraph.
+        { P(Link("rId1", R(" ")), Box(PT("box"))), "[https://e.com](https://e.com)\n\nbox\n" },
+        // An empty link after a text box is the rest of the anchor paragraph.
+        { P(Box(PT("box")), Link("rId1", R(" "))), "box\n\n[https://e.com](https://e.com)\n" },
+        // An anchor stays in a paragraph whose only content is an empty link.
+        { RefTo("bm") + P(BookmarkStart("bm"), Link("rId1", R(" "))) + PT("next"), RefToLine("bm") + "<a id=\"bm\"></a>[https://e.com](https://e.com)\n\nnext\n" },
+        // A link with hidden text writes nothing, so its anchor moves to the next paragraph.
+        { RefTo("bm") + P(BookmarkStart("bm"), Link("rId1", R("x", "<w:vanish/>"))) + PT("next"), RefToLine("bm") + "<a id=\"bm\"></a>next\n" },
+        // A table cell whose only content is an empty link.
+        { Table(Tr(Tc(P(Link("rId1", R(" ")))), Cell("x")), Row("a", "b")), "| [https://e.com](https://e.com) | x |\n| --- | --- |\n| a | b |\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(EmptyLinkContentCases))]
+    public void MD_LNK_03_EmptyLinkThatWritesItsDestinationIsContentOfItsParagraph(string body, string expected)
+    {
+        Assert.Equal(expected, ConvertWithLinks(body, "https://e.com"));
     }
 
     [Fact]
