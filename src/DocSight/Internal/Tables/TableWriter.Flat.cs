@@ -13,6 +13,9 @@ internal sealed partial class TableWriter
 {
     private static readonly SearchValues<byte> EntityNameBytes = SearchValues.Create("#0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"u8);
 
+    // The farthest that a cut of an oversized line moves back to keep a construct whole.
+    private const int MaxCutBackOff = 256;
+
     private static ReadOnlySpan<byte> LineBreak => "<br>"u8;
 
     private static ReadOnlySpan<byte> SlotSeparator => " / "u8;
@@ -233,23 +236,25 @@ internal sealed partial class TableWriter
             take--;
         }
 
-        // Moving back before one construct can land inside another, so the search repeats until the cut stays.
+        // Moving back before one construct can land inside another, so the search repeats until the cut stays. The search reads only the
+        // last bytes before the cut, so a long line costs linear time and a cut never moves far back.
+        int floor = Math.Max(take - MaxCutBackOff, 0);
         int preferred = take;
         int previous;
         do
         {
             previous = preferred;
-            preferred = BeforeOpenConstruct(bytes, preferred);
+            preferred = BeforeOpenConstruct(bytes, preferred, floor);
         }
         while (preferred > 0 && preferred != previous);
 
         return preferred > 0 ? preferred : take;
     }
 
-    // Moves a cut back before the construct that it would split, if there is one.
-    private static int BeforeOpenConstruct(ReadOnlySpan<byte> bytes, int cut)
+    // Moves a cut back before the construct that it would split, if that construct starts at or after floor.
+    private static int BeforeOpenConstruct(ReadOnlySpan<byte> bytes, int cut, int floor)
     {
-        while (cut > 0 && bytes[cut - 1] == (byte)'\\')
+        while (cut > floor && bytes[cut - 1] == (byte)'\\')
         {
             cut--;
         }
@@ -257,40 +262,67 @@ internal sealed partial class TableWriter
         byte next = bytes[cut];
         if (next is (byte)'*' or (byte)'_' or (byte)'~')
         {
-            while (cut > 0 && bytes[cut - 1] == next)
+            while (cut > floor && bytes[cut - 1] == next)
             {
                 cut--;
             }
         }
 
-        int tag = bytes[..cut].LastIndexOf((byte)'<');
-        if (tag >= 0 && cut - tag <= 256 && (!bytes[tag..cut].Contains((byte)'>') || bytes[cut..].StartsWith("</"u8)))
+        // A '<' starts a tag only before a letter, '/', '!' or '?'. The escaper leaves any other '<' as text.
+        int tag = LastTagStart(bytes, floor, cut);
+        if (tag >= 0)
         {
-            // An open tag, or an element such as an anchor whose end tag follows.
-            cut = tag;
+            if (!bytes[tag..cut].Contains((byte)'>') || bytes[cut..].StartsWith("</"u8))
+            {
+                // An open tag, or an element such as an anchor whose end tag follows.
+                cut = tag;
+            }
         }
 
-        int entity = bytes[..cut].LastIndexOf((byte)'&');
-        if (entity >= 0 && cut - entity <= 32 && !bytes[(entity + 1)..cut].ContainsAnyExcept(EntityNameBytes))
+        int entityFloor = Math.Max(floor, cut - 32);
+        int entity = bytes[entityFloor..cut].LastIndexOf((byte)'&');
+        if (entity >= 0 && !bytes[(entityFloor + entity + 1)..cut].ContainsAnyExcept(EntityNameBytes))
         {
-            cut = entity;
+            cut = entityFloor + entity;
         }
 
         // The destination of a link starts at "](". A cut between "]" and "(" splits it too.
-        int destination = bytes[..Math.Min(cut + 1, bytes.Length)].LastIndexOf("]("u8);
-        if (destination > 0 && bytes[destination - 1] != (byte)'\\' && !bytes[destination..cut].Contains((byte)')'))
+        int destination = bytes[floor..Math.Min(cut + 1, bytes.Length)].LastIndexOf("]("u8);
+        if (destination >= 0)
         {
-            int open = destination;
-            do
+            destination += floor;
+            if (destination > 0 && bytes[destination - 1] != (byte)'\\' && !bytes[destination..cut].Contains((byte)')'))
             {
-                open = bytes[..open].LastIndexOf((byte)'[');
-            }
-            while (open > 0 && bytes[open - 1] == (byte)'\\');
+                int open = destination;
+                do
+                {
+                    int found = bytes[floor..open].LastIndexOf((byte)'[');
+                    open = found < 0 ? -1 : floor + found;
+                }
+                while (open > 0 && bytes[open - 1] == (byte)'\\');
 
-            cut = open > 0 && bytes[open - 1] == (byte)'!' ? open - 1 : Math.Max(open, 0);
+                if (open >= 0)
+                {
+                    cut = open > floor && bytes[open - 1] == (byte)'!' ? open - 1 : open;
+                }
+            }
         }
 
         return cut;
+    }
+
+    // The last '<' before end, at or after floor, that starts a tag. The character after the last '<' can be at end.
+    private static int LastTagStart(ReadOnlySpan<byte> bytes, int floor, int end)
+    {
+        for (int i = end - 1; i >= floor; i--)
+        {
+            if (bytes[i] == (byte)'<' && (char.IsAsciiLetter((char)bytes[i + 1]) || bytes[i + 1] is (byte)'/' or (byte)'!' or (byte)'?'))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     // The table buffer is full of text of a nested table, and nothing else can go out. DocSight writes the line that is open as a block now,

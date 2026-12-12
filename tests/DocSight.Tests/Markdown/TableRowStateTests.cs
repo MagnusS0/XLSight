@@ -122,6 +122,20 @@ public sealed class TableRowStateTests
         Assert.Empty(broken);
     }
 
+    // A '<' that no letter, '/', '!' or '?' follows opens no tag, so a cut does not move back to it. A cut moves back at most a short way.
+    [Fact]
+    public void MD_LIM_03_NestedTextWithLessThanSignsIsCutNearTheBufferEdge()
+    {
+        string text = "start " + string.Concat(Enumerable.Repeat("a < b ", 200));
+        string body = Table(Tr(Cell("A"), Tc(Table(Tr(Tc(PT(text)))) + "<w:p/>")));
+
+        string markdown = ConvertStrict(Docx(body), new DocxLimits { TableBufferBytes = 512 });
+
+        string[] pieces = markdown.Split("<br>");
+        Assert.True(pieces.Length > 1);
+        Assert.All(pieces[..^1], piece => Assert.True(piece.Length > 200, piece));
+    }
+
     // ---- A nested row written as a paragraph of a layout container (MD-TBL-08, MD-ESC-04) ----
 
     [Theory]
@@ -155,6 +169,17 @@ public sealed class TableRowStateTests
         string markdown = Convert(Wrap(Table(Tr(Tc(P(R("bold", "<w:b/>"))), Tc(PT("text"))))));
 
         Assert.Equal("**bold** / text\n", markdown);
+    }
+
+    [Fact]
+    public void MD_TBL_08_NestedRowInALayoutContainerThatStartsWithAPlaceholderPutsTheMarkerOnItsOwnLine()
+    {
+        string placeholder = Sdt("<w:showingPlcHdr/>", R("1. Click ") + R("here", "<w:i/>"));
+        string markdown = Convert(Wrap(Table(Tr(Tc(P(placeholder)), Tc(PT("value"))))));
+
+        // A line that starts with a comment is an HTML block in CommonMark, so the row gets the form of a body paragraph (MD-SPC-02).
+        string expected = Convert(P(placeholder + R(" / value")));
+        Assert.Equal(expected, markdown);
     }
 
     // ---- The 1000-column cap in a nested row (MD-TBL-03) ----

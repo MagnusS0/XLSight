@@ -11,7 +11,8 @@ namespace DocSight.Internal.Tables;
 /// The cursor has two parts. The grid part follows the grid columns and the merges. Call <see cref="BeginRow"/>, then
 /// <see cref="StartRow"/> when the row properties are known, then <see cref="EnterCell"/> once for each cell, and <see cref="EndRow"/>.
 /// <see cref="EnterCell"/> decides whether a cell continues a horizontal merge or is covered by a vertical merge. A vertical merge covers a
-/// cell only below a column that holds a cell in the row before, so the grid part keeps those columns from one row to the next.
+/// cell only below a column that holds a cell in the row before, so the grid part keeps those columns from one row to the next. A tracked
+/// deleted row calls neither <see cref="StartRow"/> nor <see cref="EndRow"/>, so the row before it stays the row before for the next row.
 /// </para>
 /// <para>
 /// The slot part follows what the caller writes: one slot for each grid column, up to a slot limit. Call <see cref="StartSlots"/> (or
@@ -22,7 +23,8 @@ namespace DocSight.Internal.Tables;
 /// </para>
 /// <para>
 /// The slot part can start again in the middle of a row with <see cref="StartSlots"/>, when the caller writes the cells that it buffered so
-/// far. The grid part does not change then. The cursor caps column numbers at a large value, so a hostile span cannot overflow them.
+/// far. The grid part does not change then. A caller that writes buffered rows, such as <see cref="TableFormatter"/>, uses only the slot
+/// part: <see cref="StartRow"/> and the slot calls. The cursor caps column numbers at a large value, so a hostile span cannot overflow them.
 /// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Auto)]
@@ -60,6 +62,7 @@ internal struct RowCursor
     /// <summary>Starts a row. Until <see cref="StartRow"/>, cells start at column 0. A deleted row stays there.</summary>
     public void BeginRow()
     {
+        _leadingFill = 0;
         _column = 0;
         _hasPrevCell = false;
         _prevCovered = false;

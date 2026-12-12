@@ -403,6 +403,16 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     // removes the bytes it wrote from the line. A '*' that is followed by text is emphasis that the renderer wrote, so it stays.
     private static void WriteLineStartEscapes(UnitBuffer unit, ref ReadOnlySpan<byte> line)
     {
+        // A line that starts with a comment is an HTML block, so a placeholder start marker goes on a line of its own, as in the body, and the
+        // text after it starts the next line (MD-SPC-02).
+        ReadOnlySpan<byte> marker = "<!-- placeholder -->"u8;
+        while (line.StartsWith(marker))
+        {
+            unit.Write(marker);
+            unit.WriteByte((byte)'\n');
+            line = line[marker.Length..];
+        }
+
         if (line.IsEmpty)
         {
             return;
