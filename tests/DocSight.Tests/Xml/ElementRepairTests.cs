@@ -10,7 +10,7 @@ public sealed class ElementRepairTests
     [Fact]
     public void WellFormedDocument_ReportsEveryElementAndTextWithoutRepairs()
     {
-        string dump = Dump(Doc("<w:p><w:r><w:t>Hello</w:t></w:r></w:p>"), chunkSize: null, out OoxmlReader reader);
+        string dump = Dump(Doc("<w:p><w:r><w:t>Hello</w:t></w:r></w:p>"));
 
         Assert.Equal(
             Lines(
@@ -52,7 +52,7 @@ public sealed class ElementRepairTests
     [Fact]
     public void EndTagOfAnOuterElement_ClosesTheOpenElementsAboveIt()
     {
-        string dump = Dump(Doc("<w:p><w:r><w:t>x</w:p>"), chunkSize: null, out OoxmlReader reader);
+        string dump = Dump(Doc("<w:p><w:r><w:t>x</w:p>"));
 
         Assert.Equal(
             Lines(
@@ -74,7 +74,7 @@ public sealed class ElementRepairTests
     [InlineData("<w:p></w:P></w:p>")]
     public void EndTagThatMatchesNoOpenElement_IsIgnored(string body)
     {
-        string dump = Dump(Doc(body), chunkSize: null, out OoxmlReader reader);
+        string dump = Dump(Doc(body));
 
         Assert.Equal(Lines("<W:document>", "  <W:p>", "  </W:p>", "</W:document>"), dump);
     }
@@ -82,7 +82,7 @@ public sealed class ElementRepairTests
     [Fact]
     public void EndTagAfterTheRootHasClosed_IsIgnored()
     {
-        string dump = Dump(Doc(string.Empty) + "</w:document>", chunkSize: null, out OoxmlReader reader);
+        string dump = Dump(Doc(string.Empty) + "</w:document>");
 
         Assert.Equal(Lines("<W:document>", "</W:document>"), dump);
     }
@@ -111,9 +111,7 @@ public sealed class ElementRepairTests
     public void ParagraphStartedInsideAnOpenParagraph_ClosesTheOpenParagraphFirst()
     {
         string dump = Dump(
-            Doc("<w:p><w:r><w:t>a<w:p><w:r><w:t>b</w:t></w:r></w:p>"),
-            chunkSize: null,
-            out OoxmlReader reader);
+            Doc("<w:p><w:r><w:t>a<w:p><w:r><w:t>b</w:t></w:r></w:p>"));
 
         Assert.Equal(
             Lines(
@@ -140,21 +138,16 @@ public sealed class ElementRepairTests
     public void ParagraphInsideTextBoxContent_IsNotAnAutoCloseOfTheEnclosingParagraph()
     {
         string dump = Dump(
-            Doc("<w:p><w:r><w:txbxContent><w:p><w:r><w:t>in</w:t></w:r></w:p></w:txbxContent></w:r></w:p>"),
-            chunkSize: null,
-            out OoxmlReader reader);
+            Doc("<w:p><w:r><w:txbxContent><w:p><w:r><w:t>in</w:t></w:r></w:p></w:txbxContent></w:r></w:p>"));
 
         Assert.DoesNotContain('!', dump);
-        Assert.DoesNotContain("!", dump, StringComparison.Ordinal);
     }
 
     [Fact]
     public void ParagraphInsideAnInlineContentControlOfAnOpenParagraph_ClosesTheParagraph()
     {
         string dump = Dump(
-            Doc("<w:p><w:sdt><w:sdtContent><w:p/></w:sdtContent></w:sdt></w:p>"),
-            chunkSize: null,
-            out OoxmlReader reader);
+            Doc("<w:p><w:sdt><w:sdtContent><w:p/></w:sdtContent></w:sdt></w:p>"));
 
         Assert.Contains("</W:p>!", dump, StringComparison.Ordinal);
     }
@@ -163,9 +156,7 @@ public sealed class ElementRepairTests
     public void RowStartedInsideAnOpenRow_ClosesTheOpenCellAndRowFirst()
     {
         string dump = Dump(
-            Doc("<w:tbl><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p><w:tr><w:tc/></w:tr></w:tbl>"),
-            chunkSize: null,
-            out OoxmlReader reader);
+            Doc("<w:tbl><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p><w:tr><w:tc/></w:tr></w:tbl>"));
 
         Assert.Equal(
             Lines(
@@ -195,9 +186,7 @@ public sealed class ElementRepairTests
     public void CellStartedInsideAnOpenCell_ClosesTheOpenCellFirst()
     {
         string dump = Dump(
-            Doc("<w:tbl><w:tr><w:tc><w:p/><w:tc><w:p/></w:tc></w:tr></w:tbl>"),
-            chunkSize: null,
-            out OoxmlReader reader);
+            Doc("<w:tbl><w:tr><w:tc><w:p/><w:tc><w:p/></w:tc></w:tr></w:tbl>"));
 
         Assert.Equal(
             Lines(
@@ -222,24 +211,18 @@ public sealed class ElementRepairTests
     public void NestedTableInsideACell_IsNotAnAutoCloseOfTheOuterRowOrCell()
     {
         string dump = Dump(
-            Doc("<w:tbl><w:tr><w:tc><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/></w:tc><w:tc/></w:tr></w:tbl>"),
-            chunkSize: null,
-            out OoxmlReader reader);
+            Doc("<w:tbl><w:tr><w:tc><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/></w:tc><w:tc/></w:tr></w:tbl>"));
 
         Assert.DoesNotContain('!', dump);
-        Assert.DoesNotContain("!", dump, StringComparison.Ordinal);
     }
 
     [Fact]
     public void RowLevelContentControl_KeepsItsRowsWithoutAutoClose()
     {
         string dump = Dump(
-            Doc("<w:tbl><w:sdt><w:sdtContent><w:tr><w:tc/></w:tr><w:tr><w:tc/></w:tr></w:sdtContent></w:sdt></w:tbl>"),
-            chunkSize: null,
-            out OoxmlReader reader);
+            Doc("<w:tbl><w:sdt><w:sdtContent><w:tr><w:tc/></w:tr><w:tr><w:tc/></w:tr></w:sdtContent></w:sdt></w:tbl>"));
 
         Assert.DoesNotContain('!', dump);
-        Assert.DoesNotContain("!", dump, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -249,7 +232,7 @@ public sealed class ElementRepairTests
         const string Xml =
             $"""<?xml version="1.0"?><w:document xmlns:w="{W}"><w:body><w:p><w:r><w:t>Mismatched tags</w:t></w:r></w:q></w:body></w:document>""";
 
-        string dump = Dump(Xml, chunkSize: null, out OoxmlReader reader);
+        string dump = Dump(Xml);
 
         Assert.Equal(
             Lines(
@@ -325,5 +308,27 @@ public sealed class ElementRepairTests
         reader.SkipChildren();
         Assert.True(reader.Read());
         Assert.Equal(OoxmlEventKind.End, reader.Kind);
+    }
+
+    [Fact]
+    public void AutoClosedStartTag_KeepsItsNamespaceDeclarations()
+    {
+        // The inner paragraph auto-closes the outer one, and its own xmlns:x still applies to its children.
+        string dump = Dump(Doc($"""<w:p><w:p xmlns:x="{W}"><x:r><x:t>t</x:t></x:r></w:p>""", """ xmlns:x="urn:other" """));
+
+        Assert.Equal(
+            Lines(
+                "<W:document>",
+                "  <W:p>",
+                "  </W:p>!",
+                "  <W:p>",
+                "    <W:r>",
+                "      <W:t>",
+                "        \"t\"",
+                "      </W:t>",
+                "    </W:r>",
+                "  </W:p>",
+                "</W:document>"),
+            dump);
     }
 }
