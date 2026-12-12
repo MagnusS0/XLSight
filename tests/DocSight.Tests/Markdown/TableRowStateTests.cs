@@ -181,4 +181,20 @@ public sealed class TableRowStateTests
         Assert.Equal("|  |  |\n| --- | --- |\n| City | Nested<br>Name |\n| Oslo | Ann |\n| Rome | Bob |\n", markdown);
     }
 
+    // ---- Merge markers in a one-column table (MD-TBL-08) ----
+
+    [Theory]
+    [InlineData(0, VMergeRestart)]
+    [InlineData(1, VMergeRestart)]
+    [InlineData(0, HMergeRestart)]
+    [InlineData(0, VMergeContinue)]
+    [InlineData(1, VMergeContinue)]
+    [InlineData(1, HMergeRestart)]
+    [InlineData(1, HMergeContinue)]
+    public void MD_TBL_08_OneCellTableWithMergeMarkersIsALayoutContainer(int grid, string merge)
+    {
+        string markdown = Convert(Table(grid, Tr(Cell("X", merge))));
+
+        Assert.Equal("X\n", markdown);
+    }
 }

@@ -1322,7 +1322,9 @@ in a cell.
 <a id="md-tbl-08"></a>**MD-TBL-08 Layout tables.** DocSight writes the content of a layout container as normal blocks,
 not as a pipe table.
 - A layout container is a table with exactly one row, one cell, a grid of at most one column, and no
-  span, merge or fill.
+  span or fill.
+- Merge markers (`vMerge` or `hMerge`, start or continuation) on that cell do not make the table a data
+  table, because they do not change what the reader sees. The cell is one box with nothing to merge with.
 - A table with more than one cell always renders as a data table. So does a table whose grid has two
   or more columns.
 - DocSight knows that a table is a layout container only when the table ends. While the table is a
