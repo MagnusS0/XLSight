@@ -116,7 +116,7 @@ internal static class TableHeader
     private static bool Decide(TableBuffer buffer, int sampleEnd, int width, Label[] labels, int[] tally)
     {
         ReadLabels(buffer, width, labels);
-        if (!LabelsAreValid(labels, width))
+        if (!LabelsAreValid(labels, width) || HasContentWithoutLabel(buffer, labels, width))
         {
             return false;
         }
@@ -202,6 +202,21 @@ internal static class TableHeader
         }
 
         return true;
+    }
+
+    // A first row whose cells hold content, but no label with plain text, names no column: its content is a heading, a list, an equation
+    // or a nested table. Here DocSight departs from anydoc, which promotes such a row. A row without any content stays promotable.
+    private static bool HasContentWithoutLabel(TableBuffer buffer, Label[] labels, int width)
+    {
+        for (int c = 0; c < width; c++)
+        {
+            if (labels[c].Kind != PlainKind.Blank)
+            {
+                return false;
+            }
+        }
+
+        return !TableFormatter.IsBlank(buffer, 0);
     }
 
     // Counts the types of the values below the labels, and notes the columns where a value repeats its label.

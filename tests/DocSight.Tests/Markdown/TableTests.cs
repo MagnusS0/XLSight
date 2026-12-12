@@ -77,6 +77,12 @@ public sealed class TableTests
         { Table(Row("red", "x"), Row("red", "y"), Row("blue", "z")), "|  |  |\n| --- | --- |\n" },
         // An unnamed first column does not prevent promotion.
         { Table(Row("", "Qty"), Row("x", "1"), Row("y", "2")), "|  | Qty |\n| --- | --- |\n| x | 1 |\n" },
+        // A one-column first row whose cell holds a nested table has no label with text, so it is not promoted.
+        { Table(Tr(Tc(PT("Correlates: describe each correlate.") + Table(Row("Name", "Assay"), Row("x", "y")) + "<w:p/>")), Row("Endpoints")), "|  |\n| --- |\n" },
+        // A first row without any content is promoted, and its empty labels are the empty header.
+        { Table(Row(""), Row("a"), Row("b")), "|  |\n| --- |\n| a |\n| b |\n" },
+        // A first row in which every label is blank is not promoted.
+        { Table(Tr(Tc(Table(Row("a")) + "<w:p/>"), Tc(Table(Row("b")) + "<w:p/>")), Row("c", "d")), "|  |  |\n| --- | --- |\n" },
         // Dates below a text label promote the row.
         { Table(Row("When", "Who"), Row("2024-01-02", "Ann"), Row("2024-02-03", "Bob")), "| When | Who |\n| --- | --- |\n" },
     };

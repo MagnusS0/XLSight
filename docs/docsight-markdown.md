@@ -1210,7 +1210,9 @@ applies it as follows:
      two widths are equally common, the wider one counts.
    - The last column with text in the 51 rows is not past the last column of the first row. Every label
      in the columns up to it has text, has one line, and differs from the labels before it (compared in
-     lower case). The first column can be empty, as in an index column.
+     lower case). The first column can be empty, as in an index column. When no label has plain text,
+     the first row is promoted only if all of its cells are empty. This departs from anydoc, which also
+     promotes a first row whose only content is a heading, list item, display equation or nested table.
    - The columns decide. A column is *typed* when at least 9 of 10 of its non-empty cells below the
      label have one type. DocSight checks the types in the order number, boolean, date, text. A typed
      column of numbers, booleans or dates under a text label votes for the header. Such a column under
