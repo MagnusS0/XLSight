@@ -127,6 +127,12 @@ public sealed class LinkTests
         { RefTo("bm") + P(BookmarkStart("bm"), Link("rId1", R("x", "<w:vanish/>"))) + PT("next"), RefToLine("bm") + "<a id=\"bm\"></a>next\n" },
         // A table cell whose only content is an empty link.
         { Table(Tr(Tc(P(Link("rId1", R(" ")))), Cell("x")), Row("a", "b")), "| [https://e.com](https://e.com) | x |\n| --- | --- |\n| a | b |\n" },
+        // A hard break before an empty link is followed by content, so it stays.
+        { P("<w:r><w:t>Line</w:t><w:br/></w:r>", Link("rId1", R(" "))), "Line\\\n[https://e.com](https://e.com)\n" },
+        // A hard break before a link with hidden text is at the end of the paragraph, so it is dropped.
+        { P("<w:r><w:t>Line</w:t><w:br/></w:r>", Link("rId1", R("x", "<w:vanish/>"))), "Line\n" },
+        // The same for a link without runs, after trailing white space.
+        { P(R("Line "), "<w:r><w:br/></w:r>", Link("rId1")), "Line \\\n[https://e.com](https://e.com)\n" },
     };
 
     [Theory]
