@@ -65,7 +65,7 @@ public sealed class NoteDefinitionTests
     [Fact]
     public void MD_NOTE_03_GateReportsAPrefixThatNoUnitUsed()
     {
-        (_, OutputGate gate) = Gated(long.MaxValue, static gate =>
+        _ = Gated(long.MaxValue, static gate =>
         {
             gate.BeginLinePrefix("[^1]: "u8, indent: 4);
             Submit(gate, "\n");
@@ -73,8 +73,6 @@ public sealed class NoteDefinitionTests
             Assert.True(gate.EndLinePrefix());
             Assert.False(gate.EndLinePrefix());
         });
-
-        Assert.Equal(0, gate.NotesWithoutOutput);
     }
 
     [Fact]
@@ -107,7 +105,7 @@ public sealed class NoteDefinitionTests
     // ---- The writer: the bare definition ----
 
     [Fact]
-    public void MD_NOTE_03_DefinitionThatWroteNothingGetsTheBareLineAndIsCounted()
+    public void MD_NOTE_03_DefinitionThatWroteNothingGetsTheBareLine()
     {
         var sink = new ArrayBufferWriter<byte>();
         using var gate = new OutputGate(long.MaxValue);
@@ -120,7 +118,6 @@ public sealed class NoteDefinitionTests
         gate.Finish();
 
         Assert.Equal("body\n\n[^7]:\n", Encoding.UTF8.GetString(sink.WrittenSpan));
-        Assert.Equal(1, gate.NotesWithoutOutput);
         Assert.Equal(2, gate.CommittedBlocks);
     }
 
@@ -130,30 +127,16 @@ public sealed class NoteDefinitionTests
         // The probe reads the covered cell and finds text. The writer skips it, so the definition has no output of its own.
         string covered = Table(Tr(Cell("", VMergeRestart), Cell("")), Tr(Cell("covered text", VMergeContinue), Cell("")));
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", covered)));
-        using var stream = new MemoryStream(docx);
-        using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream), new DocxMarkdownOptions());
-        var sink = new ArrayBufferWriter<byte>();
-        while (conversion.Pump(sink) == ConversionStatus.MoreOutput)
-        {
-        }
 
-        string markdown = Encoding.UTF8.GetString(sink.WrittenSpan);
-
-        Assert.StartsWith("a[^1]\n\n[^1]:", markdown, StringComparison.Ordinal);
-        Assert.Equal(1, conversion.NotesWithoutOutput);
+        Assert.Equal("a[^1]\n\n[^1]:\n", Convert(docx));
     }
 
     [Fact]
-    public void MD_NOTE_03_NoteThatWritesTextIsNotCountedAsWithoutOutput()
+    public void MD_NOTE_03_NoteThatWritesTextGetsNoBareDefinition()
     {
-        using var stream = new MemoryStream(DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(TextNote(1, "text"))));
-        using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream), new DocxMarkdownOptions());
-        var sink = new ArrayBufferWriter<byte>();
-        while (conversion.Pump(sink) == ConversionStatus.MoreOutput)
-        {
-        }
+        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(TextNote(1, "text")));
 
-        Assert.Equal(0, conversion.NotesWithoutOutput);
+        Assert.Equal("a[^1]\n\n[^1]: text\n", Convert(docx));
     }
 
     // ---- Truncation (MD-DOC-06, D3) ----

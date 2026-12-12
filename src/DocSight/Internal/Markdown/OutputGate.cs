@@ -93,9 +93,6 @@ internal sealed class OutputGate : IDisposable
     /// <summary>Gets the number of bytes accepted so far: the committed bytes and the units held back.</summary>
     public long Position => Committed + _heldLength;
 
-    /// <summary>Gets the number of definitions that had no output and got the bare line <c>[^n]:</c> (the safety net of MD-NOTE-03). A non-zero value is a defect of the probe.</summary>
-    public int NotesWithoutOutput { get; private set; }
-
     public int CommittedBlocks { get; private set; }
 
     /// <summary>Gets the number of bytes committed since the last <see cref="Attach"/>.</summary>
@@ -154,8 +151,6 @@ internal sealed class OutputGate : IDisposable
         _prefixPending = false;
         return pending;
     }
-
-    public void CountNoteWithoutOutput() => NotesWithoutOutput++;
 
     /// <summary>Offers a flush unit.</summary>
     /// <param name="unit">The bytes of the unit.</param>

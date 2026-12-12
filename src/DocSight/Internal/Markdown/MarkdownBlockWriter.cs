@@ -141,7 +141,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         bool accepted = true;
         if (_gate.EndLinePrefix())
         {
-            _gate.CountNoteWithoutOutput();
             accepted = WriteBareDefinition();
         }
 

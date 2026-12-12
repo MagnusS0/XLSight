@@ -10,7 +10,7 @@ namespace DocSight.Internal.Package;
 /// <remarks>
 /// A drawing is charged the bytes that were inflated for its part, never the size that the zip directory declares, because a hostile package can
 /// declare any size. A part that passes the auxiliary limit or the inflate ratio is a limit error, as for any part. A part that passes the
-/// budget ends at the budget instead, and the drawing is counted in <see cref="DroppedDrawings"/>.
+/// budget ends at the budget instead.
 /// </remarks>
 internal sealed class DrawingPartSource : IDisposable
 {
@@ -30,9 +30,6 @@ internal sealed class DrawingPartSource : IDisposable
         Remaining = package.Limits.MaxDrawingPartBytes;
     }
 
-    /// <summary>Gets the number of drawings that the budget or a cap of the reader cut short, or that the spent budget left without a part.</summary>
-    public int DroppedDrawings { get; private set; }
-
     /// <summary>Gets the bytes of the budget that no drawing has been charged.</summary>
     public long Remaining { get; private set; }
 
@@ -49,7 +46,6 @@ internal sealed class DrawingPartSource : IDisposable
         if (Remaining <= 0)
         {
             // The budget is checked before the target is resolved, so a spent budget costs no lookup in the zip directory.
-            DroppedDrawings++;
             return null;
         }
 
@@ -110,9 +106,8 @@ internal sealed class DrawingPartSource : IDisposable
         PartPath.Resolve(ownerPartPath, Encoding.UTF8.GetString(relationship.Target));
 
     /// <summary>Closes the open part and charges the budget with the bytes that were inflated, and at least <see cref="MinimumCharge"/>.</summary>
-    /// <param name="stoppedEarly">The reader stopped before the end of the part, because of a cap of its own.</param>
     /// <returns><see langword="true"/> when the part stopped because the budget ended, not because the part ended.</returns>
-    public bool Close(bool stoppedEarly = false)
+    public bool Close()
     {
         XmlPart? part = _part;
         if (part is null)
@@ -123,11 +118,6 @@ internal sealed class DrawingPartSource : IDisposable
         _part = null;
         LimitedPartStream source = part.Source!;
         Remaining -= Math.Max(MinimumCharge, source.BytesRead);
-        if (stoppedEarly || source.BudgetEnded)
-        {
-            DroppedDrawings++;
-        }
-
         part.Dispose();
         return source.BudgetEnded;
     }

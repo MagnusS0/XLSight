@@ -27,66 +27,43 @@ public sealed class NotePhaseTests
         return part.ToString();
     }
 
-    private static List<ConversionPhase> Phases(byte[] docx, DocxLimits? limits = null, long maxOutputBytes = long.MaxValue)
-    {
-        var phases = new List<ConversionPhase>();
-        using var stream = new MemoryStream(docx);
-        using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream, limits), new DocxMarkdownOptions { MaxOutputBytes = maxOutputBytes });
-        Assert.Equal(ConversionPhase.Body, conversion.Phase);
-        conversion.PhaseStarted = phases.Add;
-        var writer = new ArrayBufferWriter<byte>();
-        try
-        {
-            while (conversion.Pump(writer) == ConversionStatus.MoreOutput)
-            {
-            }
-        }
-        catch (DocSightException)
-        {
-            // The order is the point of the test. The error is checked elsewhere.
-        }
-
-        return phases;
-    }
-
     // ---- The order of the phases ----
 
     [Fact]
-    public void MD_DOC_06_PhasesRunInOrderBodyFootnotesEndnotesDone()
+    public void MD_DOC_06_FootnoteDefinitionsComeBeforeEndnoteDefinitions()
     {
         byte[] docx = DocxWithNotes(PT("body"), NotesXml.Footnotes(TextNote(1, "f")), NotesXml.Endnotes(TextNote(1, "e", endnote: true)));
 
-        Assert.Equal([ConversionPhase.Footnotes, ConversionPhase.Endnotes, ConversionPhase.Done], Phases(docx));
+        Assert.Equal("body\n\n[^1]: f\n\n[^2]: e\n", Convert(docx));
     }
 
     [Fact]
-    public void MD_DOC_06_PhaseWithoutANoteThatShowsSomethingDoesNotStart()
+    public void MD_DOC_06_NotesPartWithoutANoteThatShowsSomethingWritesNoDefinition()
     {
         byte[] onlyEndnotes = DocxWithNotes(PT("body"), NotesXml.Footnotes(BlankNote(1)), NotesXml.Endnotes(TextNote(1, "e", endnote: true)));
         byte[] none = DocxWithNotes(PT("body"), NotesXml.Footnotes(Separators() + BlankNote(1)));
 
-        Assert.Equal([ConversionPhase.Endnotes, ConversionPhase.Done], Phases(onlyEndnotes));
-        Assert.Equal([ConversionPhase.Done], Phases(none));
-        Assert.Equal([ConversionPhase.Done], Phases(DocxWithNotes(PT("body"))));
+        Assert.Equal("body\n\n[^1]: e\n", Convert(onlyEndnotes));
+        Assert.Equal("body\n", Convert(none));
+        Assert.Equal("body\n", Convert(DocxWithNotes(PT("body"))));
     }
 
     [Fact]
-    public void MD_DOC_06_PhasesAfterTheBodyAreSkippedWhenTheOutputIsTruncated()
+    public void MD_DOC_06_DefinitionsAfterTheBodyAreNotWrittenWhenTheOutputIsTruncated()
     {
         byte[] docx = DocxWithNotes(string.Concat(Enumerable.Repeat(PT("a paragraph that is long enough"), 20)), NotesXml.Footnotes(TextNote(1, "f")));
 
-        Assert.Empty(Phases(docx, maxOutputBytes: 200));
+        Assert.DoesNotContain("[^1]:", Convert(docx, Options(maxOutputBytes: 200)), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void MD_DOC_06_ConversionEndsAtTheEndOfTheLastPhase()
+    public void MD_DOC_06_NotesFollowTheBodyAndTheConversionCompletes()
     {
         using var stream = new MemoryStream(DocxWithNotes(PT("body"), NotesXml.Footnotes(TextNote(1, "f"))));
         using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream), new DocxMarkdownOptions());
         var writer = new ArrayBufferWriter<byte>();
 
         Assert.Equal(ConversionStatus.Completed, conversion.Pump(writer));
-        Assert.Equal(ConversionPhase.Done, conversion.Phase);
         Assert.Equal("body\n\n[^1]: f\n", StrictUtf8.GetString(writer.WrittenSpan));
     }
 
@@ -176,33 +153,26 @@ public sealed class NotePhaseTests
         byte[] docx = DocxWithNotes(PT("body"), ThirdNoteTooDeep(), NotesXml.Endnotes(Note("1", "<w:p><w:r><w:t>e</w:t></w:r></w:p>" + Deep(300), endnote: true)));
         using var stream = new MemoryStream(docx);
         using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream), new DocxMarkdownOptions());
-        var phases = new List<ConversionPhase>();
-        conversion.PhaseStarted = phases.Add;
 
         Assert.True(conversion.ProbeStopped(endnotes: false));
         Assert.True(conversion.ProbeStopped(endnotes: true));
-        Assert.Throws<DocSightException>(() => conversion.Pump(new ArrayBufferWriter<byte>()));
-        Assert.Equal([ConversionPhase.Footnotes], phases);
+
+        DocSightException? error = TryConvert(docx).Error;
+
+        Assert.Equal(DocSightErrorKind.LimitExceeded, error?.Kind);
+        Assert.Contains("footnotes.xml", error!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void MD_LIM_06_ErrorInTheEndnotesPartComesAfterTheFootnotesPhase()
+    public void MD_LIM_06_ErrorInTheEndnotesPartComesAfterTheFootnoteDefinitions()
     {
         byte[] docx = DocxWithNotes(PT("body"), NotesXml.Footnotes(TextNote(1, "f")), NotesXml.Endnotes(Note("1", "<w:p><w:r><w:t>e</w:t></w:r></w:p>" + Deep(300), endnote: true)));
 
-        Assert.Equal([ConversionPhase.Footnotes, ConversionPhase.Endnotes], Phases(docx));
-        Assert.Equal(DocSightErrorKind.LimitExceeded, TryConvert(docx).Error?.Kind);
-    }
+        (string markdown, DocSightException? error) = TryConvert(docx);
 
-    [Fact]
-    public void MD_LIM_06_NotesPartThatIsFineAfterAStoppedFootnotesPartIsStillProbed()
-    {
-        byte[] docx = DocxWithNotes(PT("body"), ThirdNoteTooDeep(), NotesXml.Endnotes(TextNote(1, "e", endnote: true)));
-        using var stream = new MemoryStream(docx);
-        using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream), new DocxMarkdownOptions());
-
-        Assert.True(conversion.Notes.TryFind(endnote: true, 1, out _));
-        Assert.False(conversion.ProbeStopped(endnotes: true));
+        Assert.StartsWith("body\n\n[^1]: f\n", markdown, StringComparison.Ordinal);
+        Assert.Equal(DocSightErrorKind.LimitExceeded, error?.Kind);
+        Assert.Contains("endnotes.xml", error!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

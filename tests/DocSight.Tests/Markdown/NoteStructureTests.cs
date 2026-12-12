@@ -144,16 +144,11 @@ public sealed class NoteStructureTests
     }
 
     [Fact]
-    public void MD_NOTE_03_TableInANoteWritesNoBareDefinitionAndNoNoteWithoutOutput()
+    public void MD_NOTE_03_TableInANoteWritesNoBareDefinition()
     {
-        using var stream = new MemoryStream(OneNote(Table(Row("a", "b"))));
-        using DocxConversion conversion = DocxConversion.Open(DocxPackage.Open(stream), new DocxMarkdownOptions());
-        var sink = new System.Buffers.ArrayBufferWriter<byte>();
-        while (conversion.Pump(sink) == ConversionStatus.MoreOutput)
-        {
-        }
+        string markdown = Convert(Table(Row("a", "b")));
 
-        Assert.Equal(0, conversion.NotesWithoutOutput);
+        Assert.DoesNotContain("]:\n", markdown, StringComparison.Ordinal);
     }
 
     [Fact]

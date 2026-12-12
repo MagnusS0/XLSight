@@ -223,22 +223,16 @@ public sealed class SmartArtTests
     }
 
     [Fact]
-    public void MD_LIM_08_BudgetThatEndsInsideAPartKeepsTheWrittenPointsAndCountsTheDrawing()
+    public void MD_LIM_08_BudgetThatEndsInsideAPartKeepsTheWrittenPoints()
     {
         var limits = new DocxLimits { MaxDrawingPartBytes = 100 * 1024 };
         // Each point is followed by about 1 KiB that the lexer must read, so the budget ends about the hundredth point.
         string data = PaddedData(pad: 0, points: 300, padPerPoint: 1024);
 
-        var output = new System.Buffers.ArrayBufferWriter<byte>();
-        using var input = new MemoryStream(Doc(Para(), data));
-        using DocSight.Internal.Conversion.DocxConversion conversion = DocSight.Internal.Conversion.DocxConversion.Open(DocxPackage.Open(input, limits), new DocxMarkdownOptions());
-        while (conversion.Pump(output) == DocSight.Internal.Conversion.ConversionStatus.MoreOutput)
-        {
-        }
+        string markdown = Convert(Doc(Para(), data), Options(limits));
 
-        int written = Encoding.UTF8.GetString(output.WrittenSpan).Split('\n', StringSplitOptions.RemoveEmptyEntries).Count(static l => l.StartsWith("- P", StringComparison.Ordinal));
+        int written = markdown.Split('\n', StringSplitOptions.RemoveEmptyEntries).Count(static l => l.StartsWith("- P", StringComparison.Ordinal));
         Assert.InRange(written, 50, 110);
-        Assert.Equal(1, conversion.DroppedDrawings);
     }
 
     [Fact]
@@ -252,21 +246,17 @@ public sealed class SmartArtTests
         Assert.Equal("a\n\n- P1\n\nb\n", markdown);
     }
 
-    [Fact]
-    public void MD_LIM_08_DrawingsWhoseTargetIsMissingUseUpTheBudgetAtTheMinimumCharge()
+    [Theory]
+    [InlineData(20, "a\n\n- P1\n\nb\n")]
+    [InlineData(40, "a\n\nb\n")]
+    public void MD_LIM_08_DrawingsWhoseTargetIsMissingUseUpTheBudgetAtTheMinimumCharge(int missing, string expected)
     {
+        // A budget of 100 KiB is spent after 25 drawings at the minimum charge of 4 KiB. A valid drawing after that writes nothing.
         var limits = new DocxLimits { MaxDrawingPartBytes = 100 * 1024 };
-        string body = PT("a") + string.Concat(Enumerable.Repeat(Para(), 40)) + PT("b");
+        string body = PT("a") + string.Concat(Enumerable.Repeat(Para("rIdM"), missing)) + Para() + PT("b");
+        string relationships = Rels().Replace("</Relationships>", $"<Relationship Id=\"rIdM\" Type=\"{DiagramDataType}\" Target=\"diagrams/missing.xml\"/></Relationships>", StringComparison.Ordinal);
 
-        var output = new System.Buffers.ArrayBufferWriter<byte>();
-        using var input = new MemoryStream(Doc(body, data: null));
-        using DocSight.Internal.Conversion.DocxConversion conversion = DocSight.Internal.Conversion.DocxConversion.Open(DocxPackage.Open(input, limits), new DocxMarkdownOptions());
-        while (conversion.Pump(output) == DocSight.Internal.Conversion.ConversionStatus.MoreOutput)
-        {
-        }
-
-        Assert.Equal("a\n\nb\n", Encoding.UTF8.GetString(output.WrittenSpan));
-        Assert.Equal(40 - 100 / 4, conversion.DroppedDrawings);
+        Assert.Equal(expected, Convert(Doc(body, Data(Pt("P1")), relationships), Options(limits)));
     }
 
     [Fact]

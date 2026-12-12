@@ -68,15 +68,14 @@ internal sealed partial class BodyReader
         _markers ??= new ListItemMarker?[MaxStoryDepth + 1];
         ListItemMarker? saved = _markers[slot];
         _markers[slot] = _diagramMarker ??= new ListItemMarker { Kind = MarkerKind.Bullet, NumId = ListItemMarker.SmartArtNumId };
-        bool capped = false;
         try
         {
-            capped = WriteDiagramPoints(part, slot);
+            WriteDiagramPoints(part, slot);
         }
         finally
         {
             _markers[slot] = saved;
-            _drawingParts?.Close(capped);
+            _drawingParts?.Close();
         }
 
         EndAttachedBlocks(frame);

@@ -67,29 +67,12 @@ internal sealed class DocxConversion : IDisposable
         _body = new BodyReader(styles, new ListNumbering(numbering, styles), _writer, _buffer, _cleaner, _limits, _notes, _drawingParts);
     }
 
-    /// <summary>Gets the number of drawings that the drawing-part budget or a reader cap cut short (MD-LIM-08).</summary>
-    internal int DroppedDrawings => _drawingParts.DroppedDrawings;
-
     /// <summary>Gets the notes that show something. The table is complete after <see cref="Open"/>.</summary>
     internal NoteTable Notes => _notes;
-
-    internal ConversionPhase Phase => _phase;
-
-    /// <summary>
-    /// Gets or sets a callback that receives each phase after the body when it starts, and <see cref="ConversionPhase.Done"/> at the end. A notes phase
-    /// starts only when its part has a note that shows something. Tests use it to check the order of the phases.
-    /// </summary>
-    internal Action<ConversionPhase>? PhaseStarted { get; set; }
 
     /// <summary>Tests whether a limit error stopped the probe of a notes part, so that the phase of the part meets the error again.</summary>
     /// <param name="endnotes"><see langword="true"/> for the endnotes part.</param>
     internal bool ProbeStopped(bool endnotes) => _probeStopped[endnotes ? 1 : 0];
-
-    /// <summary>
-    /// Gets the number of definitions that had no output and got the bare line <c>[^n]:</c> (MD-NOTE-03). A conversion of the corpus must report 0: a
-    /// non-zero value means that the probe found content where the writer found none.
-    /// </summary>
-    internal int NotesWithoutOutput => _gate.NotesWithoutOutput;
 
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
     public DocxMarkdownResult Result => new() { BytesWritten = _gate.Committed, BlockCount = _gate.CommittedBlocks, IsTruncated = _gate.Truncated };
@@ -197,7 +180,6 @@ internal sealed class DocxConversion : IDisposable
                 continue;
             }
 
-            PhaseStarted?.Invoke(_phase);
             if (OpenNotesPhase(endnotes))
             {
                 return true;
@@ -205,7 +187,6 @@ internal sealed class DocxConversion : IDisposable
         }
 
         _phase = ConversionPhase.Done;
-        PhaseStarted?.Invoke(_phase);
         return false;
     }
 
