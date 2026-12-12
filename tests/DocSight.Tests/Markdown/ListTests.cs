@@ -585,6 +585,16 @@ public sealed class ListTests
         Assert.Equal(4, blocks);
     }
 
+    [Fact]
+    public void MD_SPC_04_NumberedParagraphInADeletedRowStepsNoCounter()
+    {
+        string table = Tbl.Table(Tbl.TrWith(Tbl.DeletedRow, Tbl.Tc(Item(Decimals, 0, "gone"))), Tbl.Row("kept"));
+
+        string markdown = Convert(Item(Decimals, 0, "A") + table + Item(Decimals, 0, "Next"));
+
+        Assert.Equal("1. A\n\n|  |\n| --- |\n| kept |\n\n2. Next\n", markdown);
+    }
+
     // ---- Counters per numbering instance and definitions that link to each other ----
 
     [Fact]

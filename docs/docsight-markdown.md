@@ -978,6 +978,7 @@ numbering part that exceeds a limit stops the conversion with a `LimitExceeded` 
   - The paragraphs of a note step them when DocSight writes the note definition
     ([MD-NOTE-03](#md-note-03)), after the body.
   - A note that DocSight drops does not step them.
+  - A paragraph in a deleted table row does not step them ([MD-SPC-04](#md-spc-04)).
 - A `startOverride` in a `w:lvlOverride` applies at the first paragraph that uses that `w:num` at that
   level. It sets the counter to the override value, also when other instances of the definition have
   already counted. Later paragraphs continue from it. When the level restarts later (see the next
@@ -1553,7 +1554,7 @@ Word shows after Accept All.
     The chain continues in a new block ([MD-LIM-02](#md-lim-02)).
 - **Deleted table row.** If a table row has a tracked deletion (`w:del` in `w:trPr`), DocSight writes
   no row and drops its text. The row does not count for the grid, for the header, or for vertical
-  merges.
+  merges. Its numbered paragraphs step no list counter ([MD-LST-02](#md-lst-02)).
 
 <a id="md-spc-05"></a>**MD-SPC-05 Fields.** DocSight writes the cached result of a field (the runs
 between `separate` and `end`) and ignores the instruction, for complex fields and `w:fldSimple`
