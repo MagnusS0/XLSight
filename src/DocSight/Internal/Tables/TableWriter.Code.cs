@@ -45,22 +45,35 @@ internal sealed partial class TableWriter : ICodeSink
     {
         while (!content.IsEmpty && !Stopped)
         {
-            int room = _cellCodePart - _cellCodeLength;
+            int room = Math.Max(_cellCodePart - _cellCodeLength, 0);
             if (content.Length <= room)
             {
                 AppendCellCodeBytes(content);
                 return true;
             }
 
-            // The part is full. The span ends at the last line end in the part, or at the end of the part.
-            AppendCellCodeBytes(content[..room]);
-            content = content[room..];
+            // The part is full. It is filled up to a character boundary, so that a span never ends inside a UTF-8 sequence.
+            // The span ends at the last line end in the part, or at the end of the part.
+            int take = room;
+            while (take > 0 && (content[take] & 0xC0) == 0x80)
+            {
+                take--;
+            }
+
+            if (take == 0 && _cellCodeLength == 0)
+            {
+                // A part smaller than one character still takes the whole character.
+                take = 1;
+                while (take < content.Length && (content[take] & 0xC0) == 0x80)
+                {
+                    take++;
+                }
+            }
+
+            AppendCellCodeBytes(content[..take]);
+            content = content[take..];
             int cut = _cellCode.AsSpan(0, _cellCodeLength).LastIndexOf((byte)'\n');
             int keep = cut >= 0 ? _cellCodeLength - cut - 1 : 0;
-            while (keep > 0 && keep < _cellCodeLength && (_cellCode[_cellCodeLength - keep] & 0xC0) == 0x80)
-            {
-                keep--;
-            }
 
             WriteCellCodeSpan(_cellCodeFrame, _cellCode.AsSpan(0, _cellCodeLength - keep));
             _cellCode.AsSpan(_cellCodeLength - keep, keep).CopyTo(_cellCode);
@@ -74,7 +87,7 @@ internal sealed partial class TableWriter : ICodeSink
     {
         if (_cellCode.Length < _cellCodeLength + bytes.Length)
         {
-            Array.Resize(ref _cellCode, Math.Min(_cellCodePart, Math.Max(_cellCode.Length * 2, _cellCodeLength + bytes.Length)));
+            Array.Resize(ref _cellCode, Math.Max(_cellCodeLength + bytes.Length, Math.Min(_cellCodePart, _cellCode.Length * 2)));
         }
 
         bytes.CopyTo(_cellCode.AsSpan(_cellCodeLength));
