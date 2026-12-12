@@ -63,6 +63,65 @@ public sealed class TableRowStateTests
         Assert.Equal(buffered, streamed);
     }
 
+    // ---- A nested row cut at the buffer edge (MD-LIM-03) ----
+
+    [Fact]
+    public void MD_LIM_03_NestedRowCutAtTheBufferEdgeKeepsLinkDestinationsWhole()
+    {
+        string url = "https://example.org/" + new string('z', 300);
+        var broken = new List<int>();
+        for (int filler = 0; filler <= 1600; filler += 37)
+        {
+            string nested = Table(Tr(Tc(PT(new string('a', filler)) + P(Link("rId1", R("click"))))));
+            string body = Table(Tr(Cell("A"), Tc(nested + "<w:p/>")));
+            byte[] docx = Docx(body, relationships: HyperlinkRelationships(("rId1", url)));
+
+            string markdown = ConvertStrict(docx, new DocxLimits { TableBufferBytes = 1024 });
+
+            if (!markdown.Contains("(" + url + ")", StringComparison.Ordinal))
+            {
+                broken.Add(filler);
+            }
+        }
+
+        Assert.Empty(broken);
+    }
+
+    public static TheoryData<string> OversizedLineConstructs => ["link", "bold", "entity", "anchor"];
+
+    // A nested paragraph larger than the whole table buffer has to be cut. The cut must not split a link destination, a delimiter run,
+    // an entity or an anchor at any cut position.
+    [Theory]
+    [MemberData(nameof(OversizedLineConstructs))]
+    public void MD_LIM_03_NestedTextLargerThanTheBufferIsNotCutInsideInlineSyntax(string construct)
+    {
+        string url = "https://example.org/" + new string('z', 40);
+        (string runs, string whole, string split) = construct switch
+        {
+            "link" => (Link("rId1", R("click")), "(" + url + ")", "](<br>"),
+            "bold" => (R("bold", "<w:b/>"), "**", "*<br>*"),
+            "entity" => (R("&copy;"), "&amp;", "&<br>"),
+            _ => (BookmarkStart("x") + R("t"), "<a id=\"x\"></a>", "<a<br>"),
+        };
+
+        var broken = new List<int>();
+        for (int filler = 0; filler <= 700; filler++)
+        {
+            string paragraph = P(R(new string('a', filler) + " "), runs, R(" " + new string('b', 700)));
+            string body = RefTo("x") + Table(Tr(Cell("A"), Tc(Table(Tr(Tc(paragraph))) + "<w:p/>")));
+            byte[] docx = Docx(body, relationships: HyperlinkRelationships(("rId1", url)));
+
+            string markdown = ConvertStrict(docx, new DocxLimits { TableBufferBytes = 512 });
+
+            if (!markdown.Contains(whole, StringComparison.Ordinal) || markdown.Contains(split, StringComparison.Ordinal))
+            {
+                broken.Add(filler);
+            }
+        }
+
+        Assert.Empty(broken);
+    }
+
     // ---- The 1000-column cap in a nested row (MD-TBL-03) ----
 
     [Fact]
@@ -86,5 +145,4 @@ public sealed class TableRowStateTests
 
         Assert.Equal("|  |  |\n| --- | --- |\n| City | Nested<br>Name |\n| Oslo | Ann |\n| Rome | Bob |\n", markdown);
     }
-
 }

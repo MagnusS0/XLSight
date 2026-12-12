@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace DocSight.Internal.Tables;
 
 // A table in the cell of another table. DocSight writes each row as one line of the cell, with the text of the slots of the row joined by
@@ -9,6 +11,8 @@ namespace DocSight.Internal.Tables;
 // so the writer writes the <br> before the first slot.
 internal sealed partial class TableWriter
 {
+    private static readonly SearchValues<byte> EntityNameBytes = SearchValues.Create("#0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"u8);
+
     private static ReadOnlySpan<byte> LineBreak => "<br>"u8;
 
     private static ReadOnlySpan<byte> SlotSeparator => " / "u8;
@@ -204,28 +208,35 @@ internal sealed partial class TableWriter
         return true;
     }
 
-    // Appends bytes to the arena for a flat table. Text that does not fit makes room in the table buffer first. A text that is larger than the
-    // buffer goes in parts, and the room that each part needs comes from writing out what the table already holds.
+    // Appends bytes to the arena for a flat table. Text that does not fit makes room in the table buffer first, and goes in whole when the
+    // room is enough. The text is rendered Markdown, so a cut can fall inside its syntax: only a text larger than all the room that the
+    // writer can free goes in parts, and the room for each part comes from writing out what the table already holds.
     private bool ArenaAppend(int flatIndex, ReadOnlySpan<byte> bytes)
     {
         int baseIndex = _frames[flatIndex].BaseIndex;
         int stalls = 0;
+        long roomBefore = -1;
         while (!bytes.IsEmpty && !Stopped)
         {
-            long room = _buffer.MaxBytes - _buffer.UsedBytes;
-            int take = CutPoint(bytes, (int)Math.Min(bytes.Length, Math.Max(room, 0)));
+            long room = Math.Max(_buffer.MaxBytes - _buffer.UsedBytes, 0);
+            bool grew = room > roomBefore;
+            int take = bytes.Length <= room ? bytes.Length
+                : grew ? 0
+                : CutPoint(bytes, (int)room);
+            roomBefore = room;
 
             if (take > 0)
             {
                 _buffer.Append(bytes[..take]);
                 bytes = bytes[take..];
                 stalls = 0;
+                roomBefore = -1;
                 if (bytes.IsEmpty)
                 {
                     break;
                 }
             }
-            else if (++stalls > 3)
+            else if (!grew && ++stalls > 3)
             {
                 // No call made room. This does not happen: a table that is written cell by cell has an empty buffer after a flush.
                 return !Stopped;
@@ -240,8 +251,10 @@ internal sealed partial class TableWriter
         return !Stopped;
     }
 
-    // Where a text that does not fit in one piece is cut. The cut never falls inside a UTF-8 sequence, after a backslash (which would
-    // leave an escape without its character) or inside a <br>, unless the text has no other cut point.
+    // Where a text that does not fit in one piece is cut. The text is rendered Markdown, and a <br> joins the pieces. The cut never falls
+    // inside a UTF-8 sequence. It also moves back before a construct that a <br> would break: an escape without its character, an HTML
+    // tag such as <br> or an anchor, an entity, a run of delimiters, and a link or image whose destination is not closed. A construct
+    // that starts the text is cut where the room ends, because the text has no earlier cut point.
     private static int CutPoint(ReadOnlySpan<byte> bytes, int limit)
     {
         if (limit >= bytes.Length)
@@ -255,23 +268,64 @@ internal sealed partial class TableWriter
             take--;
         }
 
+        // Moving back before one construct can land inside another, so the search repeats until the cut stays.
         int preferred = take;
-        while (preferred > 0 && bytes[preferred - 1] == (byte)'\\')
+        int previous;
+        do
         {
-            preferred--;
+            previous = preferred;
+            preferred = BeforeOpenConstruct(bytes, preferred);
+        }
+        while (preferred > 0 && preferred != previous);
+
+        return preferred > 0 ? preferred : take;
+    }
+
+    // Moves a cut back before the construct that it would split, if there is one.
+    private static int BeforeOpenConstruct(ReadOnlySpan<byte> bytes, int cut)
+    {
+        while (cut > 0 && bytes[cut - 1] == (byte)'\\')
+        {
+            cut--;
         }
 
-        for (int partial = 1; partial <= 3 && partial <= preferred; partial++)
+        byte next = bytes[cut];
+        if (next is (byte)'*' or (byte)'_' or (byte)'~')
         {
-            ReadOnlySpan<byte> before = bytes.Slice(preferred - partial, partial);
-            if (before[0] == (byte)'<' && LineBreak.StartsWith(before) && bytes[preferred..].StartsWith(LineBreak[partial..]))
+            while (cut > 0 && bytes[cut - 1] == next)
             {
-                preferred -= partial;
-                break;
+                cut--;
             }
         }
 
-        return preferred > 0 ? preferred : take;
+        int tag = bytes[..cut].LastIndexOf((byte)'<');
+        if (tag >= 0 && cut - tag <= 256 && (!bytes[tag..cut].Contains((byte)'>') || bytes[cut..].StartsWith("</"u8)))
+        {
+            // An open tag, or an element such as an anchor whose end tag follows.
+            cut = tag;
+        }
+
+        int entity = bytes[..cut].LastIndexOf((byte)'&');
+        if (entity >= 0 && cut - entity <= 32 && !bytes[(entity + 1)..cut].ContainsAnyExcept(EntityNameBytes))
+        {
+            cut = entity;
+        }
+
+        // The destination of a link starts at "](". A cut between "]" and "(" splits it too.
+        int destination = bytes[..Math.Min(cut + 1, bytes.Length)].LastIndexOf("]("u8);
+        if (destination > 0 && bytes[destination - 1] != (byte)'\\' && !bytes[destination..cut].Contains((byte)')'))
+        {
+            int open = destination;
+            do
+            {
+                open = bytes[..open].LastIndexOf((byte)'[');
+            }
+            while (open > 0 && bytes[open - 1] == (byte)'\\');
+
+            cut = open > 0 && bytes[open - 1] == (byte)'!' ? open - 1 : Math.Max(open, 0);
+        }
+
+        return cut;
     }
 
     // The table buffer is full of text of a nested table, and nothing else can go out. DocSight writes the line that is open as a block now,
