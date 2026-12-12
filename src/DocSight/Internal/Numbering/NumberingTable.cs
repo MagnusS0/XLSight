@@ -34,6 +34,8 @@ internal sealed class NumberingTable
     public const int MaxStyleIdBytes = StyleTable.MaxIdBytes;
 
     private const int MinIndexSize = 8;
+    private const int NoNumbering = -1;
+    private const int BrokenLink = -2;
 
     private readonly byte[] _arena;
     private readonly AbstractRecord[] _abstracts;
@@ -241,7 +243,7 @@ internal sealed class NumberingTable
 
     private void ResolveStyle(ref LevelRecord level, StyleTable styles)
     {
-        level.PStyle = level.PStyleLength > 0 && styles.TryFind(_arena.AsSpan(level.PStyleStart, level.PStyleLength), out int style) ? style : -1;
+        level.PStyle = level.PStyleLength > 0 && styles.TryFindDecoded(_arena.AsSpan(level.PStyleStart, level.PStyleLength), out int style) ? style : -1;
     }
 
     // Each numStyleLink names a numbering style. The style's numPr names a w:num, and that num names the definition
@@ -255,7 +257,12 @@ internal sealed class NumberingTable
             if (_abstracts[i].NumStyleLinkLength > 0)
             {
                 int byNumber = LinkedByNumber(i, styles);
-                next[i] = byNumber >= 0 ? byNumber : LinkedByStyleLink(i);
+                next[i] = byNumber switch
+                {
+                    NoNumbering => LinkedByStyleLink(i),
+                    BrokenLink => -1,
+                    _ => byNumber,
+                };
             }
         }
 
@@ -287,12 +294,18 @@ internal sealed class NumberingTable
         return current;
     }
 
+    // Returns the definition that the numbering style's numId reaches, NoNumbering when the style gives no usable numId (the caller then
+    // looks for a styleLink, MD-LST-14), or BrokenLink when the style names a numId that leads nowhere (the definition keeps its own levels).
+    // The spec does not define a numId of 0 in a numbering style. It counts as no numId.
     private int LinkedByNumber(int index, StyleTable styles)
     {
         ReadOnlySpan<byte> styleId = _arena.AsSpan(_abstracts[index].NumStyleLinkStart, _abstracts[index].NumStyleLinkLength);
-        return styles.TryFind(styleId, out int style) && styles[style].NumId > 0 && TryFindNum(styles[style].NumId, out int numIndex)
-            ? _nums[numIndex].Abstract
-            : -1;
+        if (!styles.TryFindDecoded(styleId, out int style) || styles[style].NumId <= 0)
+        {
+            return NoNumbering;
+        }
+
+        return TryFindNum(styles[style].NumId, out int numIndex) ? _nums[numIndex].Abstract : BrokenLink;
     }
 
     private int LinkedByStyleLink(int index)

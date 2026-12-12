@@ -66,6 +66,12 @@ internal struct StyleRecord : IIdRecord
     /// <summary>The meaning of the style. A table of contents entry style is never a heading. Otherwise a heading wins over a quote or code style.</summary>
     public StyleClass Class;
 
+    /// <summary>
+    /// The quote or code class that the chain gives, or <see cref="StyleClass.None"/>. It does not depend on the heading level,
+    /// because a direct outline level of 9 on a paragraph turns the heading off and leaves the quote or code style (MD-BLK-01, MD-BLK-11).
+    /// </summary>
+    public StyleClass BlockClass;
+
     /// <summary>The first <c>numId</c> along the chain, or <see cref="NoNumId"/>. Zero means that numbering is switched off.</summary>
     public int NumId;
 

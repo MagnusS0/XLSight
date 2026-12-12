@@ -175,7 +175,7 @@ public sealed class NumberingTableTests
     }
 
     [Fact]
-    public void Read_LongCycleOfNumStyleLinksIsResolvedInLinearWork()
+    public void Read_LongCycleOfNumStyleLinksLeavesEachDefinitionWithItsOwnLevels()
     {
         const int count = 1000;
         var styles = new StringBuilder();

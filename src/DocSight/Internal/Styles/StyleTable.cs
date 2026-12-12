@@ -87,7 +87,7 @@ internal sealed class StyleTable
         {
             for (int i = 0; i < _records.Length; i++)
             {
-                if (_records[i].Class == StyleClass.Code)
+                if (_records[i].BlockClass == StyleClass.Code)
                 {
                     return true;
                 }
@@ -144,6 +144,16 @@ internal sealed class StyleTable
         return IdIndex.TryFind(_arena, _records, _index, decoded[..length], out index);
     }
 
+    /// <summary>Finds a style by an id that is already decoded, such as an id that the numbering table keeps. Unlike <see cref="TryFind"/>, it does not decode entity references again.</summary>
+    /// <param name="id">The decoded id as UTF-8. The comparison is case-sensitive.</param>
+    /// <param name="index">The index of the style, or -1.</param>
+    /// <returns><see langword="true"/> when the table has a style with this id.</returns>
+    public bool TryFindDecoded(ReadOnlySpan<byte> id, out int index)
+    {
+        index = -1;
+        return _records.Length != 0 && !id.IsEmpty && IdIndex.TryFind(_arena, _records, _index, id, out index);
+    }
+
     /// <summary>Gets the index of the style that applies to a paragraph: the given style, or the default paragraph style when there is none.</summary>
     /// <param name="paragraphStyle">The index of the <c>w:pStyle</c> style, or -1 when the paragraph has none or the style is unknown.</param>
     /// <returns>The index, or -1 when the document has no default paragraph style either.</returns>
@@ -159,7 +169,7 @@ internal sealed class StyleTable
     public StyleClass BlockClass(int paragraphStyle)
     {
         int style = EffectiveParagraphStyle(paragraphStyle);
-        return style >= 0 && _records[style].Class is StyleClass.Quote or StyleClass.Code ? _records[style].Class : StyleClass.None;
+        return style >= 0 ? _records[style].BlockClass : StyleClass.None;
     }
 
     /// <summary>
@@ -305,6 +315,7 @@ internal sealed class StyleTable
         result.HeadingLevel = (byte)fold.Level;
         result.HeadingFromName = fold.FromName;
         result.Class = fold.Level > 0 ? (fold.IsTitle ? StyleClass.Title : StyleClass.Heading) : fold.Block;
+        result.BlockClass = fold.Block;
     }
 
     // The values that one walk up a basedOn chain collects. For each property the first style that
