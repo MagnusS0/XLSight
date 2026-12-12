@@ -866,11 +866,14 @@ custom mark that follows is ordinary text.
 <a id="md-note-02"></a>**MD-NOTE-02 Skipped notes.** DocSight ignores notes of type `separator`,
 `continuationSeparator`, or `continuationNotice`, and notes with no usable `w:id`.
 
-A note is blank when it has no visible content. Visible content is any of these:
+A note is blank when it would write nothing. A note has content when it has any of these:
 - text that is shown;
 - a check box;
 - an image that writes something ([MD-LNK-05](#md-lnk-05));
 - an embedded object line ([MD-SPC-10](#md-spc-10));
+- an equation ([MD-MTH-01](#md-mth-01));
+- an external link with empty text, which writes its destination ([MD-LNK-03](#md-lnk-03)). A link whose text was
+  hidden or deleted writes nothing, so it is no content;
 - a chart or SmartArt drawing whose relationship names a part of the package ([MD-SPC-08](#md-spc-08),
   [MD-SPC-09](#md-spc-09));
 - a table cell with such content.

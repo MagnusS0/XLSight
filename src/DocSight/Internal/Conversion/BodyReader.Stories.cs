@@ -230,7 +230,12 @@ internal sealed partial class BodyReader
             _mergesEarlierParagraphs = false;
         }
 
-        if (source.HasVisibleContent())
+        if (_probe)
+        {
+            // A probe writes no block. An empty link before the story still makes the note visible (MD-NOTE-02).
+            _probeContent |= source.HasVisibleContent();
+        }
+        else if (source.HasVisibleContent())
         {
             if (source.LinkOpen)
             {

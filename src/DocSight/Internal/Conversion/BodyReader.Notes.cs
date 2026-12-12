@@ -170,6 +170,14 @@ internal sealed partial class BodyReader
         _probeContent |= HasNonWhiteSpace(text);
     }
 
+    // The paragraph buffer of a probe holds no text, only the external links that the probe opened and whether their text was hidden or
+    // deleted. A link that writes its destination makes the note visible, by the rule that the second pass renders with (MD-NOTE-02).
+    private void ProbeBuffer()
+    {
+        _probeContent |= _buffer.HasVisibleContent();
+        _buffer.Clear();
+    }
+
     // ---- References in the text ----
 
     // A footnote or endnote reference (MD-NOTE-01). A reference to a note without a record writes nothing: the note is blank, missing or over the

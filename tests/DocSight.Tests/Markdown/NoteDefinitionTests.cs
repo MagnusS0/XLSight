@@ -263,6 +263,35 @@ public sealed class NoteDefinitionTests
         Assert.Equal("a b\n", Convert(docx));
     }
 
+    public static TheoryData<string, string> NoteLinkContentCases => new()
+    {
+        // An empty external link writes its destination, so the note is not blank.
+        { P(Link("rIdL", R(" "))), "a[^1]\n\n[^1]: [https://e.com](https://e.com)\n" },
+        // The same before a text box in the note.
+        { P(Link("rIdL", R(" ")), StoryHarness.Box(PT("box"))), "a[^1]\n\n[^1]: [https://e.com](https://e.com)\n\n    box\n" },
+        // A link whose text is hidden writes nothing, so the note is blank and its reference is dropped.
+        { P(Link("rIdL", R("secret", "<w:vanish/>"))), "a\n" },
+        // An empty internal link writes nothing.
+        { P(BookmarkLink("x", R(" "))), "a\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(NoteLinkContentCases))]
+    public void MD_NOTE_02_NoteIsVisibleWhenItsLinksWriteSomething(string content, string expected)
+    {
+        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", content)), footnoteRelationships: NoteLinks(("rIdL", "https://e.com")));
+
+        Assert.Equal(expected, Convert(docx));
+    }
+
+    [Fact]
+    public void MD_NOTE_02_NoteWhoseOnlyContentIsAnEquationIsWritten()
+    {
+        byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", P("<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>"))));
+
+        Assert.Equal("a[^1]\n\n[^1]: $x$\n", Convert(docx));
+    }
+
     [Fact]
     public void MD_NOTE_02_BlankNoteAndMissingNoteAndDuplicateWriteNothingAndTheFirstDefinitionWins()
     {

@@ -102,7 +102,7 @@ internal sealed partial class BodyReader
     {
         if (_probe)
         {
-            _buffer.Clear();
+            ProbeBuffer();
             return;
         }
 
@@ -197,7 +197,7 @@ internal sealed partial class BodyReader
         _checkboxItem = -1;
         if (_probe)
         {
-            _buffer.Clear();
+            ProbeBuffer();
             return true;
         }
 

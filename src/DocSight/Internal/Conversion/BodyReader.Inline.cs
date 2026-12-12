@@ -47,7 +47,14 @@ internal sealed partial class BodyReader
 
     private void BeginHyperlink(int depth)
     {
-        if (_probe || !LinkAllowed() || !TryBuildHyperlinkDestination(out int length, out InlineFlags flags) || !IsUsableDestination(length, flags))
+        if (!LinkAllowed() || !TryBuildHyperlinkDestination(out int length, out InlineFlags flags))
+        {
+            return;
+        }
+
+        // A probe opens an external link, because an empty one writes its destination, and that makes the note visible (MD-NOTE-02).
+        // An internal link writes nothing without text, and the probe must not read the link targets.
+        if ((_probe && (flags & InlineFlags.InternalLink) != InlineFlags.None) || !IsUsableDestination(length, flags))
         {
             return;
         }
@@ -147,8 +154,8 @@ internal sealed partial class BodyReader
         return false;
     }
 
-    // The end of an internal link that showed text names its bookmark (MD-LNK-04). The probe opens no link, so it
-    // never gets here. A link in a code paragraph writes no link, so it names nothing.
+    // The end of an internal link that showed text names its bookmark (MD-LNK-04). The probe names nothing.
+    // A link in a code paragraph writes no link, so it names nothing.
     private void MarkLinkTarget(InlineBuffer buffer, in ParagraphContext paragraph)
     {
         if (_probe || !buffer.TryGetOpenInternalLinkName(out ReadOnlySpan<byte> name) || BlockStyleOf(in paragraph) == BlockStyle.Code)
