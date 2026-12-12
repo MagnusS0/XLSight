@@ -57,9 +57,17 @@ internal sealed partial class BodyReader
         }
 
         // A display equation in a paragraph is a story: the check must not step the counters of the paragraph, as for a text box.
+        bool shown;
         _deferNumbering = display && !blockLevel;
-        bool shown = IsShown(default, blockLevel);
-        _deferNumbering = false;
+        try
+        {
+            shown = IsShown(default, blockLevel);
+        }
+        finally
+        {
+            _deferNumbering = false;
+        }
+
         if (!shown)
         {
             return Mode.Skip;
