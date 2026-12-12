@@ -225,6 +225,7 @@ internal sealed partial class BodyReader
             record.Number = (ushort)_notes.IssueNumber();
         }
 
+        AppendPendingHeadingLabel();
         while (!_buffer.AppendNoteRef(record.Number))
         {
             if (!Overflow(itemCapReached: true))

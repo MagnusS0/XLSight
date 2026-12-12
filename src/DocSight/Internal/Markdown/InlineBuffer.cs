@@ -812,10 +812,11 @@ internal sealed class InlineBuffer : IDisposable
     /// Tests whether the renderer writes something for the items that is not white space or an anchor: text, a check box, a note reference,
     /// an image, an equation, or the destination of an empty link (MD-LNK-03).
     /// </summary>
-    public bool HasVisibleContent()
+    /// <param name="firstItem">The first item to test. The items before it do not count.</param>
+    public bool HasVisibleContent(int firstItem = 0)
     {
         int linkStart = -1;
-        for (int i = 0; i < _itemCount; i++)
+        for (int i = firstItem; i < _itemCount; i++)
         {
             InlineItem item = _items[i];
             switch (item.Kind)

@@ -837,6 +837,12 @@ internal sealed partial class BodyReader : IDisposable
         _para.Base = _styles.ParagraphBase(_para.Style);
         _para.HeadingLevel = _styles.HeadingLevel(_para.Style, _para.DirectOutlineLevel);
         ResolveNumbering();
+        if (_para.PendingCheckbox >= 0)
+        {
+            bool isChecked = _para.PendingCheckbox == 1;
+            _para.PendingCheckbox = -1;
+            EmitControlCheckbox(isChecked);
+        }
     }
 
     private void EnsureRun()

@@ -45,6 +45,18 @@ internal struct ParagraphContext
     /// <summary>The slot in the marker table of the label that a numbered heading still has to write, or -1.</summary>
     public sbyte LabelSlot;
 
+    /// <summary>
+    /// The paragraph buffer item that holds the heading label when the label was written before a link, or -1. The link can still turn out
+    /// to write nothing, and then the label alone must not make the heading visible (MD-BLK-04).
+    /// </summary>
+    public int LabelItem;
+
+    /// <summary>
+    /// The state of the check box of a block-level content control that this paragraph starts: 1 checked, 0 unchecked, -1 none. The box
+    /// waits until the paragraph is resolved, so that a numbered heading can write its label first (MD-SPC-03, MD-BLK-04).
+    /// </summary>
+    public sbyte PendingCheckbox;
+
     /// <summary>The paragraph has already written a block with its kind (heading level or list marker), so its later pieces are ordinary paragraphs.</summary>
     public bool KindSpent;
 
@@ -61,6 +73,8 @@ internal struct ParagraphContext
         DirectLevel = -1;
         MarkerSlot = -1;
         LabelSlot = -1;
+        LabelItem = -1;
+        PendingCheckbox = -1;
     }
 
     /// <summary>

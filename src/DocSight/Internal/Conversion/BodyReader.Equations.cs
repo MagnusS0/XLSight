@@ -224,10 +224,7 @@ internal sealed partial class BodyReader
             return;
         }
 
-        if (HeadingLabel is not null)
-        {
-            AppendHeadingLabel();
-        }
+        AppendPendingHeadingLabel();
 
         // A piece that was written leaves room: 8 KiB of LaTeX fits an empty auxiliary area.
         while (!_buffer.AppendMath(latex))

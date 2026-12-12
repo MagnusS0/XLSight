@@ -235,7 +235,7 @@ internal sealed partial class BodyReader
             // A probe writes no block. An empty link before the story still makes the note visible (MD-NOTE-02).
             _probeContent |= source.HasVisibleContent();
         }
-        else if (source.HasVisibleContent())
+        else if (WritesMoreThanLabel(source, in frame.Paragraph))
         {
             if (source.LinkOpen)
             {
@@ -265,11 +265,13 @@ internal sealed partial class BodyReader
             }
 
             frame.Paragraph.KindSpent = true;
+            frame.Paragraph.LabelItem = -1;
         }
         else if (fromBuffer)
         {
             // The text is read again from the buffer, which the story clears. Only the anchors survive: they go to the first block of the story.
             source.MoveAnchorsTo(_pendingAnchors);
+            frame.Paragraph.LabelItem = -1;
         }
 
         // The blocks of the story do not continue a list around them, also when the anchor wrote nothing.

@@ -212,7 +212,13 @@ format, DocSight writes the number label and one space before the text. The coun
   or `iv)` for a composite or non-decimal level ([MD-LST-04](#md-lst-04)).
 - The label is plain text inside the heading. A heading in a table cell therefore has the label inside the bold text
   ([MD-TBL-05](#md-tbl-05)).
-- A heading with no visible text writes no label, but it still advances the counter.
+- The label goes before the first thing that the heading writes, whatever its kind: text, a check box, an image, an
+  equation, a link, or a note reference. Before a link, the label goes outside the link text: `# 1. [Intro](url)`,
+  and `# 1. [x] Done` for a check box. An anchor of a bookmark that comes before the first written item stays before the
+  label. An anchor of a bookmark inside the first link follows the label, because it goes directly before the link
+  ([MD-LNK-04](#md-lnk-04)).
+- A heading with no output writes no label, but it still advances the counter. A check box or an empty link that writes
+  its destination ([MD-LNK-03](#md-lnk-03)) is output. A link whose text was hidden or deleted is not.
 - A heading that follows paragraphs with deleted marks ([MD-SPC-04](#md-spc-04)) writes no label. The same holds for a
   paragraph with a deleted mark that no paragraph follows. Both still advance the counter.
 

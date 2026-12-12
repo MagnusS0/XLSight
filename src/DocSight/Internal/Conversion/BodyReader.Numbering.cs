@@ -1,3 +1,4 @@
+using DocSight.Internal.Markdown;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
@@ -9,7 +10,7 @@ internal sealed partial class BodyReader
 {
     private ListItemMarker? ParagraphMarker => _para.MarkerSlot < 0 ? null : _markers![_para.MarkerSlot];
 
-    // The label that the current numbered heading still has to write before its first text.
+    // The label that the current numbered heading still has to write before the first item that it writes.
     private ListItemMarker? HeadingLabel => _para.LabelSlot < 0 ? null : _markers![_para.LabelSlot];
 
     // The numbering of a held paragraph, which is resolved when the paragraph is written (MD-SPC-04).
@@ -87,7 +88,33 @@ internal sealed partial class BodyReader
         _para.LabelSlot = -1;
     }
 
-    // Writes the label of a numbered heading and a space as plain text before the first text of the heading (MD-BLK-04).
+    // Writes the label of a numbered heading before the first item that the heading writes, whatever its kind (MD-BLK-04).
+    private void AppendPendingHeadingLabel()
+    {
+        EnsureParagraph();
+        if (HeadingLabel is not null)
+        {
+            AppendHeadingLabel();
+        }
+    }
+
+    // A link that starts the heading takes the label before its text. The label waits for the end of the paragraph to know whether
+    // the link writes anything.
+    private void AppendHeadingLabelBeforeLink()
+    {
+        EnsureParagraph();
+        if (HeadingLabel is not null)
+        {
+            AppendHeadingLabel();
+            _para.LabelItem = _buffer.ItemCount - 1;
+        }
+    }
+
+    // Tests whether the paragraph writes anything other than a label that stands before a link that writes nothing (MD-BLK-04).
+    private static bool WritesMoreThanLabel(InlineBuffer source, in ParagraphContext paragraph) =>
+        source.HasVisibleContent(paragraph.LabelItem < 0 ? 0 : paragraph.LabelItem + 1);
+
+    // Writes the label of a numbered heading and a space as plain text (MD-BLK-04).
     private void AppendHeadingLabel()
     {
         ListItemMarker marker = HeadingLabel!;

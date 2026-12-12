@@ -40,11 +40,9 @@ internal sealed partial class BodyReader
             _pendingAnchors.MoveTo(_buffer);
         }
 
-        if (_pendingCheckbox >= 0)
-        {
-            EmitControlCheckbox(_pendingCheckbox == 1);
-            _pendingCheckbox = -1;
-        }
+        // The paragraph writes the check box when it is resolved, after its properties.
+        _para.PendingCheckbox = (sbyte)_pendingCheckbox;
+        _pendingCheckbox = -1;
     }
 
     private void FinishParagraph()
@@ -104,6 +102,13 @@ internal sealed partial class BodyReader
         {
             ProbeBuffer();
             return;
+        }
+
+        if (_para.LabelItem >= 0 && !WritesMoreThanLabel(_buffer, in _para))
+        {
+            // The label stands before a link that writes nothing, and the heading writes nothing else, so it writes no label (MD-BLK-04).
+            _buffer.MoveAnchorsTo(_pendingAnchors);
+            _buffer.Clear();
         }
 
         if (_buffer.AnchorCount > 0 && !_buffer.HasVisibleContent())
@@ -195,6 +200,9 @@ internal sealed partial class BodyReader
     {
         // The marker of an open check box leaves the buffer with this piece, so its glyph can no longer change it (MD-SPC-03).
         _checkboxItem = -1;
+
+        // A label that leaves with this piece is written, and the items that stay move to new indexes.
+        _para.LabelItem = -1;
         if (_probe)
         {
             ProbeBuffer();

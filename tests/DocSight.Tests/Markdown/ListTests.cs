@@ -453,6 +453,38 @@ public sealed class ListTests
         Assert.Equal(expected, Convert(body, numbering, styles));
     }
 
+    private static string CheckedBox => Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", R("☒"));
+
+    public static TheoryData<string, string> HeadingLabelPlacementCases => new()
+    {
+        // The label goes before a check box that starts the heading.
+        { PWith(Heading1, CheckedBox, R(" Done")), "# 1. [x] Done\n" },
+        // The label goes before a linked image that starts the heading.
+        { PWith(Heading1, ImageXml.PicRun(null, ImageXml.LinkedBlip), R(" Title")), "# 1. ![](https://example.com/pic.png) Title\n" },
+        // A heading whose only content is an empty link writes its destination, so it has a label.
+        { PWith(Heading1, Link("rId1", R(" "))), "# 1. [https://e.com](https://e.com)\n" },
+        // A heading whose only content is a check box has a label.
+        { PWith(Heading1, CheckedBox), "# 1. [x]\n" },
+        // The label goes before a link, not into its text.
+        { PWith(Heading1, Link("rId1", R("Intro"))), "# 1. [Intro](https://e.com)\n" },
+        // A link whose text is hidden writes nothing: the label goes before the text that follows it.
+        { PWith(Heading1, Link("rId1", R("secret", "<w:vanish/>")), R("Intro")), "# 1. Intro\n" },
+        // A heading whose only content is a link with hidden text writes nothing, but it still advances the counter.
+        { PWith(Heading1, Link("rId1", R("secret", "<w:vanish/>"))) + PWith(Heading1, R("Next")), "# 2. Next\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(HeadingLabelPlacementCases))]
+    public void MD_BLK_04_LabelGoesBeforeTheFirstItemThatTheHeadingWrites(string body, string expected)
+    {
+        string relationships = HyperlinkRelationships(("rId1", "https://e.com")).Replace(
+            "</Relationships>",
+            $"<Relationship Id=\"rIdLink\" Type=\"{RelationshipNamespace}/image\" Target=\"https://example.com/pic.png\" TargetMode=\"External\"/></Relationships>",
+            StringComparison.Ordinal);
+
+        Assert.Equal(expected, Md.Convert(Docx(body, NumberedHeading1(), relationships: relationships, numbering: One(Levels()))));
+    }
+
     // ---- Limits (MD-LIM-07) ----
 
     [Fact]

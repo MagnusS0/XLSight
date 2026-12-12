@@ -137,6 +137,8 @@ internal sealed partial class BodyReader
 
     private bool OpenLink(ReadOnlySpan<byte> destination, InlineFlags flags)
     {
+        AppendHeadingLabelBeforeLink();
+
         // The second attempt follows a piece that made room. A destination always fits an empty buffer.
         for (int attempt = 0; attempt < 2; attempt++)
         {
@@ -385,6 +387,7 @@ internal sealed partial class BodyReader
             return;
         }
 
+        AppendPendingHeadingLabel();
         while (!_buffer.AppendCheckbox(isChecked))
         {
             if (!Overflow(itemCapReached: true))

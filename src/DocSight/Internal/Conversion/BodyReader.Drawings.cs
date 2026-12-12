@@ -267,6 +267,7 @@ internal sealed partial class BodyReader
             return;
         }
 
+        AppendPendingHeadingLabel();
         ReadOnlySpan<byte> target = _relationships.At(record).Target;
         for (int attempt = 0; attempt < 2; attempt++)
         {
