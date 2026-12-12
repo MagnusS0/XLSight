@@ -59,10 +59,17 @@ internal sealed partial class BodyReader
     // Tests whether the story of a drawing is shown, from the state of the anchor paragraph and run. This is not
     // Accepts: a field instruction, a page number of a table of contents, a table of contents and a check box control do not hide a story.
     // Evaluating it resolves the anchor paragraph, so the anchor steps its list counter before the paragraphs of the story do.
+    // A hidden run marks the open link, so that the hidden content does not leave the link to write its destination (MD-LNK-03).
     private bool AnchorShown()
     {
         EnsureRun();
-        return _hiddenStories == 0 && !_run.Value.IsHidden && _deletedRows == 0;
+        if (_run.Value.IsHidden)
+        {
+            _buffer.MarkLinkTextSuppressed();
+            return false;
+        }
+
+        return _hiddenStories == 0 && _deletedRows == 0;
     }
 
     // Starts a story at the current element, which becomes a container of blocks.

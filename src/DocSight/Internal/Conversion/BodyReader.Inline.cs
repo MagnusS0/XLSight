@@ -415,7 +415,14 @@ internal sealed partial class BodyReader
     private void EmitLegacyCheckbox()
     {
         EnsureRun();
-        if (_hiddenStories > 0 || _run.Value.IsHidden || _deletedRows > 0 || _checkboxDepth > 0 || _fields.InInstructionBelowTop)
+        if (_run.Value.IsHidden)
+        {
+            // A hidden check box in a link is suppressed link content (MD-LNK-03).
+            _buffer.MarkLinkTextSuppressed();
+            return;
+        }
+
+        if (_hiddenStories > 0 || _deletedRows > 0 || _checkboxDepth > 0 || _fields.InInstructionBelowTop)
         {
             return;
         }

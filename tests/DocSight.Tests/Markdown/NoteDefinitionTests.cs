@@ -254,6 +254,8 @@ public sealed class NoteDefinitionTests
         { P(Link("rIdL", R(" ")), StoryHarness.Box(PT("box"))), "a[^1]\n\n[^1]: [https://e.com](https://e.com)\n\n    box\n" },
         // A link whose text is hidden writes nothing, so the note is blank and its reference is dropped.
         { P(Link("rIdL", R("secret", "<w:vanish/>"))), "a\n" },
+        // So does a link that holds a hidden text box.
+        { P(Link("rIdL", "<w:r><w:rPr><w:vanish/></w:rPr>" + StoryHarness.Drawing(PT("secret")) + "</w:r>")), "a\n" },
         // An empty internal link writes nothing.
         { P(BookmarkLink("x", R(" "))), "a\n" },
     };

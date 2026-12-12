@@ -94,7 +94,17 @@ public sealed class LinkTests
         { P(R("a"), Link("rId1", "<w:del w:id=\"1\" w:author=\"x\"><w:r><w:delText>gone</w:delText></w:r></w:del>")) + PT("b") },
         // Link text that moved away.
         { P(R("a"), Link("rId1", "<w:moveFrom w:id=\"1\" w:author=\"x\"><w:r><w:t>moved</w:t></w:r></w:moveFrom>")) + PT("b") },
+        // A hidden text box in the link.
+        { P(R("a"), Link("rId1", "<w:r><w:rPr><w:vanish/></w:rPr>" + Drawing(PT("secret")) + "</w:r>")) + PT("b") },
+        // A hidden form-field check box in the link.
+        { P(R("a"), Link("rId1", HiddenFormCheckbox)) + PT("b") },
+        // Deleted text outside a deletion element.
+        { P(R("a"), Link("rId1", "<w:r><w:delText>gone</w:delText></w:r>")) + PT("b") },
     };
+
+    private const string HiddenFormCheckbox =
+        "<w:r><w:rPr><w:vanish/></w:rPr><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:checkBox><w:default w:val=\"1\"/></w:checkBox></w:ffData></w:fldChar></w:r>"
+        + "<w:r><w:rPr><w:vanish/></w:rPr><w:instrText>FORMCHECKBOX</w:instrText></w:r><w:r><w:rPr><w:vanish/></w:rPr><w:fldChar w:fldCharType=\"end\"/></w:r>";
 
     [Theory]
     [MemberData(nameof(SuppressedLinkTextCases))]
@@ -124,6 +134,17 @@ public sealed class LinkTests
     public void MD_LNK_03_EmptyLinkThatWritesItsDestinationIsContentOfItsParagraph(string body, string expected)
     {
         Assert.Equal(expected, ConvertWithLinks(body, "https://e.com"));
+    }
+
+    [Fact]
+    public void MD_LNK_03_LinkWhoseOnlyContentIsAHiddenNoteReferenceWritesNothing()
+    {
+        byte[] docx = NotesXml.DocxWithNotes(
+            P(R("a"), Link("rId1", NotesXml.FootnoteRef(1, "<w:vanish/>"))),
+            NotesXml.SeparatedFootnotes(NotesXml.TextNote(1, "note")),
+            links: [("rId1", "https://secret.example/leak")]);
+
+        Assert.Equal("a\n", Convert(docx));
     }
 
     [Fact]

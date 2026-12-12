@@ -716,6 +716,11 @@ internal sealed partial class BodyReader : IDisposable
                 {
                     ApplyNoteReference(endnote: true);
                 }
+                else if (Is(local, "delText"u8))
+                {
+                    // Deleted text is never shown, even outside a deletion, and must not leave a link to write its destination (MD-LNK-03).
+                    _buffer.MarkLinkTextSuppressed();
+                }
 
                 return Mode.Skip;
         }
