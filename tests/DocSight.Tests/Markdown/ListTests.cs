@@ -471,7 +471,29 @@ public sealed class ListTests
         { PWith(Heading1, Link("rId1", R("secret", "<w:vanish/>")), R("Intro")), "# 1. Intro\n" },
         // A heading whose only content is a link with hidden text writes nothing, but it still advances the counter.
         { PWith(Heading1, Link("rId1", R("secret", "<w:vanish/>"))) + PWith(Heading1, R("Next")), "# 2. Next\n" },
+        // A check box control around the heading paragraph: the label goes before its box.
+        { CheckedBlock(PWith(Heading1, R("☒"))), "# 1. [x]\n" },
+        // The same control around a heading in a table cell.
+        { Tbl.Table(Tbl.Tr(Tbl.Tc(CheckedBlock(PWith(Heading1, R("☒")))), Tbl.Cell("x")), Tbl.Row("a", "b")), "| **1.** [x] | x |\n| --- | --- |\n| a | b |\n" },
     };
+
+    // A check box control at block level, around the given paragraph. Its content is the glyph, which is not written (MD-SPC-03).
+    private static string CheckedBlock(string content) => Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", content);
+
+    public static TheoryData<string, string> BlockCheckboxCases => new()
+    {
+        // A check box control around a list item goes after the list marker.
+        { CheckedBlock(Item(Bullets, 0, "☒")), "- [x]\n" },
+        // A check box control around the paragraph of a table cell starts the cell.
+        { Tbl.Table(Tbl.Tr(Tbl.Tc(CheckedBlock(PT("☒"))), Tbl.Cell("x")), Tbl.Row("a", "b")), "| [x] | x |\n| --- | --- |\n| a | b |\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(BlockCheckboxCases))]
+    public void MD_SPC_03_BlockLevelCheckBoxGoesAfterTheMarkerOfItsParagraph(string body, string expected)
+    {
+        Assert.Equal(expected, Convert(body));
+    }
 
     [Theory]
     [MemberData(nameof(HeadingLabelPlacementCases))]
