@@ -175,12 +175,10 @@ public sealed class StyleTableTests
             + Style("Bad", paragraphProperties: """<w:numPr><w:numId w:val="-1"/><w:ilvl w:val="12"/></w:numPr>"""));
 
         Assert.Equal(7, table[table.Find("Listed")].OwnNumId);
-        Assert.Equal(2, table[table.Find("Listed")].OwnIlvl);
         Assert.Equal(7, table[table.Find("Child")].NumId);
         Assert.Equal(StyleRecord.NoNumId, table[table.Find("Child")].OwnNumId);
         Assert.Equal(0, table[table.Find("Off")].NumId);
         Assert.Equal(StyleRecord.NoNumId, table[table.Find("Bad")].NumId);
-        Assert.Equal(StyleRecord.NoIlvl, table[table.Find("Bad")].Ilvl);
     }
 
     [Fact]
@@ -340,7 +338,7 @@ public sealed class StyleTableTests
         for (int i = 0; i < table.Count; i++)
         {
             ref readonly StyleRecord s = ref table[i];
-            text.Append(CultureInvariant($"{i}: kind={s.Kind} own={s.OwnToggles} parity={s.Parity} level={s.HeadingLevel} class={s.Class} num={s.NumId}/{s.Ilvl} basedOn={s.BasedOn}\n"));
+            text.Append(CultureInvariant($"{i}: kind={s.Kind} own={s.OwnToggles} parity={s.Parity} level={s.HeadingLevel} class={s.Class} num={s.NumId} basedOn={s.BasedOn}\n"));
         }
 
         return text.ToString();

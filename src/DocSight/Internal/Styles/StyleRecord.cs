@@ -13,9 +13,6 @@ internal struct StyleRecord : IIdRecord
     /// <summary>The value of <see cref="OwnNumId"/> and <see cref="NumId"/> when no <c>numId</c> is specified.</summary>
     public const int NoNumId = -1;
 
-    /// <summary>The value of <see cref="OwnIlvl"/> and <see cref="Ilvl"/> when no <c>ilvl</c> is specified.</summary>
-    public const sbyte NoIlvl = -1;
-
     /// <summary>The <see cref="OwnOutline"/> value for an explicit <c>outlineLvl</c> of 9 or more, which means body text.</summary>
     public const sbyte OutlineBodyText = -1;
 
@@ -51,9 +48,6 @@ internal struct StyleRecord : IIdRecord
     /// <summary>The <c>numId</c> of the style's <c>numPr</c>, or <see cref="NoNumId"/>.</summary>
     public int OwnNumId;
 
-    /// <summary>The <c>ilvl</c> of the style's <c>numPr</c>, or <see cref="NoIlvl"/>.</summary>
-    public sbyte OwnIlvl;
-
     /// <summary>The index of the <c>basedOn</c> style, or -1 when there is none or it does not exist. Set by the link step.</summary>
     public int BasedOn;
 
@@ -74,12 +68,6 @@ internal struct StyleRecord : IIdRecord
 
     /// <summary>The first <c>numId</c> along the chain, or <see cref="NoNumId"/>. Zero means that numbering is switched off.</summary>
     public int NumId;
-
-    /// <summary>
-    /// The first <c>ilvl</c> along the chain, or <see cref="NoIlvl"/>. The contract ignores a style-level
-    /// <c>ilvl</c> (MD-LST-13), so the numbering step uses this only as raw input.
-    /// </summary>
-    public sbyte Ilvl;
 
     /// <summary>Whether the style is a built-in table of contents entry style (MD-BLK-01). Such a style is never a heading, whatever its chain gives.</summary>
     public bool IsTocEntry;

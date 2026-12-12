@@ -11,7 +11,7 @@ namespace DocSight.Internal.Styles;
 /// </summary>
 /// <remarks>
 /// Visited paths: <c>styles/docDefaults/rPrDefault/rPr/{toggles}</c> and
-/// <c>styles/style/{name, basedOn, pPr/{outlineLvl, numPr/{numId, ilvl}}, rPr/{toggles}}</c>.
+/// <c>styles/style/{name, basedOn, pPr/{outlineLvl, numPr/{numId}}, rPr/{toggles}}</c>.
 /// <c>latentStyles</c>, table style overrides and every <c>*Change</c> element are never entered.
 /// </remarks>
 internal sealed class StyleTableBuilder
@@ -227,9 +227,7 @@ internal sealed class StyleTableBuilder
             IdLength = (byte)length,
             BasedOn = -1,
             OwnNumId = StyleRecord.NoNumId,
-            OwnIlvl = StyleRecord.NoIlvl,
             NumId = StyleRecord.NoNumId,
-            Ilvl = StyleRecord.NoIlvl,
             Kind = ReadKind(),
             IsDefault = _reader.TryGetWordAttribute("default"u8, out ReadOnlySpan<byte> isDefault)
                 && (OoxmlValues.IsToken(isDefault, "1"u8) || OoxmlValues.IsToken(isDefault, "true"u8) || OoxmlValues.IsToken(isDefault, "on"u8)),
@@ -340,10 +338,6 @@ internal sealed class StyleTableBuilder
         if (name.SequenceEqual("numId"u8) && _current.OwnNumId == StyleRecord.NoNumId)
         {
             _current.OwnNumId = value;
-        }
-        else if (name.SequenceEqual("ilvl"u8) && _current.OwnIlvl == StyleRecord.NoIlvl && value <= 8)
-        {
-            _current.OwnIlvl = (sbyte)value;
         }
     }
 

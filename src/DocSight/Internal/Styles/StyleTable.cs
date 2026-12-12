@@ -306,7 +306,6 @@ internal sealed class StyleTable
         result.Parity = fold.Parity;
         result.IsChainCut = cut;
         result.NumId = fold.NumId;
-        result.Ilvl = fold.Ilvl;
         if (result.OwnNameClass == StyleClass.TocEntry)
         {
             // A table of contents entry style inherits an outline level from styles such as `Heading 11` in files that
@@ -339,7 +338,6 @@ internal sealed class StyleTable
         public ChainFold()
         {
             NumId = StyleRecord.NoNumId;
-            Ilvl = StyleRecord.NoIlvl;
         }
 
         public RunToggles Parity { get; private set; }
@@ -353,8 +351,6 @@ internal sealed class StyleTable
         public StyleClass Block { get; private set; }
 
         public int NumId { get; private set; }
-
-        public sbyte Ilvl { get; private set; }
 
         public void Add(in StyleRecord style)
         {
@@ -384,11 +380,6 @@ internal sealed class StyleTable
             if (NumId == StyleRecord.NoNumId)
             {
                 NumId = style.OwnNumId;
-            }
-
-            if (Ilvl == StyleRecord.NoIlvl)
-            {
-                Ilvl = style.OwnIlvl;
             }
         }
     }
