@@ -64,7 +64,8 @@ internal sealed class InlineBuffer : IDisposable
     private int _itemCount;
 
     private byte[] _aux;
-    private readonly AnchorMark[] _anchors = new AnchorMark[MaxAnchors + MaxMarkers];
+    // Pooled and empty until the first anchor. InsertMark grows it up to the anchor and marker caps, and writes a whole mark before it counts it.
+    private AnchorMark[] _anchors = [];
     private int _anchorCount;
 
     // The offsets in the text of the spaces that a w:tab left. A code block writes a TAB there, and prose ignores the marks (MD-BLK-12).
@@ -475,6 +476,7 @@ internal sealed class InlineBuffer : IDisposable
             _afterAltWord = false;
         }
 
+        PooledArray.EnsureCapacity(ref _anchors, _anchorCount + 1, _anchorCount, MaxAnchors + MaxMarkers);
         int position = _anchorCount;
         while (position > 0 && _anchors[position - 1].ItemIndex > itemIndex)
         {
@@ -876,6 +878,7 @@ internal sealed class InlineBuffer : IDisposable
         _aux.AsSpan(0, AuxLength).CopyTo(destination._aux);
         destination.AuxLength = AuxLength;
 
+        PooledArray.EnsureCapacity(ref destination._anchors, _anchorCount, 0, MaxAnchors + MaxMarkers);
         _anchors.AsSpan(0, _anchorCount).CopyTo(destination._anchors);
         destination._anchorCount = _anchorCount;
         if (_tabCount > 0)
@@ -931,6 +934,7 @@ internal sealed class InlineBuffer : IDisposable
         PooledArray.Release(ref _text);
         PooledArray.Release(ref _items);
         PooledArray.Release(ref _aux);
+        PooledArray.Release(ref _anchors);
         TextLength = 0;
         _itemCount = 0;
         AuxLength = 0;

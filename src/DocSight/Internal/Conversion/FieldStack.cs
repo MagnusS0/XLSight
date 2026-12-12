@@ -37,7 +37,8 @@ internal sealed class FieldStack : IDisposable
     /// <summary>The bytes that the instructions of all open fields share.</summary>
     public const int InstructionBytes = 4096;
 
-    private readonly Frame[] _frames = new Frame[MaxFields];
+    // Pooled and empty until the first field. Begin grows it by doubling up to MaxFields and writes every field of a frame, so a recycled array is safe.
+    private Frame[] _frames = [];
     private byte[] _arena = ArrayPool<byte>.Shared.Rent(InstructionBytes);
     private int _count;
     private int _instructionFrames;
@@ -115,6 +116,7 @@ internal sealed class FieldStack : IDisposable
             throw new DocSightException(DocSightErrorKind.LimitExceeded, "Fields nest deeper than the field limit.");
         }
 
+        PooledArray.EnsureCapacity(ref _frames, _count + 1, _count, MaxFields);
         int start = ArenaEnd;
         _frames[_count++] = new Frame { InstructionStart = start, BeginParagraph = paragraphSerial };
         _instructionFrames++;
@@ -240,6 +242,7 @@ internal sealed class FieldStack : IDisposable
     public void Dispose()
     {
         PooledArray.Release(ref _arena);
+        PooledArray.Release(ref _frames);
         _count = 0;
     }
 

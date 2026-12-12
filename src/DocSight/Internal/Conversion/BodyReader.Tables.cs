@@ -15,7 +15,7 @@ internal sealed partial class BodyReader
     private const byte RoleRow = 2;
     private const byte RoleCell = 3;
 
-    private readonly byte[] _roles = new byte[OoxmlReader.MaxElementDepth + 1];
+    private byte[] _roles = new byte[InitialDepth];
     private readonly TableWriter _tables;
 
     // The table writer, or null while a notes part is probed. A probe reads the structure of tables, so that a deleted row hides its text,
@@ -30,7 +30,7 @@ internal sealed partial class BodyReader
 
     private int _gridColumns;
 
-    private readonly int[] _rowDepths = new int[OoxmlReader.MaxElementDepth + 1];
+    private int[] _rowDepths = new int[InitialDepth];
     private int _rowTop;
 
     // How many open rows have a tracked deletion. Each one hides the text it contains.
@@ -51,6 +51,11 @@ internal sealed partial class BodyReader
                 Tables?.BeginTable();
                 break;
             case RoleRow:
+                if (_rowTop == _rowDepths.Length)
+                {
+                    Array.Resize(ref _rowDepths, Math.Min(MaxDepthEntries, _rowDepths.Length * 2));
+                }
+
                 _rowDepths[_rowTop++] = depth;
                 Tables?.BeginRow();
                 break;

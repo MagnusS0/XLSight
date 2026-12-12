@@ -63,13 +63,18 @@ internal sealed partial class BodyReader : IDisposable
     private readonly InlineBuffer _buffer;
     private readonly TextCleaner _cleaner;
 
-    private readonly Mode[] _modes = new Mode[OoxmlReader.MaxElementDepth + 1];
+    // The per-depth arrays below start with InitialDepth entries and double up to MaxDepthEntries as the reader goes deeper (EnsureDepth).
+    // New entries are zero, so no array depends on a value that an earlier depth left.
+    private const int InitialDepth = 32;
+    private const int MaxDepthEntries = OoxmlReader.MaxElementDepth + 1;
+
+    private Mode[] _modes = new Mode[InitialDepth];
 
     // For a content control: the mode that its content has, which is the mode of the control's parent.
-    private readonly Mode[] _contentModes = new Mode[OoxmlReader.MaxElementDepth + 1];
+    private Mode[] _contentModes = new Mode[InitialDepth];
 
-    private readonly byte[] _depthFlags = new byte[OoxmlReader.MaxElementDepth + 1];
-    private readonly int[] _fieldIndexes = new int[OoxmlReader.MaxElementDepth + 1];
+    private byte[] _depthFlags = new byte[InitialDepth];
+    private int[] _fieldIndexes = new int[InitialDepth];
 
     private readonly ListNumbering _numbering;
 
@@ -257,9 +262,26 @@ internal sealed partial class BodyReader : IDisposable
         PooledArray.Release(ref _destination);
     }
 
+    // Makes the per-depth arrays long enough for an element at this depth. The reader limits the depth, so the cap is never passed.
+    private void EnsureDepth(int depth)
+    {
+        if (depth < _modes.Length)
+        {
+            return;
+        }
+
+        int length = Math.Min(MaxDepthEntries, Math.Max(_modes.Length * 2, depth + 1));
+        Array.Resize(ref _modes, length);
+        Array.Resize(ref _contentModes, length);
+        Array.Resize(ref _depthFlags, length);
+        Array.Resize(ref _fieldIndexes, length);
+        Array.Resize(ref _roles, length);
+    }
+
     private void OnStart()
     {
         int depth = _reader.Depth;
+        EnsureDepth(depth);
         Mode parent = depth == 0 ? Mode.Top : _modes[depth - 1];
         Mode mode = Mode.Skip;
         _depthFlags[depth] = 0;
@@ -319,6 +341,11 @@ internal sealed partial class BodyReader : IDisposable
                 ApplyFieldChar();
                 break;
             case Mode.Control:
+                if (_controlTop == _controls.Length)
+                {
+                    Array.Resize(ref _controls, Math.Min(MaxDepthEntries, _controls.Length * 2));
+                }
+
                 _controls[_controlTop++] = default;
                 break;
             case Mode.CheckBox:

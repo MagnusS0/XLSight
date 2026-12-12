@@ -11,7 +11,7 @@ internal sealed partial class BodyReader
 {
 
     private readonly FieldStack _fields = new();
-    private readonly ControlState[] _controls = new ControlState[OoxmlReader.MaxElementDepth + 1];
+    private ControlState[] _controls = new ControlState[InitialDepth];
 
     private byte[] _destination;
     private int _controlTop;
