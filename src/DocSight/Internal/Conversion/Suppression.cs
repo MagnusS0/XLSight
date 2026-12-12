@@ -22,7 +22,7 @@ internal enum Suppression : byte
     /// <summary>The reader is in a text box whose anchor is not shown, so nothing in the story is shown (MD-SPC-01).</summary>
     HiddenStory = 1,
 
-    /// <summary>The current run is hidden (<c>w:vanish</c> or <c>w:specVanish</c>, MD-DOC-05).</summary>
+    /// <summary>The current run is hidden (<c>w:vanish</c>, MD-DOC-05).</summary>
     HiddenRun = 2,
 
     /// <summary>The reader is in a deleted table row (MD-SPC-04).</summary>

@@ -888,7 +888,8 @@ internal sealed partial class BodyReader : IDisposable
             return true;
         }
 
-        // In a hidden story nothing counts: the story writes nothing at all.
+        // The first reason that holds decides the side effect: a hidden story has none, then a hidden run marks the link, then a deleted row has
+        // none, and only then does a check box count the glyph.
         if ((active & Suppression.HiddenStory) == Suppression.None)
         {
             if ((active & Suppression.HiddenRun) != Suppression.None)
