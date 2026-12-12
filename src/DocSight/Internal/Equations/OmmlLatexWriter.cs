@@ -46,6 +46,10 @@ internal sealed class OmmlLatexWriter : IDisposable
     private bool _afterMacro;
     private bool _overflowed;
 
+    // The runs that ended. A structure whose runs are all hidden still composes LaTeX such as \frac{}{}, so the equation writes nothing then.
+    private int _visibleRuns;
+    private int _hiddenRuns;
+
     // After an overflow the writer converts nothing more, but it keeps the visibility state of the elements, so the caller can drop the same
     // text that the conversion drops: text in a skipped subtree and text of a run that has a vanish property (MD-DOC-05, MD-MTH-06).
     // A depth is the number of open elements, as for the frames. A value of 0 means that no such element is open.
@@ -74,6 +78,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         _frames[0] = default;
         _depth = _len = 0;
         _afterMacro = _overflowed = false;
+        _visibleRuns = _hiddenRuns = 0;
         _fallbackDepth = _fallbackSkipAt = _fallbackRunAt = _fallbackPropertiesAt = _fallbackTextAt = 0;
         _fallbackRunHidden = _fallbackVanishSeen = false;
     }
@@ -119,9 +124,13 @@ internal sealed class OmmlLatexWriter : IDisposable
         switch (parent.Kind)
         {
             case OmmlKind.Walk or OmmlKind.Argument:
-                if (ns != NsClass.M)
+                if (IsDeletedRevision(localName))
                 {
-                    child.Kind = Chars(localName, stackalloc char[16]) is "del" or "moveFrom" or "rPr" or "pPr" ? OmmlKind.Skipped : OmmlKind.Walk;
+                    child.Kind = OmmlKind.Skipped;
+                }
+                else if (ns != NsClass.M)
+                {
+                    child.Kind = Chars(localName, stackalloc char[16]) is "rPr" or "pPr" ? OmmlKind.Skipped : OmmlKind.Walk;
                 }
                 else
                 {
@@ -189,7 +198,15 @@ internal sealed class OmmlLatexWriter : IDisposable
                 _frames[_depth - 1].Segs[f.Slot] = new Seg(f.Start, _len - f.Start, _afterMacro, true);
                 break;
             case OmmlKind.Run:
-                if (!On(f.Props[Prop.Vanish])) { ConvertRun(_arena.AsSpan(f.Start, from - f.Start), f.Mode, f.Props); }
+                if (On(f.Props[Prop.Vanish]))
+                {
+                    _hiddenRuns++;
+                }
+                else
+                {
+                    _visibleRuns++;
+                    ConvertRun(_arena.AsSpan(f.Start, from - f.Start), f.Mode, f.Props);
+                }
 
                 MoveDown(f.Start, from);
                 break;
@@ -227,6 +244,8 @@ internal sealed class OmmlLatexWriter : IDisposable
     {
         if (_overflowed) { return default; }
 
+        if (AllRunsHidden) { return default; }
+
         Span<byte> all = _arena.AsSpan(0, _len);
         ReadOnlySpan<byte> trimmed = all.Trim((byte)' ');
         while ((trimmed.Length - trimmed.TrimEnd((byte)'\\').Length) % 2 == 1) { trimmed = trimmed[..^1].TrimEnd((byte)' '); }
@@ -256,7 +275,9 @@ internal sealed class OmmlLatexWriter : IDisposable
     /// </summary>
     public ReadOnlySpan<byte> TakeFragments()
     {
-        ReadOnlySpan<byte> fragments = _overflowed ? _arena.AsSpan(0, _fragmentEnd) : default;
+        // A run that is still open and not hidden counts as visible.
+        bool openVisible = _fallbackRunAt != 0 ? !_fallbackRunHidden : _fallbackTextAt != 0;
+        ReadOnlySpan<byte> fragments = _overflowed && (!AllRunsHidden || openVisible) ? _arena.AsSpan(0, _fragmentEnd) : default;
         _len = 0;
         return fragments;
     }
@@ -265,6 +286,11 @@ internal sealed class OmmlLatexWriter : IDisposable
     {
         PooledArray.Release(ref _arena);
     }
+
+    // Word writes a tracked deletion as w:del or w:moveFrom. DocSight also hides the same names in the math namespace, so the two namespaces give one result (MD-MTH-05).
+    private static bool IsDeletedRevision(ReadOnlySpan<byte> localName) => localName.SequenceEqual("del"u8) || localName.SequenceEqual("moveFrom"u8);
+
+    private bool AllRunsHidden => _hiddenRuns > 0 && _visibleRuns == 0;
 
     private static bool Is(int stored, int code) => stored == code + 1;
     private static bool On(int stored) => stored > 0 && stored != Off + 1;
@@ -397,6 +423,12 @@ internal sealed class OmmlLatexWriter : IDisposable
         }
 
         bool isM = ns == NsClass.M;
+        if (_fallbackRunAt == 0 && IsDeletedRevision(localName))
+        {
+            _fallbackSkipAt = depth;
+            return;
+        }
+
         if (_fallbackRunAt != 0)
         {
             // The children of a run: m:t, the property element, and nothing else.
@@ -409,7 +441,7 @@ internal sealed class OmmlLatexWriter : IDisposable
 
         if (!isM)
         {
-            if (Chars(localName, stackalloc char[16]) is "del" or "moveFrom" or "rPr" or "pPr") { _fallbackSkipAt = depth; }
+            if (Chars(localName, stackalloc char[16]) is "rPr" or "pPr") { _fallbackSkipAt = depth; }
         }
         else if (localName.SequenceEqual("r"u8))
         {

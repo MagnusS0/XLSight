@@ -101,7 +101,7 @@ skipped_stray_element_in_mr	<m:m><m:mr><m:e><m:r><m:t>a</m:t></m:r></m:e><m:zzz>
 transparent_unknown_m_element	<m:zzz><m:r><m:t>a</m:t></m:r><m:r><m:t>b</m:t></m:r></m:zzz>	ab
 transparent_foreign_element	<w:ins><m:r><m:t>a</m:t></m:r></w:ins><m:r><m:t>b</m:t></m:r>	ab
 transparent_nested_oMath	<m:oMath><m:r><m:t>a</m:t></m:r></m:oMath><m:r><m:t>b</m:t></m:r>	ab
-transparent_skipped_del	<m:del><m:r><m:t>a</m:t></m:r></m:del><m:moveFrom><m:r><m:t>b</m:t></m:r></m:moveFrom><w:del><m:r><m:t>c</m:t></m:r></w:del><m:r><m:t>d</m:t></m:r>	abd
+transparent_skipped_del	<m:del><m:r><m:t>a</m:t></m:r></m:del><m:moveFrom><m:r><m:t>b</m:t></m:r></m:moveFrom><w:del><m:r><m:t>c</m:t></m:r></w:del><m:r><m:t>d</m:t></m:r>	d
 transparent_skipped_pr	<m:ctrlPr><m:t>a</m:t></m:ctrlPr><w:rPr><w:b/></w:rPr><w:pPr><w:b/></w:pPr><m:r><m:t>b</m:t></m:r>	b
 transparent_text_outside_run	<m:t>αx</m:t><m:t>y</m:t>	\alpha xy
 transparent_text_outside_run_in_arg	<m:sSup><m:e><m:t>x</m:t></m:e><m:sup><m:t>2</m:t></m:sup></m:sSup>	x^{2}
