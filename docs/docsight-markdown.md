@@ -2088,8 +2088,11 @@ If the conversion fails because of a defect in DocSight and not because of the d
   header and the directory of the compound file: a stream entry named `EncryptedPackage` or `EncryptionInfo`. It reads
   at most 64 KiB of directory and does not scan the rest of the input. The error says that the file is encrypted. It is
   not a general error for a damaged file.
-- The main document part has an XML declaration whose `encoding` names anything other than UTF-8, or UTF-16 with a byte
-  order mark. DocSight does not transcode. A part without a declaration is UTF-8.
+- The main document part has an XML declaration whose `encoding` does not match its bytes. The part must be UTF-8
+  with no UTF-16 byte order mark, or UTF-16 with a byte order mark. DocSight transcodes a UTF-16 part to UTF-8 and
+  supports no other encoding. A UTF-8 part that declares UTF-16, a UTF-16 part that declares UTF-8, and a declaration
+  that names any other encoding are rejected. So is a declaration longer than 512 bytes, because DocSight cannot read
+  its encoding. A part without a declaration is UTF-8, or UTF-16 if it has a byte order mark.
 
 DocSight reports a typed error so that a caller can tell the cause.
 

@@ -164,10 +164,17 @@ internal sealed class XmlLexer : IDisposable
     /// The lexer reads the declaration while it looks for the first token, so the value is
     /// available after the first successful call to <see cref="Read"/>. The lexer does not act on
     /// the value: it reads UTF-8 whatever the declaration says, so callers reject encodings they
-    /// cannot supply. A declaration longer than 512 bytes, or one that is not the first thing in
-    /// the input, is ignored.
+    /// cannot supply. A declaration longer than 512 bytes is not read and sets
+    /// <see cref="IsDeclarationUnreadable"/>. A declaration that is not the first thing in the input is ignored.
     /// </remarks>
     public ReadOnlySpan<byte> DeclaredEncoding => _declaredEncoding;
+
+    /// <summary>
+    /// Gets a value indicating whether the input starts with an XML declaration that the lexer did not read because it is
+    /// longer than 512 bytes. <see cref="DeclaredEncoding"/> is then empty although the declaration can name an encoding.
+    /// </summary>
+    /// <remarks>Like <see cref="DeclaredEncoding"/>, the value is available after the first successful call to <see cref="Read"/>.</remarks>
+    public bool IsDeclarationUnreadable { get; private set; }
 
     /// <summary>
     /// Gets the byte offset of the first byte of the current token in the stream given to the
@@ -437,11 +444,22 @@ internal sealed class XmlLexer : IDisposable
                 {
                     ParseXmlDeclaration(available[..close]);
                 }
+                else
+                {
+                    IsDeclarationUnreadable = true;
+                }
 
                 return;
             }
 
-            if (available.Length >= MaxDeclarationBytes || !Fill())
+            // Without a terminator in the first MaxDeclarationBytes + 2 bytes, "?>" cannot start at or before MaxDeclarationBytes.
+            if (available.Length >= MaxDeclarationBytes + 2)
+            {
+                IsDeclarationUnreadable = true;
+                return;
+            }
+
+            if (!Fill())
             {
                 return;
             }

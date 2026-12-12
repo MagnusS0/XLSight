@@ -318,7 +318,7 @@ public sealed class XmlLexerTests
     }
 
     [Fact]
-    public void DeclaredEncoding_IgnoresADeclarationLongerThanTheDeclarationLimit()
+    public void DeclaredEncoding_IsEmptyAndTheDeclarationIsUnreadableWhenItIsLongerThanTheDeclarationLimit()
     {
         string xml = $"<?xml version=\"1.0\" comment=\"{new string('x', 600)}\" encoding=\"UTF-8\"?><a/>";
 
@@ -328,6 +328,7 @@ public sealed class XmlLexerTests
 
             Assert.True(lexer.Read());
             Assert.Equal(0, lexer.DeclaredEncoding.Length);
+            Assert.True(lexer.IsDeclarationUnreadable);
             Assert.Equal("a", Encoding.UTF8.GetString(lexer.Name));
         }
     }

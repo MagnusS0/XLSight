@@ -9,13 +9,15 @@ namespace DocSight.Internal.Package;
 /// <remarks>
 /// The first call to <see cref="Read"/> checks the encoding named in the XML declaration and
 /// throws <see cref="DocSightException"/> with <see cref="DocSightErrorKind.InvalidPackage"/>
-/// when it is neither UTF-8 nor UTF-16. A UTF-16 part is transcoded by
-/// <see cref="XmlEncoding.OpenUtf8"/> before the lexer sees it. The part owns its stream and lexer.
+/// when the declaration is too long to read, or when the name does not match the bytes: the part must
+/// be UTF-8 without a UTF-16 byte order mark, or UTF-16 with one. A UTF-16 part is transcoded by
+/// <see cref="XmlEncoding.OpenUtf8(Stream, out bool)"/> before the lexer sees it. The part owns its stream and lexer.
 /// </remarks>
 internal sealed class XmlPart : IDisposable
 {
     private readonly Stream _stream;
     private readonly string _path;
+    private readonly bool _transcoded;
     private bool _encodingChecked;
 
     /// <summary>Creates a part over <paramref name="limitedStream"/>, which the part then owns.</summary>
@@ -25,7 +27,7 @@ internal sealed class XmlPart : IDisposable
     public XmlPart(string path, Stream limitedStream, int readSize = XmlLexer.DefaultReadSize)
     {
         _path = path;
-        _stream = XmlEncoding.OpenUtf8(limitedStream);
+        _stream = XmlEncoding.OpenUtf8(limitedStream, out _transcoded);
         Source = limitedStream as LimitedPartStream;
         Lexer = new XmlLexer(_stream, readSize);
     }
@@ -62,16 +64,28 @@ internal sealed class XmlPart : IDisposable
 
     private void ThrowIfEncodingUnsupported()
     {
+        if (Lexer.IsDeclarationUnreadable)
+        {
+            throw new DocSightException(
+                DocSightErrorKind.InvalidPackage,
+                $"The part '{_path}' has an XML declaration that is longer than DocSight reads, so its encoding is unknown.");
+        }
+
         ReadOnlySpan<byte> encoding = Lexer.DeclaredEncoding;
-        if (encoding.IsEmpty
-            || Ascii.EqualsIgnoreCase(encoding, "utf-8"u8)
-            || Ascii.EqualsIgnoreCase(encoding, "utf-16"u8))
+        bool matches = encoding.IsEmpty
+            || (_transcoded
+                ? Ascii.EqualsIgnoreCase(encoding, "utf-16"u8)
+                : Ascii.EqualsIgnoreCase(encoding, "utf-8"u8));
+        if (matches)
         {
             return;
         }
 
+        string reason = _transcoded
+            ? "The part starts with a UTF-16 byte order mark."
+            : "The part has no UTF-16 byte order mark, so DocSight reads it as UTF-8.";
         throw new DocSightException(
             DocSightErrorKind.InvalidPackage,
-            $"The part '{_path}' declares the encoding '{Encoding.UTF8.GetString(encoding)}'. DocSight reads only UTF-8 and UTF-16 parts.");
+            $"The part '{_path}' declares the encoding '{Encoding.UTF8.GetString(encoding)}'. {reason}");
     }
 }

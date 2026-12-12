@@ -15,13 +15,19 @@ internal static class XmlEncoding
     /// read the XML declaration and does not detect UTF-32.
     /// </remarks>
     /// <param name="source">The part stream. The returned stream owns it.</param>
-    public static Stream OpenUtf8(Stream source)
+    public static Stream OpenUtf8(Stream source) => OpenUtf8(source, out _);
+
+    /// <inheritdoc cref="OpenUtf8(Stream)"/>
+    /// <param name="source">The part stream. The returned stream owns it.</param>
+    /// <param name="transcoded"><see langword="true"/> when the input started with a UTF-16 byte order mark and the returned stream transcodes it.</param>
+    public static Stream OpenUtf8(Stream source, out bool transcoded)
     {
         ArgumentNullException.ThrowIfNull(source);
 
         Span<byte> bom = stackalloc byte[2];
         int read = source.ReadAtLeast(bom, 2, throwOnEndOfStream: false);
         Encoding? encoding = read == 2 ? DetectUtf16(bom) : null;
+        transcoded = encoding is not null;
         if (encoding is not null)
         {
             // The byte order mark is consumed here; transcoding it would emit U+FEFF as text.

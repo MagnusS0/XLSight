@@ -32,6 +32,19 @@ public sealed class XmlEncodingTests
         Assert.Equal(bytes, ReadAll(utf8));
     }
 
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0xFE, 0x3C, 0x00 }, true)]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0x00, 0x3C }, true)]
+    [InlineData(new byte[] { 0x3C, 0x61, 0x2F, 0x3E }, false)]
+    [InlineData(new byte[] { 0xEF, 0xBB, 0xBF, 0x3C }, false)]
+    [InlineData(new byte[] { 0xFF }, false)]
+    public void OpenUtf8_ReportsWhetherItTranscodes(byte[] bytes, bool expected)
+    {
+        using Stream utf8 = XmlEncoding.OpenUtf8(new MemoryStream(bytes), out bool transcoded);
+
+        Assert.Equal(expected, transcoded);
+    }
+
     private static byte[] ReadAll(Stream stream)
     {
         using var copy = new MemoryStream();

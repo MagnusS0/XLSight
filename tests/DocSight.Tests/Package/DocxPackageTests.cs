@@ -237,8 +237,8 @@ public sealed class DocxPackageTests
 
     [Theory]
     [InlineData("utf-8")]
-    [InlineData("UTF-16")]
-    public void Open_AcceptsUtf8AndUtf16EncodingNamesInAnyCase(string encoding)
+    [InlineData("Utf-8")]
+    public void Open_AcceptsTheUtf8EncodingNameInAnyCase(string encoding)
     {
         string xml = DocxBuilder.DocumentXml().Replace("UTF-8", encoding, StringComparison.Ordinal);
         byte[] bytes = DocxBuilder.Standard(xml).ToBytes();
