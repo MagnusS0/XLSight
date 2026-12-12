@@ -91,7 +91,7 @@ public sealed class ChartTests
         Assert.Contains("A & B", expected, StringComparison.Ordinal);
     }
 
-    // ---- Caps (D12) ----
+    // ---- Caps (MD-SPC-08) ----
 
     [Fact]
     public void MD_SPC_08_ChartWritesAtMost128RowsAnd32SeriesAndACellOf256Bytes()

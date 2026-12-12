@@ -220,7 +220,7 @@ internal sealed class OmmlLatexWriter : IDisposable
     }
 
     /// <summary>
-    /// Ends the equation: trims the LaTeX, drops a trailing backslash that no character follows (D3b), and collapses runs of spaces. The span is valid
+    /// Ends the equation: trims the LaTeX, drops a trailing backslash that no character follows (it would escape the closing $ of the span), and collapses runs of spaces. The span is valid
     /// until the next <see cref="Begin"/>. It is empty, and <see cref="Overflowed"/> is set, when the LaTeX is longer than <see cref="MaxLatexBytes"/>.
     /// </summary>
     public ReadOnlySpan<byte> Finish()
@@ -761,7 +761,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         else if (!LatexSymbols.IsInvisible(cp)) { PushLiteral(cp, inText: false); }
     }
 
-    // A character that has no table entry. In math mode ^ is \hat{} (D3a), where anydoc writes \char`^, which holds a backtick.
+    // A character that has no table entry. In math mode ^ is \hat{}, where anydoc writes \char`^, which holds a backtick.
     private void PushLiteral(int cp, bool inText)
     {
         switch (cp)

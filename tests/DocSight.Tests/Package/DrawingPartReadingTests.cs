@@ -7,7 +7,7 @@ using Xunit;
 
 namespace DocSight.Tests.Package;
 
-// Reading a second part of the package while the main part is open and half read (D10), and the budget end of the part stream (D17, review S5).
+// Reading a second part of the package while the main part is open and half read (MD-LIM-08), and the budget end of the part stream.
 public sealed class DrawingPartReadingTests
 {
     private static string Text(XmlPart part, int events = int.MaxValue)

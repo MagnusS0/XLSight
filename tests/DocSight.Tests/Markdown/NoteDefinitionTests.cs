@@ -139,7 +139,7 @@ public sealed class NoteDefinitionTests
         Assert.Equal("a[^1]\n\n[^1]: text\n", Convert(docx));
     }
 
-    // ---- Truncation (MD-DOC-06, D3) ----
+    // ---- Truncation (MD-DOC-06) ----
 
     private static byte[] FiveNotes()
     {

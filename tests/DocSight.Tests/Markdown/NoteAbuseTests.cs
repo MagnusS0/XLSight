@@ -298,7 +298,7 @@ public sealed class NoteAbuseTests
     [Fact]
     public void MD_NOTE_01_ReferenceInANoteToAnEarlierNoteThatWasDroppedLeavesNoReferenceWithoutADefinition()
     {
-        // Note 1 is referenced only by a hidden reference, so it is dropped when its turn comes (D4). Note 2 then shows a reference to it.
+        // Note 1 is referenced only by a hidden reference, so it is dropped when its turn comes (MD-DOC-05). Note 2 then shows a reference to it.
         byte[] docx = DocxWithNotes(
             P(R("a"), FootnoteRef(1, "<w:vanish/>"), FootnoteRef(2)),
             Footnotes(TextNote(1, "one"), Note("2", P(R("two "), FootnoteRef(1)))));

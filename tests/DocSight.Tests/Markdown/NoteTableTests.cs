@@ -12,7 +12,7 @@ using static DocSight.Tests.TestSupport.Tbl;
 
 namespace DocSight.Tests.Markdown;
 
-// The table of notes that show something (D5, D8). The probe reads each notes part before the body. Slice 4 only reads the notes: the output does not change.
+// The table of notes that show something (MD-NOTE-02). The probe reads each notes part before the body.
 public sealed class NoteTableTests
 {
     [StructLayout(LayoutKind.Auto)]
@@ -65,7 +65,7 @@ public sealed class NoteTableTests
         { Note("1", PWith("<w:rPr><w:del w:id=\"1\" w:author=\"a\"/></w:rPr>", R("held text"))), 1 },
         // A note with a hyperlink takes a record.
         { Note("1", P(LinkWith("rId9", "", R("label")))), 1 },
-        // Tables in notes (review B4): a table with text takes a record.
+        // Tables in notes: a table with text takes a record.
         { Note("1", Table(Row("a", "b"))), 1 },
         // A table with empty cells takes no record.
         { Note("1", Table(Row("", ""))), 0 },
@@ -207,7 +207,7 @@ public sealed class NoteTableTests
             records);
     }
 
-    // ---- The cap (D5, MD-LIM-04) ----
+    // ---- The cap (MD-LIM-04) ----
 
     [Fact]
     public void MD_LIM_04_NotesAboveTheCapTakeNoRecord()

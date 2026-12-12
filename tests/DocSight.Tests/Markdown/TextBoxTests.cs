@@ -53,7 +53,7 @@ public sealed class TextBoxTests
             null,
             "Text box:  after the box.\n\nInside the text box.\n"
         },
-        // The saw-text-box flag is set only for a drawing that holds a box (M2b): a drawing with an empty box writes nothing ...
+        // The saw-text-box flag is set only for a drawing that holds a box: a drawing with an empty box writes nothing ...
         { P(R("x"), Drawing("<w:p/>")), null, "x\n" },
         // ... and a box with text is written.
         { P(Box(PT("inside"))), null, "inside\n" },

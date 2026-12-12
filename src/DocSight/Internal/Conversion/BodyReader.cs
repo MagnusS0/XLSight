@@ -181,7 +181,7 @@ internal sealed partial class BodyReader : IDisposable
 
     /// <summary>
     /// Ends a probe that a limit error stopped. The note that was open has an unfinished classification, so it counts as having content:
-    /// its record exists, and pass 2 meets the same limit at the same place.
+    /// its record exists, and the notes phase meets the same limit at the same place.
     /// </summary>
     public void AbandonProbe()
     {

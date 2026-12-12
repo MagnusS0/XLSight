@@ -51,7 +51,7 @@ public sealed class InlineMathTests
         { PWith("<w:pStyle w:val=\"Code\"/>", R("a "), Sub), "```\na x_{1}\n```\n" },
         // A hidden run before the equation does not hide it.
         { P(R("h", "<w:vanish/>"), X), "$x$\n" },
-        // Shown (D8): an equation is dropped where text is not shown.
+        // Where text is not shown: an equation is dropped where text is not shown.
         { P(R("a"), HiddenBox(P(X))), "a\n" },
         { P(FldBegin, FldInstr("PAGE"), X, FldSeparate, R("7"), FldEnd), "7\n" },
         { P(Sdt("<w14:checkbox><w14:checked w14:val=\"1\"/></w14:checkbox>", X + R("☒"))), "[x]\n" },
@@ -250,7 +250,7 @@ public sealed class InlineMathTests
         Assert.Equal("**b**$x_{1}$*i*\n", Out(P(R("b", "<w:b/>"), Sub, R("i", "<w:i/>"))));
     }
 
-    // ---- The notes probe (N4) ----
+    // ---- The notes probe (MD-MTH-01) ----
 
     [Fact]
     public void MD_MTH_01_LimitErrorInTheMiddleOfAnEquationInANoteLeavesNoStateForTheBody()

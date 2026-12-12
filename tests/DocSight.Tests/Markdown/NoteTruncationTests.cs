@@ -9,7 +9,7 @@ using static DocSight.Tests.TestSupport.Tbl;
 
 namespace DocSight.Tests.Markdown;
 
-// MaxOutputBytes cuts across a document with footnotes and endnotes (MD-DOC-06, D3). The notes come last. A cut in the body leaves no definition.
+// MaxOutputBytes cuts across a document with footnotes and endnotes (MD-DOC-06). The notes come last. A cut in the body leaves no definition.
 // A cut among the definitions leaves the references of the body without the definitions that were not written. This is the contract: the
 // output is a prefix of the whole output, valid UTF-8, ends with the notice, and holds only whole units.
 public sealed class NoteTruncationTests

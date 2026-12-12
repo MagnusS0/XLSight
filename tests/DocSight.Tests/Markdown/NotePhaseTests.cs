@@ -10,7 +10,7 @@ using static DocSight.Tests.TestSupport.NotesXml;
 
 namespace DocSight.Tests.Markdown;
 
-// The phases of a conversion, and the limit errors of a notes part (D6, review S1): the probe in Open does not fail the document. The
+// The phases of a conversion, and the limit errors of a notes part (MD-LIM-06): the probe in Open does not fail the document. The
 // error comes after the body, when the phase of the part reads the part again.
 public sealed class NotePhaseTests
 {
@@ -76,7 +76,7 @@ public sealed class NotePhaseTests
         Assert.Equal("text[^1] more\n\n[^1]: the note\n", Convert(docx));
     }
 
-    // ---- Limit errors of the probe are deferred (S1) ----
+    // ---- Limit errors of the probe are deferred (MD-LIM-06) ----
 
     private static string ThirdNoteTooDeep() => NotesXml.Footnotes(TextNote(1, "one"), TextNote(2, "two"), Note("3", "<w:p><w:r><w:t>three</w:t></w:r></w:p>" + Deep(300)), TextNote(4, "four"));
 

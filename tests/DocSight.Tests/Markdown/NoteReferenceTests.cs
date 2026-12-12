@@ -135,7 +135,7 @@ public sealed class NoteReferenceTests
             SeparatedFootnotes(TextNote(1, "unreferenced"), TextNote(2, "referenced"), TextNote(3, "also unreferenced")),
             null);
 
-    // ---- Suppressed references (MD-DOC-05, D4) ----
+    // ---- Suppressed references (MD-DOC-05) ----
 
     public static TheoryData<string, string?, string?, string> HiddenReferenceCases => new()
     {

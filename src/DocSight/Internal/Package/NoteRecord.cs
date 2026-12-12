@@ -11,7 +11,7 @@ internal struct NoteRecord
     /// <summary>The value of <c>w:id</c>. It can be negative.</summary>
     public int Id;
 
-    /// <summary>The position of the note element among the note elements of its part, counted from 0. It tells pass 2 which element is the definition.</summary>
+    /// <summary>The position of the note element among the note elements of its part, counted from 0. It tells the notes phase which element is the definition.</summary>
     public uint Ordinal;
 
     /// <summary>The number of the note in the output, or 0 when it has none yet.</summary>

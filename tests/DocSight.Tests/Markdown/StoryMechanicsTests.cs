@@ -8,7 +8,7 @@ using static DocSight.Tests.TestSupport.Tbl;
 
 namespace DocSight.Tests.Markdown;
 
-// The enter and leave sequences of a story (section 2.3 of the M2a design), reached through a text box in a drawing.
+// The enter and leave sequences of a story, reached through a text box in a drawing.
 public sealed class StoryMechanicsTests
 {
     private const string Heading = "<w:outlineLvl w:val=\"0\"/>";

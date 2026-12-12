@@ -140,7 +140,7 @@ public sealed class OmmlLatexWriterTests
         Assert.Equal("\\text{for all }\\mathbf{x} \\in \\mathbb{R}", latex);
     }
 
-    // Each row is one case of 2.5 items 2 and 4 to 7. Every row also runs with the text cut into 1 and 5 byte pieces (review S4).
+    // Each row is one case of the OMML to LaTeX mapping. Every row also runs with the text cut into 1 and 5 byte pieces.
     [Theory]
     [MemberData(nameof(AnydocRows))]
     public void Anydoc_LatexIsReproducedByteForByte(string name, string omml, string expected)
@@ -250,23 +250,23 @@ public sealed class OmmlLatexWriterTests
         Assert.True(smallest < 1024, $"{smallest} bytes");
     }
 
-    // D3a: anydoc writes ^ as text as \char`^, which holds a backtick.
+    // anydoc writes ^ as text as \char`^, which holds a backtick.
     [Fact]
-    public void D3a_CircumflexAsTextIsHatNotCharBacktick() => Assert.Equal("a\\hat{}b", Convert(R("a^b")));
+    public void CircumflexAsTextIsHatNotCharBacktick() => Assert.Equal("a\\hat{}b", Convert(R("a^b")));
 
-    // D3b: anydoc writes x\ for x and a no-break space; the closing $ of the span would be escaped by the backslash.
+    // anydoc writes x\ for x and a no-break space; the closing $ of the span would be escaped by the backslash.
     [Theory]
     [InlineData("x\u00A0", "x")]
     [InlineData("x\u00A0\u00A0 ", "x")]
     [InlineData("x\u00A0y", "x\\ y")]
-    public void D3b_TrailingUnpairedBackslashIsDropped(string text, string expected) => Assert.Equal(expected, Convert(R(text)));
+    public void TrailingUnpairedBackslashIsDropped(string text, string expected) => Assert.Equal(expected, Convert(R(text)));
 
-    // D3c: anydoc writes ab.
+    // A run with w:vanish is dropped, so anydoc writes ab where DocSight writes b.
     [Theory]
     [InlineData("<w:vanish/>", "b")]
     [InlineData("<w:vanish w:val=\"1\"/>", "b")]
     [InlineData("<w:vanish w:val=\"0\"/>", "ab")]
     [InlineData("<w:vanish w:val=\"false\"/>", "ab")]
-    public void D3c_RunWithVanishIsDropped(string vanish, string expected) =>
+    public void RunWithVanishIsDropped(string vanish, string expected) =>
         Assert.Equal(expected, Convert($"<m:r><w:rPr>{vanish}</w:rPr><m:t>a</m:t></m:r>" + R("b")));
 }
