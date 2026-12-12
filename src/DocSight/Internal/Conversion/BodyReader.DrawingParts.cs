@@ -94,9 +94,9 @@ internal sealed partial class BodyReader
     }
 
     // Reads the part once and writes each point with text as one item, when the text of the point ends. A point is a dgm:pt, its text is all text under
-    // its first dgm:t, and the paragraphs of the text have no separator between them. Returns true when the reader stopped at the item cap.
+    // its first dgm:t, and the paragraphs of the text have no separator between them. The reader stops at the item cap.
     // A part that is damaged after some points keeps them.
-    private bool WriteDiagramPoints(OoxmlReader part, int slot)
+    private void WriteDiagramPoints(OoxmlReader part, int slot)
     {
         var state = new PointState { PointDepth = -1, TextDepth = -1 };
         try
@@ -109,7 +109,7 @@ internal sealed partial class BodyReader
                 }
                 else if (part.Kind == OoxmlEventKind.Text && state.TextDepth >= 0 && !AppendDiagramText(part, ref state, slot))
                 {
-                    return true;
+                    return;
                 }
                 else if (part.Kind == OoxmlEventKind.End)
                 {
@@ -121,8 +121,6 @@ internal sealed partial class BodyReader
         {
             // A part that is damaged after some points keeps them.
         }
-
-        return false;
     }
 
     private void StartDiagramElement(OoxmlReader part, ref PointState state)
