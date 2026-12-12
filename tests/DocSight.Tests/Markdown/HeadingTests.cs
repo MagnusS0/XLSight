@@ -31,6 +31,12 @@ public sealed class HeadingTests
         { PWith("<w:pStyle w:val=\"H\"/>", R("T")), Styles(StyleXml.Style("H", name: "HEADING 2")), "## T\n" },
         // The level comes from the style name and not from the style id.
         { PWith(UseHeading1, R("T")), Styles(StyleXml.Style("Heading1", name: "Normal")), "T\n" },
+        // A basedOn cycle ends the chain without an error, and the style keeps the level it found.
+        {
+            PWith("<w:pStyle w:val=\"A\"/>", R("T")),
+            Styles(StyleXml.Style("A", basedOn: "B"), StyleXml.Style("B", basedOn: "A", name: "heading 3")),
+            "### T\n"
+        },
         // The Title style gives level one.
         { PWith("<w:pStyle w:val=\"Title\"/>", R("T")), Styles(StyleXml.Style("Title", name: "Title")), "# T\n" },
         // Outline level nine stops inheritance.
@@ -211,5 +217,21 @@ public sealed class HeadingTests
         string table = "<w:tbl><w:tr><w:tc>" + PWith("<w:pStyle w:val=\"TOC1\"/>", R("Cell")) + "</w:tc></w:tr></w:tbl>";
 
         Assert.DoesNotContain('#', Convert(table, TocStyles()));
+    }
+
+    [Theory]
+    [InlineData(5, "T\n")]
+    [InlineData(6, "# T\n")]
+    public void MD_BLK_01_BasedOnChainLongerThanTheLimitStopsBeforeTheHeadingAtItsEnd(int start, string expected)
+    {
+        // The chain holds 70 styles. A walk reads 64 of them, so S5 does not reach the heading at the end and S6 does.
+        const int Length = 70;
+        string[] styles = [.. Enumerable.Range(0, Length).Select(i => i == Length - 1
+            ? StyleXml.Style($"S{i}", name: "heading 1")
+            : StyleXml.Style($"S{i}", basedOn: $"S{i + 1}"))];
+
+        string markdown = Convert(PWith($"<w:pStyle w:val=\"S{start}\"/>", R("T")), Styles(styles));
+
+        Assert.Equal(expected, markdown);
     }
 }

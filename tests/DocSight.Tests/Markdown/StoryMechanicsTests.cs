@@ -137,7 +137,6 @@ public sealed class StoryMechanicsTests
     {
         StoryHarness.Result result = Read(Nested(8));
 
-        Assert.Equal(8, result.MaxStoryDepth);
         Assert.EndsWith("core\n", result.Markdown, StringComparison.Ordinal);
     }
 

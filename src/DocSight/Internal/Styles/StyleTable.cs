@@ -16,7 +16,7 @@ namespace DocSight.Internal.Styles;
 /// style's <see cref="StyleRecord"/>: the toggle parity, the heading level, the quote or code class
 /// and the numbering binding. A chain that contains a cycle, or that is longer than
 /// <see cref="MaxChainDepth"/> styles, ends where the cycle or the limit starts. Such a chain
-/// never throws and sets <see cref="StyleRecord.IsChainCut"/>.
+/// never throws.
 /// </para>
 /// <para>
 /// Limits bound the number of styles and the size of the id arena. After a limit, the table drops all later
@@ -67,15 +67,6 @@ internal sealed class StyleTable
     /// some, the part ended inside markup, a start tag was too large to read, or the part could not be read.
     /// </summary>
     public bool IsIncomplete { get; }
-
-    /// <summary>Gets the number of styles whose <c>basedOn</c> chain contains a cycle.</summary>
-    public int CyclicStyleCount { get; private set; }
-
-    /// <summary>Gets the number of styles whose <c>basedOn</c> chain is longer than <see cref="MaxChainDepth"/> and has no cycle.</summary>
-    public int OverlongChainCount { get; private set; }
-
-    /// <summary>Gets the number of styles that resolve to a heading.</summary>
-    public int HeadingStyleCount { get; private set; }
 
     /// <summary>
     /// Gets the toggles that <c>docDefaults</c> (<c>w:rPrDefault</c>) sets to true. They are the base
@@ -278,21 +269,16 @@ internal sealed class StyleTable
     private void FoldChain(int start, int[] visited)
     {
         var fold = new ChainFold();
-        bool cut = false;
         int hops = 0;
         for (int node = start; node >= 0;)
         {
             if (visited[node] == start + 1)
             {
-                CyclicStyleCount++;
-                cut = true;
                 break;
             }
 
             if (hops == MaxChainDepth)
             {
-                OverlongChainCount++;
-                cut = true;
                 break;
             }
 
@@ -304,7 +290,6 @@ internal sealed class StyleTable
 
         ref StyleRecord result = ref _records[start];
         result.Parity = fold.Parity;
-        result.IsChainCut = cut;
         result.NumId = fold.NumId;
         if (result.OwnNameClass == StyleClass.TocEntry)
         {
@@ -319,12 +304,7 @@ internal sealed class StyleTable
 
         result.HeadingLevel = (byte)fold.Level;
         result.HeadingFromName = fold.FromName;
-        result.Class = fold.Level > 0 ? (fold.IsTitle ? StyleClass.Title : StyleClass.Heading) : fold.Block;
-        if (fold.Level > 0)
-        {
-            HeadingStyleCount++;
-        }
-    }
+        result.Class = fold.Level > 0 ? (fold.IsTitle ? StyleClass.Title : StyleClass.Heading) : fold.Block;    }
 
     // The values that one walk up a basedOn chain collects. For each property the first style that
     // specifies it wins, except toggles, which combine by XOR. anydoc does the same walks (heading_level,

@@ -36,7 +36,6 @@ public sealed class NumberingTableTests
             + Num(2, 7)));
 
         Assert.Equal(1, table.AbstractCount);
-        Assert.Equal(2, table.NumCount);
         Assert.Equal(NumberFormat.LowerRoman, FormatOf(table, 2, 0));
         Assert.Equal(NumberFormat.Bullet, FormatOf(table, 1, 1));
         Assert.Equal(NumberFormat.UpperLetter, FormatOf(table, 1, 8));
@@ -140,7 +139,6 @@ public sealed class NumberingTableTests
 
         Assert.Equal(NumberFormat.UpperLetter, FormatOf(table, 1, 0));
         Assert.Equal(2, table.SourceOf(FindNum(table, 1)));
-        Assert.Equal(0, table.CyclicLinkCount);
     }
 
     [Fact]
@@ -165,7 +163,6 @@ public sealed class NumberingTableTests
 
         Assert.Equal(NumberFormat.Bullet, FormatOf(table, 1, 0));
         Assert.Equal(NumberFormat.Decimal, FormatOf(table, 2, 0));
-        Assert.Equal(2, table.CyclicLinkCount);
     }
 
     [Fact]
@@ -174,7 +171,6 @@ public sealed class NumberingTableTests
         StyleTable styles = StyleXml.ReadStyles(StyleXml.Style("A", type: "numbering", paragraphProperties: NumPr(1)));
         NumberingTable table = Read(Part(Abstract(0, Level(0), "<w:numStyleLink w:val=\"A\"/>") + Num(1, 0)), styles: styles);
 
-        Assert.Equal(1, table.CyclicLinkCount);
         Assert.Equal(0, table.SourceOf(FindNum(table, 1)));
     }
 
@@ -194,7 +190,10 @@ public sealed class NumberingTableTests
 
         NumberingTable table = Read(numbering, styles: StyleXml.ReadStyles(styles.ToString()));
 
-        Assert.Equal(count, table.CyclicLinkCount);
+        for (int i = 0; i < count; i++)
+        {
+            Assert.Equal(i, table.SourceOf(FindNum(table, i + 1)));
+        }
     }
 
     [Fact]
@@ -216,7 +215,7 @@ public sealed class NumberingTableTests
         {
             NumberingTable table = Read(xml, chunkSize: chunk);
             Assert.Equal(reference.AbstractCount, table.AbstractCount);
-            Assert.Equal(reference.NumCount, table.NumCount);
+            Assert.Equal(reference.OverrideCount, table.OverrideCount);
             Assert.Equal("%1)&", Encoding.UTF8.GetString(table.TextOf(table.Level(FindNum(table, 1), 0, out _))));
             Assert.Equal(9, table.Override(0).StartOverride);
         }
@@ -281,7 +280,7 @@ public sealed class NumberingTableTests
             .Add("word/_rels/document.xml.rels", MainRelationships(target))
             .Add(partName, Part(Abstract(0, Level(0)) + Num(1, 0)));
 
-        Assert.Equal(1, ReadFrom(builder).NumCount);
+        Assert.True(ReadFrom(builder).TryFindNum(1, out _));
     }
 
     [Fact]
@@ -291,7 +290,7 @@ public sealed class NumberingTableTests
             .Add("word/_rels/document.xml.rels", MainRelationships("missing.xml"))
             .Add("word/numbering.xml", Part(Abstract(0, Level(0)) + Num(1, 0)));
 
-        Assert.Equal(1, ReadFrom(builder).NumCount);
+        Assert.True(ReadFrom(builder).TryFindNum(1, out _));
     }
 
     [Fact]
@@ -308,7 +307,7 @@ public sealed class NumberingTableTests
         NumberingTable table = ReadFrom(builder);
 
         Assert.True(table.IsIncomplete);
-        Assert.Equal(0, table.NumCount);
+        Assert.False(table.TryFindNum(1, out _));
     }
 
     [Fact]

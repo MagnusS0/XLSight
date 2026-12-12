@@ -17,8 +17,7 @@ internal static class StoryHarness
 {
     /// <summary>The result of one reading.</summary>
     /// <param name="Markdown">The Markdown.</param>
-    /// <param name="MaxStoryDepth">The most stories that were open at the same time.</param>
-    internal sealed record Result(string Markdown, int MaxStoryDepth);
+    internal sealed record Result(string Markdown);
 
     /// <summary>A run that holds a DrawingML text box with the given blocks.</summary>
     public static string Box(string blocks) => $"<w:r>{Drawing(blocks)}</w:r>";
@@ -42,7 +41,6 @@ internal static class StoryHarness
     {
         limits ??= DocxLimits.Default;
         var sink = new ArrayBufferWriter<byte>();
-        int maxDepth = 0;
         using var gate = new OutputGate(long.MaxValue);
         gate.Attach(sink);
         using var buffer = new InlineBuffer(limits.ParagraphBufferBytes, limits.ParagraphBufferItems);
@@ -63,11 +61,10 @@ internal static class StoryHarness
         while (!reader.Ended)
         {
             reader.Step();
-            maxDepth = Math.Max(maxDepth, reader.StoryDepth);
         }
 
         gate.Finish();
 
-        return new Result(Encoding.UTF8.GetString(sink.WrittenSpan), maxDepth);
+        return new Result(Encoding.UTF8.GetString(sink.WrittenSpan));
     }
 }

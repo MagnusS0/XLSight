@@ -263,11 +263,7 @@ public sealed class StyleLinkTests
             + Style("Child", basedOn: "A"));
 
         ref readonly StyleRecord a = ref table[table.Find("A")];
-        ref readonly StyleRecord child = ref table[table.Find("Child")];
 
-        Assert.True(a.IsChainCut);
-        Assert.True(child.IsChainCut);
-        Assert.Equal(3, table.CyclicStyleCount);
         Assert.Equal(RunToggles.Bold | RunToggles.Italic, a.Parity);
         Assert.Equal(3, a.HeadingLevel);
     }
@@ -279,8 +275,6 @@ public sealed class StyleLinkTests
 
         ref readonly StyleRecord style = ref table[table.Find("A")];
 
-        Assert.True(style.IsChainCut);
-        Assert.Equal(1, table.CyclicStyleCount);
         Assert.Equal(RunToggles.Bold, style.Parity);
     }
 
@@ -296,20 +290,8 @@ public sealed class StyleLinkTests
         StyleTable table = ReadStyles(body);
 
         // S5 has 65 styles in its chain, S6 has exactly 64, which reaches the heading at the end.
-        Assert.True(table[table.Find("S5")].IsChainCut);
         Assert.Equal(0, table[table.Find("S5")].HeadingLevel);
-        Assert.False(table[table.Find("S6")].IsChainCut);
         Assert.Equal(1, table[table.Find("S6")].HeadingLevel);
-        Assert.Equal(6, table.OverlongChainCount);
-        Assert.Equal(0, table.CyclicStyleCount);
-    }
-
-    [Fact]
-    public void Link_CountsHeadingStyles()
-    {
-        StyleTable table = ReadStyles(Heading("H1", 1) + Heading("H2", 2) + Style("Child", basedOn: "H2") + Style("Body"));
-
-        Assert.Equal(3, table.HeadingStyleCount);
     }
 
     [Fact]
@@ -320,8 +302,6 @@ public sealed class StyleLinkTests
         StyleTable table = ReadStyles(body);
 
         Assert.Equal(4000, table.Count);
-        Assert.True(table[0].IsChainCut);
-        Assert.False(table[table.Count - 1].IsChainCut);
     }
 
     [Fact]

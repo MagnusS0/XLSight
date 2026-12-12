@@ -77,15 +77,10 @@ internal sealed class NumberingTable
 
     public int AbstractCount => _abstracts.Length;
 
-    public int NumCount => _nums.Length;
-
     public int OverrideCount => _overrides.Length;
 
     /// <summary>Gets a value indicating whether definitions may be missing, because the part ended inside markup, a start tag was too large to read, or the part could not be read.</summary>
     public bool IsIncomplete { get; }
-
-    /// <summary>Gets the number of definitions whose <c>numStyleLink</c> chain has a cycle.</summary>
-    public int CyclicLinkCount { get; private set; }
 
     /// <summary>Reads the numbering part and links it.</summary>
     /// <param name="part">The numbering part. The method reads it to the end.</param>
@@ -272,7 +267,7 @@ internal sealed class NumberingTable
         }
     }
 
-    private int Follow(int[] next, int[] visited, int start)
+    private static int Follow(int[] next, int[] visited, int start)
     {
         int stamp = start + 1;
         int current = start;
@@ -282,7 +277,6 @@ internal sealed class NumberingTable
             int following = next[current];
             if (visited[following] == stamp)
             {
-                CyclicLinkCount++;
                 return start;
             }
 

@@ -34,9 +34,6 @@ internal sealed partial class BodyReader
     /// <summary>Gets a value indicating whether the drawing that is open in the current story holds a text box.</summary>
     internal bool SawTextBox => (_sawTextBox & (1 << _storyTop)) != 0;
 
-    /// <summary>Gets the number of open stories. The body is not counted.</summary>
-    internal int StoryDepth => _storyTop;
-
     private void ResetStories()
     {
         _storyTop = 0;

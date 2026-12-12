@@ -249,7 +249,6 @@ public sealed class StyleTableTests
         Assert.True(table.IsIncomplete);
         Assert.Equal(3, table.Find("S3"));
         Assert.Equal(-1, table.Find("S4"));
-        Assert.Equal(0, table.HeadingStyleCount);
     }
 
     [Fact]
@@ -304,7 +303,6 @@ public sealed class StyleTableTests
 
         Assert.Equal(-1, style.BasedOn);
         Assert.Equal(RunToggles.Bold, style.Parity);
-        Assert.False(style.IsChainCut);
     }
 
     [Fact]

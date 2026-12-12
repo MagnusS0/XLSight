@@ -72,9 +72,6 @@ internal struct StyleRecord : IIdRecord
     /// <summary>Whether the style is a built-in table of contents entry style (MD-BLK-01). Such a style is never a heading, whatever its chain gives.</summary>
     public bool IsTocEntry;
 
-    /// <summary>Whether the chain ended early because of a cycle or because it was longer than the chain limit.</summary>
-    public bool IsChainCut;
-
     readonly int IIdRecord.IdStart => IdStart;
 
     readonly int IIdRecord.IdLength => IdLength;
