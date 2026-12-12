@@ -44,10 +44,13 @@ internal sealed class OoxmlReader
     private const int NameSlotBytes = 32;
     private const int MaxLocalNameBytes = NameSlotBytes - 1;
 
+    private const int InitialDepth = 32;
+
     private XmlPart _part;
     private XmlLexer _lexer;
-    private readonly ElementFrame[] _frames = new ElementFrame[MaxElementDepth];
-    private readonly byte[] _names = new byte[MaxElementDepth * NameSlotBytes];
+    // Both arrays start small and double up to MaxElementDepth entries. Most parts nest far less than the cap.
+    private ElementFrame[] _frames = new ElementFrame[InitialDepth];
+    private byte[] _names = new byte[InitialDepth * NameSlotBytes];
     private readonly NamespaceScope _scope = new();
 
     private int _count;
@@ -92,7 +95,7 @@ internal sealed class OoxmlReader
     /// <summary>
     /// Starts reading another part with the same buffers. The reader forgets the open elements, the namespace
     /// bindings, the counters and the current event, so it behaves like a new reader over <paramref name="part"/>.
-    /// A conversion that reads several parts uses one reader, because a new reader allocates about 14 KiB.
+    /// A conversion that reads several parts uses one reader, so that the element stack and the namespace scope grow once.
     /// </summary>
     /// <param name="part">The part to read. The caller keeps ownership of the part.</param>
     public void Rebind(XmlPart part)
@@ -432,6 +435,14 @@ internal sealed class OoxmlReader
     // Pushes a frame for the current start tag. Returns true when the frame is reported to the caller.
     private bool Push(ulong key, int mark, NsClass ns, FrameRole role, FrameFlags flags, bool empty, bool copyName)
     {
+        if (_count == _frames.Length)
+        {
+            // The caller checked _count against MaxElementDepth, so the doubled size never passes the cap.
+            int length = Math.Min(MaxElementDepth, _frames.Length * 2);
+            Array.Resize(ref _frames, length);
+            Array.Resize(ref _names, length * NameSlotBytes);
+        }
+
         ref ElementFrame frame = ref _frames[_count];
         frame.NameKey = key;
         frame.BindingMark = mark;

@@ -14,11 +14,13 @@ internal sealed class NamespaceScope
     /// <summary>The most bindings in scope at once. A document root declares about 30.</summary>
     public const int MaxBindings = 256;
 
+    private const int InitialBindings = 32;
     private const int CacheSize = 32;
     private static readonly ulong s_xmlPrefix = NameKey.Of("xml"u8);
 
-    private readonly ulong[] _bindingKeys = new ulong[MaxBindings];
-    private readonly NsClass[] _bindingClasses = new NsClass[MaxBindings];
+    // Both binding arrays start small and double up to MaxBindings entries.
+    private ulong[] _bindingKeys = new ulong[InitialBindings];
+    private NsClass[] _bindingClasses = new NsClass[InitialBindings];
     private readonly ulong[] _cacheKeys = new ulong[CacheSize];
     private readonly NsClass[] _cacheClasses = new NsClass[CacheSize];
     private uint _cacheValid;
@@ -32,6 +34,13 @@ internal sealed class NamespaceScope
         if (Count == MaxBindings)
         {
             return false;
+        }
+
+        if (Count == _bindingKeys.Length)
+        {
+            int length = Math.Min(MaxBindings, _bindingKeys.Length * 2);
+            Array.Resize(ref _bindingKeys, length);
+            Array.Resize(ref _bindingClasses, length);
         }
 
         _bindingKeys[Count] = prefixKey;
