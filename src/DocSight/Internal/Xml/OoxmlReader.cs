@@ -114,14 +114,8 @@ internal sealed class OoxmlReader
         Depth = 0;
         IsEmptyElement = false;
         IsRepaired = false;
-        StrayEndTagCount = 0;
-        MismatchedEndTagCount = 0;
-        AutoClosedElementCount = 0;
         UnclosedAtEndCount = 0;
-        SkippedUnknownNamespaceCount = 0;
-        SkippedAlternateContentBranchCount = 0;
         OversizedStartTagCount = 0;
-        PrefixRebindingCount = 0;
     }
 
     public string PartPath => _part.PartPath;
@@ -161,29 +155,11 @@ internal sealed class OoxmlReader
     /// <summary>Gets a value indicating whether the part has a DOCTYPE declaration, which Office Open XML does not allow.</summary>
     public bool HasDocumentTypeDeclaration => _lexer.HasDocumentTypeDeclaration;
 
-    /// <summary>Gets the number of end tags that matched no open element and were ignored.</summary>
-    public int StrayEndTagCount { get; private set; }
-
-    /// <summary>Gets the number of end tags that closed an outer element and so closed the elements above it.</summary>
-    public int MismatchedEndTagCount { get; private set; }
-
-    /// <summary>Gets the number of elements closed because a new paragraph, row or cell started inside them.</summary>
-    public int AutoClosedElementCount { get; private set; }
-
     /// <summary>Gets the number of elements still open at the end of the part.</summary>
     public int UnclosedAtEndCount { get; private set; }
 
-    /// <summary>Gets the number of elements in an unknown or unbound namespace whose subtree was skipped.</summary>
-    public int SkippedUnknownNamespaceCount { get; private set; }
-
-    /// <summary>Gets the number of <c>mc:Choice</c> and <c>mc:Fallback</c> branches that were not selected.</summary>
-    public int SkippedAlternateContentBranchCount { get; private set; }
-
-    /// <summary>Gets the number of start tags too large for their attributes to be read.</summary>
+    /// <summary>Gets the number of start tags too large for their attributes to be read. A start tag that the reader processes twice counts twice.</summary>
     public int OversizedStartTagCount { get; private set; }
-
-    /// <summary>Gets the number of namespace declarations that rebound a prefix already bound to a different class.</summary>
-    public int PrefixRebindingCount { get; private set; }
 
     /// <summary>Advances to the next event.</summary>
     /// <returns><see langword="false"/> after the last event.</returns>
@@ -375,13 +351,7 @@ internal sealed class OoxmlReader
 
         if (match < 0)
         {
-            StrayEndTagCount++;
             return;
-        }
-
-        if (match != _count - 1)
-        {
-            MismatchedEndTagCount++;
         }
 
         _popTo = match;
@@ -408,8 +378,6 @@ internal sealed class OoxmlReader
             return false;
         }
 
-        int rebindingsBefore = PrefixRebindingCount;
-        int oversizedBefore = OversizedStartTagCount;
         DeclareNamespaces();
         NsClass ns = _scope.Resolve(NameKey.Of(_lexer.Prefix));
         FrameRole parentRole = _count > 0 ? _frames[_count - 1].Role : FrameRole.Other;
@@ -419,21 +387,13 @@ internal sealed class OoxmlReader
             int closeTo = FindFrameToAutoClose(role);
             if (closeTo >= 0)
             {
-                // The declarations of this start tag are made, and counted, again when the tag is processed after the close.
+                // The declarations of this start tag are made again when the tag is processed after the close.
                 _scope.Truncate(mark);
-                PrefixRebindingCount = rebindingsBefore;
-                OversizedStartTagCount = oversizedBefore;
-                AutoClosedElementCount += _count - closeTo;
                 _popTo = closeTo;
                 _unrepairedIndex = -1;
                 _startPending = true;
                 return false;
             }
-        }
-
-        if (Has(flags, FrameFlags.Skip) && parentRole == FrameRole.AlternateContent)
-        {
-            SkippedAlternateContentBranchCount++;
         }
 
         return Push(key, mark, ns, role, flags, empty, copyName: !Has(flags, FrameFlags.Skip));
@@ -459,11 +419,7 @@ internal sealed class OoxmlReader
                 flags = FrameFlags.Silent;
             }
         }
-        else if (ns is NsClass.Unbound or NsClass.Other or NsClass.Xml)
-        {
-            SkippedUnknownNamespaceCount++;
-        }
-        else
+        else if (ns is not (NsClass.Unbound or NsClass.Other or NsClass.Xml))
         {
             flags = FrameFlags.None;
             if (ns == NsClass.W)
@@ -592,12 +548,6 @@ internal sealed class OoxmlReader
             }
 
             NsClass cls = NamespaceClassifier.FromRawValue(attributes.RawValue);
-            NsClass previous = _scope.Resolve(prefixKey);
-            if (previous != NsClass.Unbound && previous != cls)
-            {
-                PrefixRebindingCount++;
-            }
-
             if (!_scope.TryAdd(prefixKey, cls))
             {
                 throw new DocSightException(

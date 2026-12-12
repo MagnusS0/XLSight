@@ -107,8 +107,6 @@ public sealed class NamespaceResolutionTests
                 "  </W:p>",
                 "</W:document>"),
             dump);
-        Assert.Equal(1, reader.PrefixRebindingCount);
-        Assert.Equal(1, reader.SkippedUnknownNamespaceCount);
     }
 
     [Fact]
@@ -123,7 +121,6 @@ public sealed class NamespaceResolutionTests
         Assert.Equal(
             Lines("<W:document>", "  <W:p>", "    <W:r>", "    </W:r>", "  </W:p>", "</W:document>"),
             dump);
-        Assert.Equal(1, reader.PrefixRebindingCount);
     }
 
     [Fact]
@@ -173,7 +170,6 @@ public sealed class NamespaceResolutionTests
                 "  </W:p>",
                 "</W:document>"),
             dump);
-        Assert.Equal(1, reader.SkippedUnknownNamespaceCount);
     }
 
     [Fact]
@@ -194,7 +190,6 @@ public sealed class NamespaceResolutionTests
         string dump = Dump(Doc("<w:p><zz:thing>text</zz:thing></w:p>"), chunkSize: null, out OoxmlReader reader);
 
         Assert.Equal(Lines("<W:document>", "  <W:p>", "  </W:p>", "</W:document>"), dump);
-        Assert.Equal(1, reader.SkippedUnknownNamespaceCount);
     }
 
     [Fact]

@@ -24,7 +24,7 @@ public sealed class ElementRepairTests
                 "  </W:p>",
                 "</W:document>"),
             dump);
-        Assert.Equal(0, reader.RepairCount);
+        Assert.DoesNotContain("!", dump, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -66,8 +66,6 @@ public sealed class ElementRepairTests
                 "  </W:p>",
                 "</W:document>"),
             dump);
-        Assert.Equal(1, reader.MismatchedEndTagCount);
-        Assert.Equal(0, reader.StrayEndTagCount);
     }
 
     [Theory]
@@ -79,7 +77,6 @@ public sealed class ElementRepairTests
         string dump = Dump(Doc(body), chunkSize: null, out OoxmlReader reader);
 
         Assert.Equal(Lines("<W:document>", "  <W:p>", "  </W:p>", "</W:document>"), dump);
-        Assert.Equal(1, reader.StrayEndTagCount);
     }
 
     [Fact]
@@ -88,7 +85,6 @@ public sealed class ElementRepairTests
         string dump = Dump(Doc(string.Empty) + "</w:document>", chunkSize: null, out OoxmlReader reader);
 
         Assert.Equal(Lines("<W:document>", "</W:document>"), dump);
-        Assert.Equal(1, reader.StrayEndTagCount);
     }
 
     [Fact]
@@ -138,7 +134,6 @@ public sealed class ElementRepairTests
                 "  </W:p>",
                 "</W:document>"),
             dump);
-        Assert.Equal(3, reader.AutoClosedElementCount);
     }
 
     [Fact]
@@ -150,7 +145,7 @@ public sealed class ElementRepairTests
             out OoxmlReader reader);
 
         Assert.DoesNotContain('!', dump);
-        Assert.Equal(0, reader.RepairCount);
+        Assert.DoesNotContain("!", dump, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -161,7 +156,6 @@ public sealed class ElementRepairTests
             chunkSize: null,
             out OoxmlReader reader);
 
-        Assert.Equal(3, reader.AutoClosedElementCount);
         Assert.Contains("</W:p>!", dump, StringComparison.Ordinal);
     }
 
@@ -195,7 +189,6 @@ public sealed class ElementRepairTests
                 "  </W:tbl>",
                 "</W:document>"),
             dump);
-        Assert.Equal(2, reader.AutoClosedElementCount);
     }
 
     [Fact]
@@ -223,7 +216,6 @@ public sealed class ElementRepairTests
                 "  </W:tbl>",
                 "</W:document>"),
             dump);
-        Assert.Equal(1, reader.AutoClosedElementCount);
     }
 
     [Fact]
@@ -235,7 +227,7 @@ public sealed class ElementRepairTests
             out OoxmlReader reader);
 
         Assert.DoesNotContain('!', dump);
-        Assert.Equal(0, reader.RepairCount);
+        Assert.DoesNotContain("!", dump, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -247,7 +239,7 @@ public sealed class ElementRepairTests
             out OoxmlReader reader);
 
         Assert.DoesNotContain('!', dump);
-        Assert.Equal(0, reader.RepairCount);
+        Assert.DoesNotContain("!", dump, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -273,8 +265,6 @@ public sealed class ElementRepairTests
                 "  </W:body>",
                 "</W:document>"),
             dump);
-        Assert.Equal(1, reader.StrayEndTagCount);
-        Assert.Equal(1, reader.MismatchedEndTagCount);
     }
 
     [Fact]
@@ -335,17 +325,5 @@ public sealed class ElementRepairTests
         reader.SkipChildren();
         Assert.True(reader.Read());
         Assert.Equal(OoxmlEventKind.End, reader.Kind);
-    }
-
-    [Fact]
-    public void AutoClosedStartTag_CountsItsNamespaceRebindingOnce()
-    {
-        _ = Dump(
-            Doc($"""<w:p><w:p xmlns:x="{W}"/>""", """ xmlns:x="urn:other" """),
-            chunkSize: null,
-            out OoxmlReader reader);
-
-        Assert.Equal(1, reader.AutoClosedElementCount);
-        Assert.Equal(1, reader.PrefixRebindingCount);
     }
 }

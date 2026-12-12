@@ -1,5 +1,4 @@
 using DocSight.Internal.Styles;
-using DocSight.Internal.Xml;
 
 namespace DocSight.Tests.TestSupport;
 
@@ -19,11 +18,5 @@ internal static class TestOnlyExtensions
 
         /// <summary>Gets a value indicating whether the run is bold because the paragraph style or <c>docDefaults</c> make it bold.</summary>
         public bool IsBoldFromParagraphStyle => (run.Effective & run.ParagraphBase & RunToggles.Bold) != RunToggles.None;
-    }
-
-    extension(OoxmlReader reader)
-    {
-        /// <summary>Gets the number of repairs made to damaged nesting: the sum of the four repair counters.</summary>
-        public int RepairCount => reader.StrayEndTagCount + reader.MismatchedEndTagCount + reader.AutoClosedElementCount + reader.UnclosedAtEndCount;
     }
 }

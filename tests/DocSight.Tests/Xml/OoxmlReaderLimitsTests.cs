@@ -58,8 +58,6 @@ public sealed class OoxmlReaderLimitsTests
 
         Assert.Equal(whole, chunked);
         Assert.Contains("caf&#233; &amp; wörld €", whole, StringComparison.Ordinal);
-        Assert.Equal(wholeReader.RepairCount, chunkedReader.RepairCount);
-        Assert.Equal(wholeReader.SkippedUnknownNamespaceCount, chunkedReader.SkippedUnknownNamespaceCount);
     }
 
     [Fact]
@@ -102,6 +100,5 @@ public sealed class OoxmlReaderLimitsTests
         Assert.True(events > 50_000, $"Only {events} events were read.");
         Assert.True(longStretch > 10 * shortStretch / 2, $"The long stretch had only {longStretch} events.");
         Assert.True(shortRun < 16 * 1024 && longRun < 16 * 1024, $"{shortStretch} events: {shortRun} bytes, {longStretch} events: {longRun} bytes");
-        Assert.True(reader.RepairCount > 0);
     }
 }

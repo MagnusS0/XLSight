@@ -37,7 +37,6 @@ public sealed class AlternateContentTests
         string dump = Dump(xml, chunkSize: null, out OoxmlReader reader);
 
         Assert.Equal(Expected("choice"), dump);
-        Assert.Equal(1, reader.SkippedAlternateContentBranchCount);
     }
 
     [Fact]
@@ -139,6 +138,5 @@ public sealed class AlternateContentTests
 
         Assert.Equal(Expected("kept"), dump);
         Assert.Equal(dump, Dump(withoutIgnorable));
-        Assert.Equal(1, reader.SkippedUnknownNamespaceCount);
     }
 }
