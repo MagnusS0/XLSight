@@ -63,8 +63,24 @@ internal sealed partial class TableWriter
             return;
         }
 
+        int slotsBefore = frame.Slots;
         AppendEmptySlots(index, frame.PendingExtra);
         frame.PendingExtra = 0;
+        if (frame.Slots >= TableHeader.MaxColumns)
+        {
+            // The cell is past the last column, so its text joins the last slot (MD-TBL-03). The last slot holds the cell before
+            // unless empty slots followed that cell.
+            if (frame.Slots > slotsBefore || frame.CellsInRow == 0)
+            {
+                frame.CellStart = _buffer.ByteLength;
+                frame.CellEmitted = false;
+            }
+
+            frame.Column = Saturate(frame.Column, span);
+            frame.CellsInRow++;
+            return;
+        }
+
         AppendSlotSeparator(index);
         frame.CellStart = _buffer.ByteLength;
         frame.CellEmitted = false;
@@ -149,6 +165,11 @@ internal sealed partial class TableWriter
     private void AppendSlotSeparator(int index)
     {
         ref Frame frame = ref _frames[index];
+        if (frame.Slots >= TableHeader.MaxColumns)
+        {
+            return;
+        }
+
         if (frame.Slots > 0)
         {
             ArenaAppend(index, SlotSeparator);
@@ -159,7 +180,7 @@ internal sealed partial class TableWriter
 
     private void AppendEmptySlots(int index, int count)
     {
-        for (int i = 0; i < count && !Stopped; i++)
+        for (int i = 0; i < count && _frames[index].Slots < TableHeader.MaxColumns && !Stopped; i++)
         {
             AppendSlotSeparator(index);
         }

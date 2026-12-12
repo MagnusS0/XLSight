@@ -309,6 +309,13 @@ internal sealed partial class TableWriter
             ref CellRecord cell = ref _buffer.Cell(cellIndex);
             bool current = frame.CellOpen && cellIndex == frame.CellRecord;
             StreamCellOpen(ref frame, cell.Span, continues: false);
+            if (current && frame.CellContinues && !frame.CellFold)
+            {
+                // The open cell continues a horizontal merge, so the buffered origin already holds the span of both. The close of the
+                // continuation adds no covered columns, so they are pending now.
+                frame.PendingExtra += cell.Span - 1;
+            }
+
             ReadOnlySpan<byte> text = current ? _buffer.Slice(cell.Start, tail - cell.Start) : _buffer.TextOf(in cell);
             if (!text.IsEmpty && !StreamBlock(ref frame, text, startsBlock: true))
             {

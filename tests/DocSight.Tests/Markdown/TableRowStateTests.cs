@@ -1,3 +1,4 @@
+using DocSight.Internal.Package;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
 using static DocSight.Tests.TestSupport.Tbl;
@@ -44,4 +45,34 @@ public sealed class TableRowStateTests
         Assert.Contains(character, markdown, StringComparison.Ordinal);
         Assert.Equal(prefix, markdown.Count(static c => c == 'a'));
     }
+
+    // ---- A horizontal merge continuation that passes the buffer (MD-TBL-03, MD-LIM-03) ----
+
+    [Fact]
+    public void MD_TBL_03_HMergeContinuationThatPassesTheBufferKeepsTheNextCellInItsColumn()
+    {
+        string continuation = Tc(string.Concat(Enumerable.Repeat(PT(new string('a', 100)), 30)), HMergeContinue);
+        string body = Table(3, Tr(Cell("origin", HMergeRestart), continuation, Cell("End")), Row("1", "2", "3"));
+        byte[] docx = Docx(body);
+
+        string buffered = ConvertStrict(docx, limits: null);
+        string streamed = ConvertStrict(docx, new DocxLimits { TableBufferBytes = 1024 });
+
+        string firstRow = buffered.Split('\n')[2];
+        Assert.EndsWith(" |  | End |", firstRow, StringComparison.Ordinal);
+        Assert.Equal(buffered, streamed);
+    }
+
+    // ---- The 1000-column cap in a nested row (MD-TBL-03) ----
+
+    [Fact]
+    public void MD_TBL_03_NestedRowPastColumn1000FoldsIntoTheLastSlot()
+    {
+        string markdown = Convert(Wrap(Table(Tr(Tc(PT("A"), Span(1000)), Cell("B")))));
+
+        string expected = "A" + string.Concat(Enumerable.Repeat(" / ", 999)) + "B\n";
+        Assert.Equal(1000, markdown.TrimEnd('\n').Split(" / ").Length);
+        Assert.Equal(expected, markdown);
+    }
+
 }
