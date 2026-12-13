@@ -12,7 +12,7 @@ internal static class OoxmlValues
     /// </summary>
     /// <remarks>
     /// This is the rule of anydoc (<c>on_off</c> in <c>src/formats/docx/styles.rs</c>,
-    /// https://github.com/firecrawl/anydoc), so both converters treat unexpected values alike.
+    /// https://github.com/firecrawl/anydoc).
     /// </remarks>
     public static bool IsOn(ReadOnlySpan<byte> rawValue)
     {

@@ -64,8 +64,9 @@ Console.WriteLine($"{result.BytesWritten} bytes, {result.BlockCount} blocks");
   output.
 - The cancellation token of `ConvertAsync` stops the copy of an input stream that cannot seek, the
   read of the zip directory, and the writes to the output. During the conversion, DocSight also
-  checks it before each chunk of output, about every 32 KiB. It does not interrupt the read of a part
-  between two checks.
+  checks it before each chunk of output, about every 32 KiB of output. It does not interrupt the read of a part
+  between two checks, and it is not checked while DocSight reads the styles, numbering and notes parts
+  before the body.
 - The methods share no state and are safe to call from several threads.
 
 ## Options
@@ -131,7 +132,7 @@ A `LimitExceeded` error has one of these causes:
 - The package has more than 4,096 zip entries, or its zip directory is larger than 1 MiB. A typical
   Word document has fewer than 200 entries.
 - The numbering part has more definitions, instances or level overrides than its limits allow, or
-  too much level text ([MD-LIM-07](docsight-markdown.md#md-lim-07)). The styles part has no such
+  too much level text and too many style ids ([MD-LIM-07](docsight-markdown.md#md-lim-07)). The styles part has no such
   error: DocSight drops the styles after the limit and goes on.
 - `ConvertAsync` gets a stream that cannot seek and is larger than 64 MiB.
 
@@ -191,9 +192,17 @@ static string ReadDocument(string path)
             DocSightErrorKind.Encrypted => "The document is protected with a password.",
             DocSightErrorKind.LimitExceeded => "The document is too large or too complex to read.",
             DocSightErrorKind.InvalidPackage => "The file is not a readable Word document.",
+            DocSightErrorKind.InternalError => ReportBug(ex),
             _ => "DocSight failed to read the document.",
         };
     }
+}
+
+// An InternalError is a defect in DocSight, not a problem with the document.
+static string ReportBug(DocSightException ex)
+{
+    Console.Error.WriteLine(ex.InnerException);
+    return "DocSight failed to read the document.";
 }
 ```
 

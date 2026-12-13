@@ -205,7 +205,7 @@ internal static class TableHeader
     }
 
     // A first row whose cells hold content, but no label with plain text, names no column: its content is a heading, a list, an equation
-    // or a nested table. Here DocSight departs from anydoc, which promotes such a row. A row without any content stays promotable.
+    // or a nested table. A row without any content stays promotable.
     private static bool HasContentWithoutLabel(TableBuffer buffer, Label[] labels, int width)
     {
         for (int c = 0; c < width; c++)

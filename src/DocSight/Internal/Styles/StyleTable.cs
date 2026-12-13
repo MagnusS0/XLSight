@@ -321,7 +321,7 @@ internal sealed class StyleTable
     // The values that one walk up a basedOn chain collects. For each property the first style that
     // specifies it wins, except toggles, which combine by XOR. anydoc does the same walks (heading_level,
     // block_style, style_num_pr and run_toggles in src/formats/docx/styles.rs,
-    // https://github.com/firecrawl/anydoc), but it fails on a cycle and DocSight cuts the chain.
+    // https://github.com/firecrawl/anydoc). DocSight cuts a chain that forms a cycle.
     [StructLayout(LayoutKind.Auto)]
     private struct ChainFold
     {

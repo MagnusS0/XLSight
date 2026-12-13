@@ -226,7 +226,7 @@ public sealed class ElementRepairTests
     }
 
     [Fact]
-    public void AnydocMismatchedSnapshot_StraysTheForeignEndTagAndLetsTheBodyEndTagClosetheParagraph()
+    public void MismatchedEndTag_StraysTheForeignEndTagAndLetsTheBodyEndTagCloseTheParagraph()
     {
         // Same structure as anydoc's malformed/mismatched--recovers.docx.
         const string Xml =

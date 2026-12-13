@@ -148,7 +148,8 @@ public static class DocxMarkdown
     /// <param name="cancellationToken">
     /// A token that cancels the conversion. It stops the copy of an input that cannot seek, the read of the zip directory, and the writes
     /// to <paramref name="output"/>. During the conversion, DocSight checks it before each chunk of output. It does not interrupt the
-    /// synchronous read of a part between two checks.
+    /// synchronous read of a part between two checks, and it is not checked while DocSight reads the styles, numbering and notes parts
+    /// before the body.
     /// </param>
     /// <returns>The bytes written, the block count, and whether <see cref="DocxMarkdownOptions.MaxOutputBytes"/> truncated the output.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
@@ -179,7 +180,7 @@ public static class DocxMarkdown
     /// <param name="cancellationToken">
     /// A token that cancels the conversion. It stops the read of the zip directory and the writes to <paramref name="output"/>. During
     /// the conversion, DocSight checks it before each chunk of output. It does not interrupt the synchronous read of a part between two
-    /// checks.
+    /// checks, and it is not checked while DocSight reads the styles, numbering and notes parts before the body.
     /// </param>
     /// <returns>The bytes written, the block count, and whether <see cref="DocxMarkdownOptions.MaxOutputBytes"/> truncated the output.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
