@@ -43,12 +43,12 @@ public sealed class DocxMarkdownOptions
     /// <value>
     /// <see langword="null"/>, or a URL or path that ends with <c>/</c>, such as <c>https://example.com/doc-42/</c>. DocSight concatenates the value
     /// and the part name as they are, so <c>https://example.com/doc-42/</c> gives <c>![alt](https://example.com/doc-42/word/media/image1.png)</c>.
-    /// It does not add a <c>/</c> and does not encode the part name. An image whose destination would pass 4,096 UTF-8 bytes writes its alt
+    /// It does not add a <c>/</c> and does not encode the part name; a part name can hold characters, such as a space, <c>#</c> or <c>%</c>, that are not valid in a URL after a plain prefix. An image whose destination would pass 4,096 UTF-8 bytes writes its alt
     /// text as plain text instead. External images do not use this value.
     /// </value>
     /// <remarks>
     /// The part name is the name of the image in the .docx zip archive. Use it to fetch the image from the package, or to map the destination to
-    /// a location where the host has stored the image.
+    /// a location where the host has stored the image. A host that stores images under other names should map the part name, not only prefix it.
     /// </remarks>
     /// <exception cref="ArgumentException">The value has the scheme <c>javascript</c>, <c>vbscript</c> or <c>data</c>.</exception>
     public string? ImageBaseUrl
@@ -89,8 +89,8 @@ public sealed class DocxMarkdownOptions
     /// </value>
     /// <remarks>
     /// The marker goes where Word stores the comment reference, after the commented text. The list comes after the footnote and endnote
-    /// definitions, so it is the last part of the output. A comment whose anchor is in text that DocSight does not write, such as hidden text, is
-    /// left out, with its marker. The output of the list counts toward <see cref="MaxOutputBytes"/>.
+    /// definitions, so it is the last part of the output. A comment whose every marker is dropped because the text that holds it is not shown, such as hidden text, a deleted
+    /// table row or a hidden text box, is left out of the list. The output of the list counts toward <see cref="MaxOutputBytes"/>.
     /// </remarks>
     public bool IncludeComments { get; init; }
 

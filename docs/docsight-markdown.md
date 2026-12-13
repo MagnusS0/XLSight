@@ -188,8 +188,9 @@ Page 3 of 9
 - So DocSight writes the default, first-page and even-page headers of every section, in the order of the relationships.
   It writes no section or type label.
 - DocSight writes a part only when it shows something that no earlier header part shows (for a header) or no earlier
-  footer part shows (for a footer). It compares the shown text with all white space left out, and the content of the
-  other items that write something: check boxes, images, equations, charts and diagrams. So text that repeats across
+  footer part shows (for a footer). It compares the shown text with all white space left out. An image counts only by its alt text, and
+  DocSight does not compare link targets. It also compares the content of the other items that write something: check boxes,
+  equations, charts and diagrams. So text that repeats across
   sections is written once. A part that shows nothing is left out, with its wrapper lines.
 - DocSight reads a header or footer part with the same rules as the body. A field writes its cached result, as in the
   body ([MD-SPC-05](#md-spc-05)), so a `PAGE` field writes the page number that Word last stored. Tables, images, text
@@ -854,7 +855,8 @@ The image source and the alt text decide the output:
 **Source.** The relationship is `r:embed` of the first `a:blip`, else its `r:link`, else `r:id` of the first
 `v:imagedata`.
 - An internal relationship of the image type names a part. DocSight resolves the target against the folder of the part
-  that holds the relationship (`word/` for `word/document.xml`; a notes part has its own relationships). It decodes
+  that holds the relationship (`word/` for `word/document.xml`). The notes, header, footer and comments parts each resolve their images against their own
+  relationships. It decodes
   percent escapes and removes `.` and `..` segments. A target that starts with `/` is relative to the package root.
 - The part is usable when the target stays inside the package and the package holds the part. DocSight finds the zip
   entry without regard to case and writes its name as the zip directory spells it. It never opens the part.
@@ -871,7 +873,8 @@ The image source and the alt text decide the output:
   control character, which DocSight writes as `%XX`.
 - `DocxMarkdownOptions.ImageBaseUrl` comes before the part name, as it is: with `https://host/doc/`, the destination
   is `https://host/doc/word/media/image1.png`. DocSight adds no `/` and encodes nothing. An external image does not
-  use the option.
+  use the option. A part name can hold characters, such as a space, `#` or `%`, that are not valid in a URL after a plain
+  prefix. A host that stores images under other names maps the part name, and does not only prefix it.
 - A destination longer than 4096 bytes is not usable, so the image renders its alt text as plain text.
 - The option may not have the scheme `javascript`, `vbscript` or `data`. Setting such a value throws
   `ArgumentException`. A `file:` value is allowed, because the host chooses it.
@@ -1090,8 +1093,8 @@ the note definitions, at the end of the output ([MD-DOC-10](#md-doc-10)):
   (four for a reply), after a blank line. A list or table in a comment is indented in the same way.
 - DocSight reads the threads from `commentsExtended.xml`. A reply goes under the comment that starts its thread,
   indented two spaces, when that comment is the item that DocSight wrote last at the top level. Every reply in a thread
-  goes at the same depth. Otherwise, and when the document has no `commentsExtended.xml` or DocSight cannot read it, the
-  reply is a top-level item. A thread whose parents form a loop, or that is deeper than 64 levels, gives top-level items.
+  goes at the same depth. Otherwise, and when the document has no `commentsExtended.xml` or DocSight cannot read it (it is
+  damaged, or it is over a limit of `DocxLimits`; the conversion goes on), the reply is a top-level item. A thread whose parents form a loop, or that is deeper than 64 levels, gives top-level items.
 - A blank comment writes no item ([MD-NOTE-02](#md-note-02)). The list is not written when it has no item.
 - A note reference or comment reference inside a comment writes nothing.
 - DocSight reads the comments part before the body, as for the notes parts. It records at most 16,384 comments that are

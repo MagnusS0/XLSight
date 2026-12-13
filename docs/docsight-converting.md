@@ -114,6 +114,8 @@ var options = new DocxMarkdownOptions { ImageBaseUrl = "https://files.example.co
 ```
 
 DocSight concatenates the value and the part name as they are. It adds no `/` and encodes nothing.
+A part name can contain characters such as a space, `#` or `%` that are not valid in a URL after a plain prefix.
+A host that stores images under other names should map the part name, not only prefix it.
 An image that Word marks as decorative writes nothing. An image whose part is missing writes its alt
 text as plain text. [MD-LNK-05](docsight-markdown.md#md-lnk-05) has every case.
 
