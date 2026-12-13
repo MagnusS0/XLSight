@@ -55,6 +55,32 @@ public sealed class ReviewBoundaryTests
         Assert.Equal("[Label](https://example.org)\n", ConvertWithLinks(body, url));
     }
 
+    [Theory]
+    [InlineData("r:embed")]
+    [InlineData("r:link")]
+    public void CharacterReferenceInImageRelationshipIdResolvesToSameImage(string attribute)
+    {
+        byte[] docx = Docx(P(ImageXml.PicRun("alt", $"{attribute}=\"rIdL&#105;nk\"")), relationships: ImageXml.StandardRels());
+
+        Assert.Equal("![alt](https://example.com/pic.png)\n", Md.Convert(docx));
+    }
+
+    [Fact]
+    public void CharacterReferenceInVmlImageRelationshipIdResolvesToSameImage()
+    {
+        byte[] docx = Docx(P(ImageXml.VmlRun("rIdL&#105;nk")), relationships: ImageXml.StandardRels());
+
+        Assert.Equal("![](https://example.com/pic.png)\n", Md.Convert(docx));
+    }
+
+    [Fact]
+    public void CharacterReferenceInChartRelationshipIdResolvesToSameChart()
+    {
+        string chart = ChartXml.Part(ChartXml.Title("Only"), "");
+
+        Assert.Equal("**Only**\n", Md.Convert(ChartXml.Doc(P(ChartXml.Run("rId&#67;")), chart)));
+    }
+
     [Fact]
     public void NestedCodeSpanKeepsItsOpeningDelimiter()
     {

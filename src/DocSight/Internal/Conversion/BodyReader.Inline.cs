@@ -71,7 +71,7 @@ internal sealed partial class BodyReader
         length = 0;
         flags = InlineFlags.None;
         ReadOnlySpan<byte> target = default;
-        if (_reader.TryGetAttribute(NsClass.R, "id"u8, out ReadOnlySpan<byte> id) && _relationships.TryGet(id, out Relationship relationship))
+        if (TryGetRelationshipId("id"u8, out ReadOnlySpan<byte> id) && _relationships.TryGet(id, out Relationship relationship))
         {
             target = relationship.Target;
         }

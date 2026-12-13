@@ -38,21 +38,21 @@ internal sealed partial class BodyReader
                 ReadBlip();
                 break;
             case NsClass.V when Is(local, "imagedata"u8):
-                if (_drawing.ImageRank == 0 && _reader.TryGetAttribute(NsClass.R, "id"u8, out ReadOnlySpan<byte> imageId))
+                if (_drawing.ImageRank == 0 && TryGetRelationshipId("id"u8, out ReadOnlySpan<byte> imageId))
                 {
                     SetImageRelationship(imageId, rank: 1);
                 }
 
                 break;
             case NsClass.Chart when Is(local, "chart"u8):
-                if (_reader.TryGetAttribute(NsClass.R, "id"u8, out ReadOnlySpan<byte> chartId))
+                if (TryGetRelationshipId("id"u8, out ReadOnlySpan<byte> chartId))
                 {
                     SetPartRelationship(chartId, DrawingFlags.Chart);
                 }
 
                 break;
             case NsClass.Dgm when Is(local, "relIds"u8):
-                if (_reader.TryGetAttribute(NsClass.R, "dm"u8, out ReadOnlySpan<byte> dataId))
+                if (TryGetRelationshipId("dm"u8, out ReadOnlySpan<byte> dataId))
                 {
                     SetPartRelationship(dataId, DrawingFlags.Diagram);
                 }
@@ -101,14 +101,27 @@ internal sealed partial class BodyReader
         }
 
         _drawing.Flags |= DrawingFlags.HasBlip;
-        if (_reader.TryGetAttribute(NsClass.R, "embed"u8, out ReadOnlySpan<byte> id))
+        if (TryGetRelationshipId("embed"u8, out ReadOnlySpan<byte> id))
         {
             SetImageRelationship(id, rank: 3);
         }
-        else if (_reader.TryGetAttribute(NsClass.R, "link"u8, out id))
+        else if (TryGetRelationshipId("link"u8, out id))
         {
             SetImageRelationship(id, rank: 2);
         }
+    }
+
+    // Reads an attribute that names a relationship. The table holds decoded ids, so the value is decoded too.
+    private bool TryGetRelationshipId(ReadOnlySpan<byte> localName, out ReadOnlySpan<byte> id)
+    {
+        if (!_reader.TryGetAttribute(NsClass.R, localName, out ReadOnlySpan<byte> raw))
+        {
+            id = default;
+            return false;
+        }
+
+        id = OoxmlValues.Decoded(raw);
+        return true;
     }
 
     private void SetImageRelationship(ReadOnlySpan<byte> id, byte rank)
