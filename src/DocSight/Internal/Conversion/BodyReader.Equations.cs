@@ -95,6 +95,12 @@ internal sealed partial class BodyReader
         }
 
         _mathDepth = -1;
+        if (_math!.HasHiddenRuns)
+        {
+            // Hidden math text must not turn into the destination fallback of an empty link, as for hidden run text (MD-LNK-03).
+            _buffer.MarkLinkTextSuppressed();
+        }
+
         if (!_mathFallback)
         {
             ReadOnlySpan<byte> latex = _math!.Finish();

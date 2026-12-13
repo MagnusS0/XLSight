@@ -703,8 +703,8 @@ URL that the document has:
 - A link with empty link text renders the destination as the link text (`[url](url)`). An internal link with empty
   link text renders nothing.
 - A link that held hidden ([MD-DOC-05](#md-doc-05)) or deleted ([MD-SPC-04](#md-spc-04)) content, with nothing else
-  in it that is shown, renders nothing. The content can be text, a text box, a check box, or a note reference. Its
-  destination never stands in for the content that DocSight dropped. Such a link
+  in it that is shown, renders nothing. The content can be text, a text box, a check box, a note reference, or an
+  equation. Its destination never stands in for the content that DocSight dropped. Such a link
   is empty for the rules of empty blocks ([MD-DOC-04](#md-doc-04)), blank notes ([MD-NOTE-02](#md-note-02)), and
   anchors ([MD-LNK-04](#md-lnk-04)).
 - A destination longer than 4096 bytes is not usable.

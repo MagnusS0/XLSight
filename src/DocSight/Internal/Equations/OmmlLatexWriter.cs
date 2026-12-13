@@ -65,6 +65,9 @@ internal sealed class OmmlLatexWriter : IDisposable
     /// <summary>Gets a value indicating whether a limit was passed. The caller then takes the fragments and the rest of the equation as plain text.</summary>
     public bool Overflowed => _overflowed;
 
+    /// <summary>Gets a value indicating whether the equation holds a run that the conversion drops: a hidden run or a deleted one (MD-MTH-05).</summary>
+    public bool HasHiddenRuns => _hiddenRuns > 0;
+
     /// <summary>
     /// Gets a value indicating whether the text of the open <c>m:t</c> is shown after an overflow. It is not shown in a skipped subtree, in
     /// a property element, or in a run that has a vanish property.

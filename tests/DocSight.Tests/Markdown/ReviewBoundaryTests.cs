@@ -31,6 +31,22 @@ public sealed class ReviewBoundaryTests
     }
 
     [Fact]
+    public void DeletedEquationDoesNotExposeLinkTarget()
+    {
+        string equation = "<m:oMath><w:del w:id=\"1\"><m:r><m:t>x</m:t></m:r></w:del></m:oMath>";
+
+        Assert.Equal("", ConvertWithLinks(P(Link("rId1", equation)), "https://example.org"));
+    }
+
+    [Fact]
+    public void PartlyHiddenEquationKeepsLink()
+    {
+        string equation = "<m:oMath><m:r><w:rPr><w:vanish/></w:rPr><m:t>x</m:t></m:r><m:r><m:t>y</m:t></m:r></m:oMath>";
+
+        Assert.Equal("[$y$](https://example.org)\n", ConvertWithLinks(P(Link("rId1", equation)), "https://example.org"));
+    }
+
+    [Fact]
     public void CharacterReferenceInRelationshipIdResolvesToSameLink()
     {
         const string url = "https://example.org";
