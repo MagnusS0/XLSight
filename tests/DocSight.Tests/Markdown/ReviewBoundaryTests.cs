@@ -134,4 +134,26 @@ public sealed class ReviewBoundaryTests
 
         Assert.Equal("1. inside\n\n2) tail\n", Md.Convert(body, numbering: numbering));
     }
+
+    // Each cut reads back at most the room of one piece, and each piece fills about the room, so the work grows with the text.
+    [Theory]
+    [InlineData("x < y < z ")]
+    [InlineData("&a")]
+    [InlineData("<a")]
+    [InlineData("a **b ")]
+    public void OversizedNestedTextIsCutIntoFullPiecesInLinearTime(string unit)
+    {
+        const int room = 512;
+        string text = string.Concat(Enumerable.Repeat(unit, (1024 * 1024 / unit.Length) + 1));
+        string body = Table(Tr(Cell("A"), Tc(Table(Tr(Tc(PT(text)))) + "<w:p/>")));
+        byte[] docx = Docx(body);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string markdown = ConvertStrict(docx, new DocxLimits { TableBufferBytes = room });
+        watch.Stop();
+
+        int pieces = markdown.Split("<br>").Length;
+        Assert.InRange(pieces, markdown.Length / (room + 16), 2 * markdown.Length / room);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed} for {pieces} pieces");
+    }
 }

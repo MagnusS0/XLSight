@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 
 namespace DocSight.Internal.Tables;
 
@@ -12,9 +13,6 @@ namespace DocSight.Internal.Tables;
 internal sealed partial class TableWriter
 {
     private static readonly SearchValues<byte> EntityNameBytes = SearchValues.Create("#0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"u8);
-
-    // The farthest that a cut of an oversized line moves back to keep a construct whole.
-    private const int MaxCutBackOff = 256;
 
     private static ReadOnlySpan<byte> LineBreak => "<br>"u8;
 
@@ -236,25 +234,25 @@ internal sealed partial class TableWriter
             take--;
         }
 
-        // Moving back before one construct can land inside another, so the search repeats until the cut stays. The search reads only the
-        // last bytes before the cut, so a long line costs linear time and a cut never moves far back.
-        int floor = Math.Max(take - MaxCutBackOff, 0);
+        // Moving back before one construct can land inside another, so the search repeats until the cut stays. The cut only moves back,
+        // so each search continues where the one before it stopped: a cut reads each byte before it a bounded number of times.
+        var marks = new CutMarks();
         int preferred = take;
         int previous;
         do
         {
             previous = preferred;
-            preferred = BeforeOpenConstruct(bytes, preferred, floor);
+            preferred = BeforeOpenConstruct(bytes, preferred, ref marks);
         }
         while (preferred > 0 && preferred != previous);
 
         return preferred > 0 ? preferred : take;
     }
 
-    // Moves a cut back before the construct that it would split, if that construct starts at or after floor.
-    private static int BeforeOpenConstruct(ReadOnlySpan<byte> bytes, int cut, int floor)
+    // Moves a cut back before the construct that it would split.
+    private static int BeforeOpenConstruct(ReadOnlySpan<byte> bytes, int cut, ref CutMarks marks)
     {
-        while (cut > floor && bytes[cut - 1] == (byte)'\\')
+        while (cut > 0 && bytes[cut - 1] == (byte)'\\')
         {
             cut--;
         }
@@ -262,24 +260,20 @@ internal sealed partial class TableWriter
         byte next = bytes[cut];
         if (next is (byte)'*' or (byte)'_' or (byte)'~')
         {
-            while (cut > floor && bytes[cut - 1] == next)
+            while (cut > 0 && bytes[cut - 1] == next)
             {
                 cut--;
             }
         }
 
-        // A '<' starts a tag only before a letter, '/', '!' or '?'. The escaper leaves any other '<' as text.
-        int tag = LastTagStart(bytes, floor, cut);
-        if (tag >= 0)
+        int tag = marks.TagStart.Before(bytes, cut);
+        if (tag >= 0 && (marks.TagEnd.Before(bytes, cut) < tag || bytes[cut..].StartsWith("</"u8)))
         {
-            if (!bytes[tag..cut].Contains((byte)'>') || bytes[cut..].StartsWith("</"u8))
-            {
-                // An open tag, or an element such as an anchor whose end tag follows.
-                cut = tag;
-            }
+            // An open tag, or an element such as an anchor whose end tag follows.
+            cut = tag;
         }
 
-        int entityFloor = Math.Max(floor, cut - 32);
+        int entityFloor = Math.Max(0, cut - 32);
         int entity = bytes[entityFloor..cut].LastIndexOf((byte)'&');
         if (entity >= 0 && !bytes[(entityFloor + entity + 1)..cut].ContainsAnyExcept(EntityNameBytes))
         {
@@ -287,42 +281,84 @@ internal sealed partial class TableWriter
         }
 
         // The destination of a link starts at "](". A cut between "]" and "(" splits it too.
-        int destination = bytes[floor..Math.Min(cut + 1, bytes.Length)].LastIndexOf("]("u8);
-        if (destination >= 0)
+        int destination = marks.DestinationStart.Before(bytes, cut);
+        if (destination > 0 && bytes[destination - 1] != (byte)'\\' && marks.DestinationEnd.Before(bytes, cut) < destination)
         {
-            destination += floor;
-            if (destination > 0 && bytes[destination - 1] != (byte)'\\' && !bytes[destination..cut].Contains((byte)')'))
+            int open = destination;
+            do
             {
-                int open = destination;
-                do
-                {
-                    int found = bytes[floor..open].LastIndexOf((byte)'[');
-                    open = found < 0 ? -1 : floor + found;
-                }
-                while (open > 0 && bytes[open - 1] == (byte)'\\');
+                open = marks.LinkTextStart.Before(bytes, open);
+            }
+            while (open > 0 && bytes[open - 1] == (byte)'\\');
 
-                if (open >= 0)
-                {
-                    cut = open > floor && bytes[open - 1] == (byte)'!' ? open - 1 : open;
-                }
+            if (open >= 0)
+            {
+                cut = open > 0 && bytes[open - 1] == (byte)'!' ? open - 1 : open;
             }
         }
 
         return cut;
     }
 
-    // The last '<' before end, at or after floor, that starts a tag. The character after the last '<' can be at end.
-    private static int LastTagStart(ReadOnlySpan<byte> bytes, int floor, int end)
+    private enum CutMark : byte
     {
-        for (int i = end - 1; i >= floor; i--)
+        // A '<' before a letter, '/', '!' or '?'. The escaper leaves any other '<' as text.
+        TagStart,
+        TagEnd,
+
+        // The "](" that starts a link destination.
+        DestinationStart,
+        DestinationEnd,
+        LinkTextStart,
+    }
+
+    // The searches of one cut, one for each mark.
+    [StructLayout(LayoutKind.Auto)]
+    private struct CutMarks()
+    {
+        public LastMark TagStart = new(CutMark.TagStart);
+        public LastMark TagEnd = new(CutMark.TagEnd);
+        public LastMark DestinationStart = new(CutMark.DestinationStart);
+        public LastMark DestinationEnd = new(CutMark.DestinationEnd);
+        public LastMark LinkTextStart = new(CutMark.LinkTextStart);
+    }
+
+    // Finds the last position of a mark before an end. The end of a cut only moves back, so a search starts where the search before it
+    // stopped, and the bytes that one LastMark reads over all its calls are read once.
+    [StructLayout(LayoutKind.Auto)]
+    private struct LastMark(CutMark mark)
+    {
+        // No mark is in (_found, _end). _end is -1 before the first search.
+        private int _end = -1;
+        private int _found = -1;
+
+        // The last index before end that starts the mark, or -1. The mark may continue at end.
+        public int Before(ReadOnlySpan<byte> bytes, int end)
         {
-            if (bytes[i] == (byte)'<' && (char.IsAsciiLetter((char)bytes[i + 1]) || bytes[i + 1] is (byte)'/' or (byte)'!' or (byte)'?'))
+            if (_end >= end && _found < end)
             {
-                return i;
+                return _found;
             }
+
+            int i = end - 1;
+            while (i >= 0 && !Starts(bytes, i))
+            {
+                i--;
+            }
+
+            _end = end;
+            _found = i;
+            return i;
         }
 
-        return -1;
+        private readonly bool Starts(ReadOnlySpan<byte> bytes, int i) => mark switch
+        {
+            CutMark.TagStart => bytes[i] == (byte)'<' && (char.IsAsciiLetter((char)bytes[i + 1]) || bytes[i + 1] is (byte)'/' or (byte)'!' or (byte)'?'),
+            CutMark.TagEnd => bytes[i] == (byte)'>',
+            CutMark.DestinationStart => bytes[i] == (byte)']' && bytes[i + 1] == (byte)'(',
+            CutMark.DestinationEnd => bytes[i] == (byte)')',
+            _ => bytes[i] == (byte)'[',
+        };
     }
 
     // The table buffer is full of text of a nested table, and nothing else can go out. DocSight writes the line that is open as a block now,
