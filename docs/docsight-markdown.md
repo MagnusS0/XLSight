@@ -652,7 +652,9 @@ Further cases:
 - In a table cell, `|` is always escaped as `\|`.
 
 <a id="md-esc-06"></a>**MD-ESC-06 Line-start fence markers.** DocSight escapes every character of a run of three or
-more backticks or tildes at the start of a line (`` \`\`\` ``).
+more backticks or tildes at the start of a line (`` \`\`\` ``). A run of backticks with another backtick after it on
+the same line is no fence, because the info string of a backtick fence cannot hold a backtick. Such a run can open a
+code span, and DocSight leaves it as it is.
 
 <a id="md-esc-07"></a>**MD-ESC-07 Note references.** A note reference `[^n]` must stay one reference, and text must
 never turn into one. GitHub-flavored renderers disagree on some of these cases, so DocSight writes the safe form in

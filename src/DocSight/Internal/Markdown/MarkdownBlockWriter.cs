@@ -421,9 +421,10 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         byte first = line[0];
         int run = line.IndexOfAnyExcept(first);
         run = run < 0 ? line.Length : run;
-        if (first is (byte)'~' or (byte)'`' && run >= 3)
+        if (run >= 3 && (first == (byte)'~' || (first == (byte)'`' && !RestOfLineHasBacktick(line[run..]))))
         {
-            // A fence: every character of the run is escaped (MD-ESC-06).
+            // A fence: every character of the run is escaped (MD-ESC-06). The info string of a backtick fence cannot hold a backtick,
+            // so a backtick run with a backtick after it on the line is no fence. It can open a code span, which must stay as it is.
             for (int i = 0; i < run; i++)
             {
                 unit.WriteByte((byte)'\\');
@@ -451,6 +452,12 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
             unit.WriteByte((byte)'\\');
             line = line[escapeAt..];
         }
+    }
+
+    private static bool RestOfLineHasBacktick(ReadOnlySpan<byte> rest)
+    {
+        int lineEnd = rest.IndexOf((byte)'\n');
+        return (lineEnd < 0 ? rest : rest[..lineEnd]).Contains((byte)'`');
     }
 
     private static bool SpaceOrEndAt(ReadOnlySpan<byte> line, int index) => index >= line.Length || line[index] is (byte)' ' or (byte)'\t';

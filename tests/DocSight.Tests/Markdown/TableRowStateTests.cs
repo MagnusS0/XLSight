@@ -151,6 +151,7 @@ public sealed class TableRowStateTests
     [InlineData("===", "")]
     [InlineData("___", "")]
     [InlineData("~~~ fence", "")]
+    [InlineData("``` fence", "")]
     [InlineData("#hashtag", "value")]
     [InlineData("2024.", "value")]
     public void MD_TBL_08_NestedRowInALayoutContainerEscapesLineStartSyntax(string first, string second)
