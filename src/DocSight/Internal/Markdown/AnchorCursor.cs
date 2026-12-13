@@ -1,11 +1,10 @@
-using System.Buffers.Text;
 using System.Runtime.InteropServices;
 
 namespace DocSight.Internal.Markdown;
 
 /// <summary>
 /// Walks the anchors and markers of a paragraph buffer in order and writes each one when the renderer reaches its position: a bookmark
-/// as <c>&lt;a id="name"&gt;&lt;/a&gt;</c> (MD-LNK-04), a page marker as <c>&lt;!-- page N --&gt;</c> (MD-DOC-10), and a placeholder
+/// as <c>&lt;a id="name"&gt;&lt;/a&gt;</c> (MD-LNK-04) and a placeholder
 /// marker as <c>&lt;!-- placeholder --&gt;</c> or <c>&lt;!-- /placeholder --&gt;</c> (MD-SPC-02).
 /// </summary>
 /// <remarks>
@@ -231,13 +230,6 @@ internal ref struct AnchorCursor
     {
         switch (mark.Kind)
         {
-            case AnchorKind.Page:
-                unit.Write("<!-- page "u8);
-                Span<byte> digits = stackalloc byte[11];
-                Utf8Formatter.TryFormat(mark.Value, digits, out int count);
-                unit.Write(digits[..count]);
-                unit.Write(" -->"u8);
-                return;
             case AnchorKind.PlaceholderStart:
                 WritePlaceholderStart(unit);
                 return;

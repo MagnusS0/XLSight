@@ -44,8 +44,8 @@ internal sealed class InlineBuffer : IDisposable
     public const int MaxAnchors = 64;
 
     /// <summary>
-    /// The most page and placeholder markers that one paragraph buffer holds, besides the anchors. A page marker beyond the cap is dropped.
-    /// Two places stay free for the pair of a placeholder, so that a start marker always gets its end marker.
+    /// The most placeholder markers that one paragraph buffer holds, besides the anchors. A marker beyond the cap is dropped.
+    /// One place stays free for the end marker of a placeholder, so that a start marker always gets its end marker.
     /// </summary>
     public const int MaxMarkers = 32;
 
@@ -405,23 +405,21 @@ internal sealed class InlineBuffer : IDisposable
             return false;
         }
 
-        InsertMark(AnchorKind.Bookmark, AppendAux(name), name.Length, 0);
+        InsertMark(AnchorKind.Bookmark, AppendAux(name), name.Length);
         return true;
     }
 
     /// <summary>
-    /// Adds a page marker or a placeholder marker at the current position, with the placement rules of an anchor: inside link text it goes
+    /// Adds a placeholder marker at the current position, with the placement rules of an anchor: inside link text it goes
     /// directly before the link.
     /// </summary>
     /// <param name="kind">The kind. Not <see cref="AnchorKind.Bookmark"/>.</param>
-    /// <param name="value">The page number of a page marker.</param>
     /// <returns><see langword="false"/> when the marker was dropped because a cap is reached.</returns>
-    public bool AppendMarker(AnchorKind kind, int value = 0)
+    public bool AppendMarker(AnchorKind kind)
     {
         Debug.Assert(kind != AnchorKind.Bookmark, "A bookmark has a name: use AppendAnchor.");
         int limit = kind switch
         {
-            AnchorKind.Page => MaxMarkers - 2,
             AnchorKind.PlaceholderStart => MaxMarkers - 1,
             _ => MaxMarkers,
         };
@@ -431,7 +429,7 @@ internal sealed class InlineBuffer : IDisposable
             return false;
         }
 
-        InsertMark(kind, 0, 0, value);
+        InsertMark(kind, 0, 0);
         return true;
     }
 
@@ -449,7 +447,7 @@ internal sealed class InlineBuffer : IDisposable
         return count;
     }
 
-    private void InsertMark(AnchorKind kind, int auxStart, int auxLength, int value)
+    private void InsertMark(AnchorKind kind, int auxStart, int auxLength)
     {
         int itemIndex;
         int offset;
@@ -468,14 +466,14 @@ internal sealed class InlineBuffer : IDisposable
             bool follows = _anchorCount > 0 && _anchors[_anchorCount - 1].ItemIndex == itemIndex && _anchors[_anchorCount - 1].Offset == offset;
             if (!follows)
             {
-                // Only a bookmark anchor moves to the start of a word. A page or placeholder marker stays where the source put it.
+                // Only a bookmark anchor moves to the start of a word. A placeholder marker stays where the source put it.
                 _wordBeforeAnchors = kind == AnchorKind.Bookmark && _itemCount > 0 && _items[_itemCount - 1].Kind == InlineKind.Text;
             }
         }
 
         if (kind == AnchorKind.Bookmark)
         {
-            // A page or placeholder marker is a comment, so the words around it stay one text for the alt text rule (MD-LNK-05).
+            // A placeholder marker is a comment, so the words around it stay one text for the alt text rule (MD-LNK-05).
             _endsWord = false;
             _afterAltWord = false;
         }
@@ -488,7 +486,7 @@ internal sealed class InlineBuffer : IDisposable
             position--;
         }
 
-        _anchors[position] = new AnchorMark(itemIndex, offset, auxStart, auxLength, kind, value);
+        _anchors[position] = new AnchorMark(itemIndex, offset, auxStart, auxLength, kind);
         _anchorCount++;
     }
 
