@@ -210,6 +210,13 @@ internal sealed partial class BodyReader
         }
 
         EnsureAnchorsWritten();
+        if ((!_para.Resolved || _para.NumberingPending) && _buffer.HasVisibleContent())
+        {
+            // The piece writes shown content, such as the text of held paragraphs, so it needs the block style and the marker.
+            // White space and breaks alone leave the numbering pending.
+            EnsureParagraph();
+        }
+
         bool endsBlock = _mergesEarlierParagraphs;
         _mergesEarlierParagraphs = false;
 
