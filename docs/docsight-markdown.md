@@ -34,6 +34,7 @@ For the API, see [Converting Word documents](docsight-converting.md).
 | Special characters in text | Backslash escapes | [MD-ESC-01](#md-esc-01) to [MD-ESC-08](#md-esc-08) |
 | Hyperlinks, bookmarks, images | `[text](url)`, `<a id>` anchors, `![alt](part)` | [MD-LNK-01](#md-lnk-01) to [MD-LNK-07](#md-lnk-07) |
 | Footnotes and endnotes | `[^n]` and definitions after the body | [MD-NOTE-01](#md-note-01) to [MD-NOTE-03](#md-note-03) |
+| Comments, with `IncludeComments` | `<!-- comment N -->` markers and a list after the notes | [MD-NOTE-04](#md-note-04), [MD-NOTE-05](#md-note-05) |
 | Numbered and bulleted lists | Nested lists | [MD-LST-01](#md-lst-01) to [MD-LST-14](#md-lst-14) |
 | Tables | GFM pipe tables | [MD-TBL-01](#md-tbl-01) to [MD-TBL-09](#md-tbl-09) |
 | Text boxes, drawings | The text, at the position of the drawing | [MD-SPC-01](#md-spc-01) |
@@ -43,10 +44,11 @@ For the API, see [Converting Word documents](docsight-converting.md).
 | Charts, SmartArt diagrams | A table, a bullet list | [MD-SPC-08](#md-spc-08), [MD-SPC-09](#md-spc-09) |
 | Embedded objects | A one-line description | [MD-SPC-10](#md-spc-10) |
 | Equations | LaTeX between `$` or `$$` | [MD-MTH-01](#md-mth-01) to [MD-MTH-06](#md-mth-06) |
-| Hidden text, headers, footers, comments | Not written | [MD-DOC-05](#md-doc-05) |
+| Hidden text; headers, footers and comments by default | Not written | [MD-DOC-05](#md-doc-05) |
+| Headers and footers, with `IncludeHeadersAndFooters` | Blocks before and after the body, between comment lines | [MD-DOC-10](#md-doc-10) |
 | Block order and addresses | Ordinals 0 to `BlockCount - 1` | [MD-ORD-01](#md-ord-01) to [MD-ORD-03](#md-ord-03) |
 | `MaxOutputBytes` | Truncation and a notice | [MD-DOC-06](#md-doc-06) |
-| Size, depth and count limits | `LimitExceeded` errors, dropped entries | [MD-LIM-01](#md-lim-01) to [MD-LIM-08](#md-lim-08) |
+| Size, depth and count limits | `LimitExceeded` errors, dropped entries | [MD-LIM-01](#md-lim-01) to [MD-LIM-09](#md-lim-09) |
 
 ## 1. Document level
 
@@ -67,8 +69,9 @@ no output. The exception is a numbered paragraph with no text: it is a list item
 Visible content is anything that DocSight writes other than white space and anchors: text, a check box, a note
 reference, an image, an equation, or the destination that an empty link writes as its text ([MD-LNK-03](#md-lnk-03)).
 
-<a id="md-doc-05"></a>**MD-DOC-05 Excluded parts and hidden text.** DocSight does not write headers, footers, comments, or
-document properties.
+<a id="md-doc-05"></a>**MD-DOC-05 Excluded parts and hidden text.** By default, DocSight does not write headers, footers or
+comments. `IncludeHeadersAndFooters` adds the headers and footers ([MD-DOC-10](#md-doc-10)), and `IncludeComments` adds
+the comments ([MD-NOTE-04](#md-note-04), [MD-NOTE-05](#md-note-05)). DocSight never writes document properties.
 
 - DocSight drops text that has `w:vanish`, set directly or from a style. Word does not display this hidden text, and
   hidden text can carry instructions that a person never sees but an AI agent reads.
@@ -105,6 +108,10 @@ The units are:
   outside link text, with all emphasis markers closed ([MD-LIM-02](#md-lim-02)).
 - One block of a footnote or endnote definition, together with its `[^n]: ` prefix or the four-space indent of each
   line ([MD-NOTE-03](#md-note-03)). Truncation never separates a prefix from its text.
+- One block of a comment item, together with its `- Comment N (Author): ` prefix or the indent of each line
+  ([MD-NOTE-05](#md-note-05)).
+- One wrapper line or comment marker line: `<!-- header -->`, `<!-- /header -->`, `<!-- footer -->`, `<!-- /footer -->`,
+  `<!-- comments -->` or `<!-- /comments -->` ([MD-DOC-10](#md-doc-10), [MD-NOTE-05](#md-note-05)).
 
 Truncation can therefore fall between two list items, two paragraphs of a quote, two rows or cell blocks of a large
 table, two pieces of a large paragraph, two note definitions, or two blocks of one note definition.
@@ -140,6 +147,10 @@ DocSight writes are complete units, in the order of the full output.
 
 DocSight reserves no space for the definitions, because a reserve would truncate a body that fits.
 
+The header, footer and comment blocks ([MD-DOC-10](#md-doc-10), [MD-NOTE-05](#md-note-05)) count toward
+`MaxOutputBytes` like the body. A truncation inside one of these blocks leaves its closing line out, so the output ends
+with the last complete unit and the notice. A truncation in the header block writes no body.
+
 <a id="md-doc-07"></a>**MD-DOC-07 Strict namespaces.** DocSight reads ISO Strict and Transitional markup alike. The same
 content produces the same output.
 
@@ -148,6 +159,51 @@ DocSight reads the first entry in the zip directory.
 
 <a id="md-doc-09"></a>**MD-DOC-09 One document body.** The schema allows one `w:body` in a `w:document`. When the main
 document part has more than one, DocSight reads the first `w:body` and ignores all content of the others.
+
+<a id="md-doc-10"></a>**MD-DOC-10 Headers and footers.** With `IncludeHeadersAndFooters`, DocSight writes the text of
+the header and footer parts. Each header goes before the body and each footer after it:
+
+```markdown
+<!-- header -->
+
+Contoso Ltd. | Annual report
+
+<!-- /header -->
+
+Body text.
+
+<!-- footer -->
+
+Page 3 of 9
+
+<!-- /footer -->
+```
+
+- The order of the output is: headers, the body, footers, footnote and endnote definitions ([MD-NOTE-03](#md-note-03)),
+  the comment list ([MD-NOTE-05](#md-note-05)).
+- A section names its header and footer parts in its `w:sectPr`, which comes at the end of the section. DocSight writes
+  the headers before the body, so it does not use the section properties. It reads every header part that the
+  relationships of the main document part name, in the order of the relationships, and then every footer part in the
+  same way. A part that two relationships name is read once.
+- So DocSight writes the default, first-page and even-page headers of every section, in the order of the relationships.
+  It writes no section or type label.
+- DocSight writes a part only when it shows something that no earlier header part shows (for a header) or no earlier
+  footer part shows (for a footer). It compares the shown text with all white space left out, and the content of the
+  other items that write something: check boxes, images, equations, charts and diagrams. So text that repeats across
+  sections is written once. A part that shows nothing is left out, with its wrapper lines.
+- DocSight reads a header or footer part with the same rules as the body. A field writes its cached result, as in the
+  body ([MD-SPC-05](#md-spc-05)), so a `PAGE` field writes the page number that Word last stored. Tables, images, text
+  boxes, lists, charts and links follow their body rules. A list starts from the list counters of the body as they
+  stand when DocSight reads the part ([MD-LST-02](#md-lst-02)): a header comes before the body, and a footer after it.
+  DocSight then sets the counters back, so a header or footer does not change the numbers of the body or the notes.
+- A note reference in a header gets its number when DocSight writes the header, so before every reference in the body
+  ([MD-NOTE-01](#md-note-01)).
+- A header or footer part that is missing, or that is not well-formed XML, is left out. A part above the limits of an
+  auxiliary part fails the conversion with a `LimitExceeded` error ([MD-LIM-05](#md-lim-05)). The headers and footers
+  together have the budget of [MD-LIM-09](#md-lim-09).
+- Each block in a header or footer counts as a block ([MD-ORD-02](#md-ord-02)). The wrapper lines do not.
+- When the output reaches `MaxOutputBytes` inside a header or footer, the closing line is not written
+  ([MD-DOC-06](#md-doc-06)).
 
 ## 2. Blocks
 
@@ -982,6 +1038,68 @@ DocSight writes the definitions after the body, so the body is complete before D
 and the notes before the error, and the output before the error is valid Markdown. When DocSight truncates the
 output in the body, it writes no definition ([MD-DOC-06](#md-doc-06)).
 
+<a id="md-note-04"></a>**MD-NOTE-04 Comment marker.** With `IncludeComments`, DocSight writes `<!-- comment N -->` at
+each comment reference (`w:commentReference`). Word puts this reference after the end of the commented range, so the
+marker follows the commented text. DocSight does not use `w:commentRangeStart` and `w:commentRangeEnd`.
+
+```markdown
+The budget is final<!-- comment 1 --> for this year.
+```
+
+- `N` counts the comments in output order, from 1. It has its own sequence, separate from the note numbers. A comment
+  gets its number at its first marker. A comment that no marker points to gets the next free number when DocSight
+  writes its item ([MD-NOTE-05](#md-note-05)). The number does not depend on buffer sizes or on `MaxOutputBytes`.
+- DocSight drops a marker in the cases where it drops a note reference ([MD-NOTE-01](#md-note-01)): the comment is
+  blank, missing or beyond the limit of [MD-LIM-04](#md-lim-04), or the text that holds the reference is not shown. A
+  comment whose every marker is dropped because its text is not shown is also left out of the list.
+- A reference in a tracked deletion is not read, as for any deleted text ([MD-SPC-04](#md-spc-04)). So that comment has
+  no marker, and DocSight lists it as a comment that no marker points to.
+- A comment in a part that DocSight does not write, such as a header without `IncludeHeadersAndFooters`, has no marker.
+  DocSight lists it as a comment that no marker points to.
+- A marker counts as absent for the escaping rules, as an anchor does ([MD-LNK-04](#md-lnk-04)).
+- A marker that would start a line with text after it goes on a line of its own, so that the line does not start an
+  HTML block. The text follows on the next line. A marker in link text goes after the link ([MD-ESC-07](#md-esc-07)). A
+  marker in a code block is dropped, and the comment stays in the list.
+- A paragraph with only a marker writes the marker as a paragraph of its own. A table cell with only a marker is not
+  empty, so it keeps its column ([MD-TBL-04](#md-tbl-04)).
+- A marker next to emphasis can split the emphasis: `**bold** <!-- comment 1 -->**text**`. A space before the
+  marker at the end of a paragraph stays in the output.
+
+<a id="md-note-05"></a>**MD-NOTE-05 Comment list.** With `IncludeComments`, DocSight writes the comments as a list after
+the note definitions, at the end of the output ([MD-DOC-10](#md-doc-10)):
+
+```markdown
+<!-- comments -->
+
+- Comment 1 (Ann Lee): Is this the final figure?
+
+  - Comment 3 (Bo Berg): Yes, approved on Monday.
+
+- Comment 2 (Cy): First paragraph.
+
+  Second paragraph.
+
+<!-- /comments -->
+```
+
+- The items are in the file order of the comments part. An item starts with `- Comment N (Author): `, where `N` is the
+  number from [MD-NOTE-04](#md-note-04). A comment with no `w:author` starts with `- Comment N: `.
+- DocSight cleans the author name as text ([MD-INL-06](#md-inl-06)), collapses its white space, and cuts it to 128 bytes
+  at a character boundary. It escapes `\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `&`, `~` and `$` with a backslash.
+- A comment with more than one block writes its later blocks as continuation blocks of the item, indented two spaces
+  (four for a reply), after a blank line. A list or table in a comment is indented in the same way.
+- DocSight reads the threads from `commentsExtended.xml`. A reply goes under the comment that starts its thread,
+  indented two spaces, when that comment is the item that DocSight wrote last at the top level. Every reply in a thread
+  goes at the same depth. Otherwise, and when the document has no `commentsExtended.xml` or DocSight cannot read it, the
+  reply is a top-level item. A thread whose parents form a loop, or that is deeper than 64 levels, gives top-level items.
+- A blank comment writes no item ([MD-NOTE-02](#md-note-02)). The list is not written when it has no item.
+- A note reference or comment reference inside a comment writes nothing.
+- DocSight reads the comments part before the body, as for the notes parts. It records at most 16,384 comments that are
+  not blank, separately from the notes. A `LimitExceeded` error in the comments part comes after DocSight has written the
+  body and the note definitions, as in [MD-NOTE-03](#md-note-03). A comments part that is not well-formed XML counts as
+  absent: no comment has a marker or an item.
+- Each item counts as one block ([MD-ORD-02](#md-ord-02)). The wrapper lines do not.
+
 ## 4. Lists
 
 <a id="md-lst-01"></a>**MD-LST-01 Bullet or ordered.** The list type comes only from the `numFmt` of the numbering
@@ -1452,7 +1570,8 @@ These rules decide the output:
 
 A drawing that contains a text box writes nothing else ([MD-SPC-11](#md-spc-11)). For
 `mc:AlternateContent`, [MD-SPC-12](#md-spc-12) selects one branch, so text does not appear twice.
-DocSight does not read text boxes in headers, footers and comments ([MD-DOC-05](#md-doc-05)).
+By default, DocSight does not read headers, footers and comments, so it does not read their text boxes
+([MD-DOC-05](#md-doc-05)). With `IncludeHeadersAndFooters` or `IncludeComments`, a text box there follows these rules.
 
 ```markdown
 Before the box
@@ -1971,11 +2090,14 @@ sequence of top-level output blocks, in the order that DocSight writes them. The
   ([MD-SPC-09](#md-spc-09)), when DocSight writes it at the top level. A text box is not a block itself. When a text box
   splits its anchor paragraph, each part that writes a block counts. The blocks in a cell, in an unwrapped layout table,
   and in a note definition do not count;
-- a footnote definition ([MD-NOTE-03](#md-note-03)), in output order after all body blocks.
+- a footnote definition ([MD-NOTE-03](#md-note-03)), in output order after all body blocks;
+- with `IncludeHeadersAndFooters`, a block in a header or footer, counted as in the body ([MD-DOC-10](#md-doc-10));
+- with `IncludeComments`, a comment item, also a reply ([MD-NOTE-05](#md-note-05)).
 
 These do not count:
 - blocks that produce no output ([MD-DOC-04](#md-doc-04));
-- content in headers, footers, and comments ([MD-DOC-05](#md-doc-05));
+- content in headers, footers, and comments, by default ([MD-DOC-05](#md-doc-05));
+- the wrapper lines of headers, footers and the comment list, and comment marker lines;
 - the truncation notice;
 - anchors ([MD-LNK-04](#md-lnk-04)).
 
@@ -1997,7 +2119,8 @@ There is one exception. A chain of paragraphs with deleted marks can fill the pa
 ## 9. Overflow and limits
 
 DocSight converts a document in one streaming pass. It holds one paragraph at a time and one table at a time. Before
-the body, it reads small tables from the styles, numbering, relationships and notes parts. This section lists what each
+the body, it reads small tables from the styles, numbering, relationships and notes parts, and from the comments part
+when `IncludeComments` is set. This section lists what each
 limit does to the output. A limit never changes the order of blocks. A limit changes block ordinals only in the case
 that [MD-ORD-03](#md-ord-03) names.
 
@@ -2014,6 +2137,8 @@ give the details.
 | Chart table: 128 rows, 32 series, 256 bytes for a cell, 64 KiB of cell text, 1 KiB for a title | DocSight drops later rows, series and text. | [MD-SPC-08](#md-spc-08) |
 | SmartArt list: 1,024 items of 1 KiB | DocSight drops later items. | [MD-SPC-09](#md-spc-09) |
 | Notes: 16,384 footnotes and endnotes that are not blank | DocSight drops a note beyond the limit and its references. | [MD-LIM-04](#md-lim-04), [MD-NOTE-02](#md-note-02) |
+| Comments: 16,384 comments that are not blank | DocSight drops a comment beyond the limit and its markers. | [MD-LIM-04](#md-lim-04), [MD-NOTE-04](#md-note-04) |
+| Headers and footers: 64 MiB of inflated header and footer parts and their relationships parts for one conversion, each header and footer part counted twice | DocSight leaves out the part that reaches the limit and every later header or footer part. | [MD-LIM-09](#md-lim-09) |
 | Relationships: 4,096 relationships, 256 KiB of ids and targets | DocSight drops later relationships. A link through a dropped relationship is its text only. A dropped target gives no usable destination. | none |
 | Drawing text: 4,096 bytes of alt text and 64 bytes of `ProgID` for one drawing | DocSight truncates the alt text and the `ProgID` at a code point boundary. | [MD-LNK-05](#md-lnk-05), [MD-SPC-10](#md-spc-10) |
 | Link targets: 8,192 bookmark names | DocSight does not record a new name after the limit. A link to that name later gives no anchor, and a bookmark with that name gets no anchor. Later links to a bookmark that DocSight did not record stay links. | [MD-LNK-04](#md-lnk-04) |
@@ -2025,7 +2150,7 @@ give the details.
 | Numbering: 1,024 abstract definitions, 4,096 instances, 4,096 level overrides, 256 KiB of level texts and style ids | The conversion fails with a `LimitExceeded` error before any output. | [MD-LIM-07](#md-lim-07) |
 | List marker text: 96 bytes of `lvlText`, 64 bytes of marker | DocSight truncates the text at a character boundary, or stops the expansion of the marker. | [MD-LST-04](#md-lst-04) |
 | Nesting: 256 levels of nested elements, 256 namespace prefixes in scope, 8 levels of nested text boxes, 64 open fields | The conversion fails with a `LimitExceeded` error. | [MD-LIM-05](#md-lim-05) |
-| Part size and inflate ratio: 128 MiB for the main part and the notes parts, 32 MiB for other parts, 512 to 1 above 8 MiB | The conversion fails with a `LimitExceeded` error. | [MD-LIM-05](#md-lim-05) |
+| Part size and inflate ratio: 128 MiB for the main part, the notes parts and the comments part, 32 MiB for other parts, 512 to 1 above 8 MiB | The conversion fails with a `LimitExceeded` error. | [MD-LIM-05](#md-lim-05) |
 | Package shape: 4,096 zip entries, 1 MiB of zip directory, 64 MiB of a copied input stream that cannot seek | DocSight rejects the input with a `LimitExceeded` error before any output. | [MD-LIM-05](#md-lim-05) |
 
 The relationship, style and link-target limits work the same way:
@@ -2089,6 +2214,10 @@ If the notes parts hold more notes than the limit, DocSight keeps the first note
 before the endnotes, and each part is in file order. DocSight drops the notes beyond the limit and their references, as
 for a blank note ([MD-NOTE-02](#md-note-02)).
 
+With `IncludeComments`, DocSight reads the comments part in the same way into a separate table, with its own limit of
+16,384 comments that are not blank. It keeps the first comments in file order and drops the later ones with their
+markers ([MD-NOTE-04](#md-note-04)).
+
 <a id="md-lim-05"></a>**MD-LIM-05 Reading limits.** DocSight stops reading and reports a `LimitExceeded` error (see
 [Converting Word documents](docsight-converting.md)) in these cases:
 - an element nests deeper than 256 levels;
@@ -2096,7 +2225,8 @@ for a blank note ([MD-NOTE-02](#md-note-02)).
 - more than 64 fields are open at once. The count includes the open fields of the body and of every open text box, so a
   text box cannot add fields beyond the limit;
 - text boxes nest deeper than eight levels ([MD-SPC-01](#md-spc-01));
-- a part is larger than the part-size limit: 128 MiB for the main part and the notes parts, 32 MiB for other parts;
+- a part is larger than the part-size limit: 128 MiB for the main part, the notes parts and the comments part, 32 MiB
+  for other parts;
 - a part inflates by more than 512 to 1 of its compressed size. This check applies only to a part that inflates to more
   than 8 MiB, because a small part can have a high ratio without harm.
 
@@ -2180,6 +2310,16 @@ When the 64 MiB are used up, DocSight stops reading the open part, and the conve
 A part that passes the size limit of an auxiliary part, or the inflate ratio, gives a `LimitExceeded` error. This is
 different from the end of the 64 MiB. DocSight stops at the nearer of the two: a part that has
 more bytes than the rest of the 64 MiB ends there, also when a limit of the part lies further on.
+
+<a id="md-lim-09"></a>**MD-LIM-09 Header and footer parts.** With `IncludeHeadersAndFooters`, DocSight reads each header
+and footer part twice: once to compare its content with the parts before it, and once to write it
+([MD-DOC-10](#md-doc-10)).
+- One conversion reads at most 64 MiB of header and footer parts and of their relationships parts. DocSight counts the
+  bytes that it inflates, and counts the bytes of a header or footer part twice.
+- When the budget ends in a part, DocSight leaves out that part and every later header and footer part. The conversion
+  goes on.
+- Each part also has the limits of an auxiliary part ([MD-LIM-05](#md-lim-05)). A part above them fails the conversion
+  with a `LimitExceeded` error, before DocSight writes that part.
 
 ## See also
 

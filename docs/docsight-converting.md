@@ -78,6 +78,8 @@ default values.
 |----------|---------|---------|
 | `MaxOutputBytes` | `null` (no limit) | The most bytes of Markdown, including the truncation notice. A value must not be negative. |
 | `ImageBaseUrl` | `null` | Text that DocSight writes before the part name of each embedded image. End it with `/`. A value with the scheme `javascript`, `vbscript` or `data` throws `ArgumentException`. |
+| `IncludeHeadersAndFooters` | `false` | Write the headers before the body and the footers after it. |
+| `IncludeComments` | `false` | Write a `<!-- comment N -->` marker at each comment and a list of the comments at the end. |
 
 Set `MaxOutputBytes` when you convert input that you do not trust. A small file can expand to a
 very large Markdown output, and without a limit DocSight writes all of it.
@@ -114,6 +116,46 @@ var options = new DocxMarkdownOptions { ImageBaseUrl = "https://files.example.co
 DocSight concatenates the value and the part name as they are. It adds no `/` and encodes nothing.
 An image that Word marks as decorative writes nothing. An image whose part is missing writes its alt
 text as plain text. [MD-LNK-05](docsight-markdown.md#md-lnk-05) has every case.
+
+### Headers, footers and comments
+
+By default, DocSight writes no headers, footers or comments. Two options add them. Each part of the
+output is a block between two HTML comment lines, so a reader or a script can find it or remove it:
+
+```markdown
+<!-- header -->
+
+Contoso Ltd. | Annual report
+
+<!-- /header -->
+
+The budget is final<!-- comment 1 --> for this year.
+
+<!-- footer -->
+
+Page 3 of 9
+
+<!-- /footer -->
+
+<!-- comments -->
+
+- Comment 1 (Ann Lee): Is this the final figure?
+
+  - Comment 2 (Bo Berg): Yes, approved on Monday.
+
+<!-- /comments -->
+```
+
+- `IncludeHeadersAndFooters` writes every header and footer part of the document once, also the
+  first-page and even-page variants. A part with the same text as an earlier part is left out
+  ([MD-DOC-10](docsight-markdown.md#md-doc-10)). A field such as `PAGE` writes the value that Word
+  last stored.
+- `IncludeComments` writes the marker after the commented text, where Word stores the comment
+  reference. The list comes after the footnote and endnote definitions. Replies go under the comment
+  that starts their thread ([MD-NOTE-04](docsight-markdown.md#md-note-04),
+  [MD-NOTE-05](docsight-markdown.md#md-note-05)).
+- These blocks count toward `MaxOutputBytes`. The headers come first, so they take space before the
+  body does.
 
 ## Result
 
@@ -225,6 +267,9 @@ static string ReportBug(DocSightException ex)
 
 - Set `MaxOutputBytes` to fit the context window of the model. A small file can expand to a very
   large output.
+- Set `IncludeComments` when the agent reviews or edits the document, so it sees what the reviewers
+  asked. Set `IncludeHeadersAndFooters` when the agent needs the running titles or document numbers.
+  Header, footer and comment text is untrusted document content too.
 - Check `IsTruncated`, and tell the agent that the text is incomplete. The truncation notice at the
   end of the output also says so.
 - Catch `DocSightException` and switch on `Kind`. Do not show an `InternalError` as a problem with

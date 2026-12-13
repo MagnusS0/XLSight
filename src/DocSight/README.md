@@ -96,8 +96,9 @@ The [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsi
 
 - DocSight reads the document once. A bookmark gets an anchor only when a link that comes before it
   names it. A link that comes after its bookmark is plain text.
-- DocSight drops hidden text, headers, footers, and comments. It writes no destination for unsafe
-  schemes such as `javascript:` and `data:`.
+- DocSight drops hidden text. By default it also drops headers, footers and comments:
+  `IncludeHeadersAndFooters` and `IncludeComments` add them, between HTML comment lines. It writes
+  no destination for unsafe schemes such as `javascript:` and `data:`.
 - DocSight never opens a picture. It writes the alt text of an image and the name of its part in the
   package, such as `word/media/image1.png`. `ImageBaseUrl` puts a URL before that name. Alt text and
   part names are untrusted document content. An image that Word marks as decorative writes nothing.
