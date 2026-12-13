@@ -102,6 +102,13 @@ internal sealed partial class BodyReader
     // the link writes anything.
     private void AppendHeadingLabelBeforeLink()
     {
+        // Only a heading takes a label. The link of another paragraph may write nothing, so it leaves the numbering pending.
+        EnsureParagraphStyle();
+        if (_para.HeadingLevel == 0)
+        {
+            return;
+        }
+
         EnsureParagraph();
         if (HeadingLabel is not null)
         {

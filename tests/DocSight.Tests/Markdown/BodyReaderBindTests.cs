@@ -190,7 +190,6 @@ public sealed class BodyReaderBindTests
         ["_cellPending"] = "table",
         ["_cellCovered"] = "table",
         ["_gridColumns"] = "table",
-        ["_deferNumbering"] = "element (set only while one story visibility check runs)",
         ["_legacyChecked"] = "element (one w:checkBox)",
         ["_legacyDefault"] = "element (one w:checkBox)",
         ["_checkboxItem"] = "element (one w14:checkbox control)",

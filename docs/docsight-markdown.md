@@ -975,6 +975,9 @@ numbering part that exceeds a limit stops the conversion with a `LimitExceeded` 
 - Counters are document-wide. The body, text boxes, footnotes, and endnotes all use the same counters,
   in the order in which DocSight writes the paragraphs.
   - A text box steps the counters at its position in the body.
+  - A paragraph steps them at its first shown content, or at its end. White space, a line break, and
+    text that DocSight drops are not shown content. A text box that comes before the first shown
+    content of its anchor paragraph steps the counters first.
   - The paragraphs of a note step them when DocSight writes the note definition
     ([MD-NOTE-03](#md-note-03)), after the body.
   - A note that DocSight drops does not step them.

@@ -359,6 +359,10 @@ internal sealed class InlineBuffer : IDisposable
         return true;
     }
 
+    /// <summary>Gets a value indicating whether the open link has no content so far and writes its destination when it ends empty (MD-LNK-03).</summary>
+    public bool OpenLinkWritesDestination =>
+        _linkOpen && !_linkHasContent && _openLinkItem >= 0 && WritesDestinationWhenEmpty(_items[_openLinkItem].Flags);
+
     /// <summary>Ends link text. Does nothing when no link is open.</summary>
     /// <returns><see langword="false"/> when the item cap is reached.</returns>
     public bool AppendLinkEnd()

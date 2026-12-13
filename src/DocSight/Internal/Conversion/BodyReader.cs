@@ -863,17 +863,12 @@ internal sealed partial class BodyReader : IDisposable
         AppendVisible("-"u8);
     }
 
+    // Resolves the style and the numbering of the paragraph. Numbering steps the list counters, so it is resolved only when the paragraph
+    // writes content that is shown, or at its end. A story that comes before the first shown content of its anchor paragraph numbers first.
     private void EnsureParagraph()
     {
-        if (!_para.Resolved)
-        {
-            _para.Resolved = true;
-            _para.Base = _styles.ParagraphBase(_para.Style);
-            _para.HeadingLevel = _styles.HeadingLevel(_para.Style, _para.DirectOutlineLevel);
-            _para.NumberingPending = true;
-        }
-
-        if (!_para.NumberingPending || _deferNumbering)
+        EnsureParagraphStyle();
+        if (!_para.NumberingPending)
         {
             return;
         }
@@ -888,10 +883,21 @@ internal sealed partial class BodyReader : IDisposable
         }
     }
 
+    private void EnsureParagraphStyle()
+    {
+        if (!_para.Resolved)
+        {
+            _para.Resolved = true;
+            _para.Base = _styles.ParagraphBase(_para.Style);
+            _para.HeadingLevel = _styles.HeadingLevel(_para.Style, _para.DirectOutlineLevel);
+            _para.NumberingPending = true;
+        }
+    }
+
+    // Resolves the run for a visibility check. The check leaves the numbering of the paragraph pending: a hidden run writes nothing.
     private void EnsureRun()
     {
-        // A story check can have resolved the run and left the numbering of the paragraph pending.
-        EnsureParagraph();
+        EnsureParagraphStyle();
         if (_run.Resolved)
         {
             return;
@@ -1012,9 +1018,14 @@ internal sealed partial class BodyReader : IDisposable
     // The only path that adds text to the paragraph buffer. The caller has checked that the run is shown. Alt text has no emphasis.
     private void AppendVisible(ReadOnlySpan<byte> cleaned, AltKind alt = AltKind.None)
     {
-        if (HeadingLabel is not null && HasNonWhiteSpace(cleaned))
+        // White space before the first shown content is trimmed, so it does not resolve the numbering.
+        if (HasNonWhiteSpace(cleaned))
         {
-            AppendHeadingLabel();
+            EnsureParagraph();
+            if (HeadingLabel is not null)
+            {
+                AppendHeadingLabel();
+            }
         }
 
         RunToggles style = alt != AltKind.None ? RunToggles.None : (_para.HeadingLevel > 0 ? _run.Value.BeyondParagraphStyle : _run.Value.Effective) & EmphasisMask;

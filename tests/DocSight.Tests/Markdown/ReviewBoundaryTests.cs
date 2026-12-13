@@ -1,0 +1,95 @@
+using DocSight.Internal.Package;
+using DocSight.Tests.TestSupport;
+using Xunit;
+using static DocSight.Tests.TestSupport.Md;
+using static DocSight.Tests.TestSupport.NumberingXml;
+using static DocSight.Tests.TestSupport.Tbl;
+
+namespace DocSight.Tests.Markdown;
+
+public sealed class ReviewBoundaryTests
+{
+    [Theory]
+    [InlineData(" ", "")]
+    [InlineData("hidden", "<w:vanish/>")]
+    public void InvisiblePrefixDoesNotNumberAnchorBeforeBox(string text, string properties)
+    {
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string box = StoryHarness.Box(PWith(NumPr(1, 0), R("inside")));
+        string body = PWith(NumPr(1, 0), R(text, properties), box, R("tail"));
+
+        Assert.Equal("1. inside\n\n2) tail\n", Md.Convert(body, numbering: numbering));
+    }
+
+    [Fact]
+    public void HiddenFractionDoesNotExposeLinkTarget()
+    {
+        const string hidden = "<m:r><w:rPr><w:vanish/></w:rPr><m:t>x</m:t></m:r>";
+        string equation = $"<m:oMath><m:f><m:num>{hidden}</m:num><m:den>{hidden}</m:den></m:f></m:oMath>";
+
+        Assert.Equal("", ConvertWithLinks(P(Link("rId1", equation)), "https://example.org"));
+    }
+
+    [Fact]
+    public void CharacterReferenceInRelationshipIdResolvesToSameLink()
+    {
+        const string url = "https://example.org";
+        string body = P("<w:hyperlink r:id=\"rId&#49;\">", R("Label"), "</w:hyperlink>");
+
+        Assert.Equal("[Label](https://example.org)\n", ConvertWithLinks(body, url));
+    }
+
+    [Fact]
+    public void NestedCodeSpanKeepsItsOpeningDelimiter()
+    {
+        string nested = Table(Tr(Tc(CodeTests.C("a `` b")), Cell("next")));
+        string body = Table(Tr(Tc(nested + "<w:p/>")));
+
+        Assert.Equal("```a `` b``` / next\n", Md.Convert(body, styles: CodeTests.s_styles));
+    }
+
+    [Fact]
+    public void OversizedNestedParagraphKeepsLongDestinationWhole()
+    {
+        string url = "https://example.org/" + new string('z', 350);
+        string paragraph = P(R(new string('a', 200) + " "), Link("rId1", R("click")), R(new string('b', 700)));
+        string body = Table(Tr(Cell("A"), Tc(Table(Tr(Tc(paragraph))) + "<w:p/>")));
+        byte[] docx = Docx(body, relationships: HyperlinkRelationships(("rId1", url)));
+
+        string markdown = ConvertStrict(docx, new DocxLimits { TableBufferBytes = 512 });
+
+        Assert.Contains("[click](" + url + ")", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HiddenLinkBeforeBoxDoesNotNumberAnchor()
+    {
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string box = StoryHarness.Box(PWith(NumPr(1, 0), R("inside")));
+        string body = PWith(NumPr(1, 0), Link("rId1", R("hidden", "<w:vanish/>")), box, R("tail"));
+        byte[] docx = Docx(body, relationships: HyperlinkRelationships(("rId1", "https://example.org")), numbering: numbering);
+
+        Assert.Equal("1. inside\n\n2) tail\n", Md.Convert(docx));
+    }
+
+    [Fact]
+    public void EmptyLinkBeforeBoxNumbersAnchorFirst()
+    {
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string box = StoryHarness.Box(PWith(NumPr(1, 0), R("inside")));
+        string body = PWith(NumPr(1, 0), Link("rId1"), box, R("tail"));
+        byte[] docx = Docx(body, relationships: HyperlinkRelationships(("rId1", "https://example.org")), numbering: numbering);
+
+        Assert.Equal("1. [https://example.org](https://example.org)\n\n2) inside\n\ntail\n", Md.Convert(docx));
+    }
+
+    [Fact]
+    public void BreakBeforeBoxDoesNotNumberAnchor()
+    {
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string box = StoryHarness.Box(PWith(NumPr(1, 0), R("inside")));
+        string body = PWith(NumPr(1, 0), "<w:r><w:br/></w:r>", box, R("tail"));
+
+        Assert.Equal("1. inside\n\n2) tail\n", Md.Convert(body, numbering: numbering));
+    }
+}

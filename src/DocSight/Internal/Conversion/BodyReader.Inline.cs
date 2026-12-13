@@ -171,6 +171,12 @@ internal sealed partial class BodyReader
     private void CloseLink()
     {
         MarkLinkTarget(_buffer, in _para);
+        if (_buffer.OpenLinkWritesDestination)
+        {
+            // The destination of the empty link is the first content that the paragraph shows (MD-LNK-03).
+            EnsureParagraph();
+        }
+
         while (!_buffer.AppendLinkEnd())
         {
             if (!Overflow(itemCapReached: true))
