@@ -17,7 +17,8 @@ and get back only the answer it needs.
 > **Scope:** XLSight reads Open XML and binary workbooks. It can inspect VBA metadata without
 > running macros. It does not write workbooks, and it does not support legacy `.xls` or `.csv` files.
 
-This repository also contains DocSight, a streaming Word (`.docx`) to Markdown converter.
+This repository also contains [DocSight](https://github.com/MagnusS0/XLSight/tree/master/src/DocSight),
+a streaming Word (`.docx`) to Markdown converter.
 
 ## Installation
 

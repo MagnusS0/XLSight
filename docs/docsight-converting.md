@@ -16,7 +16,8 @@ string markdown = DocxMarkdown.ConvertToString("report.docx");
 
 `ConvertToString` holds the whole output in memory. To avoid that, write to a stream or to an
 `IBufferWriter<byte>`. Memory use then stays bounded by fixed buffers and does not grow with the
-size of the document ([Performance](docsight-performance.md)).
+size of the document ([Performance](docsight-performance.md)). The output is UTF-8 without a byte
+order mark, with `\n` line endings ([MD-DOC-03](docsight-markdown.md#md-doc-03)).
 
 ```csharp
 using DocSight;
@@ -161,6 +162,50 @@ valid Markdown that ends at a block boundary. The overloads that write to a stre
 `IBufferWriter<byte>` keep that output: they write the completed units before they rethrow.
 `ConvertToString` throws and returns no partial string. DocSight does not write output that it has
 not completed. The caller decides whether to keep or delete a partial file.
+
+## Convert documents for an AI agent
+
+An agent tool that reads uploaded Word files must handle large and hostile input. This example
+bounds the output and turns every document failure into a message for the agent:
+
+```csharp
+using DocSight;
+
+static string ReadDocument(string path)
+{
+    var options = new DocxMarkdownOptions { MaxOutputBytes = 256 * 1024 };
+    using var input = File.OpenRead(path);
+    using var output = new MemoryStream();
+    try
+    {
+        DocxMarkdownResult result = DocxMarkdown.Convert(input, output, options);
+        string markdown = System.Text.Encoding.UTF8.GetString(output.ToArray());
+        return result.IsTruncated
+            ? markdown + "\n(The document is longer than this excerpt.)"
+            : markdown;
+    }
+    catch (DocSightException ex)
+    {
+        return ex.Kind switch
+        {
+            DocSightErrorKind.Encrypted => "The document is protected with a password.",
+            DocSightErrorKind.LimitExceeded => "The document is too large or too complex to read.",
+            DocSightErrorKind.InvalidPackage => "The file is not a readable Word document.",
+            _ => "DocSight failed to read the document.",
+        };
+    }
+}
+```
+
+- Set `MaxOutputBytes` to fit the context window of the model. A small file can expand to a very
+  large output.
+- Check `IsTruncated`, and tell the agent that the text is incomplete. The truncation notice at the
+  end of the output also says so.
+- Catch `DocSightException` and switch on `Kind`. Do not show an `InternalError` as a problem with
+  the document: log the inner exception and report it as a DocSight bug.
+- Treat the Markdown as untrusted content. A document can contain text that tries to give the model
+  instructions (prompt injection). Such text can be in alt text, in link text, or in text that
+  Word shows in white or very small type. Keep the Markdown apart from your own instructions.
 
 ## See also
 

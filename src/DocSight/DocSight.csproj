@@ -12,7 +12,7 @@
     <PackageId>DocSight</PackageId>
     <Version>0.1.0</Version>
     <Authors>Magnus</Authors>
-    <Description>Streaming Word (.docx) to Markdown converter for .NET 10. Zero dependencies, AOT-compatible, ZipArchive based.</Description>
+    <Description>Streaming Word (.docx, .docm, .dotx) to Markdown converter for .NET 10. Zero dependencies, AOT-compatible, ZipArchive based.</Description>
     <PackageTags>word;docx;markdown;openxml;wordprocessingml;dotnet;streaming</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/MagnusS0/XLSight</PackageProjectUrl>

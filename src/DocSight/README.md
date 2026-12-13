@@ -15,6 +15,9 @@ It is version 0.x: the output format can change between minor versions.
 dotnet add package DocSight
 ```
 
+The package targets .NET 10, so it works in .NET 10 and later projects. It cannot be used from
+.NET 8 or 9 projects.
+
 ## Quick start
 
 ```csharp
@@ -24,6 +27,7 @@ using DocSight;
 string markdown = DocxMarkdown.ConvertToString("report.docx");
 
 // Stream to stream: memory use does not grow with the document.
+// The output is UTF-8 without a byte order mark.
 using FileStream input = File.OpenRead("report.docx");
 using FileStream output = File.Create("report.md");
 DocxMarkdownResult result = DocxMarkdown.Convert(input, output, new DocxMarkdownOptions { MaxOutputBytes = 1_000_000 });
@@ -38,6 +42,37 @@ if (result.IsTruncated)
 `DocxMarkdown` also writes to an `IBufferWriter<byte>` and has `ConvertAsync` overloads. An
 asynchronous conversion copies an input stream that cannot seek into memory first, up to 64 MiB. See
 [Converting Word documents](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md).
+To feed documents to an AI agent, see
+[Convert documents for an AI agent](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#convert-documents-for-an-ai-agent).
+
+## Example output
+
+The test document `handmade-rich.docx` holds a paragraph, a bar chart, a SmartArt diagram, an image
+with alt text, an embedded Excel worksheet, and a final paragraph. DocSight writes this Markdown:
+
+```markdown
+Rich objects follow.
+
+**Quarterly Widgets**
+
+| Quarter | Widgets |
+| --- | --- |
+| Q1 | 10 |
+| Q2 | 14 |
+
+- Plan
+- Build
+- Ship
+
+tiny dot image
+
+Embedded object: Excel.Sheet.12
+
+After the objects.
+```
+
+The chart becomes its title and a table of its data, and the diagram becomes a bullet list. The image
+becomes its alt text, and the embedded object becomes a one-line description.
 
 ## What it writes
 
