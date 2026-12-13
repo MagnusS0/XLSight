@@ -57,8 +57,8 @@ public sealed class NoteStructureTests
             Table(Tr(Tc(PT("outer") + Table(Row("a", "b"), Row("c", "d"))), Cell("x")), Row("p", "q")),
             "a[^1]\n\n[^1]: | outer<br>a / b<br>c / d | x |\n    | --- | --- |\n    | p | q |\n"
         },
-        // A heading as the first block starts on the line of the prefix. anydoc renders the blocks of a note as it renders the body and puts
-        // the prefix before the first line, so a heading keeps its level.
+        // A heading as the first block starts on the line of the prefix. The blocks of a note are rendered as in the body, with the prefix
+        // before the first line, so a heading keeps its level.
         { PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head")) + PT("text"), "a[^1]\n\n[^1]: # Head\n\n    text\n" },
         // A heading after a paragraph is indented.
         { PT("text") + PWith("<w:pStyle w:val=\"Heading1\"/>", R("Head")) + PT("more"), "a[^1]\n\n[^1]: text\n\n    # Head\n\n    more\n" },
@@ -199,7 +199,7 @@ public sealed class NoteStructureTests
     {
         // A reference to another note in a note gives its number when the host is written.
         { P(R("a"), FootnoteRef(1)), SeparatedFootnotes(Note("1", P(R("see"), FootnoteRef(2))), TextNote(2, "inner")), "a[^1]\n\n[^1]: see[^2]\n\n[^2]: inner\n" },
-        // A reference in a text box in a note is written inside the definition. The corpus has no such note, so this case is synthetic.
+        // A reference in a text box in a note is written inside the definition.
         {
             P(R("a"), FootnoteRef(1)),
             SeparatedFootnotes(Note("1", P(R("outer "), Box(P(R("boxed"), FootnoteRef(2))))), TextNote(2, "inner")),

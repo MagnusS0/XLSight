@@ -251,18 +251,18 @@ public sealed class OmmlLatexWriterTests
         Assert.True(smallest < 1024, $"{smallest} bytes");
     }
 
-    // anydoc writes ^ as text as \char`^, which holds a backtick.
+    // A circumflex as text is \hat{}, not \char`^, which would hold a backtick.
     [Fact]
     public void CircumflexAsTextIsHatNotCharBacktick() => Assert.Equal("a\\hat{}b", Convert(R("a^b")));
 
-    // anydoc writes x\ for x and a no-break space; the closing $ of the span would be escaped by the backslash.
+    // A trailing backslash is dropped: x and a no-break space give x, because the backslash would escape the closing $ of the span.
     [Theory]
     [InlineData("x\u00A0", "x")]
     [InlineData("x\u00A0\u00A0 ", "x")]
     [InlineData("x\u00A0y", "x\\ y")]
     public void TrailingUnpairedBackslashIsDropped(string text, string expected) => Assert.Equal(expected, Convert(R(text)));
 
-    // A run with w:vanish is dropped, so anydoc writes ab where DocSight writes b.
+    // A run with w:vanish is dropped, so only the visible run is written.
     [Theory]
     [InlineData("<w:vanish/>", "b")]
     [InlineData("<w:vanish w:val=\"1\"/>", "b")]

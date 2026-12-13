@@ -85,7 +85,7 @@ public sealed class ListTests
         // The start value of the level is the first number.
         { Item(1, 0, "a") + Item(1, 0, "b"), One(Level(0, start: 5)), "5. a\n6. b\n" },
         // A start override resets the counter when the num is first used. numId 5 starts at four. numId 4 shares the counters of the
-        // definition, so it continues with five (anydoc writes I).
+        // definition, so it continues with five.
         {
             Item(5, 0, "Roman starting at four") + Item(4, 0, "Roman five") + Item(5, 0, "Roman six"),
             Part(Abstract(0, Level(0, "lowerRoman")) + Num(4, 0) + Num(5, 0, Override(0, 4))),

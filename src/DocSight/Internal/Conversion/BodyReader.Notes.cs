@@ -191,7 +191,7 @@ internal sealed partial class BodyReader
 
         if (IsSuppressed(Suppression.Instruction))
         {
-            // The instruction of a field is not text (MD-SPC-05), and anydoc drops what it holds. The note is not suppressed: no reference
+            // The instruction of a field is not text (MD-SPC-05), so a note reference inside it writes nothing. The note is not suppressed: no reference
             // to it was in content that is shown or hidden, so it stays a note that nothing refers to.
             return;
         }

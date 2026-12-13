@@ -37,7 +37,7 @@ public sealed class ChartTests
         },
         // A chart with neither title nor table writes nothing, and no alt text.
         { PT("a") + ChartXml.Para() + PT("b"), Part("", ""), "a\n\nb\n" },
-        // A value stays under its category when a point is missing. anydoc appends the values in file order, so the 12 would sit in the row of Q2.
+        // A value stays under its category when a point is missing: the 12 is the point with index 2, so it sits in the row of Q3.
         { ChartXml.Para(), Part("", "", Ser("S", Points("Q1", "Q2", "Q3"), Points((0, "10"), (2, "12")))), "|  | S |\n| --- | --- |\n| Q1 | 10 |\n| Q2 |  |\n| Q3 | 12 |\n" },
         // A point index written with a character reference is the same index.
         {

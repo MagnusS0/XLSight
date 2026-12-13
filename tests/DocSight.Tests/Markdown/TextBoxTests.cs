@@ -39,7 +39,7 @@ public sealed class TextBoxTests
         { P(R("before"), VmlBox(PT("inside")), R("after")), null, "before\n\ninside\n\nafter\n" },
         // A Word object holding a text box is written.
         { P("<w:r><w:object><v:shape><v:textbox><w:txbxContent>" + PT("in object") + "</w:txbxContent></v:textbox></v:shape></w:object></w:r>"), null, "in object\n" },
-        // A text box after the text of its paragraph matches anydoc on the "Objects" section of the anydoc fixture text.docx:
+        // A text box after the text of its paragraph, as in the "Objects" section of the anydoc fixture text.docx:
         // the paragraph text, then an inline text box that has a Fallback copy.
         {
             P(
@@ -262,7 +262,7 @@ public sealed class TextBoxTests
 
     // ---- Empty boxes: the paragraph of the anchor stays whole ----
 
-    // The text before and after the empty boxes of the eight corpus files that hold such boxes.
+    // The text before and after empty boxes, as it appears in real documents.
     public static TheoryData<string, string, string> EmptyBoxPatterns() => new()
     {
         { "☐", "Yes☐No", "☐Yes☐No" },
@@ -279,7 +279,7 @@ public sealed class TextBoxTests
     [MemberData(nameof(EmptyBoxPatterns))]
     public void MD_SPC_01_EmptyBoxBetweenAnchorTextDoesNotSplitTheParagraph(string before, string after, string expectedStartsWith)
     {
-        // The corpus boxes hold one empty paragraph. The words on both sides stay one paragraph.
+        // Each box holds one empty paragraph. The words on both sides stay one paragraph.
         string markdown = Output(P(R(before), Box("<w:p/>"), R(after)));
 
         string normalized = string.Join(' ', markdown.Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries));

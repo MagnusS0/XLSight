@@ -799,7 +799,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         else if (!LatexSymbols.IsInvisible(cp)) { PushLiteral(cp, inText: false); }
     }
 
-    // A character that has no table entry. In math mode ^ is \hat{}, where anydoc writes \char`^, which holds a backtick.
+    // A character that has no table entry. In math mode ^ is \hat{}, because \char`^ would hold a backtick.
     private void PushLiteral(int cp, bool inText)
     {
         switch (cp)

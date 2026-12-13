@@ -53,7 +53,7 @@ public sealed class EmphasisFlankingTests
         { P(R("a "), R("b", Bold + Strike), R(" c")), "a ~~**b**~~ c\n" },
         // A bold italic run that starts with a quote after a bold run pairs its markers (the chain of the FDA guidance).
         { P(R("see EP17 ", Bold), R("\u201C", BoldItalic), R("Evaluation of Detection", BoldItalic), R(".", Bold), R("\u201D", BoldItalic)), "**see EP17** ***\u201CEvaluation of Detection*.**\u201D\n" },
-        // A colon at the end of a bold run moves out before an Arabic word: anydoc writes "**أولاً:**الوحدة", which cannot close.
+        // A colon at the end of a bold run moves out before an Arabic word, because a closing marker after punctuation and before a letter cannot close.
         { P(R("\u0623\u0648\u0644\u0627\u064B:", Bold), R("\u0627\u0644\u0648\u062D\u062F\u0629")), "**\u0623\u0648\u0644\u0627\u064B**:\u0627\u0644\u0648\u062D\u062F\u0629\n" },
         // A character that leaves the markers at the start of a line is escaped as the start of a line.
         { P(R(">", Bold), R("x", Italic)), "\\>*x*\n" },
@@ -106,7 +106,7 @@ public sealed class EmphasisFlankingTests
     [Fact]
     public void MD_INL_10_ChainOfFourHundredRepeatsWritesNoMarkerThatDoesNotPair()
     {
-        // Above 512 runs of markers the check used to test flanking only, and the paragraph kept stars that no renderer pairs.
+        // Above 512 runs of markers the check must still test pairing, not flanking only. Otherwise the paragraph keeps stars that no renderer pairs.
         string markdown = Convert(Chain(400));
 
         Assert.DoesNotContain('*', markdown);
