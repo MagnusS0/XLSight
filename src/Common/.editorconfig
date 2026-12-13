@@ -1,0 +1,4 @@
+# Linked into each consumer under the "Common" folder, so the namespace intentionally does not
+# follow the consumer's folder-based namespace.
+[*.cs]
+dotnet_diagnostic.IDE0130.severity = none

@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Globalization;
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Analysis;
 using XLSight.Internal.Packaging;
 using XLSight.Internal.Readers.Xlsb;
@@ -66,7 +67,7 @@ public sealed class XlsbPivotParserTests
             ("xl/pivotCache/pivotCacheDefinition1.bin", XlsbTestRecords.Stream(
                 XlsbTestRecords.BeginPcdSource(0),
                 XlsbTestRecords.BeginPcdsRange("Data", "A1:D100")).ToArray()));
-        using XlsxPackage package = XlsxPackage.Open(packageStream);
+        using OpcPackage package = OpcPackage.Open(packageStream);
         var reader = new XlsbWorkbookReader(
             package,
             new XlsbMetadata([new XlsbSheetInfo("Pivot", "xl/worksheets/sheet1.bin")], usesDate1904: false));
@@ -103,7 +104,7 @@ public sealed class XlsbPivotParserTests
             ("xl/pivotCache/pivotCacheDefinition42.bin", XlsbTestRecords.Stream(
                 XlsbTestRecords.BeginPcdSource(0),
                 XlsbTestRecords.BeginPcdsRange("Data", "C5:E20")).ToArray()));
-        using XlsxPackage package = XlsxPackage.Open(packageStream);
+        using OpcPackage package = OpcPackage.Open(packageStream);
         var reader = new XlsbWorkbookReader(
             package,
             new XlsbMetadata([new XlsbSheetInfo("Pivot", "xl/worksheets/sheet1.bin")], usesDate1904: false));

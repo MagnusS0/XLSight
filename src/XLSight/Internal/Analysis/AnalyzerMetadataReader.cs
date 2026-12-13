@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Internal.Packaging;
 using XLSight.Internal.Parsing;
 using XLSight.Internal.Readers.Xlsx;
@@ -30,7 +31,7 @@ internal static class AnalyzerMetadataReader
     private static ReadOnlySpan<byte> SheetAttr => "sheet="u8;
 
     public static AnalyzerMetadata Read(
-        XlsxPackage package,
+        OpcPackage package,
         WorkbookMetadata metadata,
         CancellationToken ct = default)
     {
@@ -57,7 +58,7 @@ internal static class AnalyzerMetadataReader
     }
 
     private static List<TableInfo> ReadTables(
-        XlsxPackage package,
+        OpcPackage package,
         string sheetName,
         string[] tablePaths,
         CancellationToken ct)
@@ -105,7 +106,7 @@ internal static class AnalyzerMetadataReader
     }
 
     private static List<PivotTableInfo> ReadPivots(
-        XlsxPackage package,
+        OpcPackage package,
         string sheetName,
         string[] pivotPaths,
         CancellationToken ct)
@@ -148,7 +149,7 @@ internal static class AnalyzerMetadataReader
     }
 
     private static string? ReadPivotSource(
-        XlsxPackage package,
+        OpcPackage package,
         string pivotPath,
         CancellationToken ct)
     {
@@ -208,7 +209,7 @@ internal static class AnalyzerMetadataReader
     }
 
     private static int ReadCommentCount(
-        XlsxPackage package,
+        OpcPackage package,
         string? commentsPath,
         CancellationToken ct)
     {
@@ -259,11 +260,11 @@ internal static class AnalyzerMetadataReader
     }
 
     internal static IReadOnlyList<PackageRelationshipReader.RelationshipInfo> ReadRelationships(
-        XlsxPackage package,
+        OpcPackage package,
         string ownerPath,
         CancellationToken ct = default)
     {
-        string relPath = XlsxPackage.BuildRelationshipsPath(ownerPath);
+        string relPath = OpcPackage.BuildRelationshipsPath(ownerPath);
         using var relStream = package.TryOpenEntryBuffered(relPath);
         if (relStream is null)
         {
@@ -293,7 +294,7 @@ internal static class AnalyzerMetadataReader
     }
 
     private static WorkbookAnalysisExact BuildWorkbookExact(
-        XlsxPackage package,
+        OpcPackage package,
         WorkbookMetadata metadata,
         List<TableInfo> allTables,
         List<PivotTableInfo> allPivotTables,
@@ -325,7 +326,7 @@ internal static class AnalyzerMetadataReader
     }
 
     private static VbaProjectInfo? ReadVbaProject(
-        XlsxPackage package,
+        OpcPackage package,
         WorkbookMetadata metadata,
         List<AnalysisWarning> warnings)
     {
@@ -356,7 +357,7 @@ internal static class AnalyzerMetadataReader
     }
 
     private static void AddSheetMetadata(
-        XlsxPackage package,
+        OpcPackage package,
         WorkbookMetadata.WorkbookSheetInfo sheet,
         Dictionary<string, SheetExactMetadata> sheetsByPath,
         List<TableInfo> allTables,
@@ -373,7 +374,7 @@ internal static class AnalyzerMetadataReader
 
     private static (SheetExactMetadata Meta, List<TableInfo> Tables, List<PivotTableInfo> Pivots, List<ChartInfo> Charts)
         GatherSheetSecondaryFiles(
-            XlsxPackage package,
+            OpcPackage package,
             WorkbookMetadata.WorkbookSheetInfo sheet,
             CancellationToken ct)
     {
@@ -414,7 +415,7 @@ internal static class AnalyzerMetadataReader
     }
 
     internal static AnalyzerMetadata ReadParallel(
-        XlsxPackage package,
+        OpcPackage package,
         WorkbookMetadata metadata,
         CancellationToken ct = default)
     {

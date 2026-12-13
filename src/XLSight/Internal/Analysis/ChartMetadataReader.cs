@@ -1,6 +1,6 @@
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Analysis;
-using XLSight.Internal.Packaging;
 using XLSight.Internal.Readers.Xlsx;
 
 namespace XLSight.Internal.Analysis;
@@ -12,7 +12,7 @@ internal static class ChartMetadataReader
     private static ReadOnlySpan<byte> TagFormula => "f"u8;
 
     internal static List<ChartInfo> ReadCharts(
-        XlsxPackage package,
+        OpcPackage package,
         string sheetName,
         IReadOnlyList<string> drawingPaths,
         CancellationToken ct = default)
@@ -37,7 +37,7 @@ internal static class ChartMetadataReader
     }
 
     private static ChartInfo? ReadChart(
-        XlsxPackage package,
+        OpcPackage package,
         string sheetName,
         string chartPath,
         CancellationToken ct)

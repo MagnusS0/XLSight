@@ -1,3 +1,4 @@
+using Sight.Common.Packaging;
 using XLSight.Internal.Analysis;
 using XLSight.Internal.Metadata;
 using XLSight.Internal.Packaging;
@@ -12,7 +13,7 @@ internal sealed class XlsxWorkbookReader : WorkbookReaderBase<WorkbookMetadata.W
     private readonly WorkbookMetadata _metadata;
     private readonly Lazy<StyleTable> _styles;
 
-    internal XlsxWorkbookReader(XlsxPackage package, WorkbookMetadata metadata, WorkbookFormat format = WorkbookFormat.Xlsx)
+    internal XlsxWorkbookReader(OpcPackage package, WorkbookMetadata metadata, WorkbookFormat format = WorkbookFormat.Xlsx)
         : base(package, format, metadata.Sheets, metadata.UsesDate1904)
     {
         _metadata = metadata;

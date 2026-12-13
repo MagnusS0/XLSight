@@ -1,0 +1,348 @@
+S	3B1	\alpha
+S	3B2	\beta
+S	3B3	\gamma
+S	3B4	\delta
+S	3B5	\varepsilon
+S	3F5	\epsilon
+S	3B6	\zeta
+S	3B7	\eta
+S	3B8	\theta
+S	3D1	\vartheta
+S	3B9	\iota
+S	3BA	\kappa
+S	3F0	\varkappa
+S	3BB	\lambda
+S	3BC	\mu
+S	3BD	\nu
+S	3BE	\xi
+S	3BF	o
+S	3C0	\pi
+S	3D6	\varpi
+S	3C1	\rho
+S	3F1	\varrho
+S	3C3	\sigma
+S	3C2	\varsigma
+S	3C4	\tau
+S	3C5	\upsilon
+S	3C6	\varphi
+S	3D5	\phi
+S	3C7	\chi
+S	3C8	\psi
+S	3C9	\omega
+S	391	A
+S	392	B
+S	393	\Gamma
+S	394	\Delta
+S	395	E
+S	396	Z
+S	397	H
+S	398	\Theta
+S	3F4	\Theta
+S	399	I
+S	39A	K
+S	39B	\Lambda
+S	39C	M
+S	39D	N
+S	39E	\Xi
+S	39F	O
+S	3A0	\Pi
+S	3A1	P
+S	3A3	\Sigma
+S	3A4	T
+S	3A5	\Upsilon
+S	3A6	\Phi
+S	3A7	X
+S	3A8	\Psi
+S	3A9	\Omega
+S	2211	\sum
+S	220F	\prod
+S	2210	\coprod
+S	222B	\int
+S	222C	\iint
+S	222D	\iiint
+S	2A0C	\iiiint
+S	222E	\oint
+S	222F	\oiint
+S	2230	\oiiint
+S	22C3	\bigcup
+S	22C2	\bigcap
+S	22C1	\bigvee
+S	22C0	\bigwedge
+S	2A01	\bigoplus
+S	2A02	\bigotimes
+S	2A00	\bigodot
+S	2A04	\biguplus
+S	2A06	\bigsqcup
+S	D7	\times
+S	F7	\div
+S	B1	\pm
+S	2213	\mp
+S	22C5	\cdot
+S	B7	\cdot
+S	2219	\cdot
+S	2217	\ast
+S	2218	\circ
+S	2216	\setminus
+S	2295	\oplus
+S	2296	\ominus
+S	2297	\otimes
+S	2298	\oslash
+S	2299	\odot
+S	222A	\cup
+S	2229	\cap
+S	228E	\uplus
+S	2293	\sqcap
+S	2294	\sqcup
+S	2227	\wedge
+S	2228	\vee
+S	2020	\dagger
+S	2021	\ddagger
+S	22C6	\star
+S	2264	\le
+S	2A7D	\le
+S	2265	\ge
+S	2A7E	\ge
+S	2260	\ne
+S	2248	\approx
+S	2261	\equiv
+S	2262	\not\equiv
+S	2245	\cong
+S	2243	\simeq
+S	223C	\sim
+S	2241	\nsim
+S	221D	\propto
+S	226A	\ll
+S	226B	\gg
+S	227A	\prec
+S	227B	\succ
+S	2AAF	\preceq
+S	227C	\preceq
+S	2AB0	\succeq
+S	227D	\succeq
+S	2282	\subset
+S	2283	\supset
+S	2286	\subseteq
+S	2287	\supseteq
+S	2284	\not\subset
+S	2288	\nsubseteq
+S	228A	\subsetneq
+S	228B	\supsetneq
+S	228F	\sqsubset
+S	2290	\sqsupset
+S	2291	\sqsubseteq
+S	2292	\sqsupseteq
+S	2208	\in
+S	2209	\notin
+S	220B	\ni
+S	220C	\not\ni
+S	2250	\doteq
+S	225C	\triangleq
+S	225D	\overset{\mathrm{def}}{=}
+S	2254	\coloneqq
+S	22A5	\perp
+S	2225	\parallel
+S	2226	\nparallel
+S	22A2	\vdash
+S	22A3	\dashv
+S	22A8	\models
+S	22A4	\top
+S	224D	\asymp
+S	2240	\wr
+S	22C8	\bowtie
+S	2223	\mid
+S	2224	\nmid
+S	2192	\to
+S	2190	\leftarrow
+S	2194	\leftrightarrow
+S	21D2	\Rightarrow
+S	21D0	\Leftarrow
+S	21D4	\Leftrightarrow
+S	2191	\uparrow
+S	2193	\downarrow
+S	2195	\updownarrow
+S	21D1	\Uparrow
+S	21D3	\Downarrow
+S	21D5	\Updownarrow
+S	21A6	\mapsto
+S	27F6	\longrightarrow
+S	27F5	\longleftarrow
+S	27F7	\longleftrightarrow
+S	27F9	\Longrightarrow
+S	27F8	\Longleftarrow
+S	27FA	\Longleftrightarrow
+S	27FC	\longmapsto
+S	2197	\nearrow
+S	2198	\searrow
+S	2199	\swarrow
+S	2196	\nwarrow
+S	21A9	\hookleftarrow
+S	21AA	\hookrightarrow
+S	21C0	\rightharpoonup
+S	21BC	\leftharpoonup
+S	21CC	\rightleftharpoons
+S	21B6	\curvearrowleft
+S	21B7	\curvearrowright
+S	2200	\forall
+S	2203	\exists
+S	2204	\nexists
+S	AC	\neg
+S	2205	\emptyset
+S	2300	\emptyset
+S	221E	\infty
+S	2202	\partial
+S	2207	\nabla
+S	2234	\therefore
+S	2235	\because
+S	2135	\aleph
+S	2136	\beth
+S	210F	\hbar
+S	2113	\ell
+S	2118	\wp
+S	2127	\mho
+S	221A	\surd
+S	2220	\angle
+S	2221	\measuredangle
+S	25B3	\triangle
+S	25A1	\square
+S	25FB	\square
+S	25CA	\lozenge
+S	B0	^{\circ}
+S	2032	'
+S	2033	''
+S	2034	'''
+S	2057	''''
+S	2026	\ldots
+S	22EF	\cdots
+S	22EE	\vdots
+S	22F1	\ddots
+S	22F0	\iddots
+S	27E8	\langle
+S	3008	\langle
+S	27E9	\rangle
+S	3009	\rangle
+S	2308	\lceil
+S	2309	\rceil
+S	230A	\lfloor
+S	230B	\rfloor
+S	2016	\Vert
+S	2212	-
+S	2010	-
+S	2011	-
+S	2012	-
+S	2013	-
+S	2009	\,
+S	200A	\,
+S	2006	\,
+S	2005	\:
+S	2004	\:
+S	2003	\;
+S	2002	\;
+S	2061	
+S	2062	
+S	2063	
+S	2064	
+S	200B	
+S	FEFF	
+D	28	(
+D	27EE	(
+D	29	)
+D	27EF	)
+D	5B	[
+D	5D	]
+D	7B	\{
+D	7D	\}
+D	7C	|
+D	2223	|
+D	2016	\Vert
+D	2225	\Vert
+D	27E8	\langle
+D	3008	\langle
+D	27E9	\rangle
+D	3009	\rangle
+D	2308	\lceil
+D	2309	\rceil
+D	230A	\lfloor
+D	230B	\rfloor
+D	2F	/
+D	5C	\backslash
+D	2191	\uparrow
+D	2193	\downarrow
+D	2195	\updownarrow
+D	21D1	\Uparrow
+D	21D3	\Downarrow
+D	21D5	\Updownarrow
+A	300	\grave
+A	60	\grave
+A	301	\acute
+A	B4	\acute
+A	302	\hat
+A	5E	\hat
+A	2C6	\hat
+A	303	\tilde
+A	7E	\tilde
+A	2DC	\tilde
+A	304	\bar
+A	AF	\bar
+A	2C9	\bar
+A	305	\overline
+A	203E	\overline
+A	23B4	\overline
+A	306	\breve
+A	2D8	\breve
+A	307	\dot
+A	2D9	\dot
+A	308	\ddot
+A	A8	\ddot
+A	30A	\mathring
+A	2DA	\mathring
+A	30C	\check
+A	2C7	\check
+A	332	\underline
+A	5F	\underline
+A	23B5	\underline
+A	20D6	\overleftarrow
+A	2190	\overleftarrow
+A	20D7	\vec
+A	2192	\vec
+A	20E1	\overleftrightarrow
+A	2194	\overleftrightarrow
+A	20DB	\dddot
+A	20DC	\ddddot
+A	20EE	\underleftarrow
+A	20EF	\underrightarrow
+A	23DE	\overbrace
+A	FE37	\overbrace
+A	23DF	\underbrace
+A	FE38	\underbrace
+F	arccos	
+F	arcsin	
+F	arctan	
+F	arg	
+F	cos	
+F	cosh	
+F	cot	
+F	coth	
+F	csc	
+F	deg	
+F	det	
+F	dim	
+F	exp	
+F	gcd	
+F	hom	
+F	inf	
+F	ker	
+F	lg	
+F	lim	
+F	liminf	
+F	limsup	
+F	ln	
+F	log	
+F	max	
+F	min	
+F	Pr	
+F	sec	
+F	sin	
+F	sinh	
+F	sup	
+F	tan	
+F	tanh	

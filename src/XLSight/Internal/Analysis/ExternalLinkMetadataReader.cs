@@ -1,6 +1,6 @@
 using System.Text;
+using Sight.Common.Packaging;
 using XLSight.Analysis;
-using XLSight.Internal.Packaging;
 using XLSight.Internal.Readers.Xlsx;
 
 namespace XLSight.Internal.Analysis;
@@ -15,7 +15,7 @@ internal static class ExternalLinkMetadataReader
     private static ReadOnlySpan<byte> NameAttr => "name="u8;
 
     internal static IReadOnlyList<ExternalWorkbookLinkInfo> Read(
-        XlsxPackage package,
+        OpcPackage package,
         string workbookPath,
         CancellationToken ct = default)
     {
@@ -42,7 +42,7 @@ internal static class ExternalLinkMetadataReader
     }
 
     private static ExternalWorkbookLinkInfo? ReadLink(
-        XlsxPackage package,
+        OpcPackage package,
         string linkPartPath,
         CancellationToken ct)
     {
@@ -81,7 +81,7 @@ internal static class ExternalLinkMetadataReader
     }
 
     private static void ReadXmlMetadata(
-        XlsxPackage package,
+        OpcPackage package,
         string linkPartPath,
         List<string> sheetNames,
         List<string> definedNames,

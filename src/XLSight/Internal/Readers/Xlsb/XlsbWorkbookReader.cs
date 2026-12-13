@@ -1,7 +1,7 @@
+using Sight.Common.Packaging;
 using XLSight.Analysis;
 using XLSight.Internal.Analysis;
 using XLSight.Internal.Metadata;
-using XLSight.Internal.Packaging;
 using XLSight.Internal.Scanning;
 using XLSight.Internal.Sinks;
 using XLSight.Internal.Vba;
@@ -19,7 +19,7 @@ internal sealed class XlsbWorkbookReader : WorkbookReaderBase<XlsbSheetInfo, Xls
     private readonly XlsbMetadata _metadata;
     private readonly Lazy<StyleTable> _styles;
 
-    internal XlsbWorkbookReader(XlsxPackage package, XlsbMetadata metadata)
+    internal XlsbWorkbookReader(OpcPackage package, XlsbMetadata metadata)
         : base(package, WorkbookFormat.Xlsb, metadata.Sheets, metadata.UsesDate1904)
     {
         _metadata = metadata;
@@ -298,7 +298,7 @@ internal sealed class XlsbWorkbookReader : WorkbookReaderBase<XlsbSheetInfo, Xls
         string ownerPath,
         CancellationToken ct = default)
     {
-        string relationshipPath = XlsxPackage.BuildRelationshipsPath(ownerPath);
+        string relationshipPath = OpcPackage.BuildRelationshipsPath(ownerPath);
         using Stream? stream = Package.TryOpenEntryBuffered(relationshipPath);
         if (stream is null)
         {
