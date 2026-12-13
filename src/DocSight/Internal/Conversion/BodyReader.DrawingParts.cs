@@ -193,13 +193,13 @@ internal sealed partial class BodyReader
     private void BeginDiagramItem(int slot)
     {
         BeginParagraph();
-        _para.Resolved = true;
+        _para.StyleResolved = true;
         _para.NumberingResolved = true;
         _para.HeadingLevel = 0;
         _para.Base = RunToggles.None;
         _para.MarkerSlot = (sbyte)slot;
         _run.Begin();
-        EnsureRun();
+        EnsureRunStyle();
     }
 
     // The slot of a chart text that is not kept: a point of another series, or one beyond a cap.
@@ -267,7 +267,7 @@ internal sealed partial class BodyReader
         }
 
         BeginParagraph();
-        _para.Resolved = true;
+        _para.StyleResolved = true;
         _para.NumberingResolved = true;
         _para.HeadingLevel = 0;
         _para.Base = RunToggles.None;

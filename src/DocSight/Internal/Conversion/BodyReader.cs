@@ -867,13 +867,13 @@ internal sealed partial class BodyReader : IDisposable
     // writes content that is shown, or at its end. A story that comes before the first shown content of its anchor paragraph numbers first.
     private void EnsureParagraph()
     {
-        EnsureParagraphStyle();
-        if (!_para.NumberingPending)
+        if (_para.NumberingResolved)
         {
             return;
         }
 
-        _para.NumberingPending = false;
+        EnsureParagraphStyle();
+        _para.NumberingResolved = true;
         ResolveNumbering();
         if (_para.PendingCheckbox >= 0)
         {
@@ -885,17 +885,16 @@ internal sealed partial class BodyReader : IDisposable
 
     private void EnsureParagraphStyle()
     {
-        if (!_para.Resolved)
+        if (!_para.StyleResolved)
         {
-            _para.Resolved = true;
+            _para.StyleResolved = true;
             _para.Base = _styles.ParagraphBase(_para.Style);
             _para.HeadingLevel = _styles.HeadingLevel(_para.Style, _para.DirectOutlineLevel);
-            _para.NumberingPending = true;
         }
     }
 
-    // Resolves the run for a visibility check. The check leaves the numbering of the paragraph pending: a hidden run writes nothing.
-    private void EnsureRun()
+    // Resolves the style of the run for a visibility check. The check leaves the numbering of the paragraph unresolved: a hidden run writes nothing.
+    private void EnsureRunStyle()
     {
         EnsureParagraphStyle();
         if (_run.Resolved)
@@ -910,7 +909,7 @@ internal sealed partial class BodyReader : IDisposable
     // Tests whether content of the current run is shown. This is the only gate between run content and the paragraph buffer.
     private bool Accepts(ReadOnlySpan<byte> text)
     {
-        if (!IsShown(text))
+        if (!IsShown(text, Suppression.Text))
         {
             return false;
         }
@@ -924,10 +923,10 @@ internal sealed partial class BodyReader : IDisposable
         return true;
     }
 
-    // Tests whether content of the current run is shown. A probe applies the same rules.
-    private bool IsShown(ReadOnlySpan<byte> text, bool blockLevel = false)
+    // Tests whether content is shown. The mask is Text for run content, or Container for content at block level. A probe applies the same rules.
+    private bool IsShown(ReadOnlySpan<byte> text, Suppression mask)
     {
-        Suppression active = Suppressed(blockLevel ? Suppression.Container : Suppression.Text);
+        Suppression active = Suppressed(mask);
         if (active == Suppression.None)
         {
             return true;
@@ -997,7 +996,7 @@ internal sealed partial class BodyReader : IDisposable
 
         if ((mask & Suppression.HiddenRun) != Suppression.None)
         {
-            EnsureRun();
+            EnsureRunStyle();
             if (_run.Value.IsHidden)
             {
                 active |= Suppression.HiddenRun;

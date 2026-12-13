@@ -15,10 +15,10 @@ internal struct StoryFrame
     /// <summary>The anchor of the story is not shown, so the story is read and none of its text is written.</summary>
     public bool Suppressed;
 
-    /// <summary>The text of the anchor paragraph read so far waits in the stash, and the story has not written a block yet.</summary>
-    public bool SplitPending;
-
-    /// <summary>The story wrote a block, so the anchor paragraph was split and the Markdown list that is open must end with the story.</summary>
+    /// <summary>
+    /// The anchor paragraph is split: its text read so far is written, and the Markdown list that is open must end with the story. Until the
+    /// split, that text waits in the stash.
+    /// </summary>
     public bool SplitDone;
 
     /// <summary>The split ended a link of the anchor paragraph, so the field that opened it has no link to close.</summary>

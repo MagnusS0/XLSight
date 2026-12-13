@@ -56,7 +56,7 @@ internal sealed partial class BodyReader
             _run.Begin();
         }
 
-        if (!IsShown(default, blockLevel))
+        if (!IsShown(default, blockLevel ? Suppression.Container : Suppression.Text))
         {
             return Mode.Skip;
         }

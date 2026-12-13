@@ -76,7 +76,7 @@ internal sealed partial class BodyReader
         }
 
         _mergesEarlierParagraphs = false;
-        WriteBufferedParagraph(_para.HeadingLevel);
+        WriteBufferedParagraph();
     }
 
     // Writes the paragraph that held paragraphs wait for when no paragraph follows them.
@@ -92,11 +92,11 @@ internal sealed partial class BodyReader
         if (!Stopped)
         {
             ResolveHeldNumbering();
-            WriteBufferedParagraph(_heldHeadingLevel);
+            WriteBufferedParagraph();
         }
     }
 
-    private void WriteBufferedParagraph(int headingLevel)
+    private void WriteBufferedParagraph()
     {
         if (_probe)
         {
@@ -210,7 +210,7 @@ internal sealed partial class BodyReader
         }
 
         EnsureAnchorsWritten();
-        if ((!_para.Resolved || _para.NumberingPending) && _buffer.HasVisibleContent())
+        if (!_para.NumberingResolved && _buffer.HasVisibleContent())
         {
             // The piece writes shown content, such as the text of held paragraphs, so it needs the block style and the marker.
             // White space and breaks alone leave the numbering pending.

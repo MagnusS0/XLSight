@@ -22,20 +22,20 @@ internal struct ParagraphContext
     /// <summary>The <c>numId</c> and <c>ilvl</c> of the paragraph's own <c>numPr</c>. -1 means that the paragraph does not say.</summary>
     public int DirectNumId, DirectLevel;
 
-    /// <summary>The heading level, 0 for a body paragraph. It is valid once <see cref="Resolved"/> is set.</summary>
+    /// <summary>The heading level, 0 for a body paragraph. It is valid once <see cref="StyleResolved"/> is set.</summary>
     public int HeadingLevel;
 
-    /// <summary>The run properties that the paragraph style gives. They are valid once <see cref="Resolved"/> is set.</summary>
+    /// <summary>The run properties that the paragraph style gives. They are valid once <see cref="StyleResolved"/> is set.</summary>
     public RunToggles Base;
 
-    /// <summary>The style and the numbering of the paragraph are resolved.</summary>
-    public bool Resolved;
+    /// <summary>The paragraph style, the base run toggles and the heading level are resolved.</summary>
+    public bool StyleResolved;
 
-    /// <summary>The numbering is resolved. It steps the list counters, so it happens once for each paragraph.</summary>
+    /// <summary>
+    /// The numbering and the pending check box are handled. Numbering steps the list counters, so it happens once for each paragraph.
+    /// The flag is set before the numbering resolves, so that a call made while it resolves does not resolve it again.
+    /// </summary>
     public bool NumberingResolved;
-
-    /// <summary>The style is resolved but the numbering is not, because only a visibility check of a story has looked at the paragraph so far.</summary>
-    public bool NumberingPending;
 
     /// <summary>A placeholder start marker is in the paragraph buffer and its end marker is not (MD-SPC-02).</summary>
     public bool PlaceholderOpen;

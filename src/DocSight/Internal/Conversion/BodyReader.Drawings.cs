@@ -242,7 +242,7 @@ internal sealed partial class BodyReader
     {
         if (alt.IsEmpty)
         {
-            IsShown(alt);
+            IsShown(alt, Suppression.Text);
         }
         else
         {
@@ -268,7 +268,7 @@ internal sealed partial class BodyReader
     // An image with an external source: ![alt](target). It is shown where text is shown, and a probe counts it as content.
     private void WriteLinkedImage(ReadOnlySpan<byte> alt, int record)
     {
-        if (!IsShown(alt))
+        if (!IsShown(alt, Suppression.Text))
         {
             return;
         }

@@ -112,7 +112,6 @@ internal sealed partial class BodyReader
             _stashes ??= new InlineBuffer?[MaxStoryDepth];
             InlineBuffer stash = _stashes[index] ??= new InlineBuffer(DeferredAnchorBytes, StashItems);
             _buffer.MoveTo(stash);
-            frame.SplitPending = true;
         }
         else
         {
@@ -206,7 +205,7 @@ internal sealed partial class BodyReader
     {
         for (int i = 0; i < _storyTop; i++)
         {
-            if (_stories![i].SplitPending)
+            if (!_stories![i].SplitDone)
             {
                 SplitAnchor(ref _stories[i], _stashes![i]!);
             }
@@ -217,7 +216,6 @@ internal sealed partial class BodyReader
     // started a block. Unlike an overflow piece, this writes every item and ends the block.
     private void SplitAnchor(ref StoryFrame frame, InlineBuffer source)
     {
-        frame.SplitPending = false;
         frame.SplitDone = true;
         frame.Paragraph.SplitDone = true;
         bool fromBuffer = ReferenceEquals(source, _buffer);

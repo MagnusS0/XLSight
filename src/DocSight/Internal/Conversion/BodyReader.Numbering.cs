@@ -43,15 +43,15 @@ internal sealed partial class BodyReader
 
     // Steps the counters in the order of the paragraphs. A paragraph with a deleted mark joins the next paragraph and
     // takes no number (MD-SPC-04). A heading keeps its heading rules and gets a label when its format is ordered (MD-BLK-04).
+    // Every call steps the counters. EnsureParagraph calls it once for each paragraph, and ResolveHeldNumbering calls it again for a held paragraph.
     private void ResolveNumbering()
     {
-        if (_para.NumberingResolved || _para.MarkDeleted || IsSuppressed(Suppression.HiddenStory | Suppression.DeletedRow) || _probe)
+        if (_para.MarkDeleted || IsSuppressed(Suppression.HiddenStory | Suppression.DeletedRow) || _probe)
         {
             // A paragraph in a story that is not shown, or in a deleted row, steps no counter (MD-SPC-04). A probe steps none either, so it leaves the counters as the body finds them.
             return;
         }
 
-        _para.NumberingResolved = true;
         int slot = _storyTop;
         ListItemMarker? slotMarker = _markers?[slot];
         ListItemMarker? marker = _numbering.Resolve(_para.DirectNumId, _para.DirectLevel, _styles.EffectiveParagraphStyle(_para.Style), ref slotMarker);
@@ -83,7 +83,7 @@ internal sealed partial class BodyReader
         _para.MarkDeleted = false;
         _para.MarkerSlot = -1;
         _para.LabelSlot = -1;
-        _para.NumberingResolved = false;
+        _para.NumberingResolved = true;
         ResolveNumbering();
         _para.LabelSlot = -1;
     }
