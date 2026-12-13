@@ -46,6 +46,23 @@ public sealed class ReviewBoundaryTests
         Assert.Equal("[$y$](https://example.org)\n", ConvertWithLinks(P(Link("rId1", equation)), "https://example.org"));
     }
 
+    // A mixed equation is shown content, so the link around it behaves as it does around a visible equation.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PartlyHiddenEquationInLinkMatchesVisibleEquation(bool display)
+    {
+        const string hidden = "<m:r><w:rPr><w:vanish/></w:rPr><m:t>x</m:t></m:r>";
+        const string visible = "<m:r><m:t>y</m:t></m:r>";
+        string Body(string runs) => display
+            ? P(Link("rId1", $"<m:oMathPara><m:oMath>{runs}</m:oMath></m:oMathPara>"))
+            : P(Link("rId1", $"<m:oMath>{runs}</m:oMath>"));
+
+        string expected = ConvertWithLinks(Body(visible), "https://example.org");
+
+        Assert.Equal(expected, ConvertWithLinks(Body(hidden + visible), "https://example.org"));
+    }
+
     [Fact]
     public void CharacterReferenceInRelationshipIdResolvesToSameLink()
     {

@@ -95,9 +95,9 @@ internal sealed partial class BodyReader
         }
 
         _mathDepth = -1;
-        if (_math!.HasHiddenRuns)
+        if (_math!.AllRunsDropped)
         {
-            // Hidden math text must not turn into the destination fallback of an empty link, as for hidden run text (MD-LNK-03).
+            // A dropped equation must not turn into the destination fallback of an empty link, as for hidden run text (MD-LNK-03).
             _buffer.MarkLinkTextSuppressed();
         }
 
