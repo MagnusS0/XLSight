@@ -71,12 +71,13 @@ Console.WriteLine($"{result.BytesWritten} bytes, {result.BlockCount} blocks");
 
 ## Options
 
-`DocxMarkdownOptions` has one setting. `DocxMarkdownOptions.Default` is a shared instance with the
+`DocxMarkdownOptions` has these settings. `DocxMarkdownOptions.Default` is a shared instance with the
 default values.
 
 | Property | Default | Meaning |
 |----------|---------|---------|
 | `MaxOutputBytes` | `null` (no limit) | The most bytes of Markdown, including the truncation notice. A value must not be negative. |
+| `ImageBaseUrl` | `null` | Text that DocSight writes before the part name of each embedded image. End it with `/`. A value with the scheme `javascript`, `vbscript` or `data` throws `ArgumentException`. |
 
 Set `MaxOutputBytes` when you convert input that you do not trust. A small file can expand to a
 very large Markdown output, and without a limit DocSight writes all of it.
@@ -97,6 +98,22 @@ Markdown and never exceeds the limit:
   the notice.
 - DocSight writes the definitions of footnotes and endnotes after the body. A truncation in the body
   therefore leaves out all definitions ([MD-NOTE-03](docsight-markdown.md#md-note-03)).
+
+### Image destinations
+
+An embedded image is written as `![alt](word/media/image1.png)`. The destination is the name of the
+image part in the .docx package, which is also the name of its zip entry. DocSight never opens the
+image. To show or fetch it, read that entry from the package that you converted, or store the images
+and set `ImageBaseUrl` to their location:
+
+```csharp
+var options = new DocxMarkdownOptions { ImageBaseUrl = "https://files.example.com/doc-42/" };
+// ![alt](https://files.example.com/doc-42/word/media/image1.png)
+```
+
+DocSight concatenates the value and the part name as they are. It adds no `/` and encodes nothing.
+An image that Word marks as decorative writes nothing. An image whose part is missing writes its alt
+text as plain text. [MD-LNK-05](docsight-markdown.md#md-lnk-05) has every case.
 
 ## Result
 
@@ -212,8 +229,11 @@ static string ReportBug(DocSightException ex)
   end of the output also says so.
 - Catch `DocSightException` and switch on `Kind`. Do not show an `InternalError` as a problem with
   the document: log the inner exception and report it as a DocSight bug.
+- Image destinations are part names in the package, such as `word/media/image1.png`. The host can
+  fetch an image from the package by that name when the agent asks for it, or map the name to a URL
+  with `ImageBaseUrl`.
 - Treat the Markdown as untrusted content. A document can contain text that tries to give the model
-  instructions (prompt injection). Such text can be in alt text, in link text, or in text that
+  instructions (prompt injection). Such text can be in alt text, in image part names, in link text, or in text that
   Word shows in white or very small type. Keep the Markdown apart from your own instructions.
 
 ## See also

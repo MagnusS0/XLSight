@@ -32,7 +32,7 @@ For the API, see [Converting Word documents](docsight-converting.md).
 | Quote and code styles | `>` quotes, fenced code blocks | [MD-BLK-11](#md-blk-11), [MD-BLK-12](#md-blk-12) |
 | Bold, italic, strikethrough | `**`, `*`, `~~` | [MD-INL-01](#md-inl-01) to [MD-INL-10](#md-inl-10) |
 | Special characters in text | Backslash escapes | [MD-ESC-01](#md-esc-01) to [MD-ESC-08](#md-esc-08) |
-| Hyperlinks, bookmarks, images | `[text](url)`, `<a id>` anchors, alt text | [MD-LNK-01](#md-lnk-01) to [MD-LNK-07](#md-lnk-07) |
+| Hyperlinks, bookmarks, images | `[text](url)`, `<a id>` anchors, `![alt](part)` | [MD-LNK-01](#md-lnk-01) to [MD-LNK-07](#md-lnk-07) |
 | Footnotes and endnotes | `[^n]` and definitions after the body | [MD-NOTE-01](#md-note-01) to [MD-NOTE-03](#md-note-03) |
 | Numbered and bulleted lists | Nested lists | [MD-LST-01](#md-lst-01) to [MD-LST-14](#md-lst-14) |
 | Tables | GFM pipe tables | [MD-TBL-01](#md-tbl-01) to [MD-TBL-09](#md-tbl-09) |
@@ -584,7 +584,7 @@ The conditions in detail:
   - a styled run: `*` (bold or italic), `~` (strike), a backtick, a `]` as above, and a `$` after a non-space;
   - a link: a backtick or `$` of its text or destination, because a code span and inline math cross a link
     boundary. A link supplies nothing else, because emphasis does not cross a link boundary;
-  - an image with a source: a backtick of its alt text;
+  - an image with a source: a backtick of its alt text, and a backtick or `$` of its destination, as for a link;
   - a math span ([MD-MTH-01](#md-mth-01)): `$`;
   - a break, a check box, a note reference, and an anchor: nothing.
 
@@ -786,51 +786,84 @@ add ([MD-SPC-07](#md-spc-07)).
 <a id="md-lnk-05"></a>**MD-LNK-05 Images.** A drawing (`w:drawing`, `w:pict`, `w:object`) writes at most one thing, at
 the position of the drawing. This holds in a paragraph, heading, list item, table cell, link text, text box, or note.
 The image source and the alt text decide the output:
+- An embedded image renders `![alt](part)`. `part` is the name of the image part in the package, which is the name of
+  its zip entry, with no leading slash: `![A red dot](word/media/image1.png)`.
 - An image whose relationship is external and has a usable target renders `![alt](url)`.
-  - The relationship is `r:embed` of the first `a:blip`, else its `r:link`, else `r:id` of the first
-    `v:imagedata`.
-  - The target is usable when it is not empty, is not longer than 4096 bytes, and its scheme is not `file`,
-    `javascript`, `vbscript` or `data` ([MD-LNK-03](#md-lnk-03)). DocSight drops `file:` targets because they are
-    paths on the author's computer, and some viewers fetch them when they show the page.
-  - DocSight keeps `http`, `https`, `mailto` and relative targets, and writes the destination as in
-    [MD-LNK-02](#md-lnk-02).
-- An embedded image renders its alt text as plain text. The output does not mark the text as an image, and the text
-  has no emphasis, also in a bold run.
-- An image whose target DocSight does not write (`file:`, a script scheme, a missing relationship) also renders its
-  alt text as plain text.
-- An image without alt text and without a usable external target renders nothing.
-- A drawing that holds no picture and no object renders its alt text, if it has any.
+- An image without alt text renders `![](part)` or `![](url)`.
+- An image that Word marks as decorative renders nothing, also when it has alt text.
+- An image without a usable source renders its alt text as plain text. The output does not mark the text as an
+  image, and the text has no emphasis, also in a bold run. Without alt text, the image renders nothing.
+- A drawing that holds no picture and no object renders its alt text as plain text, if it has any.
 
-Alt text is the `descr` attribute of the first `wp:docPr` of the drawing, when that element comes before any text
+**Source.** The relationship is `r:embed` of the first `a:blip`, else its `r:link`, else `r:id` of the first
+`v:imagedata`.
+- An internal relationship of the image type names a part. DocSight resolves the target against the folder of the part
+  that holds the relationship (`word/` for `word/document.xml`; a notes part has its own relationships). It decodes
+  percent escapes and removes `.` and `..` segments. A target that starts with `/` is relative to the package root.
+- The part is usable when the target stays inside the package and the package holds the part. DocSight finds the zip
+  entry without regard to case and writes its name as the zip directory spells it. It never opens the part.
+- A part name that has a scheme of [MD-LNK-03](#md-lnk-03) or `file`, such as a root entry `javascript:x`, is not usable.
+- An external target is usable when it is not empty, is not longer than 4096 bytes, and its scheme is not `file`,
+  `javascript`, `vbscript` or `data` ([MD-LNK-03](#md-lnk-03)). DocSight drops `file:` targets because they are paths
+  on the author's computer, and some viewers fetch them when they show the page. DocSight keeps `http`, `https`,
+  `mailto` and relative targets.
+- A missing relationship and an internal relationship of another type give no usable source.
+
+**Destination.** DocSight writes the destination as in [MD-LNK-02](#md-lnk-02).
+- A part name with white space or parentheses is wrapped: `![](<word/media/my image (1).png>)`.
+- A CommonMark parser reads the destination back as the part name, unless the name holds `<`, `>`, `|`, `\` or a
+  control character, which DocSight writes as `%XX`.
+- `DocxMarkdownOptions.ImageBaseUrl` comes before the part name, as it is: with `https://host/doc/`, the destination
+  is `https://host/doc/word/media/image1.png`. DocSight adds no `/` and encodes nothing. An external image does not
+  use the option.
+- A destination longer than 4096 bytes is not usable, so the image renders its alt text as plain text.
+- The option may not have the scheme `javascript`, `vbscript` or `data`. Setting such a value throws
+  `ArgumentException`. A `file:` value is allowed, because the host chooses it.
+
+**Decorative.** Word marks a decorative picture with `adec:decorative` in the `a:extLst` of the first `wp:docPr`,
+where `adec` is `http://schemas.microsoft.com/office/drawing/2017/decorative`. A `val` of `1` or `true` marks the
+image. A decorative image is empty for the rules of empty blocks ([MD-DOC-04](#md-doc-04)) and blank notes
+([MD-NOTE-02](#md-note-02)). The mark does not change a text box, chart, SmartArt diagram or embedded object.
+
+**Alt text** is the `descr` attribute of the first `wp:docPr` of the drawing, when that element comes before any text
 box.
 - DocSight reads no other attribute: not `title`, not `name`, and not the `alt` and `o:title` attributes of VML.
 - DocSight cleans the text as in [MD-INL-06](#md-inl-06) (a line break is a space), trims it, and keeps at most
   4096 bytes, truncated at a code point boundary ([MD-LIM-01](#md-lim-01)).
-- DocSight escapes the alt text of `![alt](url)` as in [MD-ESC-05](#md-esc-05). Alt text that DocSight writes as
+- DocSight escapes the alt text of `![alt](...)` as in [MD-ESC-05](#md-esc-05). Alt text that DocSight writes as
   plain text is escaped as the text it is, at its place in the line.
 - A VML image (`v:imagedata`) has no `wp:docPr`, so it has no alt text unless the same `w:object` carries a drawing
-  that has one.
+  that has one. A VML image with a usable source renders `![](part)` or `![](url)`.
 - A drawing that holds a text box renders only the text box ([MD-SPC-01](#md-spc-01), [MD-SPC-11](#md-spc-11)).
 - A SmartArt diagram writes its points and no alt text ([MD-SPC-09](#md-spc-09)).
 - A chart writes its title and table, and no alt text ([MD-SPC-08](#md-spc-08)).
+- An embedded object writes its line, not its preview image ([MD-SPC-10](#md-spc-10)).
 
 An image is shown only where text is shown. A hidden run, a deleted table row, a field instruction, and the content
 of a check box control drop it ([MD-DOC-05](#md-doc-05), [MD-SPC-04](#md-spc-04), [MD-SPC-05](#md-spc-05)).
 DocSight never opens a picture, so the size of the pictures does not change memory use. A `w:object` that holds a
 `w:drawing` is one drawing: DocSight reads the inner element as part of the outer one.
 
-**Spacing.** DocSight keeps the alt text of an image from joining the words next to it:
+- Inside link text the image is part of the text: `[![alt](word/media/image1.png)](https://example.com/)`.
+- A code block writes only the alt text of an image ([MD-BLK-12](#md-blk-12)), and a code block in a table cell does the
+  same.
+- A placeholder that shows an image with alt text gets its markers ([MD-SPC-02](#md-spc-02)).
+
+**Spacing.** DocSight keeps alt text that it writes as plain text from joining the words next to it:
 - When the character directly before the alt text is a letter or digit, and the alt text starts with one, DocSight
   writes one space between them.
 - The same holds for the end of the alt text and the character that follows it.
 - "Directly" means with no white space, break, link boundary, or other item between. The next character can be in
   another run.
-- DocSight also writes a space next to an image whose target it does not write.
+- DocSight also writes a space next to an image whose external target it does not write.
 - The same rule applies to the line of [MD-SPC-10](#md-spc-10).
+- `![alt](...)` gets no space: the brackets keep it apart from the words next to it.
 
-**Alt text is document content.** Word does not show alt text on the page, so it can hold anything that the author,
-or the program that made the picture, typed: a file name, a path with a user directory, or text for a reader that a
-page hides. DocSight copies alt text as it copies every other text, so treat it as untrusted input.
+**Alt text and part names are document content.** Word does not show alt text on the page, so it can hold anything
+that the author, or the program that made the picture, typed: a file name, a path with a user directory, or text for
+a reader that a page hides. A part name is chosen by the program that wrote the package. DocSight copies both as it
+copies every other text, so treat them as untrusted input. A host that fetches an image by its part name reads it
+from the package that it converted.
 
 <a id="md-lnk-06"></a>**MD-LNK-06 Hyperlink with relationship and anchor.** A `w:hyperlink` with both `r:id` and
 `w:anchor` renders the relationship target followed by `#` and the anchor (`[text](file.docx#bookmark)`). Word writes
