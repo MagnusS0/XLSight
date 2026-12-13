@@ -17,58 +17,84 @@ public sealed class ImageTests
 
     private static string Out(string body, string? relationships = null) => Convert(Docx(body, relationships: relationships ?? StandardRels()));
 
-    // ---- Alt text of an embedded image ----
+    // Every package of these tests holds the image part that rIdImg names, so an embedded image has a part to point to.
+    private static byte[] Docx(string body, string? styles = null, string? relationships = null, string? numbering = null) =>
+        WithImageParts(Md.Docx(body, styles, relationships: relationships, numbering: numbering));
 
-    public static TheoryData<string, string> AltTextCases => new()
+    // The destination of the embedded image of StandardRels.
+    private const string Part = "(word/media/image1.png)";
+
+    // A blip whose relationship is missing: the image has no source, so its alt text is plain text.
+    private const string NoPart = "r:embed=\"rIdNone\"";
+
+    // ---- An embedded image ----
+
+    public static TheoryData<string, string> EmbeddedImageCases => new()
     {
-        // An embedded image writes its alt text as plain text.
-        { P(PicRun("A red dot")), "A red dot\n" },
-        // An embedded image without alt text writes nothing.
-        { PT("before") + P(PicRun(null)) + P(PicRun("")) + P(PicRun("  \n ")) + PT("after"), "before\n\nafter\n" },
-        // Alt text of white space only is trimmed to nothing, so the image leaves only the spaces of the text around it.
-        { P(R("m "), PicRun("   "), R("z")), "m z\n" },
-        { P(R("m"), PicRun("\u00A0 "), R(" z")), "m z\n" },
-        { P(R("m"), PicRun(" \t "), R("z")), "mz\n" },
+        // An embedded image writes its alt text and the name of its part.
+        { P(PicRun("A red dot")), "![A red dot]" + Part + "\n" },
+        // An embedded image without alt text writes an image with empty alt text.
+        { PT("before") + P(PicRun(null)) + P(PicRun("")) + P(PicRun("  \n ")) + PT("after"), "before\n\n![]" + Part + "\n\n![]" + Part + "\n\n![]" + Part + "\n\nafter\n" },
+        // Alt text of white space only is trimmed to nothing.
+        { P(R("m "), PicRun("   "), R("z")), "m ![]" + Part + "z\n" },
+        { P(R("m"), PicRun("\u00A0 "), R(" z")), "m![]" + Part + " z\n" },
+        { P(R("m"), PicRun(" \t "), R("z")), "m![]" + Part + "z\n" },
         // Alt text is not emphasised in a bold run.
-        { P(PicRun("The dot", runProperties: Bold)), "The dot\n" },
-        // Alt text merges with the plain text around it.
-        { P(R("a "), PicRun("b"), R(" c")), "a b c\n" },
-        // Alt text is escaped as text in its context.
-        { P(PicRun("# heading look")), "\\# heading look\n" },
+        { P(PicRun("The dot", runProperties: Bold)), "![The dot]" + Part + "\n" },
+        { P(R("a "), PicRun("b"), R(" c")), "a ![b]" + Part + " c\n" },
+        // Alt text is escaped as link text.
+        { P(PicRun("# heading [look]")), "![# heading \\[look\\]]" + Part + "\n" },
         // Only the descr of the first docPr counts.
-        { P("<w:r><w:drawing><wp:inline>" + DocPr("first") + DocPr("second") + Pic() + "</wp:inline></w:drawing></w:r>"), "first\n" },
+        { P("<w:r><w:drawing><wp:inline>" + DocPr("first") + DocPr("second") + Pic() + "</wp:inline></w:drawing></w:r>"), "![first]" + Part + "\n" },
         // Title and name are not alt text.
-        { P(R("text"), "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Name\" title=\"Title\"/>" + Pic() + "</wp:inline></w:drawing></w:r>"), "text\n" },
+        { P(R("text"), "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Name\" title=\"Title\"/>" + Pic() + "</wp:inline></w:drawing></w:r>"), "text![]" + Part + "\n" },
         // A line break in descr is a space.
-        { P(PicRun("line one\nline two")), "line one line two\n" },
-        // A VML image has no alt text.
-        { P(R("text"), VmlRun()), "text\n" },
+        { P(PicRun("line one\nline two")), "![line one line two]" + Part + "\n" },
+        // A VML image has no alt text, and writes the name of its part.
+        { P(R("text"), VmlRun()), "text![]" + Part + "\n" },
         // A VML image with an external target writes an image.
         { P(VmlRun("rIdLink")), "![](https://example.com/pic.png)\n" },
         // A drawing that is not a picture writes its alt text.
         { P("<w:r><w:drawing><wp:inline>" + DocPr("A line shape") + "<a:graphic><a:graphicData><wps:wsp/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"), "A line shape\n" },
         // A missing relationship writes the alt text.
-        { P(PicRun("alt", "r:embed=\"rIdNone\"")), "alt\n" },
-        // No space is added across a break.
-        { P(R("a"), "<w:r><w:br/></w:r>", PicRun("b")), "a\\\nb\n" },
-        // The space after alt text also separates text in another run.
-        { P(PicRun("alt"), R("Post", Bold)), "alt **Post**\n" },
-        { P(R("Pre", Bold), PicRun("alt")), "**Pre** alt\n" },
-        // The space after alt text survives a text box that writes nothing.
-        { P(PicRun("alt"), Box("<w:p/>"), R("Post")), "alt Post\n" },
-        // Two pictures in a row are separated.
-        { P(PicRun("one"), PicRun("two")), "one two\n" },
-        // A text box that writes blocks starts a new block without a space.
-        { P(PicRun("alt"), Box(PT("inside")), R("Post")), "alt\n\ninside\n\nPost\n" },
-        // An image in a layout cell is plain text.
-        { Table(Tr(Tc(P(PicRun("alt"))))), "alt\n" },
-        // An image in a text box paragraph is written.
-        { P(R("before"), Box(P(PicRun("Icon description")))), "before\n\nIcon description\n" },
+        { P(PicRun("alt", NoPart)), "alt\n" },
+        // Two pictures in a row.
+        { P(PicRun("one"), PicRun("two")), "![one]" + Part + "![two]" + Part + "\n" },
+        // An image in a layout cell.
+        { Table(Tr(Tc(P(PicRun("alt"))))), "![alt]" + Part + "\n" },
+        // An image in a text box paragraph.
+        { P(R("before"), Box(P(PicRun("Icon description")))), "before\n\n![Icon description]" + Part + "\n" },
     };
 
     [Theory]
-    [MemberData(nameof(AltTextCases))]
-    public void MD_LNK_05_EmbeddedImageWritesItsAltTextAsText(string body, string expected)
+    [MemberData(nameof(EmbeddedImageCases))]
+    public void MD_LNK_05_EmbeddedImageWritesItsAltTextAndItsPartName(string body, string expected)
+    {
+        Assert.Equal(expected, Out(body));
+    }
+
+    // ---- Alt text as plain text ----
+
+    public static TheoryData<string, string> PlainAltTextCases => new()
+    {
+        // No space is added across a break.
+        { P(R("a"), "<w:r><w:br/></w:r>", PicRun("b", NoPart)), "a\\\nb\n" },
+        // The space after alt text also separates text in another run.
+        { P(PicRun("alt", NoPart), R("Post", Bold)), "alt **Post**\n" },
+        { P(R("Pre", Bold), PicRun("alt", NoPart)), "**Pre** alt\n" },
+        // The space after alt text survives a text box that writes nothing.
+        { P(PicRun("alt", NoPart), Box("<w:p/>"), R("Post")), "alt Post\n" },
+        // Two alt texts in a row are separated.
+        { P(PicRun("one", NoPart), PicRun("two", NoPart)), "one two\n" },
+        // A text box that writes blocks starts a new block without a space.
+        { P(PicRun("alt", NoPart), Box(PT("inside")), R("Post")), "alt\n\ninside\n\nPost\n" },
+        // Alt text is escaped as text in its context.
+        { P(PicRun("# heading look", NoPart)), "\\# heading look\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(PlainAltTextCases))]
+    public void MD_LNK_05_ImageWithoutASourceWritesItsAltTextAsText(string body, string expected)
     {
         Assert.Equal(expected, Out(body));
     }
@@ -85,19 +111,19 @@ public sealed class ImageTests
     [InlineData("a", "-b-", "c", "a-b-c\n")]
     public void MD_LNK_05_AltTextGetsOneSpaceBetweenItAndALetterOrDigitOnEitherSide(string before, string alt, string after, string expected)
     {
-        Assert.Equal(expected, Out(P(R(before), PicRun(alt), R(after))));
+        Assert.Equal(expected, Out(P(R(before), PicRun(alt, NoPart), R(after))));
     }
 
     [Fact]
     public void MD_LNK_05_ConsecutiveAltTextsAndTheTextAfterThemAreSeparatedBySpaces()
     {
-        Assert.Equal("Red Black Green Yellow tail\n", Out(P(PicRun("Red"), PicRun("Black"), PicRun("Green"), R("Yellow tail"))));
+        Assert.Equal("Red Black Green Yellow tail\n", Out(P(PicRun("Red", NoPart), PicRun("Black", NoPart), PicRun("Green", NoPart), R("Yellow tail"))));
     }
 
     [Fact]
     public void MD_LNK_05_PlainTextBetweenTwoAltTextsGetsASpaceOnBothSides()
     {
-        Assert.Equal("x 1 ab 2 end\n", Out(P(R("x"), PicRun("1"), R("ab"), PicRun("2"), R(" end"))));
+        Assert.Equal("x 1 ab 2 end\n", Out(P(R("x"), PicRun("1", NoPart), R("ab"), PicRun("2", NoPart), R(" end"))));
     }
 
     // ---- Alt text cap (MD-LIM-01) ----
@@ -105,12 +131,12 @@ public sealed class ImageTests
     public static TheoryData<string, string> AltTextCapCases => new()
     {
         // Alt text at the cap is kept whole.
-        { new string('a', 4096), new string('a', 4096) + "\n" },
+        { new string('a', 4096), "![" + new string('a', 4096) + "]" + Part + "\n" },
         // 4,096 bytes hold 1,365 euro signs (4,095 bytes), and the cut never splits one.
-        { new string('\u20AC', 3000), new string('\u20AC', 1365) + "\n" },
-        { new string('b', 60_000), new string('b', 4096) + "\n" },
+        { new string('\u20AC', 3000), "![" + new string('\u20AC', 1365) + "]" + Part + "\n" },
+        { new string('b', 60_000), "![" + new string('b', 4096) + "]" + Part + "\n" },
         // A drawing with a huge descr converts and keeps only the cap.
-        { new string('x', 60 * 1024), new string('x', 4096) + "\n" },
+        { new string('x', 60 * 1024), "![" + new string('x', 4096) + "]" + Part + "\n" },
     };
 
     [Theory]
@@ -130,8 +156,8 @@ public sealed class ImageTests
         { P(PicRun(null, LinkedBlip)), "![](https://example.com/pic.png)\n" },
         // A linked image escapes its alt text as link text.
         { P(PicRun("a [b] * c", LinkedBlip)), "![a \\[b\\] * c](https://example.com/pic.png)\n" },
-        // The embedded relationship is internal, so the picture is its alt text; the link is not read.
-        { P(PicRun("alt", "r:embed=\"rIdImg\" r:link=\"rIdLink\"")), "alt\n" },
+        // r:embed wins over r:link, so the picture is the embedded part.
+        { P(PicRun("alt", "r:embed=\"rIdImg\" r:link=\"rIdLink\"")), "![alt]" + Part + "\n" },
         // An external embed writes an image.
         { P(PicRun("alt", "r:embed=\"rIdLink\"")), "![alt](https://example.com/pic.png)\n" },
         // Only the first blip of a drawing is read.
@@ -204,7 +230,7 @@ public sealed class ImageTests
     {
         string styles = StyleXml.StylesPart(StyleXml.Style("Heading1", name: "heading 1"));
 
-        Assert.Equal("# Title alt\n", Convert(Docx(PWith("<w:pStyle w:val=\"Heading1\"/>", R("Title"), PicRun("alt")), styles, relationships: StandardRels())));
+        Assert.Equal("# Title![alt]" + Part + "\n", Convert(Docx(PWith("<w:pStyle w:val=\"Heading1\"/>", R("Title"), PicRun("alt")), styles, relationships: StandardRels())));
         Assert.Equal("# ![](https://example.com/pic.png)\n", Convert(Docx(PWith("<w:pStyle w:val=\"Heading1\"/>", PicRun(null, LinkedBlip)), styles, relationships: StandardRels())));
     }
 
@@ -215,7 +241,7 @@ public sealed class ImageTests
 
         string markdown = Convert(Docx(PWith(NumberingXml.NumPr(1, 0), R("item "), PicRun("alt")), relationships: StandardRels(), numbering: numbering));
 
-        Assert.Equal("- item alt\n", markdown);
+        Assert.Equal("- item ![alt]" + Part + "\n", markdown);
     }
 
     [Fact]
@@ -223,7 +249,7 @@ public sealed class ImageTests
     {
         string markdown = Out(Table(Tr(Tc(P(PicRun("one"))), Tc(P(PicRun("two", LinkedBlip)))), Row("a", "b")));
 
-        Assert.Contains("| one | ![two](https://example.com/pic.png) |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| ![one]" + Part + " | ![two](https://example.com/pic.png) |", markdown, StringComparison.Ordinal);
     }
 
     public static TheoryData<string, string> DrawingRootCases => new()
@@ -243,12 +269,12 @@ public sealed class ImageTests
         // A drawing with a diagram writes nothing, not even its alt text.
         { R("text") + "<w:r><w:drawing><wp:inline>" + DocPr("A cycle") + "<a:graphic><a:graphicData><dgm:relIds xmlns:dgm=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\" r:dm=\"rId1\" r:lo=\"rId2\"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>", "text\n" },
         // The Strict file of the Open XML SDK has a w:drawing inside a w:object. The inner drawing is a descendant, not a second root.
-        { "<w:r><w:object><w:drawing><wp:inline>" + DocPr("Inner alt") + Pic() + "</wp:inline></w:drawing></w:object></w:r>", "Inner alt\n" },
+        { "<w:r><w:object><w:drawing><wp:inline>" + DocPr("Inner alt") + Pic() + "</wp:inline></w:drawing></w:object></w:r>", "![Inner alt]" + Part + "\n" },
         // Alternate content with DrawingML and VML writes the image once.
-        { "<w:r><mc:AlternateContent><mc:Choice Requires=\"wps\">" + PicDrawing("Once") + "</mc:Choice><mc:Fallback><w:pict><v:shape><v:imagedata r:id=\"rIdImg\"/></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>", "Once\n" },
+        { "<w:r><mc:AlternateContent><mc:Choice Requires=\"wps\">" + PicDrawing("Once") + "</mc:Choice><mc:Fallback><w:pict><v:shape><v:imagedata r:id=\"rIdImg\"/></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>", "![Once]" + Part + "\n" },
         { "<w:r><mc:AlternateContent><mc:Choice Requires=\"wps\">" + PicDrawing("Once", LinkedBlip) + "</mc:Choice><mc:Fallback><w:pict><v:shape><v:imagedata r:id=\"rIdLink\"/></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>", "![Once](https://example.com/pic.png)\n" },
         // The alternate content fallback is read when no choice qualifies.
-        { "<w:r><mc:AlternateContent><mc:Choice Requires=\"wpc\">" + PicDrawing("Wrong") + "</mc:Choice><mc:Fallback>" + PicDrawing("Right") + "</mc:Fallback></mc:AlternateContent></w:r>", "Right\n" },
+        { "<w:r><mc:AlternateContent><mc:Choice Requires=\"wpc\">" + PicDrawing("Wrong") + "</mc:Choice><mc:Fallback>" + PicDrawing("Right") + "</mc:Fallback></mc:AlternateContent></w:r>", "![Right]" + Part + "\n" },
     };
 
     [Theory]
@@ -278,7 +304,7 @@ public sealed class ImageTests
     [Fact]
     public void MD_SPC_02_ImageInAPlaceholderIsKept()
     {
-        Assert.Equal("a <!-- placeholder -->hint<!-- /placeholder --> b\n", Out(P(R("a "), Sdt("<w:showingPlcHdr/>", PicRun("hint")), R("b"))));
+        Assert.Equal("a <!-- placeholder -->![hint]" + Part + "<!-- /placeholder -->b\n", Out(P(R("a "), Sdt("<w:showingPlcHdr/>", PicRun("hint")), R("b"))));
     }
 
     [Fact]

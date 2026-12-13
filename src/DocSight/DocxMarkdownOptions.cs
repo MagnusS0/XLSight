@@ -1,3 +1,4 @@
+using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
 
 namespace DocSight;
@@ -6,6 +7,7 @@ namespace DocSight;
 public sealed class DocxMarkdownOptions
 {
     private long? _maxOutputBytes;
+    private string? _imageBaseUrl;
 
     /// <summary>Gets the shared default options instance.</summary>
     public static DocxMarkdownOptions Default { get; } = new();
@@ -31,6 +33,35 @@ public sealed class DocxMarkdownOptions
             }
 
             _maxOutputBytes = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or initializes the text that DocSight writes before the part name of each embedded image. The default, <see langword="null"/>, writes
+    /// the part name alone: <c>![alt](word/media/image1.png)</c>.
+    /// </summary>
+    /// <value>
+    /// <see langword="null"/>, or a URL or path that ends with <c>/</c>, such as <c>https://example.com/doc-42/</c>. DocSight concatenates the value
+    /// and the part name as they are, so <c>https://example.com/doc-42/</c> gives <c>![alt](https://example.com/doc-42/word/media/image1.png)</c>.
+    /// It does not add a <c>/</c> and does not encode the part name. An image whose destination would pass 4,096 UTF-8 bytes writes its alt
+    /// text as plain text instead. External images do not use this value.
+    /// </value>
+    /// <remarks>
+    /// The part name is the name of the image in the .docx zip archive. Use it to fetch the image from the package, or to map the destination to
+    /// a location where the host has stored the image.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value has the scheme <c>javascript</c>, <c>vbscript</c> or <c>data</c>.</exception>
+    public string? ImageBaseUrl
+    {
+        get => _imageBaseUrl;
+        init
+        {
+            if (value is not null && !LinkDestination.IsUsable(System.Text.Encoding.UTF8.GetBytes(value), isImage: false))
+            {
+                throw new ArgumentException("The image base URL must not have the scheme javascript, vbscript or data.", nameof(value));
+            }
+
+            _imageBaseUrl = value;
         }
     }
 

@@ -11,7 +11,7 @@ Rich objects follow.
 - Build
 - Ship
 
-tiny dot image
+![tiny dot image](word/media/dot.png)
 
 Embedded object: Excel.Sheet.12
 

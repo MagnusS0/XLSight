@@ -24,4 +24,7 @@ internal enum DrawingFlags : byte
 
     /// <summary>The object has a <c>ProgID</c> attribute that is not empty.</summary>
     HasProgId = 32,
+
+    /// <summary>The first <c>wp:docPr</c> holds <c>adec:decorative</c> with a true <c>val</c>: Word marks the picture as decorative (MD-LNK-05).</summary>
+    Decorative = 64,
 }

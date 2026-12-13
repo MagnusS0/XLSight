@@ -34,6 +34,7 @@ internal static class NamespaceClassifier
         ("http://schemas.microsoft.com/office/word/2010/wordprocessingShape"u8.ToArray(), NsClass.Wps),
         ("http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"u8.ToArray(), NsClass.Wpg),
         ("http://schemas.microsoft.com/office/word/2010/wordml"u8.ToArray(), NsClass.W14),
+        ("http://schemas.microsoft.com/office/drawing/2017/decorative"u8.ToArray(), NsClass.Adec),
     ];
 
     /// <summary>Returns the class of a namespace URI. An empty URI undeclares a namespace and gives <see cref="NsClass.Unbound"/>.</summary>

@@ -1387,8 +1387,11 @@ internal sealed class InlineRenderer : IDisposable
 
         if (run.Kind == InlineKind.Image)
         {
-            // A linked image keeps its alt text in the auxiliary area. Only a backtick of it pairs with a code span.
-            return buffer.Aux.Slice(run.AuxStart, run.AuxLength).Contains((byte)'`') ? Delims.Backtick : Delims.None;
+            // An image keeps its alt text and then its target in the auxiliary area. A backtick of the alt text pairs with a code span. A backtick
+            // or '$' of the target pairs as it does in a link destination, because a code span and inline math cross the image boundary too.
+            ReadOnlySpan<byte> target = buffer.Aux.Slice(run.AuxStart + run.AuxLength, run.TargetLength);
+            bool backtick = buffer.Aux.Slice(run.AuxStart, run.AuxLength).Contains((byte)'`') || target.Contains((byte)'`');
+            return (backtick ? Delims.Backtick : Delims.None) | (target.Contains((byte)'$') ? Delims.Dollar : Delims.None);
         }
 
         ReadOnlySpan<byte> text = buffer.Text.Slice(run.Start, run.Length);

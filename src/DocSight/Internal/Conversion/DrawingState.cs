@@ -28,6 +28,9 @@ internal struct DrawingState
     /// <summary>The number of bytes of <c>ProgID</c> after the alt text.</summary>
     public int ProgIdLength;
 
+    /// <summary>The reader depth of the first <c>wp:docPr</c> while the reader is inside it, else -1. A decorative mark counts only there.</summary>
+    public int DocPrDepth;
+
     /// <summary>
     /// Which attribute gave the image relationship: 3 for <c>r:embed</c> of the first <c>a:blip</c>, 2 for its <c>r:link</c>, 1 for
     /// <c>r:id</c> of the first <c>v:imagedata</c>, 0 for none. The first <c>a:blip</c> wins over every <c>v:imagedata</c>.
@@ -49,10 +52,10 @@ internal struct DrawingState
     public readonly bool Has(DrawingFlags flags) => (Flags & flags) != DrawingFlags.None;
 
     /// <summary>Gets a state with no open drawing.</summary>
-    public static DrawingState Closed => new() { RootDepth = -1, ImageRecord = -1, ChartRecord = -1, DiagramRecord = -1 };
+    public static DrawingState Closed => new() { RootDepth = -1, DocPrDepth = -1, ImageRecord = -1, ChartRecord = -1, DiagramRecord = -1 };
 
     /// <summary>Starts a drawing at the given depth.</summary>
     /// <param name="depth">The depth of the drawing element.</param>
     /// <returns>The state of a drawing that holds nothing yet.</returns>
-    public static DrawingState Open(int depth) => new() { RootDepth = depth, ImageRecord = -1, ChartRecord = -1, DiagramRecord = -1 };
+    public static DrawingState Open(int depth) => new() { RootDepth = depth, DocPrDepth = -1, ImageRecord = -1, ChartRecord = -1, DiagramRecord = -1 };
 }

@@ -55,7 +55,7 @@ Jump to the bookmarked paragraph.
 
 Objects
 
-Inline image: tiny red dot done.
+Inline image: ![tiny red dot](word/media/image1.png) done.
 
 Text box:  after the box.
 

@@ -76,7 +76,6 @@ public sealed class RelationshipTableTests
     public void Read_DropsInternalRelationshipsThatTheConverterDoesNotUse()
     {
         RelationshipTable table = Read(Rels(
-            Rel("img", Transitional + "image", "media/image1.png"),
             Rel("ole", Transitional + "oleObject", "embeddings/o.bin"),
             Rel("theme", Transitional + "theme", "theme/theme1.xml"),
             Rel("settings", Transitional + "settings", "settings.xml"),
@@ -87,6 +86,14 @@ public sealed class RelationshipTableTests
 
         Assert.Equal(0, table.Count);
         Assert.False(table.IsIncomplete);
+    }
+
+    [Fact]
+    public void Read_KeepsInternalImageRelationshipsForThePartNameOfAnImage()
+    {
+        RelationshipTable table = Read(Rels(Rel("img", Transitional + "image", "media/image1.png")));
+
+        Assert.Equal("media/image1.png", Target(table, "img"));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 
 namespace DocSight.Tests.TestSupport;
@@ -60,4 +61,36 @@ internal static class ImageXml
         Rels(("rIdImg", "media/image1.png", false), ("rIdLink", linkTarget, true));
 
     public static string LinkedBlip => "r:link=\"rIdLink\"";
+
+    /// <summary>The part that <see cref="StandardRels"/> names for <c>rIdImg</c>.</summary>
+    public const string ImagePart = "word/media/image1.png";
+
+    /// <summary>
+    /// Adds image parts to a package. DocSight never opens an image, so the bytes are a placeholder. Without <paramref name="names"/>, it adds
+    /// <see cref="ImagePart"/>.
+    /// </summary>
+    public static byte[] WithImageParts(byte[] docx, params string[] names)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(docx);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            foreach (string name in names.Length == 0 ? [ImagePart] : names)
+            {
+                using Stream entry = archive.CreateEntry(name).Open();
+                entry.Write("PNG"u8);
+            }
+        }
+
+        return stream.ToArray();
+    }
+
+    /// <summary>A <c>wp:docPr</c> that Word marks as decorative, with the <c>adec:decorative</c> extension and the given <c>val</c>.</summary>
+    public static string DecorativeDocPr(string? descr, string val = "1") =>
+        $"<wp:docPr id=\"1\" name=\"Picture 1\"{(descr is null ? "" : $" descr=\"{Attr(descr)}\"")}><a:extLst><a:ext uri=\"{{C183D7F6-B498-43B3-948B-1728B52AA6E4}}\">"
+        + $"<adec:decorative xmlns:adec=\"http://schemas.microsoft.com/office/drawing/2017/decorative\" val=\"{val}\"/></a:ext></a:extLst></wp:docPr>";
+
+    /// <summary>A run that holds an inline picture with a decorative <c>wp:docPr</c>.</summary>
+    public static string DecorativePicRun(string? descr, string val = "1", string blipAttributes = "r:embed=\"rIdImg\"") =>
+        $"<w:r><w:drawing><wp:inline>{DecorativeDocPr(descr, val)}{Pic(blipAttributes)}</wp:inline></w:drawing></w:r>";
 }

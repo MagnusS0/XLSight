@@ -11,8 +11,8 @@ namespace DocSight.Internal.Package;
 /// <para>
 /// The table keeps only relationships that the converter can use: every external relationship,
 /// and internal relationships of the kinds in <see cref="RelationshipKind"/> other than
-/// <see cref="RelationshipKind.Other"/>, <see cref="RelationshipKind.Hyperlink"/> and <see cref="RelationshipKind.Image"/>. It drops
-/// internal images, embedded objects, themes, settings, headers and footers.
+/// <see cref="RelationshipKind.Other"/> and <see cref="RelationshipKind.Hyperlink"/>. It drops
+/// internal embedded objects, themes, settings, headers and footers.
 /// </para>
 /// <para>
 /// Ids and targets share one byte array, and records hold offsets into it, so the table size grows
@@ -196,7 +196,7 @@ internal sealed class RelationshipTable
     }
 
     private static bool IsKeptInternal(RelationshipKind kind) =>
-        kind is not (RelationshipKind.Other or RelationshipKind.Hyperlink or RelationshipKind.Image);
+        kind is not (RelationshipKind.Other or RelationshipKind.Hyperlink);
 
     // The kind comes from the last segment of the type URI, so Transitional and Strict types
     // (".../2006/relationships/styles" and "http://purl.oclc.org/.../relationships/styles") match alike.

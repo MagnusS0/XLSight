@@ -64,7 +64,10 @@ internal sealed class DocxConversion : IDisposable
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, _limits.ParagraphBufferBytes);
         _drawingParts = new DrawingPartSource(package);
-        _body = new BodyReader(styles, new ListNumbering(numbering, styles), _writer, _buffer, _cleaner, _limits, _notes, _drawingParts);
+        _body = new BodyReader(styles, new ListNumbering(numbering, styles), _writer, _buffer, _cleaner, _limits, _notes, _drawingParts)
+        {
+            ImageBaseUrl = options.ImageBaseUrl is { Length: > 0 } baseUrl ? System.Text.Encoding.UTF8.GetBytes(baseUrl) : null,
+        };
     }
 
     /// <summary>Tests whether a limit error stopped the probe of a notes part, so that the phase of the part meets the error again.</summary>

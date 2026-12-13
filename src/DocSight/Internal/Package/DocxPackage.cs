@@ -173,6 +173,14 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <returns><see langword="true"/> when the part is in the zip directory.</returns>
     public bool HasPart(string path) => _package.GetEntry(path) is not null;
 
+    /// <summary>Gets the name of the zip entry that holds a part, without opening it.</summary>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <returns>
+    /// The entry name as the zip directory spells it, with <c>\</c> written as <c>/</c>, or <see langword="null"/> when the package has no such
+    /// part. The lookup ignores case, as OPC part names do, so the result can differ from <paramref name="path"/> in case.
+    /// </returns>
+    public string? EntryName(string path) => _package.GetEntry(path)?.FullName.Replace('\\', '/');
+
     /// <summary>Opens a chart or diagram part for reading as XML, with the auxiliary part-size limit and a share of the drawing budget (MD-LIM-08).</summary>
     /// <param name="path">The part name, without a leading slash.</param>
     /// <param name="budgetBytes">The bytes that the part may still inflate for the budget. The part ends there without an error.</param>

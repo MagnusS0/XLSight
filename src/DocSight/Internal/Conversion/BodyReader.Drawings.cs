@@ -9,8 +9,8 @@ using static DocSight.Internal.Xml.Utf8WhiteSpace;
 namespace DocSight.Internal.Conversion;
 
 // Images, alt text and the embedded-object line (MD-LNK-05, MD-SPC-10, MD-SPC-11). The reader keeps a small state for the outermost drawing of a
-// run, reads five kinds of element in it, and decides what to write when the drawing ends, because the text box, chart and object checks of
-// MD-SPC-11 come later in the stream than the picture. No part of the package is opened for an image.
+// run, reads six kinds of element in it, and decides what to write when the drawing ends, because the text box, chart and object checks of
+// MD-SPC-11 come later in the stream than the picture. No part of the package is opened for an image: an embedded image writes the name of its part.
 internal sealed partial class BodyReader
 {
     private const string ObjectPrefix = "Embedded object: ";
@@ -22,17 +22,33 @@ internal sealed partial class BodyReader
     // The alt text of the open drawing, then its ProgID. Rented at the first drawing that needs it.
     private byte[]? _drawingText;
 
+    /// <summary>Gets or initializes the prefix of the destination of an embedded image, as UTF-8 (<see cref="DocxMarkdownOptions.ImageBaseUrl"/>).</summary>
+    public byte[]? ImageBaseUrl { get; init; }
+
+    // The zip entry name of each image relationship of _imageNamesTable, by position: null before the first lookup, empty when there is no part.
+    private byte[]?[]? _imageNames;
+    private RelationshipTable? _imageNamesTable;
+
     // Starts the state of a drawing at the current element. Only a run child starts one: a drawing inside another drawing is a descendant.
     private void BeginDrawing() => _drawing = DrawingState.Open(_reader.Depth);
 
     // Reads the elements of a drawing that decide what it writes. The caller has checked that the drawing is open and holds no text box.
     private void ReadDrawingElement()
     {
+        if (_reader.Depth <= _drawing.DocPrDepth)
+        {
+            // An element at the depth of the wp:docPr or above it ends the wp:docPr.
+            _drawing.DocPrDepth = -1;
+        }
+
         ReadOnlySpan<byte> local = _reader.LocalName;
         switch (_reader.Namespace)
         {
             case NsClass.WP when Is(local, "docPr"u8):
                 ReadDocPr();
+                break;
+            case NsClass.Adec when _drawing.DocPrDepth >= 0 && Is(local, "decorative"u8):
+                ReadDecorative();
                 break;
             case NsClass.A when Is(local, "blip"u8):
                 ReadBlip();
@@ -73,6 +89,7 @@ internal sealed partial class BodyReader
         }
 
         _drawing.Flags |= DrawingFlags.HasDocPr;
+        _drawing.DocPrDepth = _reader.Depth;
         if (!_reader.TryGetAttribute(NsClass.Unbound, "descr"u8, out ReadOnlySpan<byte> raw) && !_reader.TryGetAttribute(NsClass.WP, "descr"u8, out raw))
         {
             return;
@@ -90,6 +107,17 @@ internal sealed partial class BodyReader
         _drawingText ??= ArrayPool<byte>.Shared.Rent(DrawingState.MaxAltTextBytes + DrawingState.MaxProgIdBytes);
         alt.CopyTo(_drawingText);
         _drawing.AltLength = alt.Length;
+    }
+
+    // Word marks a decorative picture with adec:decorative in the extension list of wp:docPr. The val attribute is an xsd:boolean.
+    private void ReadDecorative()
+    {
+        if (_reader.TryGetAttribute(NsClass.Unbound, "val"u8, out ReadOnlySpan<byte> raw)
+            && TrimWhiteSpace(OoxmlValues.Decoded(raw)) is var value
+            && (value.SequenceEqual("1"u8) || value.SequenceEqual("true"u8)))
+        {
+            _drawing.Flags |= DrawingFlags.Decorative;
+        }
     }
 
     // The relationship of the image is r:embed of the first a:blip, else its r:link. A later a:blip is not read.
@@ -198,6 +226,12 @@ internal sealed partial class BodyReader
             return;
         }
 
+        if (drawing.Has(DrawingFlags.Decorative))
+        {
+            // Word marks the picture as decorative: it carries no content, so it writes nothing, not even its alt text (MD-LNK-05).
+            return;
+        }
+
         if (drawing.ImageRecord >= 0)
         {
             Relationship relationship = _relationships.At(drawing.ImageRecord);
@@ -206,16 +240,65 @@ internal sealed partial class BodyReader
                 ReadOnlySpan<byte> target = relationship.Target;
                 if (target.Length is > 0 and <= InlineBuffer.MaxDestinationBytes && LinkDestination.IsUsable(target, isImage: true))
                 {
-                    WriteLinkedImage(alt, drawing.ImageRecord);
+                    WriteLinkedImage(alt, target);
                     return;
                 }
 
                 WriteImageWithoutTarget(alt);
                 return;
             }
+
+            if (relationship.Kind == RelationshipKind.Image && TryBuildPartDestination(drawing.ImageRecord, in relationship, out int length))
+            {
+                WriteLinkedImage(alt, _destination.AsSpan(0, length));
+                return;
+            }
         }
 
         WriteAltText(alt);
+    }
+
+    // The zip entry name of the image part, or an empty span when there is none. The answer is kept for each relationship of the part, so a
+    // document with many images resolves each target once.
+    private ReadOnlySpan<byte> ImageEntryName(int record, in Relationship relationship)
+    {
+        if (_drawingParts is null)
+        {
+            return default;
+        }
+
+        if (!ReferenceEquals(_imageNamesTable, _relationships))
+        {
+            _imageNamesTable = _relationships;
+            _imageNames = new byte[]?[_relationships.Count];
+        }
+
+        return _imageNames![record] ??= _drawingParts.EntryName(_reader.PartPath, in relationship) ?? [];
+    }
+
+    // The destination of an embedded image: ImageBaseUrl, then the zip entry name of the image part, in the destination buffer (MD-LNK-05).
+    // A target that leaves the package or names no part, a destination over the size limit, and a destination with a script scheme give none.
+    private bool TryBuildPartDestination(int record, in Relationship relationship, out int length)
+    {
+        length = 0;
+        ReadOnlySpan<byte> name = ImageEntryName(record, in relationship);
+        if (name.IsEmpty)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> prefix = ImageBaseUrl;
+        if (prefix.Length + name.Length > InlineBuffer.MaxDestinationBytes)
+        {
+            return false;
+        }
+
+        prefix.CopyTo(_destination);
+        name.CopyTo(_destination.AsSpan(prefix.Length));
+        length = prefix.Length + name.Length;
+
+        // The base URL was checked when it was set, so only a bare part name can bring a scheme. A part name like "file:x" is no relative path.
+        return LinkDestination.IsUsable(_destination.AsSpan(0, length), isImage: prefix.IsEmpty);
     }
 
     // The alt text, or "Embedded object: ProgID" when the alt text is empty (MD-SPC-10).
@@ -265,8 +348,8 @@ internal sealed partial class BodyReader
         }
     }
 
-    // An image with an external source: ![alt](target). It is shown where text is shown, and a probe counts it as content.
-    private void WriteLinkedImage(ReadOnlySpan<byte> alt, int record)
+    // An image with a source: ![alt](target). It is shown where text is shown, and a probe counts it as content.
+    private void WriteLinkedImage(ReadOnlySpan<byte> alt, ReadOnlySpan<byte> target)
     {
         if (!IsShown(alt, Suppression.Text))
         {
@@ -281,7 +364,8 @@ internal sealed partial class BodyReader
         }
 
         AppendPendingHeadingLabel();
-        ReadOnlySpan<byte> target = _relationships.At(record).Target;
+        // Alt text is placeholder text, so a placeholder that shows an image with alt text gets its markers (MD-SPC-02).
+        OpenPlaceholderMarker(alt);
         for (int attempt = 0; attempt < 2; attempt++)
         {
             if (_buffer.AppendImage(alt, target))

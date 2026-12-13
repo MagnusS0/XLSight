@@ -59,4 +59,7 @@ internal enum NsClass : byte
 
     /// <summary>The reserved <c>xml</c> prefix.</summary>
     Xml,
+
+    /// <summary>Office 2019 decorative drawing extension (<c>adec</c>).</summary>
+    Adec,
 }
