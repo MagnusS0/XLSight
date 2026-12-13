@@ -598,4 +598,13 @@ public sealed class CodeTests
 
         Assert.True(cutsInCode > 5, "cuts inside the code of the definition");
     }
+
+    [Fact]
+    public void NestedCodeSpanKeepsItsOpeningDelimiter()
+    {
+        string nested = Table(Tr(Tc(CodeTests.C("a `` b")), Cell("next")));
+        string body = Table(Tr(Tc(nested + "<w:p/>")));
+
+        Assert.Equal("```a `` b``` / next\n", Md.Convert(body, styles: CodeTests.s_styles));
+    }
 }

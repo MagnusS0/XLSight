@@ -1,3 +1,4 @@
+using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
@@ -126,5 +127,40 @@ public sealed class TableLimitTests
         string markdown = Convert(Table(2, rows));
 
         Assert.Equal(5 * 3000, markdown.Count(static c => c == 'n'));
+    }
+
+    [Fact]
+    public void OversizedNestedParagraphKeepsLongDestinationWhole()
+    {
+        string url = "https://example.org/" + new string('z', 350);
+        string paragraph = P(R(new string('a', 200) + " "), Link("rId1", R("click")), R(new string('b', 700)));
+        string body = Table(Tr(Cell("A"), Tc(Table(Tr(Tc(paragraph))) + "<w:p/>")));
+        byte[] docx = Docx(body, relationships: HyperlinkRelationships(("rId1", url)));
+
+        string markdown = ConvertStrict(docx, new DocxLimits { TableBufferBytes = 512 });
+
+        Assert.Contains("[click](" + url + ")", markdown, StringComparison.Ordinal);
+    }
+
+    // Each cut reads back at most the room of one piece, and each piece fills about the room, so the work grows with the text.
+    [Theory]
+    [InlineData("x < y < z ")]
+    [InlineData("&a")]
+    [InlineData("<a")]
+    [InlineData("a **b ")]
+    public void OversizedNestedTextIsCutIntoFullPiecesInLinearTime(string unit)
+    {
+        const int room = 512;
+        string text = string.Concat(Enumerable.Repeat(unit, (1024 * 1024 / unit.Length) + 1));
+        string body = Table(Tr(Cell("A"), Tc(Table(Tr(Tc(PT(text)))) + "<w:p/>")));
+        byte[] docx = Docx(body);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string markdown = ConvertStrict(docx, new DocxLimits { TableBufferBytes = room });
+        watch.Stop();
+
+        int pieces = markdown.Split("<br>").Length;
+        Assert.InRange(pieces, markdown.Length / (room + 16), 2 * markdown.Length / room);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed} for {pieces} pieces");
     }
 }

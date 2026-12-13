@@ -275,4 +275,12 @@ public sealed class LinkTests
         Assert.Equal("[one](https://e.com)\n\ntwo\n", Convert("<w:p>" + body + "</w:p>"));
     }
 
+    [Fact]
+    public void CharacterReferenceInRelationshipIdResolvesToSameLink()
+    {
+        const string url = "https://example.org";
+        string body = P("<w:hyperlink r:id=\"rId&#49;\">", R("Label"), "</w:hyperlink>");
+
+        Assert.Equal("[Label](https://example.org)\n", ConvertWithLinks(body, url));
+    }
 }

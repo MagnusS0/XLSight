@@ -4,6 +4,7 @@ using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.Markdown.TruncationTests;
 using static DocSight.Tests.TestSupport.Md;
+using static DocSight.Tests.TestSupport.NumberingXml;
 
 namespace DocSight.Tests.Markdown;
 
@@ -129,5 +130,53 @@ public sealed class ListTruncationTests
         Assert.True(result.IsTruncated);
         Assert.Equal(3, result.BlockCount);
         Assert.StartsWith("1. one\n   - i) two\n2. three\n\n", Encoding.UTF8.GetString(bytes), StringComparison.Ordinal);
+    }
+
+    private static readonly DocxLimits s_smallParagraphBuffer = new() { ParagraphBufferBytes = 1024, ParagraphBufferItems = 64 };
+
+    private static string LeadingFiller(bool breaks) =>
+        breaks ? string.Concat(Enumerable.Repeat("<w:r><w:br/></w:r>", 200)) : R(new string(' ', 3000));
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void NumberedParagraphThatOverflowsBeforeItsTextIsOneItem(bool code, bool breaks)
+    {
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string body = PWith((code ? CodeTests.UseCode : "") + NumPr(1, 0), LeadingFiller(breaks), R("x"));
+        byte[] docx = Docx(body, styles: CodeTests.s_styles, numbering: numbering);
+
+        Assert.Equal("1. x\n", ConvertStrict(docx, s_smallParagraphBuffer));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OverflowBeforeTextDoesNotNumberAnchorBeforeBox(bool breaks)
+    {
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string box = StoryHarness.Box(PWith(NumPr(1, 0), R("inside")));
+        string body = PWith(NumPr(1, 0), LeadingFiller(breaks), box, R("tail"));
+        byte[] docx = Docx(body, numbering: numbering);
+
+        Assert.Equal("1. inside\n\n2) tail\n", ConvertStrict(docx, s_smallParagraphBuffer));
+    }
+
+    // The held text of a paragraph with a deleted mark is shown content of the numbered paragraph that it joins, so the first piece is the item.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void NumberedParagraphThatJoinsHeldTextAndOverflowsKeepsItsMarker(bool code, bool breaks)
+    {
+        const string deletedMark = "<w:rPr><w:del w:id=\"1\" w:author=\"a\"/></w:rPr>";
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string body = PWith(deletedMark, R("held")) + PWith((code ? CodeTests.UseCode : "") + NumPr(1, 0), LeadingFiller(breaks), R("x"));
+        byte[] docx = Docx(body, styles: CodeTests.s_styles, numbering: numbering);
+
+        Assert.StartsWith("1. held", ConvertStrict(docx, s_smallParagraphBuffer), StringComparison.Ordinal);
     }
 }

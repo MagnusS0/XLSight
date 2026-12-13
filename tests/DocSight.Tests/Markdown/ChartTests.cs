@@ -306,4 +306,12 @@ public sealed class ChartTests
 
         Assert.Equal("ab\n", Convert(docx, Options(new DocxLimits { LexerReadSize = 64 })));
     }
+
+    [Fact]
+    public void CharacterReferenceInChartRelationshipIdResolvesToSameChart()
+    {
+        string chart = ChartXml.Part(ChartXml.Title("Only"), "");
+
+        Assert.Equal("**Only**\n", Md.Convert(ChartXml.Doc(P(ChartXml.Run("rId&#67;")), chart)));
+    }
 }

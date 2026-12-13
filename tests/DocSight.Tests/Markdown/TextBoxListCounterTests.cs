@@ -54,4 +54,48 @@ public sealed class TextBoxListCounterTests
 
         Assert.Equal("1. deep\n\n2) mid\n\n3. tail\n", Md.Convert(body, numbering: OneDecimalList()));
     }
+
+    [Theory]
+    [InlineData(" ", "")]
+    [InlineData("hidden", "<w:vanish/>")]
+    public void InvisiblePrefixDoesNotNumberAnchorBeforeBox(string text, string properties)
+    {
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string box = StoryHarness.Box(PWith(NumPr(1, 0), R("inside")));
+        string body = PWith(NumPr(1, 0), R(text, properties), box, R("tail"));
+
+        Assert.Equal("1. inside\n\n2) tail\n", Md.Convert(body, numbering: numbering));
+    }
+
+    [Fact]
+    public void HiddenLinkBeforeBoxDoesNotNumberAnchor()
+    {
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string box = StoryHarness.Box(PWith(NumPr(1, 0), R("inside")));
+        string body = PWith(NumPr(1, 0), Link("rId1", R("hidden", "<w:vanish/>")), box, R("tail"));
+        byte[] docx = Docx(body, relationships: HyperlinkRelationships(("rId1", "https://example.org")), numbering: numbering);
+
+        Assert.Equal("1. inside\n\n2) tail\n", Md.Convert(docx));
+    }
+
+    [Fact]
+    public void EmptyLinkBeforeBoxNumbersAnchorFirst()
+    {
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string box = StoryHarness.Box(PWith(NumPr(1, 0), R("inside")));
+        string body = PWith(NumPr(1, 0), Link("rId1"), box, R("tail"));
+        byte[] docx = Docx(body, relationships: HyperlinkRelationships(("rId1", "https://example.org")), numbering: numbering);
+
+        Assert.Equal("1. [https://example.org](https://example.org)\n\n2) inside\n\ntail\n", Md.Convert(docx));
+    }
+
+    [Fact]
+    public void BreakBeforeBoxDoesNotNumberAnchor()
+    {
+        string numbering = Part(Abstract(0, Levels()) + Num(1, 0));
+        string box = StoryHarness.Box(PWith(NumPr(1, 0), R("inside")));
+        string body = PWith(NumPr(1, 0), "<w:r><w:br/></w:r>", box, R("tail"));
+
+        Assert.Equal("1. inside\n\n2) tail\n", Md.Convert(body, numbering: numbering));
+    }
 }

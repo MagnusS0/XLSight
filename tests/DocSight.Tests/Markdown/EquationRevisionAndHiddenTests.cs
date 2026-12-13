@@ -1,5 +1,6 @@
 using DocSight.Tests.TestSupport;
 using Xunit;
+using static DocSight.Tests.TestSupport.Md;
 
 namespace DocSight.Tests.Markdown;
 
@@ -154,5 +155,47 @@ public sealed class EquationRevisionAndHiddenTests
         string markdown = Inline(Eq(HiddenFraction + Deep(Hidden("z"))));
 
         Assert.Equal("before after\n", markdown);
+    }
+
+    [Fact]
+    public void HiddenFractionDoesNotExposeLinkTarget()
+    {
+        const string hidden = "<m:r><w:rPr><w:vanish/></w:rPr><m:t>x</m:t></m:r>";
+        string equation = $"<m:oMath><m:f><m:num>{hidden}</m:num><m:den>{hidden}</m:den></m:f></m:oMath>";
+
+        Assert.Equal("", ConvertWithLinks(P(Link("rId1", equation)), "https://example.org"));
+    }
+
+    [Fact]
+    public void DeletedEquationDoesNotExposeLinkTarget()
+    {
+        string equation = "<m:oMath><w:del w:id=\"1\"><m:r><m:t>x</m:t></m:r></w:del></m:oMath>";
+
+        Assert.Equal("", ConvertWithLinks(P(Link("rId1", equation)), "https://example.org"));
+    }
+
+    [Fact]
+    public void PartlyHiddenEquationKeepsLink()
+    {
+        string equation = "<m:oMath><m:r><w:rPr><w:vanish/></w:rPr><m:t>x</m:t></m:r><m:r><m:t>y</m:t></m:r></m:oMath>";
+
+        Assert.Equal("[$y$](https://example.org)\n", ConvertWithLinks(P(Link("rId1", equation)), "https://example.org"));
+    }
+
+    // A mixed equation is shown content, so the link around it behaves as it does around a visible equation.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PartlyHiddenEquationInLinkMatchesVisibleEquation(bool display)
+    {
+        const string hidden = "<m:r><w:rPr><w:vanish/></w:rPr><m:t>x</m:t></m:r>";
+        const string visible = "<m:r><m:t>y</m:t></m:r>";
+        string Body(string runs) => display
+            ? P(Link("rId1", $"<m:oMathPara><m:oMath>{runs}</m:oMath></m:oMathPara>"))
+            : P(Link("rId1", $"<m:oMath>{runs}</m:oMath>"));
+
+        string expected = ConvertWithLinks(Body(visible), "https://example.org");
+
+        Assert.Equal(expected, ConvertWithLinks(Body(hidden + visible), "https://example.org"));
     }
 }
