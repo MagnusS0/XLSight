@@ -12,7 +12,7 @@
   <PropertyGroup>
     <PackageId>XLSight</PackageId>
     <Version>0.8.6</Version>
-    <Authors>Magnus</Authors>
+    <Authors>Magnus Samuelsen</Authors>
     <Description>High-performance streaming Excel (.xlsx, .xlsm, .xlsb) reader and analyzer for .NET 10. Zero dependencies, AOT-compatible, ZipArchive + XmlReader based.</Description>
     <PackageTags>excel;xlsx;xlsm;xlsb;spreadsheet;openxml;dotnet;streaming;analysis;vba</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

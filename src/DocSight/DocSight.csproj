@@ -11,7 +11,7 @@
   <PropertyGroup>
     <PackageId>DocSight</PackageId>
     <Version>0.1.0</Version>
-    <Authors>Magnus</Authors>
+    <Authors>Magnus Samuelsen</Authors>
     <Description>Streaming Word (.docx, .docm, .dotx) to Markdown converter for .NET 10. Zero dependencies, AOT-compatible, ZipArchive based.</Description>
     <PackageTags>word;docx;markdown;openxml;wordprocessingml;dotnet;streaming</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
