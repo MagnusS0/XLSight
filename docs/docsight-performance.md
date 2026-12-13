@@ -6,10 +6,10 @@ revision of its measurements. Peak RSS (resident set size) is the most physical 
 held at one time. The other benchmarks in the repository measure XLSight; see
 [Performance](performance.md) for that methodology.
 
-The real documents are not in the repository. They are the five Word documents with the largest
-main part in a public corpus: three questionnaires (70, 55 and 22 MB of XML), a 24 MB thesis with
-little redundancy, and 9 MB of collated minutes. All numbers keep the package in memory or in the
-page cache, so they show CPU cost, not disk speed.
+The real documents are five large Word documents, not in the repository: three questionnaires (70,
+55 and 22 MB of XML in the main part), a 24 MB thesis with little redundancy, and 9 MB of collated
+minutes. All numbers keep the package in memory or in the page cache, so they show CPU cost, not
+disk speed.
 
 ## Throughput
 
@@ -22,26 +22,26 @@ to inflate. Allocated includes the `ZipArchive` that every run opens.
 
 | Document (XML size) | Level | Mean | XML MB/s | Ratio | Allocated |
 |---|---|---:|---:|---:|---:|
-| HBM4EU (70 MB) | inflate | 38.9 ms | 1798 | 1.00 | 86.8 KB |
+| Questionnaire (70 MB) | inflate | 38.9 ms | 1798 | 1.00 | 86.8 KB |
 | | lex | 69.5 ms | 1005 | 1.79 | 22.9 KB |
 | | convert | 118.9 ms | 588 | 3.06 | 220 KB |
-| HBM4EU (55 MB) | inflate | 32.5 ms | 1701 | 1.00 | 87.9 KB |
+| Questionnaire (55 MB) | inflate | 32.5 ms | 1701 | 1.00 | 87.9 KB |
 | | lex | 57.6 ms | 960 | 1.77 | 24.0 KB |
 | | convert | 99.1 ms | 558 | 3.05 | 197 KB |
-| HBM4EU (22 MB) | inflate | 12.4 ms | 1765 | 1.00 | 87.4 KB |
+| Questionnaire (22 MB) | inflate | 12.4 ms | 1765 | 1.00 | 87.4 KB |
 | | lex | 21.4 ms | 1020 | 1.73 | 23.5 KB |
 | | convert | 36.9 ms | 592 | 2.98 | 191 KB |
 | Thesis (24 MB) | inflate | 63.1 ms | 376 | 1.00 | 91.6 KB |
 | | lex | 63.7 ms | 373 | 1.01 | 28.8 KB |
 | | convert | 64.5 ms | 368 | 1.02 | 116 KB |
-| GOV.UK minutes (9 MB) | inflate | 2.0 ms | 4652 | 1.00 | 85.0 KB |
+| Minutes (9 MB) | inflate | 2.0 ms | 4652 | 1.00 | 85.0 KB |
 | | lex | 8.9 ms | 1060 | 4.39 | 21.2 KB |
 | | convert | 22.4 ms | 422 | 11.03 | 502 KB |
 
 - On typical documents the XML lexer costs about 0.8 times inflate on top of inflate, and the full
   conversion about 2 times inflate on top of it. Conversion runs at 420 to 590 MB/s of XML.
 - The thesis XML compresses only 1.5 to 1 (inflate runs at 376 MB/s), so every level is bound by
-  inflate. The GOV.UK XML compresses about 34 to 1, which makes inflate nearly free and
+  inflate. The XML of the minutes compresses about 34 to 1, which makes inflate nearly free and
   exposes the cost of lexing and conversion; its ratio is the worst case, not the typical one.
 - Convert allocates 0.1 to 0.5 MB per document of any size, against 5 to 70 MB of lexed XML.
 
@@ -93,11 +93,9 @@ systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
 
 [^1]: These runs used a `GCHeapHardLimit` of 256 MB in addition to the cgroup limit.
 
-Measured on 2026-12-09 at revision `951a034`, three runs for each set. Compared with the earlier
-measurement (2026-12-07 and 2026-12-08), the equation set (126 to 118 MB) and the abuse set (127 to
-116 MB) moved down by more than 5%. The real set (133 to 135 MB), the chart set (152 to 146 MB) and
-the mixed set (139 to 139 MB) moved by 5% or less. The chart set is the least stable: one run
-peaked at 164 MB, and the other two at 144 and 146 MB. Throughput is not measured in this table.
+Measured on 2026-12-09 at revision `951a034`, three runs for each set. The chart set is the least
+stable: one run peaked at 164 MB, and the other two at 144 and 146 MB. Throughput is not measured
+in this table.
 
 The abuse documents are `imagebomb` (a 192 MB PNG in `word/media`), `zipbomb` (a 201 MB main part
 that compresses 1000 to 1) and `deepxml` (280 KB of deeply nested elements). `zipbomb` and
@@ -144,8 +142,9 @@ of each limit on the output.
 | Table buffer | 256 rows and 256 KiB for one table | A larger table continues row by row. One conversion holds about 2 MiB at most for a table. |
 | Notes | 16,384 notes, about 12 bytes each | DocSight finds the notes that show text before it reads the body, and it writes the definitions after the body. |
 | Chart and SmartArt parts | 64 MiB of inflated parts for one conversion | A part is read when its drawing ends. After the budget ends, later drawings write nothing. |
-| Numbering and style tables | Fixed counts, at most about 0.8 MiB for numbering | DocSight reads them before the body. A part that passes a limit fails with a `LimitExceeded` error. |
-| Input parts | 128 MiB for the main part, 32 MiB for other parts, 512 to 1 inflate ratio above 8 MiB | A part that passes a limit fails with a `LimitExceeded` error. |
+| Style table | 4,096 styles and 256 KiB of style ids | DocSight reads it before the body. It drops the styles after the limit, and the conversion goes on. |
+| Numbering table | Fixed counts, at most about 0.8 MiB | DocSight reads it before the body. A numbering part that passes a limit fails the conversion with a `LimitExceeded` error ([MD-LIM-07](docsight-markdown.md#md-lim-07)). |
+| Input parts | 128 MiB for the main part and the notes parts, 32 MiB for other parts, 512 to 1 inflate ratio above 8 MiB | A part that passes a limit fails with a `LimitExceeded` error. |
 
 Buffers come from `ArrayPool<byte>` and return to it when the conversion ends. Memory does not
 depend on the number of tables, paragraphs or images. Use `MaxOutputBytes` to bound the output

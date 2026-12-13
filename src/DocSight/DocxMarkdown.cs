@@ -17,9 +17,9 @@ namespace DocSight;
 /// </para>
 /// <para>
 /// Input must be seekable for the synchronous overloads, because a zip archive is read from its end. The
-/// asynchronous overloads copy a stream that is not seekable into memory first. Reading the input is
-/// synchronous in every overload. The asynchronous overloads are asynchronous for opening the package and
-/// for writing the output.
+/// asynchronous overloads copy a stream that is not seekable into memory first. Reading the document parts
+/// is synchronous in every overload. The asynchronous overloads are asynchronous for that copy, for reading
+/// the zip directory, and for writing the output.
 /// </para>
 /// <para>
 /// Every overload throws <see cref="DocSightException"/> for a document it cannot read. A defect in the
@@ -27,7 +27,8 @@ namespace DocSight;
 /// <see cref="DocSightErrorKind.InternalError"/> and the original exception as the inner exception. Argument
 /// errors, I/O errors on the caller's streams, exceptions of the caller's writer and cancellation keep their
 /// own types. Output that the converter completed before the error is valid Markdown that ends at a block
-/// boundary, and every overload keeps it: the stream overloads write it to the stream before they rethrow.
+/// boundary. The overloads that write to a stream or a buffer writer keep it: they write it before they
+/// rethrow. The overloads that return a string throw and return no partial output.
 /// The methods are thread safe: they share no state.
 /// </para>
 /// <para>
@@ -137,13 +138,18 @@ public static class DocxMarkdown
 
     /// <summary>Converts a document in a stream and writes the Markdown to another stream, asynchronously.</summary>
     /// <remarks>
-    /// Reading the input is synchronous. The method is asynchronous only when it opens the package and when it writes the output.
+    /// Reading the document parts is synchronous. The method is asynchronous only when it copies an input that cannot seek, when it
+    /// reads the zip directory, and when it writes the output.
     /// If the conversion fails, the output that DocSight completed before the error stays in <paramref name="output"/>.
     /// </remarks>
     /// <param name="input">The .docx bytes. A stream that is not seekable is copied into memory. The method leaves it open.</param>
     /// <param name="output">The stream that receives the UTF-8 Markdown. The method leaves it open and does not flush it.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
-    /// <param name="cancellationToken">A token that cancels the conversion. DocSight checks it between chunks of output. It does not interrupt reading the input.</param>
+    /// <param name="cancellationToken">
+    /// A token that cancels the conversion. It stops the copy of an input that cannot seek, the read of the zip directory, and the writes
+    /// to <paramref name="output"/>. During the conversion, DocSight checks it before each chunk of output. It does not interrupt the
+    /// synchronous read of a part between two checks.
+    /// </param>
     /// <returns>The bytes written, the block count, and whether <see cref="DocxMarkdownOptions.MaxOutputBytes"/> truncated the output.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
     /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>. A stream that cannot seek and is larger than 64 MiB fails with <see cref="DocSightErrorKind.LimitExceeded"/>.</exception>
@@ -164,12 +170,17 @@ public static class DocxMarkdown
 
     /// <summary>Converts the document in a file and writes the Markdown to a stream, asynchronously.</summary>
     /// <remarks>
-    /// Reading the file is synchronous. If the conversion fails, the output that DocSight completed before the error stays in <paramref name="output"/>.
+    /// Reading the document parts is synchronous. The method is asynchronous only when it reads the zip directory and when it writes
+    /// the output. If the conversion fails, the output that DocSight completed before the error stays in <paramref name="output"/>.
     /// </remarks>
     /// <param name="path">The path of a .docx, .docm or .dotx file.</param>
     /// <param name="output">The stream that receives the UTF-8 Markdown. The method leaves it open and does not flush it.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
-    /// <param name="cancellationToken">A token that cancels the conversion. DocSight checks it between chunks of output. It does not interrupt reading the input.</param>
+    /// <param name="cancellationToken">
+    /// A token that cancels the conversion. It stops the read of the zip directory and the writes to <paramref name="output"/>. During
+    /// the conversion, DocSight checks it before each chunk of output. It does not interrupt the synchronous read of a part between two
+    /// checks.
+    /// </param>
     /// <returns>The bytes written, the block count, and whether <see cref="DocxMarkdownOptions.MaxOutputBytes"/> truncated the output.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
     /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>

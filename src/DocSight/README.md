@@ -5,9 +5,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/MagnusS0/XLSight/blob/master/LICENSE)
 
 DocSight converts Word documents (`.docx`, `.docm`, and `.dotx`) to GitHub-flavored Markdown in one
-streaming pass. Memory use is bounded by fixed buffers and does not grow with the document. It has
-no dependencies and supports Native AOT and trimming. It is version 0.x: the output format can change
-between minor versions.
+streaming pass. When it writes to a stream or a buffer writer, fixed buffers bound its memory use, so
+memory does not grow with the document. It has no dependencies and supports Native AOT and trimming.
+It is version 0.x: the output format can change between minor versions.
 
 ## Installation
 
@@ -20,7 +20,7 @@ dotnet add package DocSight
 ```csharp
 using DocSight;
 
-// The whole output as a string.
+// The whole output as a string, held in memory.
 string markdown = DocxMarkdown.ConvertToString("report.docx");
 
 // Stream to stream: memory use does not grow with the document.
@@ -35,7 +35,8 @@ if (result.IsTruncated)
 }
 ```
 
-`DocxMarkdown` also writes to an `IBufferWriter<byte>` and has `ConvertAsync` overloads. See
+`DocxMarkdown` also writes to an `IBufferWriter<byte>` and has `ConvertAsync` overloads. An
+asynchronous conversion copies an input stream that cannot seek into memory first, up to 64 MiB. See
 [Converting Word documents](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md).
 
 ## What it writes
@@ -64,7 +65,8 @@ The [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsi
 - DocSight never opens a picture. It writes the alt text of an image, and alt text is untrusted
   document content.
 - `MaxOutputBytes` truncates the output after the last complete unit that fits and ends it with a
-  truncation notice. Set it for untrusted input.
+  truncation notice. If the limit is too small to hold even the notice, the output is empty and
+  `IsTruncated` is `true`. Set a limit for untrusted input.
 - Fixed limits protect memory, such as 16,384 notes. The
   [contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-markdown.md#md-lim-01) lists them.
 
@@ -81,7 +83,7 @@ the causes apart:
 | `InternalError` | A defect in DocSight. The `InnerException` holds the original. |
 
 Catch `DocSightException` to handle every failure that comes from a document. Output written before
-an error stays in the stream. See [Errors](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#errors).
+an error stays in the stream or buffer writer. `ConvertToString` returns no partial string. See [Errors](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#errors).
 
 ## License
 

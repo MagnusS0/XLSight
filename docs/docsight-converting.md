@@ -58,9 +58,13 @@ Console.WriteLine($"{result.BytesWritten} bytes, {result.BlockCount} blocks");
 - `ConvertAsync` copies an input stream that cannot seek into memory first. The copy costs memory in
   proportion to the file and stops at 64 MiB: a larger stream fails with a `LimitExceeded` error. Pass
   a file path or a seekable stream for a larger file.
-- Reading the input is synchronous in every method. `ConvertAsync` is asynchronous when it opens the
-  package and when it writes the output. The cancellation token is checked between chunks of output.
-  It does not interrupt reading the input.
+- Reading the document parts is synchronous in every method. `ConvertAsync` is asynchronous when it
+  copies an input stream that cannot seek, when it reads the zip directory, and when it writes the
+  output.
+- The cancellation token of `ConvertAsync` stops the copy of an input stream that cannot seek, the
+  read of the zip directory, and the writes to the output. During the conversion, DocSight also
+  checks it before each chunk of output, about every 32 KiB. It does not interrupt the read of a part
+  between two checks.
 - The methods share no state and are safe to call from several threads.
 
 ## Options
@@ -118,13 +122,16 @@ tells the causes apart:
 
 A `LimitExceeded` error has one of these causes:
 
-- A part is larger than the part-size limit: 128 MiB for the main part, 32 MiB for other parts.
+- A part is larger than the part-size limit: 128 MiB for the main part and the footnotes and
+  endnotes parts, 32 MiB for other parts.
 - A part that inflates to more than 8 MiB has an inflate ratio above 512 to 1.
 - Elements nest deeper than 256 levels, more than 256 namespace prefixes are in scope at once,
   text boxes nest deeper than eight levels, or more than 64 fields are open at once.
 - The package has more than 4,096 zip entries, or its zip directory is larger than 1 MiB. A typical
   Word document has fewer than 200 entries.
-- The numbering part passes a size limit ([MD-LIM-07](docsight-markdown.md#md-lim-07)).
+- The numbering part has more definitions, instances or level overrides than its limits allow, or
+  too much level text ([MD-LIM-07](docsight-markdown.md#md-lim-07)). The styles part has no such
+  error: DocSight drops the styles after the limit and goes on.
 - `ConvertAsync` gets a stream that cannot seek and is larger than 64 MiB.
 
 [MD-LIM-01](docsight-markdown.md#md-lim-01) lists the limits that change the output without an error.
@@ -150,9 +157,10 @@ keep their own type:
 ### Output after an error
 
 When an error happens after DocSight has started to write, the output written before the error is
-valid Markdown that ends at a block boundary. Every overload keeps that output. The overloads that
-write to a stream write the completed units to the stream before they rethrow. DocSight does not
-write output that it has not completed. The caller decides whether to keep or delete a partial file.
+valid Markdown that ends at a block boundary. The overloads that write to a stream or to an
+`IBufferWriter<byte>` keep that output: they write the completed units before they rethrow.
+`ConvertToString` throws and returns no partial string. DocSight does not write output that it has
+not completed. The caller decides whether to keep or delete a partial file.
 
 ## See also
 

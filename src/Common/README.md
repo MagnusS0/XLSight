@@ -13,8 +13,7 @@ change the other packages:
 <Compile Include="..\Common\**\*.cs" LinkBase="Common" />
 ```
 
-This is the pattern dotnet/runtime uses for `src/libraries/Common/src` and aspnetcore uses for
-`src/Shared`. Every consumer gets its own copy of these internal types.
+Every consumer gets its own copy of these internal types.
 
 Rules:
 
