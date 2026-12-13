@@ -1,3 +1,4 @@
+using System.Globalization;
 using DocSight.Internal.Package;
 using DocSight.Internal.Xml;
 using static DocSight.Internal.Xml.Utf8WhiteSpace;
@@ -371,7 +372,13 @@ internal sealed partial class BodyReader
     // cap (MD-NOTE-02). A reference whose anchor is not shown follows the content that holds it and is dropped (MD-DOC-05).
     private void ApplyNoteReference(bool endnote)
     {
-        if (_probe || _notes is null || _root == StoryRoot.Comments)
+        if (_probe)
+        {
+            ProbeReference(_notes, endnote, endnote ? "e"u8 : "f"u8);
+            return;
+        }
+
+        if (_notes is null || _root == StoryRoot.Comments)
         {
             // A reference inside a comment writes nothing: the comment list comes after the notes, so its definition could not follow (MD-NOTE-05).
             return;
@@ -384,12 +391,37 @@ internal sealed partial class BodyReader
     // has no marker. A comment reference inside a comment writes nothing.
     private void ApplyCommentReference()
     {
-        if (_probe || _comments is null || _root == StoryRoot.Comments)
+        if (_probe)
+        {
+            ProbeReference(_comments?.Records, endnote: false, "c"u8);
+            return;
+        }
+
+        if (_comments is null || _root == StoryRoot.Comments)
         {
             return;
         }
 
         ApplyReference(_comments.Records, endnote: false, comment: true);
+    }
+
+    // The probe of a header or footer counts a reference that the second pass writes as content, and adds its kind and id to the hash. It changes
+    // no flag and no counter of the note table, so the second pass numbers the notes as if no probe had run.
+    private void ProbeReference(NoteTable? notes, bool endnote, ReadOnlySpan<byte> kind)
+    {
+        if (!IsHeaderOrFooter || notes is null || IsSuppressed(Suppression.Instruction) || !AnchorShown()
+            || !_reader.TryGetWordAttribute("id"u8, out ReadOnlySpan<byte> rawId) || !OoxmlValues.TryParseInt32(rawId, out int id)
+            || !notes.TryFind(endnote, id, out int index) || (notes[index].Flags & NoteFlags.Dropped) != NoteFlags.None)
+        {
+            return;
+        }
+
+        Span<byte> digits = stackalloc byte[16];
+        id.TryFormat(digits, out int written, default, CultureInfo.InvariantCulture);
+        Span<byte> mark = stackalloc byte[24];
+        kind.CopyTo(mark);
+        digits[..written].CopyTo(mark[kind.Length..]);
+        ProbeMark(mark[..(kind.Length + written)]);
     }
 
     private void ApplyReference(NoteTable notes, bool endnote, bool comment)

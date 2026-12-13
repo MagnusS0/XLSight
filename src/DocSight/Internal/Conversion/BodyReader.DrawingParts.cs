@@ -1,3 +1,4 @@
+using System.Text;
 // Chart and SmartArt text follow the behavior of anydoc (MIT): https://github.com/firecrawl/anydoc/blob/0a6a4fd/src/shared/drawingml.rs. See THIRD-PARTY-NOTICES.txt in the package.
 using System.Buffers.Text;
 using System.Runtime.InteropServices;
@@ -44,9 +45,10 @@ internal sealed partial class BodyReader
         {
             // The part is not opened, but it must be in the package: a drawing without a part writes nothing and does not make a note visible.
             // The lookup stops once the note has content.
-            if ((!_probeContent || IsHeaderOrFooter) && _drawingParts.Exists(_reader.PartPath, in relationship))
+            // A header or footer compares the drawings by the name of the part, so two parts with different charts or diagrams differ.
+            if ((!_probeContent || IsHeaderOrFooter) && _drawingParts.Exists(_reader.PartPath, in relationship, out string? partName))
             {
-                ProbeMark(default);
+                ProbeMark(Encoding.UTF8.GetBytes(partName));
             }
 
             return null;

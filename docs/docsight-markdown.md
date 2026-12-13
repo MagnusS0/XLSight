@@ -189,8 +189,10 @@ Page 3 of 9
   It writes no section or type label.
 - DocSight writes a part only when it shows something that no earlier header part shows (for a header) or no earlier
   footer part shows (for a footer). It compares the shown text with all white space left out. An image counts only by its alt text, and
-  DocSight does not compare link targets. It also compares the content of the other items that write something: check boxes,
-  equations, charts and diagrams. So text that repeats across
+  DocSight does not compare link targets. It also compares the other items that write something: check boxes and
+  equations by their content, footnote, endnote and comment references by their kind and id, and charts and
+  diagrams by the name of the part that holds them. A reference counts only when it writes a marker, so a reference to a
+  note that does not exist is not content. So text that repeats across
   sections is written once. A part that shows nothing is left out, with its wrapper lines.
 - DocSight reads a header or footer part with the same rules as the body. A field writes its cached result, as in the
   body ([MD-SPC-05](#md-spc-05)), so a `PAGE` field writes the page number that Word last stored. Tables, images, text

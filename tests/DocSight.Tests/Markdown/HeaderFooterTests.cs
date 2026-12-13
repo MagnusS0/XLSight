@@ -136,6 +136,161 @@ public sealed class HeaderFooterTests
     }
 
     [Fact]
+    public void MD_DOC_10_HeaderWithOnlyAFootnoteReferenceIsWrittenAndTakesTheFirstNumber()
+    {
+        byte[] docx = StoryXml.Docx(
+            P(R("Body"), NotesXml.FootnoteRef(2)),
+            NotesXml.SeparatedFootnotes(NotesXml.TextNote(1, "Header note"), NotesXml.TextNote(2, "Body note")),
+            null,
+            null,
+            H("header1.xml", Header(P(NotesXml.FootnoteRef(1)))));
+
+        Assert.Equal(
+            "<!-- header -->\n\n[^1]\n\n<!-- /header -->\n\nBody[^2]\n\n[^1]: Header note\n\n[^2]: Body note\n",
+            StoryXml.Convert(docx, HeadersAndFooters));
+    }
+
+    [Fact]
+    public void MD_NOTE_03_HeadersThatDifferOnlyInTheirFootnoteAreBothWritten()
+    {
+        byte[] docx = StoryXml.Docx(
+            PT("Body"),
+            NotesXml.SeparatedFootnotes(NotesXml.TextNote(1, "One"), NotesXml.TextNote(2, "Two")),
+            null,
+            null,
+            H("header1.xml", Header(P(NotesXml.FootnoteRef(1)))),
+            H("header2.xml", Header(P(NotesXml.FootnoteRef(2)))));
+
+        Assert.Equal(
+            "<!-- header -->\n\n[^1]\n\n<!-- /header -->\n\n<!-- header -->\n\n[^2]\n\n<!-- /header -->\n\nBody\n\n[^1]: One\n\n[^2]: Two\n",
+            StoryXml.Convert(docx, HeadersAndFooters));
+    }
+
+    [Fact]
+    public void MD_NOTE_04_HeaderWithOnlyAnEndnoteReferenceIsWritten()
+    {
+        byte[] docx = HeaderPackage(
+            Header(P(NotesXml.EndnoteRef(1))),
+            null,
+            ("endnotes", "endnotes.xml", NotesXml.SeparatedEndnotes(NotesXml.TextNote(1, "End note", endnote: true))));
+
+        Assert.Equal(
+            "<!-- header -->\n\n[^1]\n\n<!-- /header -->\n\nBody\n\n[^1]: End note\n",
+            StoryXml.Convert(docx, HeadersAndFooters));
+    }
+
+    [Fact]
+    public void MD_NOTE_05_HeaderWithOnlyACommentReferenceIsWrittenWithItsMarker()
+    {
+        byte[] docx = StoryXml.Docx(
+            PT("Body"),
+            H("header1.xml", Header(P(StoryXml.Ref(1)))),
+            C(CommentsPart(Comment(1, "Ann", PT("Check this")))));
+
+        string markdown = StoryXml.Convert(docx, Both);
+
+        Assert.Equal("<!-- header -->\n\n<!-- comment 1 -->\n\n<!-- /header -->\n\nBody\n\n<!-- comments -->\n\n- Comment 1 (Ann): Check this\n\n<!-- /comments -->\n", markdown);
+    }
+
+    [Fact]
+    public void MD_DOC_10_HeadersThatDifferOnlyInTheirChartAreBothWritten()
+    {
+        byte[] docx = HeaderPackage(
+            Header(P(ChartXml.Run("rIdX"))),
+            Header(P(ChartXml.Run("rIdX"))),
+            extraParts:
+            [
+                ("word/charts/chartA.xml", ChartXml.Grid(1, 1, "alpha")),
+                ("word/charts/chartB.xml", ChartXml.Grid(1, 1, "bravo")),
+            ],
+            firstHeaderRels: DiagramXml.Rels("rIdX", ChartXml.ChartType, "charts/chartA.xml"),
+            secondHeaderRels: DiagramXml.Rels("rIdX", ChartXml.ChartType, "charts/chartB.xml"));
+
+        string markdown = StoryXml.Convert(docx, HeadersAndFooters);
+
+        Assert.Equal(2, markdown.Split("<!-- header -->").Length - 1);
+        Assert.Contains("alpha", markdown, StringComparison.Ordinal);
+        Assert.Contains("bravo", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MD_DOC_10_HeadersThatDifferOnlyInTheirDiagramAreBothWritten()
+    {
+        byte[] docx = HeaderPackage(
+            Header(P(DiagramXml.Run("rIdX"))),
+            Header(P(DiagramXml.Run("rIdX"))),
+            extraParts:
+            [
+                ("word/diagrams/dataA.xml", DiagramXml.Data(DiagramXml.Pt("alpha"))),
+                ("word/diagrams/dataB.xml", DiagramXml.Data(DiagramXml.Pt("bravo"))),
+            ],
+            firstHeaderRels: DiagramXml.Rels("rIdX", DiagramXml.DiagramDataType, "diagrams/dataA.xml"),
+            secondHeaderRels: DiagramXml.Rels("rIdX", DiagramXml.DiagramDataType, "diagrams/dataB.xml"));
+
+        string markdown = StoryXml.Convert(docx, HeadersAndFooters);
+
+        Assert.Equal(2, markdown.Split("<!-- header -->").Length - 1);
+        Assert.Contains("alpha", markdown, StringComparison.Ordinal);
+        Assert.Contains("bravo", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MD_DOC_10_HeadersThatShowTheSameChartPartAreWrittenOnce()
+    {
+        byte[] docx = HeaderPackage(
+            Header(P(ChartXml.Run("rIdX"))),
+            Header(P(ChartXml.Run("rIdX"))),
+            extraParts: [("word/charts/chartA.xml", ChartXml.Grid(1, 1, "alpha"))],
+            firstHeaderRels: DiagramXml.Rels("rIdX", ChartXml.ChartType, "charts/chartA.xml"),
+            secondHeaderRels: DiagramXml.Rels("rIdX", ChartXml.ChartType, "charts/chartA.xml"));
+
+        Assert.Equal(1, StoryXml.Convert(docx, HeadersAndFooters).Split("<!-- header -->").Length - 1);
+    }
+
+    // A package whose body is "Body" and whose header parts have the given XML and relationships. The notes parts and the other parts are added as given.
+    private static byte[] HeaderPackage(
+        string firstHeader,
+        string? secondHeader,
+        (string Kind, string Name, string Xml)? notes = null,
+        (string Name, string Content)[]? extraParts = null,
+        string? firstHeaderRels = null,
+        string? secondHeaderRels = null)
+    {
+        DocxBuilder builder = DocxBuilder.Standard(Md.DocumentXml(PT("Body")));
+        var rels = new System.Text.StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+        rels.Append(System.Globalization.CultureInfo.InvariantCulture, $"<Relationship Id=\"rIdH1\" Type=\"{Md.RelationshipNamespace}/header\" Target=\"header1.xml\"/>");
+        builder.Add("word/header1.xml", firstHeader);
+        if (firstHeaderRels is not null)
+        {
+            builder.Add("word/_rels/header1.xml.rels", firstHeaderRels);
+        }
+
+        if (secondHeader is not null)
+        {
+            rels.Append(System.Globalization.CultureInfo.InvariantCulture, $"<Relationship Id=\"rIdH2\" Type=\"{Md.RelationshipNamespace}/header\" Target=\"header2.xml\"/>");
+            builder.Add("word/header2.xml", secondHeader);
+            if (secondHeaderRels is not null)
+            {
+                builder.Add("word/_rels/header2.xml.rels", secondHeaderRels);
+            }
+        }
+
+        if (notes is { } note)
+        {
+            rels.Append(System.Globalization.CultureInfo.InvariantCulture, $"<Relationship Id=\"rIdN\" Type=\"{Md.RelationshipNamespace}/{note.Kind}\" Target=\"{note.Name}\"/>");
+            builder.Add("word/" + note.Name, note.Xml);
+        }
+
+        foreach ((string name, string content) in extraParts ?? [])
+        {
+            builder.Add(name, content);
+        }
+
+        builder.Add("word/_rels/document.xml.rels", rels.Append("</Relationships>").ToString());
+        return builder.ToBytes();
+    }
+
+    [Fact]
     public void MD_DOC_10_ListInAHeaderOrFooterLeavesTheListCountersAsItFoundThem()
     {
         string item = NumberingXml.NumPr(2, 0);

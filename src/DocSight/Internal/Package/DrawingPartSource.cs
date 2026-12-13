@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using DocSight.Internal.Xml;
 
@@ -84,10 +85,12 @@ internal sealed class DrawingPartSource : IDisposable
     /// </summary>
     /// <param name="ownerPartPath">The name of the part that holds the drawing.</param>
     /// <param name="relationship">An internal relationship of the right kind.</param>
+    /// <param name="path">The name of the part, when the package holds it.</param>
     /// <returns><see langword="true"/> when the package holds the part.</returns>
-    public bool Exists(string ownerPartPath, in Relationship relationship)
+    public bool Exists(string ownerPartPath, in Relationship relationship, [NotNullWhen(true)] out string? path)
     {
-        if (Resolve(ownerPartPath, in relationship) is not { } path)
+        path = Resolve(ownerPartPath, in relationship);
+        if (path is null)
         {
             return false;
         }
@@ -97,6 +100,11 @@ internal sealed class DrawingPartSource : IDisposable
         {
             exists = _package.HasPart(path);
             _known[path] = exists;
+        }
+
+        if (!exists)
+        {
+            path = null;
         }
 
         return exists;
