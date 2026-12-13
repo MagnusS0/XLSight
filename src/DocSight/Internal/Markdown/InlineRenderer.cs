@@ -413,7 +413,7 @@ internal sealed class InlineRenderer : IDisposable
         Run run = _runs[index];
         InlineKind next = index + 1 < count ? _runs[index + 1].Kind : InlineKind.Text;
         bool hasNext = index + 1 < count;
-        bool nextIsStyled = hasNext && (next == InlineKind.LinkStart || next == InlineKind.NoteRef || IsObject(next) || (next == InlineKind.Text && _runs[index + 1].Style != RunToggles.None));
+        bool nextIsStyled = hasNext && (next == InlineKind.LinkStart || (next == InlineKind.NoteRef && (_runs[index + 1].Flags & InlineFlags.Comment) == InlineFlags.None) || IsObject(next) || (next == InlineKind.Text && _runs[index + 1].Style != RunToggles.None));
         bool nextIsBreak = hasNext && next == InlineKind.HardBreak && context != InlineContext.Heading;
         bool nextIsMarkup = hasNext && (next == InlineKind.Checkbox || IsObject(next) || (_openRun >= 0 && next == InlineKind.LinkEnd));
         anchors.SetRunEnd(run.EndItem);

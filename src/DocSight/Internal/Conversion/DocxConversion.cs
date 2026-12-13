@@ -263,7 +263,7 @@ internal sealed class DocxConversion : IDisposable
         ReadCommentThreads();
     }
 
-    // The threads only place the items of the list. A threads part that cannot be read gives a flat list.
+    // The threads only place the items of the list. A threads part that cannot be read, or that is over a limit, gives a flat list.
     private void ReadCommentThreads()
     {
         if (_stories!.CommentsExtended is not { } path || !_comments!.Records.HasKind(endnote: false))
@@ -279,7 +279,7 @@ internal sealed class DocxConversion : IDisposable
                 _comments.ReadThreads(part);
             }
         }
-        catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
+        catch (DocSightException ex) when (ex.Kind is DocSightErrorKind.InvalidPackage or DocSightErrorKind.LimitExceeded)
         {
             _comments.ClearThreads();
         }
