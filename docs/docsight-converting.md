@@ -185,8 +185,8 @@ tells the causes apart:
 
 A `LimitExceeded` error has one of these causes:
 
-- A part is larger than the part-size limit: 128 MiB for the main part and the footnotes and
-  endnotes parts, 32 MiB for other parts.
+- A part is larger than the part-size limit: 128 MiB for the main part, the footnotes and
+  endnotes parts and the comments part, 32 MiB for other parts.
 - A part that inflates to more than 8 MiB has an inflate ratio above 512 to 1.
 - Elements nest deeper than 256 levels, more than 256 namespace prefixes are in scope at once,
   text boxes nest deeper than eight levels, or more than 64 fields are open at once.

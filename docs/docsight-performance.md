@@ -1,8 +1,8 @@
 # DocSight performance
 
 Measured on an Intel Core i9-14900K (32 logical cores, 64 GB) running Linux, using Release builds
-with .NET 10.0.15 (SDK 10.0.115) and BenchmarkDotNet 0.15.8. Each section names the date and the
-revision of its measurements. Peak RSS (resident set size) is the most physical memory the process
+with .NET 10.0.15 (SDK 10.0.115) and BenchmarkDotNet 0.15.8. Each section names the date of its
+measurements. Peak RSS (resident set size) is the most physical memory the process
 held at one time. The other benchmarks in the repository measure XLSight; see
 [Performance](performance.md) for that methodology.
 
@@ -11,43 +11,56 @@ The real documents are five large Word documents, not in the repository: three q
 minutes. All numbers keep the package in memory or in the page cache, so they show CPU cost, not
 disk speed.
 
-## Throughput
+## Comparison with other converters
 
-Measured on 2026-12-07 at revision `0b24046`.
+Measured on 2026-12-13. The benchmark converts 4,318 `.docx` files with DocSight and two Rust
+converters, [anydoc](https://github.com/firecrawl/anydoc) 0.2.5 and
+[office_oxide](https://github.com/yfedoseev/office_oxide) 0.1.17. Each library takes a file path and
+returns the whole Markdown. The method follows office_oxide's own benchmark: one thread, a warm file
+cache, and the median of three timed passes for each file. Peak RSS is for the whole process.
 
-Each document is converted three ways: inflate the part and discard it (the floor), inflate and
-run the internal XML lexer over it, and run `DocxMarkdown.Convert` into a discarding `IBufferWriter<byte>`.
-"XML MB/s" is the uncompressed size of `word/document.xml` divided by the mean time. The ratio is
-to inflate. Allocated includes the `ZipArchive` that every run opens.
+| Library | Mean | p50 | p99 | Peak RSS | 8 threads: files/s | 8 threads: peak RSS |
+|---|---:|---:|---:|---:|---:|---:|
+| DocSight, Native AOT | 1.10 ms | 0.26 ms | 12.9 ms | 59 MiB | 5,915 | 112 MiB |
+| DocSight, JIT | 0.85 ms | 0.22 ms | 9.6 ms | 92 MiB | 5,630 | 145 MiB |
+| office_oxide `to_markdown()` | 2.29 ms | 0.84 ms | 21.3 ms | 504 MiB | 2,689 | 1,174 MiB |
+| anydoc | 3.44 ms | 0.82 ms | 40.8 ms | 1,255 MiB | 1,624 | 2,412 MiB |
 
-| Document (XML size) | Level | Mean | XML MB/s | Ratio | Allocated |
-|---|---|---:|---:|---:|---:|
-| Questionnaire (70 MB) | inflate | 38.9 ms | 1798 | 1.00 | 86.8 KB |
-| | lex | 69.5 ms | 1005 | 1.79 | 22.9 KB |
-| | convert | 118.9 ms | 588 | 3.06 | 220 KB |
-| Questionnaire (55 MB) | inflate | 32.5 ms | 1701 | 1.00 | 87.9 KB |
-| | lex | 57.6 ms | 960 | 1.77 | 24.0 KB |
-| | convert | 99.1 ms | 558 | 3.05 | 197 KB |
-| Questionnaire (22 MB) | inflate | 12.4 ms | 1765 | 1.00 | 87.4 KB |
-| | lex | 21.4 ms | 1020 | 1.73 | 23.5 KB |
-| | convert | 36.9 ms | 592 | 2.98 | 191 KB |
-| Thesis (24 MB) | inflate | 63.1 ms | 376 | 1.00 | 91.6 KB |
-| | lex | 63.7 ms | 373 | 1.01 | 28.8 KB |
-| | convert | 64.5 ms | 368 | 1.02 | 116 KB |
-| Minutes (9 MB) | inflate | 2.0 ms | 4652 | 1.00 | 85.0 KB |
-| | lex | 8.9 ms | 1060 | 4.39 | 21.2 KB |
-| | convert | 22.4 ms | 422 | 11.03 | 502 KB |
+On the 3,904 files that all three converted, office_oxide took 2.0 times and anydoc 3.1 times the
+total time of DocSight with Native AOT. Read the numbers with these limits:
 
-- On typical documents the XML lexer costs about 0.8 times inflate on top of inflate, and the full
-  conversion about 2 times inflate on top of it. Conversion runs at 420 to 590 MB/s of XML.
-- The thesis XML compresses only 1.5 to 1 (inflate runs at 376 MB/s), so every level is bound by
-  inflate. The XML of the minutes compresses about 34 to 1, which makes inflate nearly free and
-  exposes the cost of lexing and conversion; its ratio is the worst case, not the typical one.
-- Convert allocates 0.1 to 0.5 MB per document of any size, against 5 to 70 MB of lexed XML.
+- About half the files are test files of open-source projects, such as LibreOffice and Apache POI.
+  The other half are public documents from US government websites, GOV.UK and Zenodo. Two thirds of
+  the files are under 50 KB, and 60 are over 5 MB.
+- The libraries do not write the same output. office_oxide writes headers, footers and comments,
+  which DocSight writes only when you ask for them
+  ([MD-DOC-05](docsight-markdown.md#md-doc-05)), so it does more work on some files.
+- anydoc and office_oxide read the whole file into memory. DocSight streams from the file.
+
+For the full benchmark, see
+[the benchmark gist](https://gist.github.com/MagnusS0/3b9c645fe234a955f0aefe95d6903166).
+
+## Throughput on large documents
+
+Measured on 2026-12-07. Each document is converted with `DocxMarkdown.Convert` into a discarding
+`IBufferWriter<byte>`. "XML MB/s" is the uncompressed size of `word/document.xml` divided by the
+mean time.
+
+| Document (XML size) | Mean | XML MB/s |
+|---|---:|---:|
+| Questionnaire (70 MB) | 118.9 ms | 588 |
+| Questionnaire (55 MB) | 99.1 ms | 558 |
+| Questionnaire (22 MB) | 36.9 ms | 592 |
+| Thesis (24 MB) | 64.5 ms | 368 |
+| Minutes (9 MB) | 22.4 ms | 422 |
+
+Conversion runs at 420 to 590 MB/s of XML. On typical documents it takes about three times as long
+as inflating the part alone. The thesis XML compresses only 1.5 to 1, so inflating it takes almost
+all the time. A conversion allocates 0.1 to 0.5 MB, whatever the size of the document.
 
 ## Allocation per warm conversion
 
-Measured on 2026-12-07 at revision `0b24046`.
+Measured on 2026-12-07.
 
 The benchmark grows one synthetic document by 5,000 times: 100, 10,000 and 500,000 two-run
 paragraphs, with a small table every 500 paragraphs. The source is 17 KB, 1.7 MB and 85 MB of XML. The benchmark
@@ -71,17 +84,7 @@ sampler thread records `VmRSS` every 20 ms, and the report prints `VmHWM` from
 `/proc/self/status`, which is the kernel's peak RSS.
 
 The runs happened inside a cgroup scope with a hard limit of 256 MB and no swap, so exceeding the
-limit would have killed the process:
-
-```bash
-export DOCSIGHT_BENCH_DOCX="/path/a.docx:/path/b.docx"          # real documents
-export DOCSIGHT_BENCH_ABUSE="/path/imagebomb.docx:/path/zipbomb.docx:/path/deepxml.docx"
-systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
-  --setenv=DOCSIGHT_BENCH_DOCX="$DOCSIGHT_BENCH_DOCX" \
-  --setenv=DOCSIGHT_BENCH_ABUSE="$DOCSIGHT_BENCH_ABUSE" \
-  dotnet benchmarks/DocSight.Benchmarks/bin/Release/net10.0/DocSight.Benchmarks.dll \
-  --rss --set real --parallel 64 --rounds 10
-```
+limit would have killed the process. [Reproduce](#reproduce) has the command.
 
 | Set | Peak RSS (median of 3) | Range | Conversions | Unexpected failures |
 |---|---:|---|---:|---:|
@@ -93,7 +96,7 @@ systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
 
 [^1]: These runs used a `GCHeapHardLimit` of 256 MB in addition to the cgroup limit.
 
-Measured on 2026-12-09 at revision `951a034`, three runs for each set. The chart set is the least
+Measured on 2026-12-09, three runs for each set. The chart set is the least
 stable: one run peaked at 164 MB, and the other two at 144 and 146 MB. Throughput is not measured
 in this table.
 
@@ -105,30 +108,14 @@ it adds no memory. Every set stays below the 256 MB limit.
 
 ## Input stream kind
 
-64 concurrent conversions on the thread pool of one real document (`Task.Run` per conversion),
-output to `Stream.Null`, five iterations. Measured on 2026-12-07 at revision `0b24046`. Every
-method reads its input synchronously: `ConvertAsync` is asynchronous only when it opens the
-package and when it writes the output.
-
-| Method | 55 MB XML | 70 MB XML | Allocated (70 MB) |
-|---|---:|---:|---:|
-| `Convert` from `MemoryStream` (baseline) | 504 ms | 525 ms | 13.8 MB |
-| `Convert` from `FileStream` | 516 ms | 528 ms | 14.1 MB |
-| `ConvertAsync` from `MemoryStream` | 490 ms | 567 ms | 13.8 MB |
-| `ConvertAsync` from `FileStream` | 501 ms | 662 ms | 14.2 MB |
-| `ConvertAsync(path, ...)` | 466 ms | 572 ms | 14.2 MB |
-
-The differences are inside the noise (the error bars reach 100 to 460 ms on a shared machine).
-The aggregate is 64 documents in about 0.5 s, 8.5 GB/s of XML on 32 logical cores. Each
-conversion allocates about 215 KB. The numbers show three things:
+Measured on 2026-12-07 with 64 concurrent conversions of one real document. `Convert` and
+`ConvertAsync`, from a `MemoryStream`, a `FileStream` or a path, all took between 466 and 662 ms for
+64 conversions. The differences are inside the noise of a shared machine.
 
 - A `FileStream` costs the same as a `MemoryStream` when the file is in the page cache, and it
   does not hold the package in memory. Use it, or the path overloads, for large files.
-- `ConvertAsync` gives no throughput gain because its read path is synchronous by design. It
-  frees the calling thread only while the output stream is slow. It does not help against slow
-  input.
-- Every run here reads from the page cache. A cold disk or a network stream would read
-  synchronously on a pool thread in all five methods.
+- `ConvertAsync` gives no throughput gain because it reads its input synchronously. It frees the
+  calling thread only while it opens the package and while the output stream is slow.
 
 ## How DocSight keeps memory flat
 
@@ -144,7 +131,8 @@ of each limit on the output.
 | Chart and SmartArt parts | 64 MiB of inflated parts for one conversion | A part is read when its drawing ends. After the budget ends, later drawings write nothing. |
 | Style table | 4,096 styles and 256 KiB of style ids | DocSight reads it before the body. It drops the styles after the limit, and the conversion goes on. |
 | Numbering table | Fixed counts, at most about 0.8 MiB | DocSight reads it before the body. A numbering part that passes a limit fails the conversion with a `LimitExceeded` error ([MD-LIM-07](docsight-markdown.md#md-lim-07)). |
-| Input parts | 128 MiB for the main part and the notes parts, 32 MiB for other parts, 512 to 1 inflate ratio above 8 MiB | A part that passes a limit fails with a `LimitExceeded` error. |
+| Header and footer parts | 64 MiB of inflated parts for one conversion, only with `IncludeHeadersAndFooters` | A part that passes the budget writes nothing, and later parts are left out ([MD-LIM-09](docsight-markdown.md#md-lim-09)). |
+| Input parts | 128 MiB for the main part, the notes parts and the comments part, 32 MiB for other parts, 512 to 1 inflate ratio above 8 MiB | A part that passes a limit fails with a `LimitExceeded` error. |
 
 Buffers come from `ArrayPool<byte>` and return to it when the conversion ends. Memory does not
 depend on the number of tables, paragraphs or images. Use `MaxOutputBytes` to bound the output
@@ -165,3 +153,19 @@ dotnet bin/Release/net10.0/DocSight.Benchmarks.dll --filter "*ConcurrentInputBen
 when `DOCSIGHT_BENCH_DOCX` is unset. `AllocationBenchmarks` builds its documents in memory and
 needs no variable. Run the BenchmarkDotNet commands from the project directory: BenchmarkDotNet
 looks for the project file under the working directory.
+
+The peak RSS runs:
+
+```bash
+dotnet build benchmarks/DocSight.Benchmarks -c Release
+export DOCSIGHT_BENCH_DOCX="/path/a.docx:/path/b.docx"          # real documents
+export DOCSIGHT_BENCH_ABUSE="/path/imagebomb.docx:/path/zipbomb.docx:/path/deepxml.docx"
+systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
+  --setenv=DOCSIGHT_BENCH_DOCX="$DOCSIGHT_BENCH_DOCX" \
+  --setenv=DOCSIGHT_BENCH_ABUSE="$DOCSIGHT_BENCH_ABUSE" \
+  dotnet benchmarks/DocSight.Benchmarks/bin/Release/net10.0/DocSight.Benchmarks.dll \
+  --rss --set real --parallel 64 --rounds 10
+```
+
+The comparison with other converters uses a separate harness. It is in
+[the benchmark gist](https://gist.github.com/MagnusS0/3b9c645fe234a955f0aefe95d6903166).
