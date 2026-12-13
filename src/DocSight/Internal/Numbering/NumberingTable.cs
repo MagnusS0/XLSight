@@ -274,6 +274,8 @@ internal sealed class NumberingTable
         }
     }
 
+    // Each walk starts again, so the walks are quadratic in the number of linked definitions. MaxAbstractNums bounds that number, and the
+    // walks take less than 1 ms at that bound.
     private static int Follow(int[] next, int[] visited, int start)
     {
         int stamp = start + 1;
