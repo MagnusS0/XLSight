@@ -33,6 +33,9 @@ internal sealed class ListNumbering
     private readonly int[] _values;
     private readonly bool[] _active;
     private readonly bool[] _applied;
+    private int[]? _savedValues;
+    private bool[]? _savedActive;
+    private bool[]? _savedApplied;
 
     /// <summary>Creates the numbering state of one conversion.</summary>
     /// <param name="table">The numbering definitions.</param>
@@ -44,6 +47,27 @@ internal sealed class ListNumbering
         _values = new int[table.AbstractCount * NumberingTable.LevelCount];
         _active = new bool[_values.Length];
         _applied = new bool[table.OverrideCount];
+    }
+
+    /// <summary>Keeps a copy of the counters, so that <see cref="Restore"/> can undo the steps of a story that must not change them.</summary>
+    /// <remarks>A header or footer uses the counters as they stand, and leaves them as it found them (MD-DOC-10).</remarks>
+    public void Save()
+    {
+        _savedValues ??= new int[_values.Length];
+        _savedActive ??= new bool[_active.Length];
+        _savedApplied ??= new bool[_applied.Length];
+        _values.CopyTo(_savedValues, 0);
+        _active.CopyTo(_savedActive, 0);
+        _applied.CopyTo(_savedApplied, 0);
+    }
+
+    /// <summary>Sets the counters back to the copy that <see cref="Save"/> made.</summary>
+    public void Restore()
+    {
+        Debug.Assert(_savedValues is not null && _savedActive is not null && _savedApplied is not null, "Restore follows Save.");
+        _savedValues.CopyTo(_values, 0);
+        _savedActive.CopyTo(_active, 0);
+        _savedApplied.CopyTo(_applied, 0);
     }
 
     /// <summary>Resolves the numbering of a paragraph and steps the counters.</summary>

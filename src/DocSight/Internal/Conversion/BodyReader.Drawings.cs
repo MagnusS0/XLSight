@@ -358,8 +358,7 @@ internal sealed partial class BodyReader
 
         if (_probe)
         {
-            ProbeShownText(alt);
-            _probeContent = true;
+            ProbeMark(alt);
             return;
         }
 

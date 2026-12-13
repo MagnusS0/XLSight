@@ -46,8 +46,11 @@ namespace DocSight.Internal.Markdown;
 /// </remarks>
 internal sealed class OutputGate : IDisposable
 {
-    /// <summary>The most bytes of the text that <see cref="BeginLinePrefix"/> takes: <c>[^16384]: </c> is 10 bytes.</summary>
-    public const int MaxPrefixBytes = 16;
+    /// <summary>
+    /// The most bytes of the text that <see cref="BeginLinePrefix"/> takes. A note prefix such as <c>[^16384]: </c> is 10 bytes. A comment prefix
+    /// holds an author of at most 256 escaped bytes and stays below 300 bytes.
+    /// </summary>
+    public const int MaxPrefixBytes = 320;
 
     /// <summary>The most bytes of a closing sequence that <see cref="SetClosing"/> takes, before the gate adds a line end and the line prefix.</summary>
     public const int MaxClosingBytes = 96;

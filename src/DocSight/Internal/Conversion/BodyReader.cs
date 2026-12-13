@@ -105,7 +105,8 @@ internal sealed partial class BodyReader : IDisposable
         TextCleaner cleaner,
         DocxLimits limits,
         NoteTable? notes = null,
-        DrawingPartSource? drawingParts = null)
+        DrawingPartSource? drawingParts = null,
+        CommentTable? comments = null)
     {
         _drawingParts = drawingParts;
         _styles = styles;
@@ -115,6 +116,7 @@ internal sealed partial class BodyReader : IDisposable
         _buffer = buffer;
         _cleaner = cleaner;
         _notes = notes;
+        _comments = comments;
         _maxLinkTargets = limits.MaxLinkTargets;
         _para.Reset();
         _run.Reset();
@@ -138,17 +140,30 @@ internal sealed partial class BodyReader : IDisposable
     /// </summary>
     /// <param name="reader">The OOXML reader of the part. Its owner has already pointed it at the part.</param>
     /// <param name="relationships">The relationships of the part.</param>
-    /// <param name="root">The kind of part. A notes part has the root element <c>w:footnotes</c> or <c>w:endnotes</c>.</param>
+    /// <param name="root">
+    /// The kind of part. A notes part has the root element <c>w:footnotes</c> or <c>w:endnotes</c>, the comments part <c>w:comments</c>, and a
+    /// header or footer part <c>w:hdr</c> or <c>w:ftr</c>.
+    /// </param>
     /// <param name="probe">
-    /// <see langword="true"/> to find out which notes have visible content: the reader writes no output, steps no counter and adds a record to the note table for each note that shows something. Only a notes part can be probed.
+    /// <see langword="true"/> to find out what the part shows: the reader writes no output and steps no counter. In a notes part or the comments
+    /// part it adds a record to the note table for each note that shows something. In a header or footer part it sets
+    /// <see cref="ProbeHasContent"/> and <see cref="ProbeFingerprint"/>. The main part cannot be probed.
     /// </param>
     public void Bind(OoxmlReader reader, RelationshipTable relationships, StoryRoot root, bool probe)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(relationships);
-        if (probe && (root == StoryRoot.Document || _notes is null))
+        bool tableMissing = root switch
         {
-            throw new InvalidOperationException("Only a notes part can be probed, and the reader needs a note table for it.");
+            StoryRoot.Document => true,
+            StoryRoot.Footnotes or StoryRoot.Endnotes => _notes is null,
+            StoryRoot.Comments => _comments is null,
+            _ => false,
+        };
+
+        if (probe && tableMissing)
+        {
+            throw new InvalidOperationException("The main part cannot be probed, and a notes part or the comments part needs its table for a probe.");
         }
 
         _reader = reader;
@@ -156,6 +171,8 @@ internal sealed partial class BodyReader : IDisposable
         _root = root;
         _probe = probe;
         _probeContent = false;
+        _fingerprint = FingerprintBasis;
+        _commentParagraph = 0;
         _noteRole = NoteRole.None;
         _noteOrdinal = 0;
         _buffer.Clear();
@@ -514,7 +531,7 @@ internal sealed partial class BodyReader : IDisposable
         switch (parent)
         {
             case Mode.Top:
-                return ClassifyRoot(local);
+                return ClassifyRoot(local, depth);
             case Mode.NotesRoot:
                 return ClassifyNote(local, depth);
             case Mode.Root:
@@ -747,6 +764,10 @@ internal sealed partial class BodyReader : IDisposable
                 else if (Is(local, "endnoteReference"u8))
                 {
                     ApplyNoteReference(endnote: true);
+                }
+                else if (Is(local, "commentReference"u8))
+                {
+                    ApplyCommentReference();
                 }
                 else if (Is(local, "delText"u8))
                 {

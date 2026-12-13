@@ -389,7 +389,7 @@ internal sealed partial class BodyReader
     {
         if (_probe)
         {
-            _probeContent = true;
+            ProbeMark(isChecked ? "x"u8 : default);
             return;
         }
 

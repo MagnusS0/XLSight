@@ -202,6 +202,25 @@ internal ref struct AnchorCursor
         unit.Write(marker);
     }
 
+    /// <summary>
+    /// Writes the marker of a comment that would start an output line, with text after it on the same line (MD-NOTE-04). In the body the marker
+    /// goes on a line of its own, and the text goes on the next line, as for a placeholder start marker (MD-SPC-02). Elsewhere it stays inline.
+    /// </summary>
+    /// <param name="marker">The marker, <c>&lt;!-- comment N --&gt;</c>.</param>
+    /// <param name="unit">The unit that receives the marker.</param>
+    public void WriteLineStartMarker(scoped ReadOnlySpan<byte> marker, UnitBuffer unit)
+    {
+        unit.Write(marker);
+        if (_ownLine)
+        {
+            WriteLinePrefix(unit);
+
+            // A placeholder start marker that follows is at the start of the new line, so it goes on a line of its own too.
+            _pieceStart = unit.Length;
+            _pieceAtLineStart = true;
+        }
+    }
+
     private readonly int LinePrefixLength => _lineIndent + (_lineQuote ? 2 : 0);
 
     // Whether the bytes from position to the end of the unit are the prefix of a line: the spaces of the indent and the quote prefix.

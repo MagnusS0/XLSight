@@ -32,4 +32,16 @@ internal enum RelationshipKind : byte
 
     /// <summary>The numbering part (<c>numbering</c>).</summary>
     Numbering,
+
+    /// <summary>A header part (<c>header</c>). The relationship table of a part does not keep it; <see cref="RelationshipTable.ReadStoryTargets"/> reads it.</summary>
+    Header,
+
+    /// <summary>A footer part (<c>footer</c>).</summary>
+    Footer,
+
+    /// <summary>The comments part (<c>comments</c>).</summary>
+    Comments,
+
+    /// <summary>The part that links each reply to the comment that it answers (<c>commentsExtended</c>).</summary>
+    CommentsExtended,
 }

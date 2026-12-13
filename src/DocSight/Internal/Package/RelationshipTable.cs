@@ -11,8 +11,8 @@ namespace DocSight.Internal.Package;
 /// <para>
 /// The table keeps only relationships that the converter can use: every external relationship,
 /// and internal relationships of the kinds in <see cref="RelationshipKind"/> other than
-/// <see cref="RelationshipKind.Other"/> and <see cref="RelationshipKind.Hyperlink"/>. It drops
-/// internal embedded objects, themes, settings, headers and footers.
+/// <see cref="RelationshipKind.Other"/>, <see cref="RelationshipKind.Hyperlink"/> and the kinds of
+/// <see cref="ReadStoryTargets"/>. It drops internal embedded objects, themes, settings, headers, footers and comments.
 /// </para>
 /// <para>
 /// Ids and targets share one byte array, and records hold offsets into it, so the table size grows
@@ -104,6 +104,35 @@ internal sealed class RelationshipTable
         return new RelationshipTable(arena.AsSpan(0, arenaLength).ToArray(), [.. records], dropped || lexer.IsTruncated);
     }
 
+    /// <summary>
+    /// Reads the internal relationships to header, footer and comments parts from a <c>.rels</c> part, in file order. <see cref="Read"/> does not
+    /// keep these relationships, so a table of the main part is the same whether or not a conversion reads these parts.
+    /// </summary>
+    /// <param name="part">The relationships part. The method reads it to the end.</param>
+    /// <param name="limits">The record limit: the method keeps at most <see cref="DocxLimits.MaxRelationships"/> relationships.</param>
+    /// <returns>The kind and the decoded target of each relationship.</returns>
+    public static List<(RelationshipKind Kind, string Target)> ReadStoryTargets(XmlPart part, DocxLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(limits);
+
+        var targets = new List<(RelationshipKind Kind, string Target)>();
+        XmlLexer lexer = part.Lexer;
+        while (part.Read() && targets.Count < limits.MaxRelationships)
+        {
+            if (TryParseRelationship(lexer, out _, out ReadOnlySpan<byte> rawTarget, out RelationshipKind kind, out bool isExternal)
+                && !isExternal
+                && kind is RelationshipKind.Header or RelationshipKind.Footer or RelationshipKind.Comments or RelationshipKind.CommentsExtended)
+            {
+                byte[] decoded = new byte[rawTarget.Length];
+                int length = Utf8XmlText.Decode(rawTarget, decoded);
+                targets.Add((kind, Encoding.UTF8.GetString(decoded, 0, length)));
+            }
+        }
+
+        return targets;
+    }
+
     /// <summary>Looks up a relationship by id. The comparison is case-sensitive, as OPC requires.</summary>
     /// <param name="id">The relationship id as UTF-8.</param>
     /// <param name="relationship">The relationship when found.</param>
@@ -158,9 +187,13 @@ internal sealed class RelationshipTable
         return false;
     }
 
-    // Reads the attributes of a Relationship start tag. Returns false for any other token, for a
-    // relationship without an id or target, and for an internal relationship that the converter does not use.
-    private static bool TryReadRelationship(XmlLexer lexer, out ReadOnlySpan<byte> id, out ReadOnlySpan<byte> target, out RelationshipKind kind, out bool isExternal)
+    // Reads a Relationship start tag that the table keeps. Returns false for any other token, for a relationship without an id or target,
+    // and for an internal relationship that the converter does not use.
+    private static bool TryReadRelationship(XmlLexer lexer, out ReadOnlySpan<byte> id, out ReadOnlySpan<byte> target, out RelationshipKind kind, out bool isExternal) =>
+        TryParseRelationship(lexer, out id, out target, out kind, out isExternal) && (isExternal || IsKeptInternal(kind));
+
+    // Reads the attributes of a Relationship start tag. Returns false for any other token and for a relationship without an id or target.
+    private static bool TryParseRelationship(XmlLexer lexer, out ReadOnlySpan<byte> id, out ReadOnlySpan<byte> target, out RelationshipKind kind, out bool isExternal)
     {
         kind = RelationshipKind.Other;
         isExternal = false;
@@ -180,7 +213,7 @@ internal sealed class RelationshipTable
         isExternal = lexer.TryGetAttribute(default, "TargetMode"u8, out ReadOnlySpan<byte> mode)
             && IsExternalMode(mode);
         kind = KindOf(type);
-        return isExternal || IsKeptInternal(kind);
+        return true;
     }
 
     // The mode is read as the XML reader reads it: a character reference that spells "External" counts.
@@ -196,7 +229,8 @@ internal sealed class RelationshipTable
     }
 
     private static bool IsKeptInternal(RelationshipKind kind) =>
-        kind is not (RelationshipKind.Other or RelationshipKind.Hyperlink);
+        kind is not (RelationshipKind.Other or RelationshipKind.Hyperlink
+            or RelationshipKind.Header or RelationshipKind.Footer or RelationshipKind.Comments or RelationshipKind.CommentsExtended);
 
     // The kind comes from the last segment of the type URI, so Transitional and Strict types
     // (".../2006/relationships/styles" and "http://purl.oclc.org/.../relationships/styles") match alike.
@@ -226,6 +260,10 @@ internal sealed class RelationshipTable
             _ when name.SequenceEqual("endnotes"u8) => RelationshipKind.Endnotes,
             _ when name.SequenceEqual("styles"u8) => RelationshipKind.Styles,
             _ when name.SequenceEqual("numbering"u8) => RelationshipKind.Numbering,
+            _ when name.SequenceEqual("header"u8) => RelationshipKind.Header,
+            _ when name.SequenceEqual("footer"u8) => RelationshipKind.Footer,
+            _ when name.SequenceEqual("comments"u8) => RelationshipKind.Comments,
+            _ when name.SequenceEqual("commentsExtended"u8) => RelationshipKind.CommentsExtended,
             _ => RelationshipKind.Other,
         };
     }

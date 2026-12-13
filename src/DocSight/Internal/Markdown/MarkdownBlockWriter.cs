@@ -65,10 +65,14 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     // A block quote is open (MD-BLK-11). Its next paragraph starts with the line ">" and has no blank line before it.
     private bool _quoteOpen;
 
-    // A footnote or endnote definition is open (MD-NOTE-03). Its first unit carries one block, and the blocks inside it carry none.
+    // A footnote or endnote definition (MD-NOTE-03), or the item of a comment (MD-NOTE-05), is open. Its first unit carries one block, and the
+    // blocks inside it carry none.
     private bool _noteOpen;
     private bool _noteCounted;
-    private int _noteNumber;
+
+    // The line prefix of the open note definition or comment item, for the bare line of an item that writes nothing.
+    private readonly byte[] _itemPrefix = new byte[OutputGate.MaxPrefixBytes];
+    private int _itemPrefixLength;
 
     // Where the next list item goes, decided before its text is rendered and applied when its first unit is accepted.
     [StructLayout(LayoutKind.Auto)]
@@ -110,10 +114,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     /// <param name="number">The number of the note, at least 1.</param>
     public void BeginNote(int number)
     {
-        BreakList();
-        EndStyledRun();
-        _state = default;
-        _blockStarted = false;
         Span<byte> prefix = stackalloc byte[OutputGate.MaxPrefixBytes];
         "[^"u8.CopyTo(prefix);
         int length = 2;
@@ -121,15 +121,61 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         length += digits;
         "]: "u8.CopyTo(prefix[length..]);
         length += 3;
-        _gate.BeginLinePrefix(prefix[..length], indent: 4);
-        _noteOpen = true;
-        _noteCounted = false;
-        _noteNumber = number;
+        BeginPrefixedBlocks(prefix[..length], indent: 4);
     }
 
     /// <summary>
-    /// Ends the definition of a note. A definition that wrote nothing gets the bare line <c>[^n]:</c>, so that every reference has a definition
-    /// (the safety net of MD-NOTE-03).
+    /// Starts the item of a comment in the comment list (MD-NOTE-05). Its first line begins with <c>- Comment N (Author): </c>, and each later line
+    /// with the indent of the item. A reply is one level deeper. The item counts as one block, as a note definition does.
+    /// </summary>
+    /// <param name="number">The number of the comment, at least 1.</param>
+    /// <param name="author">The author, already cleaned and escaped, or empty for a comment without an author.</param>
+    /// <param name="reply">Whether the item is indented under the first comment of its thread.</param>
+    public void BeginComment(int number, ReadOnlySpan<byte> author, bool reply)
+    {
+        Span<byte> prefix = stackalloc byte[OutputGate.MaxPrefixBytes];
+        int length = 0;
+        if (reply)
+        {
+            "  "u8.CopyTo(prefix);
+            length = 2;
+        }
+
+        "- Comment "u8.CopyTo(prefix[length..]);
+        length += 10;
+        Utf8Formatter.TryFormat(number, prefix[length..], out int digits);
+        length += digits;
+        if (!author.IsEmpty)
+        {
+            " ("u8.CopyTo(prefix[length..]);
+            length += 2;
+            author.CopyTo(prefix[length..]);
+            length += author.Length;
+            prefix[length++] = (byte)')';
+        }
+
+        ": "u8.CopyTo(prefix[length..]);
+        length += 2;
+        BeginPrefixedBlocks(prefix[..length], indent: reply ? 4 : 2);
+    }
+
+    // The blocks that follow get the prefix on their first line and the indent on each later line. The open list and quote end here.
+    private void BeginPrefixedBlocks(ReadOnlySpan<byte> prefix, int indent)
+    {
+        BreakList();
+        EndStyledRun();
+        _state = default;
+        _blockStarted = false;
+        _gate.BeginLinePrefix(prefix, indent);
+        prefix.CopyTo(_itemPrefix);
+        _itemPrefixLength = prefix.Length;
+        _noteOpen = true;
+        _noteCounted = false;
+    }
+
+    /// <summary>
+    /// Ends the definition of a note or the item of a comment. A definition that wrote nothing gets the bare line <c>[^n]:</c>, so that every
+    /// reference has a definition (the safety net of MD-NOTE-03). An item gets its prefix as a bare line in the same way.
     /// </summary>
     /// <returns><see langword="false"/> when the gate refused the line.</returns>
     public bool EndNote()
@@ -141,7 +187,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         bool accepted = true;
         if (_gate.EndLinePrefix())
         {
-            accepted = WriteBareDefinition();
+            accepted = WriteBarePrefix();
         }
 
         _noteOpen = false;
@@ -149,7 +195,8 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         return accepted;
     }
 
-    private bool WriteBareDefinition()
+    // The prefix without its last space, on a line of its own: "[^n]:" for a note.
+    private bool WriteBarePrefix()
     {
         Span<byte> line = stackalloc byte[OutputGate.MaxPrefixBytes + 2];
         int length = 0;
@@ -159,14 +206,43 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
             line[length++] = (byte)'\n';
         }
 
-        line[length++] = (byte)'[';
-        line[length++] = (byte)'^';
-        Utf8Formatter.TryFormat(_noteNumber, line[length..], out int digits);
-        length += digits;
-        line[length++] = (byte)']';
-        line[length++] = (byte)':';
+        ReadOnlySpan<byte> prefix = _itemPrefix.AsSpan(0, _itemPrefixLength).TrimEnd((byte)' ');
+        prefix.CopyTo(line[length..]);
+        length += prefix.Length;
         line[length++] = (byte)'\n';
         return _gate.Submit(line[..length], endsLine: true, startsBlock: true);
+    }
+
+    /// <summary>
+    /// Writes a line that marks the start or the end of a header, a footer or the comment list, such as <c>&lt;!-- header --&gt;</c>
+    /// (MD-DOC-10, MD-NOTE-05). The line is a block of its own, after a blank line, but it does not count as a block (MD-ORD-02). The open list,
+    /// quote and code block end here.
+    /// </summary>
+    /// <param name="line">The text of the line, without a line end.</param>
+    /// <returns><see langword="false"/> when the gate refused the line.</returns>
+    public bool WriteMarkerLine(ReadOnlySpan<byte> line)
+    {
+        if (!EndCode())
+        {
+            return false;
+        }
+
+        BreakList();
+        EndStyledRun();
+        _state = default;
+        _blockStarted = false;
+        Span<byte> bytes = stackalloc byte[line.Length + 2];
+        int length = 0;
+        if (Position > 0)
+        {
+            bytes[length++] = (byte)'\n';
+        }
+
+        line.CopyTo(bytes[length..]);
+        length += line.Length;
+        bytes[length++] = (byte)'\n';
+        _gate.SetClosing(null);
+        return _gate.Submit(bytes[..length], endsLine: true, startsBlock: false);
     }
 
     // The block that starts in a note is the definition, once. Returns false for a block that belongs to a block before it.
@@ -405,12 +481,19 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     {
         // A line that starts with a comment is an HTML block, so a placeholder start marker goes on a line of its own, as in the body, and the
         // text after it starts the next line (MD-SPC-02).
+        // A comment marker with text after it does the same (MD-NOTE-04).
         ReadOnlySpan<byte> marker = "<!-- placeholder -->"u8;
-        while (line.StartsWith(marker))
+        while (true)
         {
-            unit.Write(marker);
+            int length = line.StartsWith(marker) ? marker.Length : CommentMarkerLength(line);
+            if (length == 0 || (length == line.Length && length != marker.Length))
+            {
+                break;
+            }
+
+            unit.Write(line[..length]);
             unit.WriteByte((byte)'\n');
-            line = line[marker.Length..];
+            line = line[length..];
         }
 
         if (line.IsEmpty)
@@ -452,6 +535,18 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
             unit.WriteByte((byte)'\\');
             line = line[escapeAt..];
         }
+    }
+
+    // The length of the comment marker "<!-- comment N -->" at the start of the line, or 0.
+    private static int CommentMarkerLength(ReadOnlySpan<byte> line)
+    {
+        if (!line.StartsWith("<!-- comment "u8))
+        {
+            return 0;
+        }
+
+        int digits = line[13..].IndexOfAnyExceptInRange((byte)'0', (byte)'9');
+        return digits > 0 && line[(13 + digits)..].StartsWith(" -->"u8) ? 13 + digits + 4 : 0;
     }
 
     private static bool RestOfLineHasBacktick(ReadOnlySpan<byte> rest)

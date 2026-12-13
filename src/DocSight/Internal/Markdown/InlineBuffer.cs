@@ -308,10 +308,15 @@ internal sealed class InlineBuffer : IDisposable
         return true;
     }
 
-    /// <summary>Appends a footnote or endnote reference (MD-NOTE-01). Inside link text the renderer writes it after the link.</summary>
-    /// <param name="number">The number of the note in the output, at least 1.</param>
+    /// <summary>
+    /// Appends a footnote or endnote reference (MD-NOTE-01), or the marker of a comment (MD-NOTE-04). Inside link text the renderer writes it after
+    /// the link.
+    /// </summary>
+    /// <param name="number">The number of the note or of the comment in the output, at least 1.</param>
+    /// <param name="comment">Whether the item marks a comment.</param>
     /// <returns><see langword="false"/> when the item cap is reached.</returns>
-    public bool AppendNoteRef(int number) => TryAddItem(new InlineItem { Start = TextLength, Kind = InlineKind.NoteRef, AuxStart = number });
+    public bool AppendNoteRef(int number, bool comment = false) =>
+        TryAddItem(new InlineItem { Start = TextLength, Kind = InlineKind.NoteRef, AuxStart = number, Flags = comment ? InlineFlags.Comment : InlineFlags.None });
 
     /// <summary>Appends an image with an external source (MD-LNK-05). Inside link text it is part of the link text.</summary>
     /// <param name="altText">The alt text. At most <see cref="MaxDestinationBytes"/> bytes.</param>

@@ -65,5 +65,34 @@ public sealed class DocxMarkdownOptions
         }
     }
 
+    /// <summary>
+    /// Gets or initializes a value indicating whether DocSight writes the text of the headers and footers. The default is <see langword="false"/>.
+    /// </summary>
+    /// <value>
+    /// <see langword="true"/> to write each header before the body, between <c>&lt;!-- header --&gt;</c> and <c>&lt;!-- /header --&gt;</c>, and
+    /// each footer after the body, between <c>&lt;!-- footer --&gt;</c> and <c>&lt;!-- /footer --&gt;</c>.
+    /// </value>
+    /// <remarks>
+    /// DocSight reads every header and footer part that the document names, in the order of the names, and writes each text once: a part that
+    /// shows the same text as a part before it, or no text, is left out. So a document with a first-page header and a default header that
+    /// differ gets both. The output of these blocks counts toward <see cref="MaxOutputBytes"/>.
+    /// </remarks>
+    public bool IncludeHeadersAndFooters { get; init; }
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether DocSight writes the comments of the document. The default is <see langword="false"/>.
+    /// </summary>
+    /// <value>
+    /// <see langword="true"/> to write a marker <c>&lt;!-- comment N --&gt;</c> where each comment is anchored, and a list of the comments,
+    /// between <c>&lt;!-- comments --&gt;</c> and <c>&lt;!-- /comments --&gt;</c>, at the end of the output. Each item of the list is
+    /// <c>- Comment N (Author): text</c>, and a reply is indented under the comment that starts its thread.
+    /// </value>
+    /// <remarks>
+    /// The marker goes where Word stores the comment reference, after the commented text. The list comes after the footnote and endnote
+    /// definitions, so it is the last part of the output. A comment whose anchor is in text that DocSight does not write, such as hidden text, is
+    /// left out, with its marker. The output of the list counts toward <see cref="MaxOutputBytes"/>.
+    /// </remarks>
+    public bool IncludeComments { get; init; }
+
     internal DocxLimits? Limits { get; init; }
 }

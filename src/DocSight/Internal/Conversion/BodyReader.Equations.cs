@@ -233,7 +233,7 @@ internal sealed partial class BodyReader
     {
         if (_probe)
         {
-            _probeContent = true;
+            ProbeMark(latex);
             return;
         }
 

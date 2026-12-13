@@ -44,9 +44,9 @@ internal sealed partial class BodyReader
         {
             // The part is not opened, but it must be in the package: a drawing without a part writes nothing and does not make a note visible.
             // The lookup stops once the note has content.
-            if (!_probeContent)
+            if ((!_probeContent || IsHeaderOrFooter) && _drawingParts.Exists(_reader.PartPath, in relationship))
             {
-                _probeContent = _drawingParts.Exists(_reader.PartPath, in relationship);
+                ProbeMark(default);
             }
 
             return null;

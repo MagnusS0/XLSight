@@ -291,6 +291,103 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
             : OpenPart(target, Limits.MaxMainPartBytes);
     }
 
+    /// <summary>
+    /// Finds the header, footer and comments parts that the relationships of the main part name. The main relationship table does not keep these
+    /// relationships, so the method reads the relationships part again.
+    /// </summary>
+    /// <returns>
+    /// The part names. The headers and the footers are in the order of their relationships, and each part name appears once. A target that does
+    /// not resolve, or that is the main part, is left out. A damaged relationships part gives no part names.
+    /// </returns>
+    /// <exception cref="DocSightException">The relationships part exceeds a limit.</exception>
+    public StoryPartPaths ReadStoryParts()
+    {
+        List<(RelationshipKind Kind, string Target)> targets;
+        try
+        {
+            using XmlPart? part = OpenPart(OpcPackage.BuildRelationshipsPath(MainPartPath));
+            targets = part is null ? [] : RelationshipTable.ReadStoryTargets(part, Limits);
+        }
+        catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
+        {
+            targets = [];
+        }
+
+        var headers = new List<string>();
+        var footers = new List<string>();
+        string? comments = null;
+        string? commentsExtended = null;
+        foreach ((RelationshipKind kind, string target) in targets)
+        {
+            string? path = PartPath.Resolve(MainPartPath, target);
+            if (path is null || string.Equals(path, MainPartPath, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            switch (kind)
+            {
+                case RelationshipKind.Header when !headers.Contains(path, StringComparer.OrdinalIgnoreCase):
+                    headers.Add(path);
+                    break;
+                case RelationshipKind.Footer when !footers.Contains(path, StringComparer.OrdinalIgnoreCase):
+                    footers.Add(path);
+                    break;
+                case RelationshipKind.Comments:
+                    comments ??= path;
+                    break;
+                case RelationshipKind.CommentsExtended:
+                    commentsExtended ??= path;
+                    break;
+            }
+        }
+
+        return new StoryPartPaths(headers, footers, comments, commentsExtended);
+    }
+
+    /// <summary>Opens a header or footer part for reading as XML, with the auxiliary part-size limit and a share of the budget of these parts.</summary>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <param name="budgetBytes">The bytes that the part may still inflate for the budget. The part ends there without an error.</param>
+    /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
+    /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
+    public XmlPart? OpenStoryPart(string path, long budgetBytes) => OpenPart(_package, path, Limits.MaxAuxiliaryPartBytes, Limits, budgetBytes);
+
+    /// <summary>Opens the comments part for reading as XML. A comments part holds as much text as a notes part, so it has the same limit.</summary>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
+    /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
+    public XmlPart? OpenCommentsPart(string path) => OpenPart(path, Limits.MaxMainPartBytes);
+
+    /// <summary>Reads the relationships of a header or footer part, with a share of the budget of these parts.</summary>
+    /// <param name="ownerPartPath">The part name of the owner of the relationships.</param>
+    /// <param name="budgetBytes">The bytes that the relationships part may still inflate for the budget.</param>
+    /// <param name="bytesRead">The bytes that the method inflated.</param>
+    /// <param name="budgetEnded">Whether the relationships part stopped at the budget, so that the table is incomplete.</param>
+    /// <returns>The table, as <see cref="ReadRelationships(string)"/> returns it.</returns>
+    /// <exception cref="DocSightException">The part exceeds a limit.</exception>
+    public RelationshipTable ReadStoryRelationships(string ownerPartPath, long budgetBytes, out long bytesRead, out bool budgetEnded)
+    {
+        bytesRead = 0;
+        budgetEnded = false;
+        try
+        {
+            using XmlPart? part = OpenPart(_package, OpcPackage.BuildRelationshipsPath(ownerPartPath), Limits.MaxAuxiliaryPartBytes, Limits, budgetBytes);
+            if (part is null)
+            {
+                return RelationshipTable.Empty;
+            }
+
+            RelationshipTable table = RelationshipTable.Read(part, Limits);
+            bytesRead = part.Source!.BytesRead;
+            budgetEnded = part.Source.BudgetEnded;
+            return table;
+        }
+        catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
+        {
+            return RelationshipTable.Unreadable;
+        }
+    }
+
     private XmlPart? OpenRelatedPart(RelationshipTable mainRelationships, RelationshipKind kind, string siblingName)
     {
         string? target = ResolveFirst(mainRelationships, kind, MainPartPath);

@@ -19,4 +19,7 @@ internal enum InlineFlags : byte
     /// (MD-LNK-03).
     /// </summary>
     TextSuppressed = 8,
+
+    /// <summary>A note reference that marks the anchor of a comment (MD-NOTE-04). It renders <c>&lt;!-- comment N --&gt;</c>, not <c>[^N]</c>.</summary>
+    Comment = 16,
 }

@@ -26,6 +26,10 @@ internal sealed partial class BodyReader
     private void BeginParagraph()
     {
         _para.Begin(++_serialCounter);
+        if (_probe && _noteRole == NoteRole.Classify && _root == StoryRoot.Comments)
+        {
+            ProbeCommentParagraph();
+        }
 
         // The text of a held paragraph stays. The paragraph that follows it takes its place (MD-SPC-04).
         _mergesEarlierParagraphs = _heldParagraphs;

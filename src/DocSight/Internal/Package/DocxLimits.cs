@@ -42,6 +42,12 @@ internal sealed record DocxLimits
     public long MaxDrawingPartBytes { get; init; } = 64L * 1024 * 1024;
 
     /// <summary>
+    /// Gets the most inflated bytes that one conversion reads from header and footer parts and their relationships parts together. A header or
+    /// footer part is read twice, once to compare its text and once to write it, so it is charged twice.
+    /// </summary>
+    public long MaxStoryPartBytes { get; init; } = 64L * 1024 * 1024;
+
+    /// <summary>
     /// Gets the inflated size above which the ratio check starts. Small parts can have a high
     /// ratio without harm, for example a part with a long run of spaces.
     /// </summary>

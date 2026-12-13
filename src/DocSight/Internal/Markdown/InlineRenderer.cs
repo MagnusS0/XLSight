@@ -378,10 +378,7 @@ internal sealed class InlineRenderer : IDisposable
                 WriteMath(run, buffer, context, ref state, unit);
                 return index;
             case InlineKind.NoteRef:
-                if (_openRun < 0)
-                {
-                    WriteNoteRef(run.AuxStart, ref state, unit);
-                }
+                WriteReference(in run, index, count, ref state, unit, ref anchors);
 
                 return index;
             case InlineKind.LinkStart:
@@ -942,7 +939,7 @@ internal sealed class InlineRenderer : IDisposable
         {
             if (_runs[i].Kind == InlineKind.NoteRef)
             {
-                AppendNoteRef(_runs[i].AuxStart, unit);
+                AppendNoteRef(_runs[i].AuxStart, _runs[i].Flags, unit);
             }
         }
 
@@ -953,12 +950,82 @@ internal sealed class InlineRenderer : IDisposable
         }
     }
 
-    private void WriteNoteRef(int number, ref State state, UnitBuffer unit)
+    private void WriteNoteRef(int number, InlineFlags flags, ref State state, UnitBuffer unit)
     {
         WriteDeferred(ref state, unit);
         _refLeading = !state.LineHasContent;
-        AppendNoteRef(number, unit);
+        AppendNoteRef(number, flags, unit);
         state.LineHasContent = true;
+    }
+
+    // A note reference or a comment marker outside link text. Inside link text it follows the link (WriteLinkTail).
+    private void WriteReference(in Run run, int index, int count, ref State state, UnitBuffer unit, ref AnchorCursor anchors)
+    {
+        if (_openRun >= 0)
+        {
+            return;
+        }
+
+        if ((run.Flags & InlineFlags.Comment) != InlineFlags.None)
+        {
+            WriteCommentMarker(run.AuxStart, index, count, ref state, unit, ref anchors);
+        }
+        else
+        {
+            WriteNoteRef(run.AuxStart, run.Flags, ref state, unit);
+        }
+    }
+
+    // The marker of a comment (MD-NOTE-04). Like a placeholder marker, it is a comment that the escaping rules read as absent, so the state of the
+    // line does not change. It goes before a pending space or hard break, next to the text that it follows. A marker that would start a line with
+    // text after it goes on a line of its own, because a line that starts with "<!--" is an HTML block.
+    private void WriteCommentMarker(int number, int index, int count, ref State state, UnitBuffer unit, ref AnchorCursor anchors)
+    {
+        Span<byte> marker = stackalloc byte[CommentMarkerBytes];
+        int length = FormatCommentMarker(number, marker);
+        if (!state.LineHasContent && !state.PendingBreak && !_anchorStartsLine && (!_isLastPiece || ContentFollows(index, count)))
+        {
+            anchors.WriteLineStartMarker(marker[..length], unit);
+        }
+        else
+        {
+            unit.Write(marker[..length]);
+        }
+
+        _refEnd = -1;
+    }
+
+    // Whether a run after index writes something that is not a comment marker.
+    private bool ContentFollows(int index, int count)
+    {
+        for (int i = index + 1; i < count; i++)
+        {
+            Run run = _runs[i];
+            bool writesNothing = run.Kind is InlineKind.HardBreak or InlineKind.LinkEnd
+                || (run.Kind == InlineKind.NoteRef && (run.Flags & InlineFlags.Comment) != InlineFlags.None)
+                || (run.Kind == InlineKind.Text && (run.WhiteSpaceOnly || run.Length == 0));
+            if (!writesNothing)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The most bytes of a comment marker: <c>&lt;!-- comment 16384 --&gt;</c> with room to spare.</summary>
+    internal const int CommentMarkerBytes = 32;
+
+    /// <summary>Writes the marker of a comment, <c>&lt;!-- comment N --&gt;</c>, to <paramref name="destination"/>.</summary>
+    /// <returns>The number of bytes written.</returns>
+    internal static int FormatCommentMarker(int number, Span<byte> destination)
+    {
+        "<!-- comment "u8.CopyTo(destination);
+        int length = 13;
+        Utf8Formatter.TryFormat(number, destination[length..], out int digits);
+        length += digits;
+        " -->"u8.CopyTo(destination[length..]);
+        return length + 4;
     }
 
     // The references in runs [from, to), for a link that writes no text of its own.
@@ -968,15 +1035,24 @@ internal sealed class InlineRenderer : IDisposable
         {
             if (_runs[i].Kind == InlineKind.NoteRef)
             {
-                WriteNoteRef(_runs[i].AuxStart, ref state, unit);
+                WriteNoteRef(_runs[i].AuxStart, _runs[i].Flags, ref state, unit);
             }
         }
     }
 
-    private void AppendNoteRef(int number, UnitBuffer unit)
+    // A comment marker is an HTML comment, so the text after it needs none of the escapes that follow a note reference (MD-ESC-07).
+    private void AppendNoteRef(int number, InlineFlags flags, UnitBuffer unit)
     {
         Span<byte> digits = stackalloc byte[16];
         Utf8Formatter.TryFormat(number, digits, out int written);
+        if ((flags & InlineFlags.Comment) != InlineFlags.None)
+        {
+            Span<byte> marker = stackalloc byte[CommentMarkerBytes];
+            unit.Write(marker[..FormatCommentMarker(number, marker)]);
+            _refEnd = -1;
+            return;
+        }
+
         unit.Write("[^"u8);
         unit.Write(digits[..written]);
         unit.WriteByte((byte)']');
