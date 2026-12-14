@@ -2,7 +2,7 @@
 
 > **Status: draft.** PptSight writes the slide headings, the text of the shapes (paragraphs, lists, runs, line breaks,
 > fields, links, superscript and subscript), tables, pictures and media files, the alt text of shapes, the click links of shapes, the
-> speaker notes, the title and table of charts, the nodes of SmartArt diagrams as nested lists, and a notice for a slide that it could not read completely. The rules for objects are planned: only the
+> speaker notes, the title and table of charts, the nodes of SmartArt diagrams as nested lists, equations as LaTeX, and a notice for a slide that it could not read completely. The rules for objects are planned: only the
 > form of the line for objects is fixed here. The rules below are implemented. A rule marked *planned* is not. Every rule can still change before the first release.
 
 This page defines the Markdown that PptSight writes for a `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` or `.ppsm`
@@ -39,6 +39,7 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 | `PS-ERR` | Errors that stop a conversion, and damage that does not |
 | `PS-CHT` | Charts: title, table, caps, unreadable charts, extended charts |
 | `PS-SMA` | SmartArt diagrams: nested list, node text, malformed trees, caps, unreadable diagrams, placement |
+| `PS-MTH` | Equations: where they are read, inline and display form, conversion, limits, damage, titles |
 | `PS-OBJ` | Planned: the line for embedded objects |
 | `PS-EXC` | Content that PptSight leaves out, changes, or writes only on request |
 
@@ -474,6 +475,7 @@ Nothing is dropped silently: every row names a default. Status: every row is imp
 | <a id="ps-exc-22"></a>PS-EXC-22 | Static text of the notes master | dropped; the header, footer, date, slide number and slide image placeholders of a notes page are not written either ([PS-NOT-02](#ps-not-02)) |
 | <a id="ps-exc-23"></a>PS-EXC-23 | OLE payloads such as embedded workbooks and documents | not read; a line names the object ([PS-OBJ-01](#ps-obj-01)) |
 | <a id="ps-exc-24"></a>PS-EXC-24 | SmartArt drawing, layout, style and colour parts, the points that are not nodes, and the text of connections | not read. The text of the nodes of the data model is written ([PS-SMA-01](#ps-sma-01)); nodes past 1,024 are counted in a line ([PS-SMA-04](#ps-sma-04)) |
+| <a id="ps-exc-25"></a>PS-EXC-25 | Equation formatting, and the fallback of an equation | not written: the LaTeX has no font, size, colour or alignment, and the run of text or picture in the `mc:Fallback` of an equation is never written ([PS-MTH-03](#ps-mth-03), [PS-TXT-09](#ps-txt-09)) |
 
 ## 12. Charts
 
@@ -552,7 +554,7 @@ The data part is read in full before PptSight writes any of it.
 - A node comes before its children. The children of a node follow the `srcOrd` of their connections, lowest first; nodes with the same `srcOrd` follow the order of their points in the part. The roots are the children of the root point, ordered in the same way, and then the nodes that no connection places.
 - The list level of a node is the number of written nodes above it. A node without text is not written, and its children stay at its level ([PS-SMA-02](#ps-sma-02)). The list is a list of its own: it is not joined to the list of another shape.
 
-<a id="ps-sma-02"></a>**PS-SMA-02 Text of a node.** The text of a node is all text under the first `dgm:t` of its point. The text is cleaned and escaped as any other text ([PS-TXT-01](#ps-txt-01)) and has no formatting. The paragraphs of the text are joined by one space. The text is cut after 1,024 bytes, at a code point. A node whose text is empty or only white space is not written, and when no node has text the frame writes nothing but its alt text. An equation in the text of a node is not written yet.
+<a id="ps-sma-02"></a>**PS-SMA-02 Text of a node.** The text of a node is all text under the first `dgm:t` of its point. The text is cleaned and escaped as any other text ([PS-TXT-01](#ps-txt-01)) and has no formatting. The paragraphs of the text are joined by one space. The text is cut after 1,024 bytes, at a code point. A node whose text is empty or only white space is not written, and when no node has text the frame writes nothing but its alt text. An equation in the text of a node is written as an inline span in its list item ([PS-MTH-01](#ps-mth-01), [PS-MTH-02](#ps-mth-02)). The equation counts in the 1,024 bytes by the size of its LaTeX, and an equation that the cut would split is not written.
 
 <a id="ps-sma-03"></a>**PS-SMA-03 Malformed trees.** The data part comes from an untrusted file, and PptSight writes every node with text exactly once, whatever the connections say:
 
@@ -573,7 +575,31 @@ A diagram at the limit has no line. The list has nine levels ([PS-LST-04](#ps-ls
 
 <a id="ps-sma-06"></a>**PS-SMA-06 Relationship and place.** A relationship that is missing, external, not of the type `diagramData`, or that names no part writes nothing and gives no notice: the alt text of the frame stands. Several frames that name one data part write it once for each frame. A diagram in a group, and one on a notes page, is written as the frame is. The alt text of the frame comes first, as a paragraph, and then the list.
 
-## 14. Forms of planned lines
+## 14. Equations
+
+An equation in PowerPoint is an `a14:m` element in an `a:p`. PowerPoint writes it in an `mc:AlternateContent` whose `mc:Choice` requires `a14` and whose `mc:Fallback` has a run of text or a picture. PptSight takes the choice and never writes the fallback ([PS-TXT-09](#ps-txt-09)). The OMML (Office Math Markup Language) of the equation is written as LaTeX by the same writer as in DocSight, so the LaTeX is the one of [MD-MTH-03](docsight-markdown.md#md-mth-03) to [MD-MTH-05](docsight-markdown.md#md-mth-05).
+
+<a id="ps-mth-01"></a>**PS-MTH-01 Where an equation is read.** PptSight reads an `a14:m` in a paragraph of a text body of a shape, of a table cell, of a notes page, of a shape in a group at any depth, and of the text of a SmartArt node ([PS-SMA-02](#ps-sma-02)). Each `m:oMath` in the element is one equation, also inside an `m:oMathPara`, and the equations come in the order of the element. An `a14:m` outside a paragraph writes nothing. An equation of a hidden shape, a hidden slide that is not written and a table cell that a merge covers is not written, as the text of those is not ([PS-EXC-08](#ps-exc-08)). An equation that has no LaTeX (it has no run, or its runs are empty) writes nothing and does not split its paragraph. An equation ends an open link ([PS-TXT-06](#ps-txt-06)), and a link does not hold it.
+
+<a id="ps-mth-02"></a>**PS-MTH-02 Inline and display.** An equation is written at its position as `$latex$`, the form of [MD-MTH-01](docsight-markdown.md#md-mth-01): the LaTeX is trimmed, line ends are spaces, a `$` is `\$`, a final backslash that escapes nothing is dropped, and a space stands between a digit and the span. A paragraph whose only content is one equation (white space around it does not count) writes it as a display block, the form of [MD-MTH-02](docsight-markdown.md#md-mth-02):
+
+```markdown
+$$
+E=mc^{2}
+$$
+```
+
+The block is a paragraph of its own. These are inline: an equation in a paragraph that has other text, a line break or a link; a paragraph with two or more equations, which are set off by one space (`$a$ $b$`), whether they come from one `a14:m` or from several; an equation in a list item, which stays a list item (`- $a$`); and an equation in a table cell ([MD-TBL-05](docsight-markdown.md#md-tbl-05)) and in the node of a SmartArt diagram. The paragraph is decided by its content alone: the `m:oMathPara` element does not make an equation a display block, because PowerPoint writes it for an equation that stands in a line of text too.
+
+<a id="ps-mth-03"></a>**PS-MTH-03 Conversion.** The conversion is [MD-MTH-03](docsight-markdown.md#md-mth-03) and [MD-MTH-04](docsight-markdown.md#md-mth-04). The `a:rPr` in a math run holds the properties of the host run, and PowerPoint has no hidden text, so no run is dropped. The font, the size, the colour and the alignment of the equation (`m:oMathParaPr`) are not written ([PS-EXC-25](#ps-exc-25)).
+
+<a id="ps-mth-04"></a>**PS-MTH-04 Equation limits.** The limits are those of [MD-MTH-06](docsight-markdown.md#md-mth-06): 16 KiB of conversion buffer, 64 levels of nested elements and 8 KiB of LaTeX for one equation. An equation that passes one of them is not LaTeX: it is the text of its runs, in document order, as text of the paragraph ([PS-TXT-01](#ps-txt-01)), and it is never a display block, so a list item that holds it stays a list item. The limit of 256 levels of nested elements of a part ([PS-LIM-01](#ps-lim-01)) applies as to every part.
+
+<a id="ps-mth-05"></a>**PS-MTH-05 Unknown and damaged markup.** An unknown element of an equation gives the LaTeX of its children ([MD-MTH-05](docsight-markdown.md#md-mth-05)); an element of another namespace in it is read as an unknown one. An `a14:m` in an `mc:Fallback` that PptSight takes (the choice requires a namespace that it does not understand) is read as any other. An end tag that does not match is repaired as in any part ([PS-ERR-02](#ps-err-02)). A slide part that ends inside an equation keeps the equation as far as it was read, and the slide has the damage notice. Nothing in an equation makes the conversion fail but the limits of the part.
+
+<a id="ps-mth-06"></a>**PS-MTH-06 Title with an equation.** A title placeholder that holds an `a14:m` is not the heading of its slide: the heading is `# Slide N` or the next title that has no equation ([PS-SLD-02](#ps-sld-02)), and the shape is written in its place with the rules above, so that its text and its equation stay together. The heading holds plain text only, and an equation has none.
+
+## 15. Forms of planned lines
 
 Objects are written in a later version. The form of the line for objects is fixed now, so that tools can recognise it. It is PptSight's own statement, written in the form of the damage notice, and it does not repeat text of the file, except the name of an object.
 

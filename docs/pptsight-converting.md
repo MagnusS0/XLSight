@@ -2,7 +2,7 @@
 
 > **Status: in development.** PptSight writes a heading for each slide, with its number, its title and its flags, and
 > then its shapes in z-order (not a visual reading order): text, lists, tables, pictures and media links, the alt text and the click links of shapes, and the speaker notes. A slide that it cannot read completely
-> has a notice and does not stop the conversion. Charts and SmartArt diagrams are written; objects are not written yet.
+> has a notice and does not stop the conversion. Charts, SmartArt diagrams and equations are written; objects are not written yet.
 > Nothing here is released.
 
 PptSight converts a `.pptx` file to Markdown in one streaming pass. The API mirrors [DocSight](docsight-converting.md):
@@ -85,6 +85,10 @@ A chart is written as its title in bold and a table of the values that the chart
 
 A SmartArt diagram is written as a nested bullet list of the text of its nodes, in the order of its data model: a node comes before its children, and the children follow the order of their connections. PptSight reads only the data part of the diagram. It does not read the drawing, layout, style and colour parts, so the list does not show the shapes or the arrows of the diagram. A damaged connection list cannot lose or repeat a node: a node that no connection places is written at the top level, and a cycle is cut at its first node. Nodes past the limit are counted in a line, and a data part that is damaged writes nothing and gives the slide the damage notice. The rules are [PS-SMA-01](pptsight-markdown.md#ps-sma-01) to [PS-SMA-06](pptsight-markdown.md#ps-sma-06).
 
+## Equations
+
+An equation (`a14:m`) is written as LaTeX: `$...$` inside a line of text, in a list item, in a table cell and in the node of a SmartArt diagram, and a `$$` block when it is the only content of a paragraph. It is the same LaTeX as DocSight writes, and PptSight never writes the fallback text or picture that PowerPoint keeps beside an equation. An equation that is too large or nested too deep is written as the text of its runs. A title that holds an equation is not the heading of its slide, and its shape is written in place. The rules are [PS-MTH-01](pptsight-markdown.md#ps-mth-01) to [PS-MTH-06](pptsight-markdown.md#ps-mth-06).
+
 ## Pictures
 
 A picture is written as `![alt](ppt/media/image1.png)`: the alt text of the shape, and the name of the picture in the zip archive of the file. PptSight never reads a picture, so pictures do not change the memory of a conversion.
@@ -166,7 +170,8 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Rows of one chart table | 512 | later rows are not written, and a line counts them ([PS-CHT-02](pptsight-markdown.md#ps-cht-02)) |
 | Text of the cells of one chart | 256 KiB, and 256 bytes for each cell | the text is cut at a code point |
 | Nodes of one SmartArt diagram | 1,024 | later nodes are not written, and a line counts them ([PS-SMA-04](pptsight-markdown.md#ps-sma-04)) |
-| Text of one SmartArt node | 1 KiB | the text is cut at a code point |
+| Text of one SmartArt node | 1 KiB | the text is cut at a code point; an equation that the cut would split is not written |
+| One equation | 16 KiB of conversion buffer, 64 nested levels, 8 KiB of LaTeX | not an error. The equation is written as the text of its runs ([PS-MTH-04](pptsight-markdown.md#ps-mth-04)). |
 | Alt text | 4,096 bytes for the description and 4,096 for the title | the text is cut at a code point |
 | Paragraph buffer | 64 KiB of text, 4,096 items | not an error. A longer paragraph is written in pieces that form one block. |
 | Heading text | 1 KiB | the text is cut and `…` follows |
