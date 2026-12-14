@@ -43,6 +43,22 @@ internal static class Pml
     public static string Run(string text, string properties = "", string children = "") =>
         $"<a:r><a:rPr lang=\"en-US\" {properties}>{children}</a:rPr><a:t>{Xml(text)}</a:t></a:r>";
 
+    public const string A14Namespace = "http://schemas.microsoft.com/office/drawing/2010/main";
+    public const string MathNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+
+    /// <summary>A math run: <c>m:r</c> with the host run properties that PowerPoint writes.</summary>
+    public static string MathRun(string text) => $"<m:r><a:rPr lang=\"en-US\" i=\"1\"/><m:t>{Xml(text)}</m:t></m:r>";
+
+    /// <summary>An <c>a14:m</c> element around <paramref name="omml"/>, the XML of an <c>m:oMath</c> or <c>m:oMathPara</c>.</summary>
+    public static string Math(string omml) => $"<a14:m xmlns:a14=\"{A14Namespace}\" xmlns:m=\"{MathNamespace}\">{omml}</a14:m>";
+
+    /// <summary>An equation as PowerPoint writes it: an <c>mc:Choice</c> that requires a14, and a fallback with a run of text.</summary>
+    public static string Equation(string omml, string fallbackText = "FALLBACK") =>
+        $"<mc:AlternateContent><mc:Choice xmlns:a14=\"{A14Namespace}\" Requires=\"a14\">{Math(omml)}</mc:Choice><mc:Fallback>{R(fallbackText)}</mc:Fallback></mc:AlternateContent>";
+
+    /// <summary>An <c>m:oMath</c> of math runs.</summary>
+    public static string OMath(params string[] runs) => $"<m:oMath>{string.Concat(runs)}</m:oMath>";
+
     public static string Br() => "<a:br><a:rPr lang=\"en-US\"/></a:br>";
 
     public static string Field(string type, string cached) =>

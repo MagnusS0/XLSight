@@ -9,7 +9,7 @@ with its number, its title and its flags (hidden, section), then its shapes in z
 paragraphs, bulleted and numbered lists (with the bullets that layouts and masters give), line breaks, fields, links, slide jumps,
 bold, italic, strike, superscript and subscript; tables as pipe tables, with the header row and merged cells; pictures and media files as
 `![alt](ppt/media/image1.png)` and `[alt](ppt/media/media1.mp4)` (the part name, with `ImageBaseUrl` before it when you set it); the
-alt text of other shapes, charts (a title in bold and a table of the cached values) and SmartArt diagrams (a nested list of the text of the nodes). It honours `Slides`, `IncludeHiddenSlides` and `MaxOutputBytes` (the truncation notice names the slide where the
+alt text of other shapes, charts (a title in bold and a table of the cached values) SmartArt diagrams (a nested list of the text of the nodes) and equations (as LaTeX between `$`). It honours `Slides`, `IncludeHiddenSlides` and `MaxOutputBytes` (the truncation notice names the slide where the
 output ends), and reports typed errors. It also writes the click links of shapes as link lines and the speaker notes of each slide under `## Notes` (`IncludeNotes`, on by default). A slide part
 or a notes page that is damaged does not stop the conversion: the slide has its heading, the text that could be read, and a notice, and `DamagedSlideCount` counts it. Objects are not written yet. Do not depend on it.
 
@@ -37,4 +37,5 @@ output, the limits and the errors. Both are drafts. The
 
 ## License
 
-[MIT](https://github.com/MagnusS0/XLSight/blob/master/LICENSE).
+[MIT](https://github.com/MagnusS0/XLSight/blob/master/LICENSE). Third-party license notices ship in
+the package as `THIRD-PARTY-NOTICES.txt`.

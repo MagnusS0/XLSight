@@ -31,6 +31,9 @@ internal interface IContentSink
     /// <summary>Text of a run. The text is cleaned UTF-8. One run can arrive in several calls.</summary>
     public void Text(ReadOnlySpan<byte> text, RunFlags flags);
 
+    /// <summary>An equation of the open paragraph at its position (PS-MTH-01). The LaTeX is not cleaned or escaped.</summary>
+    public void Equation(ReadOnlySpan<byte> latex);
+
     /// <summary>A line break (<c>a:br</c>).</summary>
     public void LineBreak();
 

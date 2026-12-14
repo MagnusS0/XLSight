@@ -1,3 +1,4 @@
+using Sight.Common.Equations;
 using Sight.Common.Markdown;
 using Sight.Common.Tables;
 using Sight.Common.Text;
@@ -31,6 +32,15 @@ internal sealed class SlideTextWriter : IDisposable
     private bool _stopped;
     private bool _sectionPending;
     private readonly OutputGate _gate;
+
+    // The equations of the open paragraph (PS-MTH-02). The LaTeX of the first one is kept, because a paragraph with that one equation and nothing else
+    // is written as a display block, and that is known only at the end of the paragraph.
+    private byte[]? _firstMath;
+    private int _firstMathLength;
+    private int _mathCount;
+    private bool _onlyMath;
+    private bool _lastWasMath;
+    private bool _pieceWritten;
 
     public SlideTextWriter(MarkdownBlockWriter writer, OutputGate gate, TableWriter tables, int bufferBytes, int bufferItems)
     {
@@ -69,9 +79,7 @@ internal sealed class SlideTextWriter : IDisposable
 
     public void BeginParagraph(in ParagraphList list)
     {
-        _buffer.Clear();
-        _script = RunFlags.None;
-        _hasText = false;
+        ResetParagraph();
         _paragraph = list.Style.IsListItem ? new ParagraphInfo(HeadingLevel: 0, FillMarker(in list)) : s_plain;
     }
 
@@ -94,7 +102,16 @@ internal sealed class SlideTextWriter : IDisposable
         }
 
         CloseScript();
-        bool written = _tables.RoutesToCell ? _tables.WriteParagraphEnd(_buffer, _paragraph) : _writer.WriteParagraphEnd(_buffer, _paragraph);
+        ParagraphInfo info = _paragraph;
+        if (IsDisplayEquation())
+        {
+            // The equation is the only content: a block of its own, and no list item (PS-MTH-02).
+            _buffer.Clear();
+            _buffer.AppendMath(_firstMath.AsSpan(0, _firstMathLength));
+            info = new ParagraphInfo(HeadingLevel: 0, Block: BlockStyle.Math);
+        }
+
+        bool written = _tables.RoutesToCell ? _tables.WriteParagraphEnd(_buffer, info) : _writer.WriteParagraphEnd(_buffer, info);
         if (!written)
         {
             Stopped = true;
@@ -183,6 +200,41 @@ internal sealed class SlideTextWriter : IDisposable
         }
     }
 
+    /// <summary>Writes an equation of the open paragraph at its position (PS-MTH-01).</summary>
+    /// <param name="latex">The LaTeX, at most 8 KiB.</param>
+    public void WriteEquation(ReadOnlySpan<byte> latex)
+    {
+        if (Stopped || latex.IsEmpty)
+        {
+            return;
+        }
+
+        CloseScript();
+        if (_lastWasMath)
+        {
+            // Two spans in a row would run together as `$a$$b$`.
+            Text(" "u8, RunFlags.None);
+        }
+
+        while (!_buffer.AppendMath(latex))
+        {
+            if (!Overflow(itemCapReached: true))
+            {
+                return;
+            }
+        }
+
+        _hasText = true;
+        if (++_mathCount == 1)
+        {
+            _firstMath ??= new byte[OmmlLatexWriter.MaxLatexBytes];
+            latex.CopyTo(_firstMath);
+            _firstMathLength = latex.Length;
+        }
+
+        _lastWasMath = true;
+    }
+
     public void BeginTable()
     {
         if (EnsureSection())
@@ -233,7 +285,13 @@ internal sealed class SlideTextWriter : IDisposable
             return;
         }
 
-        _hasText |= Utf8WhiteSpace.HasNonWhiteSpace(text);
+        if (Utf8WhiteSpace.HasNonWhiteSpace(text))
+        {
+            _hasText = true;
+            _onlyMath = false;
+        }
+
+        _lastWasMath = false;
         SetScript(flags & (RunFlags.Superscript | RunFlags.Subscript));
         var style = (EmphasisStyle)(flags & (RunFlags.Bold | RunFlags.Italic | RunFlags.Strike));
         while (!text.IsEmpty)
@@ -255,6 +313,8 @@ internal sealed class SlideTextWriter : IDisposable
         }
 
         CloseScript();
+        _onlyMath = false;
+        _lastWasMath = false;
         while (!_buffer.AppendBreak())
         {
             if (!Overflow(itemCapReached: true))
@@ -272,6 +332,8 @@ internal sealed class SlideTextWriter : IDisposable
         }
 
         CloseScript();
+        _onlyMath = false;
+        _lastWasMath = false;
         InlineFlags flags = kind == LinkKind.SlideJump ? InlineFlags.InternalLink : InlineFlags.None;
         while (!_buffer.AppendLinkStart(destination, flags))
         {
@@ -328,10 +390,19 @@ internal sealed class SlideTextWriter : IDisposable
 
     private void StartPlain()
     {
+        ResetParagraph();
+        _paragraph = s_plain;
+    }
+
+    private void ResetParagraph()
+    {
         _buffer.Clear();
         _script = RunFlags.None;
         _hasText = false;
-        _paragraph = s_plain;
+        _mathCount = 0;
+        _onlyMath = true;
+        _lastWasMath = false;
+        _pieceWritten = false;
     }
 
     // Every automatic number is a Markdown number, whatever its scheme (PS-LST-03).
@@ -345,6 +416,10 @@ internal sealed class SlideTextWriter : IDisposable
         _marker.Number = numbered ? Math.Min(list.Number, MaxMarkdownNumber) : 0;
         return _marker;
     }
+
+    // A paragraph with one equation and no other content, outside a list and a table cell, is a display block.
+    private bool IsDisplayEquation() =>
+        _onlyMath && _mathCount == 1 && !_pieceWritten && !_paragraph.IsListItem && !_tables.RoutesToCell;
 
     private void CloseScript() => SetScript(RunFlags.None);
 
@@ -386,6 +461,7 @@ internal sealed class SlideTextWriter : IDisposable
             return false;
         }
 
+        _pieceWritten = true;
         bool written = _tables.RoutesToCell
             ? _tables.WriteOverflowPiece(_buffer, _paragraph, itemCapReached, endsBlock: false)
             : _writer.WriteOverflowPiece(_buffer, _paragraph, itemCapReached);

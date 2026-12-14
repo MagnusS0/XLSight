@@ -74,11 +74,40 @@ internal sealed partial class SlideRenderer<TSink>
         for (int i = 0; i < tree.Count && !sink.Stopped; i++)
         {
             sink.BeginParagraph(new ParagraphList(s_diagramBullet, Math.Min(tree.Depth(i), MaxListLevel), _listId, 0));
-            sink.Text(tree.Text(i), RunFlags.None);
+            WriteNodeText(tree.Text(i), ref sink);
             sink.EndParagraph();
         }
 
         WriteNodeLine(tree.NodesPast, ref sink);
+    }
+
+    // The text of a node. An equation is marked in it (PS-SMA-02): the text before it is text, the bytes between the marks are LaTeX. An equation that a cap cut has no end mark and is not written.
+    private static void WriteNodeText(ReadOnlySpan<byte> text, ref TSink sink)
+    {
+        while (!text.IsEmpty)
+        {
+            int start = text.IndexOf(EquationReader.StartMark);
+            ReadOnlySpan<byte> plain = start < 0 ? text : text[..start];
+            if (!plain.IsEmpty)
+            {
+                sink.Text(plain, RunFlags.None);
+            }
+
+            if (start < 0)
+            {
+                return;
+            }
+
+            text = text[(start + 1)..];
+            int end = text.IndexOf(EquationReader.EndMark);
+            if (end < 0)
+            {
+                return;
+            }
+
+            sink.Equation(text[..end]);
+            text = text[(end + 1)..];
+        }
     }
 
     // Reads the part to its end. A part that is damaged, or that ends inside an element, has points that can be partial: it is not a diagram.
@@ -89,7 +118,7 @@ internal sealed partial class SlideRenderer<TSink>
             using XmlPart part = _package.OpenEntry(entryIndex, _limits.MaxSlidePartBytes, _budget);
             OoxmlReader reader = _partReader ??= new OoxmlReader(_limits.MaxElementDepth);
             reader.Rebind(part);
-            DiagramReader.Read(new DiagramXml(reader, _partCleaner ??= new TextCleaner()), tree, new DiagramLimits(int.MaxValue, _limits.MaxDiagramNodeBytes));
+            DiagramReader.Read(new DiagramXml(reader, _partCleaner ??= new TextCleaner(), _equations ??= new EquationReader()), tree, new DiagramLimits(int.MaxValue, _limits.MaxDiagramNodeBytes));
             return !reader.IsTruncated && reader.UnclosedAtEndCount == 0 && !reader.HasDocumentTypeDeclaration;
         }
         catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)
@@ -114,15 +143,18 @@ internal sealed partial class SlideRenderer<TSink>
     }
 
     // The reader of a diagram data part, as the shared diagram reader sees it.
-    private readonly struct DiagramXml(OoxmlReader part, TextCleaner cleaner) : IDiagramXml
+    // An equation (a14:m) is read where it stands and is one text event with the LaTeX between marks (PS-SMA-02), so the shared reader needs no knowledge of math.
+    private readonly struct DiagramXml(OoxmlReader part, TextCleaner cleaner, EquationReader equations) : IDiagramXml
     {
-        public DiagramEventKind Kind => part.Kind switch
-        {
-            OoxmlEventKind.Start => DiagramEventKind.Start,
-            OoxmlEventKind.End => DiagramEventKind.End,
-            OoxmlEventKind.Text => DiagramEventKind.Text,
-            _ => DiagramEventKind.Other,
-        };
+        public DiagramEventKind Kind => equations.MarkedPending
+            ? DiagramEventKind.Text
+            : part.Kind switch
+            {
+                OoxmlEventKind.Start => DiagramEventKind.Start,
+                OoxmlEventKind.End => DiagramEventKind.End,
+                OoxmlEventKind.Text => DiagramEventKind.Text,
+                _ => DiagramEventKind.Other,
+            };
 
         public bool IsDiagramElement => part.Namespace == NsClass.Dgm;
 
@@ -132,9 +164,23 @@ internal sealed partial class SlideRenderer<TSink>
 
         public bool IsRepaired => part.IsRepaired;
 
-        public bool Read() => part.Read();
+        public bool Read()
+        {
+            equations.MarkedPending = false;
+            if (!part.Read())
+            {
+                return false;
+            }
 
-        public ReadOnlySpan<byte> CleanText() => cleaner.Clean(part.Text, part.IsCData);
+            if (part.Kind == OoxmlEventKind.Start && part.Namespace == NsClass.A14 && part.LocalName.SequenceEqual("m"u8))
+            {
+                equations.MarkedPending = equations.ReadMarked(part);
+            }
+
+            return true;
+        }
+
+        public ReadOnlySpan<byte> CleanText() => equations.MarkedPending ? equations.Marked : cleaner.Clean(part.Text, part.IsCData);
 
         public void ResetText() => cleaner.Reset();
 

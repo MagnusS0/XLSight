@@ -24,13 +24,14 @@
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <!--
     Internal source shared with the other Sight packages; see src/Common/README.md.
-    Equations is not linked: PptSight reads math in a later milestone, and that code carries third-party notices.
+    Equations is derived from anydoc (MIT); its notice ships in the package.
   -->
   <ItemGroup>
-    <Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs;..\Common\Xml\*.cs;..\Common\Text\*.cs;..\Common\Office\*.cs;..\Common\Markdown\*.cs;..\Common\Tables\*.cs;..\Common\Charts\*.cs;..\Common\Diagrams\*.cs" LinkBase="Common" />
+    <Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs;..\Common\Xml\*.cs;..\Common\Text\*.cs;..\Common\Office\*.cs;..\Common\Markdown\*.cs;..\Common\Tables\*.cs;..\Common\Charts\*.cs;..\Common\Equations\*.cs;..\Common\Diagrams\*.cs" LinkBase="Common" />
   </ItemGroup>
 </Project>

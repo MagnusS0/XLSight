@@ -25,7 +25,7 @@ Areas:
 | `Office/` | `Sight.Common.Office` | Encrypted-package probe, relationship target resolution | DocSight |
 | `Markdown/` | `Sight.Common.Markdown` | The inline buffer and renderer, escaping, block writer, output gate | DocSight |
 | `Tables/` | `Sight.Common.Tables` | Table buffer, header promotion, table writer | DocSight |
-| `Equations/` | `Sight.Common.Equations` | OMML to LaTeX writer | DocSight |
+| `Equations/` | `Sight.Common.Equations` | OMML to LaTeX writer | DocSight, PptSight |
 | `Charts/` | `Sight.Common.Charts` | Chart part reader: title, series names, categories and values into a buffer | DocSight, PptSight |
 | `Diagrams/` | `Sight.Common.Diagrams` | SmartArt data part reader: the text of each point, and optionally its id, type and connections, into a sink | DocSight, PptSight |
 

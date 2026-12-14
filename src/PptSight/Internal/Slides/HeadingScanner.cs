@@ -269,6 +269,11 @@ internal sealed class HeadingScanner : IDisposable
         {
             switch (reader.Kind)
             {
+                case OoxmlEventKind.Start when reader.Namespace == NsClass.A14 && reader.LocalName.SequenceEqual("m"u8):
+                    // The heading holds plain text only. A title with an equation is no heading: its shape is written in place with the equation (PS-MTH-06).
+                    _title.Clear();
+                    walker.SkipContent();
+                    return false;
                 case OoxmlEventKind.Start when reader.Namespace == NsClass.A:
                     if (reader.LocalName.SequenceEqual("t"u8))
                     {

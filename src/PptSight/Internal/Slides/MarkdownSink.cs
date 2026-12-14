@@ -24,6 +24,8 @@ internal readonly struct MarkdownSink(SlideTextWriter writer, int titleOrdinal) 
 
     public void Text(ReadOnlySpan<byte> text, RunFlags flags) => writer.Text(text, flags);
 
+    public void Equation(ReadOnlySpan<byte> latex) => writer.WriteEquation(latex);
+
     public void LineBreak() => writer.LineBreak();
 
     public void BeginLink(ReadOnlySpan<byte> destination, LinkKind kind) => writer.BeginLink(destination, kind);

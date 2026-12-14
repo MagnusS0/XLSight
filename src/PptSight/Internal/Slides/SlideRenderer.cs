@@ -538,12 +538,21 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         _partCleaner?.Dispose();
         _chartBuffer?.Dispose();
         _diagramTree?.Dispose();
+        _equations?.Dispose();
     }
 
     private void ReadContent(ref TSink sink)
     {
         switch (_reader.Kind)
         {
+            case OoxmlEventKind.Start when _reader.Namespace == NsClass.A14:
+                // An equation is read where it stands, and no other element of this namespace carries text.
+                if (_inParagraph && !_inRunProperties && _reader.LocalName.SequenceEqual("m"u8))
+                {
+                    ReadEquation(ref sink);
+                }
+
+                break;
             case OoxmlEventKind.Start:
                 OnStart(ref sink);
                 break;

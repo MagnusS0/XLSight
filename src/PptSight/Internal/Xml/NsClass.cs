@@ -44,4 +44,7 @@ internal enum NsClass : byte
 
     /// <summary>DrawingML diagram (<c>dgm:</c>), the namespace of SmartArt.</summary>
     Dgm,
+
+    /// <summary>Office math (<c>m:</c>), the namespace of the equations inside <c>a14:m</c>.</summary>
+    Math,
 }
