@@ -173,9 +173,15 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <returns><see langword="true"/> when the part is in the zip directory.</returns>
     public bool HasPart(string path) => _package.GetEntry(path) is not null;
 
+    /// <summary>Gets a value indicating whether the package reads from a file, so that entries can be read concurrently, each through its own archive.</summary>
+    public bool IsFileBacked => _package.IsFileBacked;
+
+    /// <summary>Gets the entries of the zip directory, in directory order.</summary>
+    public IReadOnlyList<ZipArchiveEntry> Entries => _package.Entries;
+
     /// <summary>
-    /// Finds the zip entry of the image part that a relationship names (MD-LNK-05). Every part destination that the converter writes comes
-    /// from this method.
+    /// Finds the zip entry of the image part that a relationship names (MD-LNK-05). The converter and <see cref="DocxDocument"/> both use this
+    /// method, so every part destination in the Markdown names an image that <see cref="DocxDocument.TryGetImage"/> finds.
     /// </summary>
     /// <param name="ownerPartPath">The name of the part that holds the relationship.</param>
     /// <param name="relationship">The relationship.</param>
@@ -207,6 +213,18 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <param name="entry">An entry from <see cref="ResolveImagePart"/>.</param>
     /// <returns>The part name.</returns>
     public static string ImagePartName(ZipArchiveEntry entry) => entry.FullName.Replace('\\', '/');
+
+    /// <summary>
+    /// Opens an entry for reading. A file-backed package opens the entry at the same position of the zip directory through a pooled archive of
+    /// its own, so reads on several threads are safe. Any other package opens the entry of the shared archive, which allows one read at a time.
+    /// </summary>
+    /// <param name="entry">An entry of <see cref="Entries"/>.</param>
+    /// <param name="entryIndex">The position of <paramref name="entry"/> in <see cref="Entries"/>.</param>
+    /// <returns>The inflating stream. The caller disposes it.</returns>
+    /// <exception cref="InvalidDataException">The entry is damaged or uses a compression method that is not supported.</exception>
+    /// <exception cref="IOException">The file at the path of a file-backed package changed after the package was opened.</exception>
+    public Stream OpenEntry(ZipArchiveEntry entry, int entryIndex) =>
+        _package.TryOpenFreshEntryAt(entryIndex, entry.FullName) ?? entry.Open();
 
     /// <summary>Opens a chart or diagram part for reading as XML, with the auxiliary part-size limit and a share of the drawing budget (MD-LIM-08).</summary>
     /// <param name="path">The part name, without a leading slash.</param>
