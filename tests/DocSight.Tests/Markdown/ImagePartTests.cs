@@ -69,6 +69,18 @@ public sealed class ImagePartTests
         Assert.Equal("a alt b\n", Convert(docx));
     }
 
+    [Theory]
+    // A part name with a colon could be taken for a Windows drive path, so it names no image part.
+    [InlineData("/C:/x.png", "C:/x.png")]
+    [InlineData("/C:x.png", "C:x.png")]
+    [InlineData("media/a:b.png", "word/media/a:b.png")]
+    public void MD_LNK_05_ImageRelationshipToAPartNameWithAColonWritesItsAltTextAsText(string target, string part)
+    {
+        byte[] docx = ImageDocx(P(R("a"), PicRun("alt"), R("b")), target, [part]);
+
+        Assert.Equal("a alt b\n", Convert(docx));
+    }
+
     [Fact]
     public void MD_LNK_05_EmbeddedImageWithoutAltTextWritesAnImageWithEmptyAltText()
     {

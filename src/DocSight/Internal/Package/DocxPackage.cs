@@ -187,8 +187,10 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <param name="relationship">The relationship.</param>
     /// <returns>
     /// The entry, or <see langword="null"/> when the relationship is not an internal image relationship, the target is empty or leaves the
-    /// package root, the package has no such entry, or the entry name ends in <c>.xml</c> or <c>.rels</c>. The last rule refuses
-    /// <c>[Content_Types].xml</c>, the document part and every other XML part that a hostile package labels as an image.
+    /// package root, the package has no such entry, the entry name ends in <c>.xml</c> or <c>.rels</c>, or it contains <c>:</c>. The
+    /// suffix rule refuses <c>[Content_Types].xml</c>, the document part and every other XML part that a hostile package labels as an image.
+    /// The colon rule refuses a name such as <c>C:/x.png</c>, which a host could take for an absolute path on Windows. Word never writes
+    /// either kind of name for an image.
     /// </returns>
     /// <remarks>The lookup ignores case, as OPC part names do. The method never opens the entry.</remarks>
     public ZipArchiveEntry? ResolveImagePart(string ownerPartPath, in Relationship relationship)
@@ -206,7 +208,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
 
         string name = ImagePartName(entry);
         bool isXmlPart = name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase);
-        return isXmlPart ? null : entry;
+        return isXmlPart || name.Contains(':', StringComparison.Ordinal) ? null : entry;
     }
 
     /// <summary>Gets the part name that DocSight writes for an image entry: the entry name as the zip directory spells it, with <c>\</c> written as <c>/</c>.</summary>
