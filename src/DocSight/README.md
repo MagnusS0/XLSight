@@ -70,6 +70,19 @@ The image bytes are document content. See
 [Extract images](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#extract-images)
 for the host checklist.
 
+## Breaking change in 0.2.0
+
+The static class `DocxMarkdown` of 0.1.0 is removed. Open a `DocxDocument`, then convert it:
+
+| 0.1.0 | 0.2.0 |
+|-------|-------|
+| `DocxMarkdown.Convert(path, output, options)` | `using var document = DocxDocument.Open(path);` then `document.ConvertToMarkdown(output, options)` |
+| `DocxMarkdown.ConvertToString(path, options)` | `using var document = DocxDocument.Open(path);` then `document.ConvertToString(options)` |
+| `await DocxMarkdown.ConvertAsync(input, output, options, cancellationToken)` | `await using var document = await DocxDocument.OpenAsync(input, cancellationToken);` then `await document.ConvertToMarkdownAsync(output, options, cancellationToken)` |
+
+The stream overloads map the same way. See
+[Breaking change in 0.2.0](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#breaking-change-in-020).
+
 ## What it writes
 
 | Word content | Markdown |

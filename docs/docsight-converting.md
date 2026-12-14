@@ -7,6 +7,21 @@ the image class `DocxImage`; and the error types `DocSightException` and `DocSig
 The Markdown follows the [output contract](docsight-markdown.md), which has a summary table of what
 DocSight writes for each Word feature.
 
+## Breaking change in 0.2.0
+
+DocSight 0.1.0 converted through the static class `DocxMarkdown`. Version 0.2.0 removes it: open a
+`DocxDocument`, then convert it. The options, the result and the errors are the same.
+
+| 0.1.0 | 0.2.0 |
+|-------|-------|
+| `DocxMarkdown.Convert(path, output, options)` | `using var document = DocxDocument.Open(path);` then `document.ConvertToMarkdown(output, options)` |
+| `DocxMarkdown.Convert(stream, output, options)` | `using var document = DocxDocument.Open(stream);` then `document.ConvertToMarkdown(output, options)` |
+| `DocxMarkdown.ConvertToString(path, options)` | `using var document = DocxDocument.Open(path);` then `document.ConvertToString(options)` |
+| `await DocxMarkdown.ConvertAsync(input, output, options, cancellationToken)` | `await using var document = await DocxDocument.OpenAsync(input, cancellationToken);` then `await document.ConvertToMarkdownAsync(output, options, cancellationToken)` |
+
+`ConvertToMarkdownAsync` returns a `ValueTask<DocxMarkdownResult>`. Opening reads only the zip
+directory, so an error in the styles, numbering or notes parts now comes from the conversion call.
+
 ## Convert a file
 
 ```csharp
@@ -219,24 +234,29 @@ encoding. DocSight repairs damaged markup in the main part where possible.
 
 ### Which exceptions you see
 
-Every member of `DocxDocument` throws `DocSightException` for every failure that comes from the
-document. This includes a defect in DocSight itself: a conversion, `GetImages`, `TryGetImage` and the
-image copies wrap any unexpected exception in a `DocSightException` of kind `InternalError` and keep
-the original as the inner exception. A host that catches `DocSightException` therefore never sees an
+Every conversion, `GetImages`, `TryGetImage` and the image copies throw `DocSightException` for every
+failure that comes from the document. This includes a defect in DocSight itself: these members wrap
+any unexpected exception in a `DocSightException` of kind `InternalError` and keep the original as the
+inner exception. `Open` and `OpenAsync` are the exception: they throw `DocSightException` for a file
+that is not a readable Word package, but do not wrap other failures, which come from the file or the
+stream before DocSight reads a part. A host that catches `DocSightException` therefore never sees an
 untyped failure from an untrusted file. These exceptions keep their own type:
 
 - argument errors;
-- misuse: `ObjectDisposedException` after `Dispose`, and `InvalidOperationException` for a second
+- misuse: `ObjectDisposedException` after `Dispose`, also for an operation that was running when
+  the document was disposed, and `InvalidOperationException` for a second
   concurrent operation on a stream-backed document or a stream that cannot seek passed to `Open`;
 - `OperationCanceledException`;
-- I/O errors on your own stream or file, including a file that changed after it was opened;
+- I/O errors on your own stream or file, including `IOException` for a file that changed length
+  after it was opened;
 - exceptions that your own output stream or `IBufferWriter<byte>` throws.
 
 ### Output after an error
 
 When an error happens after DocSight has started to write, the output written before the error is
 valid Markdown that ends at a block boundary. The overloads that write to a stream or to an
-`IBufferWriter<byte>` keep that output: they write the completed units before they rethrow.
+`IBufferWriter<byte>` keep that output: they write the completed units before they rethrow. If that
+last write fails, you still get the original error.
 `ConvertToString` throws and returns no partial string. DocSight does not write output that it has
 not completed. The caller decides whether to keep or delete a partial file.
 
@@ -308,6 +328,7 @@ footnotes and endnotes, and its comments refer to. It reads only relationships, 
 ```csharp
 using DocSight;
 
+var keys = new Dictionary<string, string>(StringComparer.Ordinal); // PartName -> your blob key
 await using DocxDocument document = await DocxDocument.OpenAsync("report.docx", cancellationToken);
 await using (Stream markdown = await store.CreateAsync($"{documentId}/document.md", cancellationToken))
 {
@@ -434,14 +455,16 @@ An open document has these costs:
 - A document opened from a path holds one file handle, opened with `FileShare.Read`. On Windows this
   blocks writers and deletes of the file until you dispose the document. On Linux, replacing the file
   by a rename leaves the document reading the old file. Rewriting it in place makes a later operation
-  fail with `IOException`, because DocSight checks the zip directory of each new archive and the entry
-  of each image against what it read at open, or with a `DocSightException` when damaged bytes are read.
+  fail with `IOException` when the length of the file changed, or when the zip directory of a new
+  archive or the entry of an image differs from what DocSight read at open. A rewrite that keeps the
+  length can also fail with a `DocSightException` when damaged bytes are read.
 - A document opened with `OpenAsync` from a stream that cannot seek holds its copy, up to 64 MiB,
   until you dispose it.
 
 Open a document per request, or per batch of tool calls on one document, rather than one per idle
-user. `Dispose` does not wait for operations that run on other threads, and those operations then
-fail: dispose the document after its operations end. It disposes a file that it opened, and leaves a
+user. `Dispose` does not wait for operations that run on other threads. Those operations then fail
+with `ObjectDisposedException`, or complete when they read a stream of yours that is still open:
+dispose the document after its operations end. It disposes a file that it opened, and leaves a
 stream that you passed open.
 
 ## See also
