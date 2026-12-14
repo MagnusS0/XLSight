@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 /// <summary>
 /// Places the cells of the rows of one table on grid columns and on output slots (MD-TBL-03, MD-LIM-03). A pipe table row and a row of a

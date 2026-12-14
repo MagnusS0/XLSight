@@ -1,4 +1,4 @@
-using DocSight.Internal.Tables;
+using Sight.Common.Tables;
 using Xunit;
 
 namespace DocSight.Tests.Markdown;

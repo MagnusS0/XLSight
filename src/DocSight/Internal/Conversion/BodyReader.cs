@@ -3,9 +3,9 @@ using System.Text;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
-using DocSight.Internal.Tables;
 using DocSight.Internal.Xml;
 using Sight.Common.Markdown;
+using Sight.Common.Tables;
 using Sight.Common.Text;
 using static Sight.Common.Text.Utf8WhiteSpace;
 
@@ -121,7 +121,7 @@ internal sealed partial class BodyReader : IDisposable
         _maxLinkTargets = limits.MaxLinkTargets;
         _para.Reset();
         _run.Reset();
-        _tables = new TableWriter(writer, limits);
+        _tables = new TableWriter(writer, new TableLimits(limits.TableBufferRows, limits.TableBufferBytes, limits.ParagraphBufferBytes));
         _destination = System.Buffers.ArrayPool<byte>.Shared.Rent(InlineBuffer.MaxDestinationBytes);
     }
 

@@ -1,6 +1,6 @@
 using Sight.Common.Markdown;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 // The rows and cells of a real table: buffering, the overflow ladder (MD-LIM-03), the layout candidate (MD-TBL-08) and the final write.
 internal sealed partial class TableWriter

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 /// <summary>A buffered row.</summary>
 [StructLayout(LayoutKind.Auto)]

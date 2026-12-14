@@ -1,10 +1,9 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
-using DocSight.Internal.Package;
 using Sight.Common.Markdown;
 using Sight.Common.Text;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 /// <summary>
 /// Writes the tables of the document as GFM pipe tables (MD-TBL-01 to MD-TBL-09). The body reader reports each table, row, cell and
@@ -56,10 +55,10 @@ internal sealed partial class TableWriter : IDisposable
     // The current cell of a real table already holds text or a nested table, so the next block follows a <br>.
     private bool _cellHasText;
 
-    public TableWriter(MarkdownBlockWriter writer, DocxLimits limits)
+    public TableWriter(MarkdownBlockWriter writer, TableLimits limits)
     {
         _writer = writer;
-        _buffer = new TableBuffer(limits.TableBufferRows, limits.TableBufferBytes);
+        _buffer = new TableBuffer(limits.BufferRows, limits.BufferBytes);
         _cellCodePart = limits.ParagraphBufferBytes;
     }
 

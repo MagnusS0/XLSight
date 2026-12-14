@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 /// <summary>The grid position of a cell and the merges that apply to it.</summary>
 /// <param name="Column">The first grid column of the cell.</param>

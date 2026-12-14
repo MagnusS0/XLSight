@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 /// <summary>A buffered cell. The text of the cell is in the arena of the <see cref="TableBuffer"/>.</summary>
 [StructLayout(LayoutKind.Auto)]

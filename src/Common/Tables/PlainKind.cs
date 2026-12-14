@@ -1,4 +1,4 @@
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 /// <summary>The type that a table cell's plain text has, for header detection (MD-TBL-02).</summary>
 internal enum PlainKind : byte

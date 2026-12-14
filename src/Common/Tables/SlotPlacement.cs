@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 /// <summary>Where a cell goes in the slots of a row.</summary>
 [StructLayout(LayoutKind.Auto)]

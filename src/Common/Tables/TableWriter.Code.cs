@@ -1,7 +1,7 @@
 using Sight.Common.Markdown;
 using static Sight.Common.Text.Utf8WhiteSpace;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 // Code in a table cell (MD-TBL-05). The paragraphs of a code run are the lines of one code span, written at the next block of another kind and at the end of
 // the cell. A run that is longer than the part size is written as one span for each part, and the parts are further blocks of the cell.

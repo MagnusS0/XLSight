@@ -1,7 +1,7 @@
 using System.Buffers;
 using Sight.Common.Markdown;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 // The paragraphs of a cell (MD-TBL-05) and the plain text that header detection reads (MD-TBL-02).
 internal sealed partial class TableWriter

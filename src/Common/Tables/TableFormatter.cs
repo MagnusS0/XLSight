@@ -1,6 +1,6 @@
 using Sight.Common.Markdown;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 /// <summary>
 /// Writes the rows of a pipe table (MD-TBL-01, MD-TBL-03). A row is <c>|</c>, then for each column one space, the text of the cell and

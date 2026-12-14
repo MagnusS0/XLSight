@@ -1,7 +1,7 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 // A table in the cell of another table. DocSight writes each row as one line of the cell, with the text of the slots of the row joined by
 // " / ". A slot is a grid column. Empty and covered slots stay in the line so that values keep their columns (MD-TBL-05). A row without text

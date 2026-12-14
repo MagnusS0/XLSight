@@ -1,6 +1,6 @@
 using Sight.Common.Text;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 /// <summary>
 /// The table buffer: the rows and cells of one table and the flattened text of the cells (MD-LIM-03). The buffer is bounded

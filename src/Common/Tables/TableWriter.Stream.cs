@@ -1,4 +1,4 @@
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 // A row that is larger than the table buffer, written cell block by cell block (MD-LIM-03).
 //

@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace DocSight.Internal.Tables;
+namespace Sight.Common.Tables;
 
 /// <summary>
 /// Chooses whether the first row of a table is its header (MD-TBL-02) from the plain text of the buffered cells.
