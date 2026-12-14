@@ -9,7 +9,7 @@ namespace Sight.Common.Diagrams;
 /// </summary>
 /// <remarks>
 /// A point is a <c>dgm:pt</c>. Its text is all text under its first <c>dgm:t</c>, and the paragraphs of the text have no separator between them.
-/// A point of white space has no item. A sink that wants the structure also gets every point and every connection with its attributes, and one space between two paragraphs of the text of a point.
+/// A point of white space has no item. A sink that wants the structure also gets every point and every connection with its attributes, and one space between two paragraphs of the text of a point and for a line break inside a paragraph.
 /// The reader throws no exception of its own. The caller decides what a damaged part is worth, and a part that is damaged after some points keeps them.
 /// </remarks>
 internal static class DiagramReader
@@ -25,6 +25,8 @@ internal static class DiagramReader
         public bool TextSeen;
         public bool Began;
         public bool Break;
+        public bool LineBreak;
+        public bool LastSpace;
     }
 
     /// <summary>Reads the part to its end, or until <see cref="IDiagramXml.Read"/> returns <see langword="false"/> or the item limit is reached.</summary>
@@ -45,6 +47,11 @@ internal static class DiagramReader
             {
                 case DiagramEventKind.Start when xml.IsDiagramElement:
                     Start(xml, sink, limits, structure, ref state);
+                    break;
+                case DiagramEventKind.Start when structure && state.TextDepth >= 0 && xml.Depth == state.TextDepth + 2 && xml.LocalName.SequenceEqual("br"u8):
+                    // A line break inside a paragraph of the text is a gap, as the end of a paragraph is.
+                    state.Break = true;
+                    state.LineBreak = true;
                     break;
                 case DiagramEventKind.Text when state.TextDepth >= 0:
                     if (!Append(xml, sink, limits, structure, ref state))
@@ -79,6 +86,7 @@ internal static class DiagramReader
             state.TextDepth = xml.Depth;
             state.TextSeen = true;
             state.Began = false;
+            state.LineBreak = false;
             state.Break = false;
             state.Room = limits.MaxItemBytes;
             xml.ResetText();
@@ -141,17 +149,23 @@ internal static class DiagramReader
         }
         else if (state.Break && Utf8WhiteSpace.HasNonWhiteSpace(cleaned) && state.Room > 0)
         {
-            // A sink that builds the tree gets one space between two paragraphs of a point; the flat list of DocSight has none.
-            sink.Append(" "u8);
-            state.Room--;
+            // A sink that builds the tree gets one space between two paragraphs of a point and for a line break; the flat list of DocSight has none.
+            // A line break adds no space where the text on either side of it has one.
+            if (!(state.LineBreak && (state.LastSpace || cleaned[0] == (byte)' ')))
+            {
+                sink.Append(" "u8);
+                state.Room--;
+            }
         }
 
         state.Break = false;
+        state.LineBreak = false;
         int length = Utf8CodePoints.Boundary(cleaned, state.Room);
         if (length > 0)
         {
             sink.Append(cleaned[..length]);
             state.Room -= length;
+            state.LastSpace = cleaned[length - 1] == (byte)' ';
         }
 
         return true;

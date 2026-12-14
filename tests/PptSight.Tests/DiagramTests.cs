@@ -173,6 +173,23 @@ public sealed class DiagramTests
         Assert.Equal("# Slide 1\n\n- Title (detail)\n", markdown);
     }
 
+    [Theory]
+    [InlineData("<a:r><a:t>Label</a:t></a:r><a:br/><a:r><a:t>5</a:t></a:r>", "Label 5")]
+    [InlineData("<a:r><a:t>Label </a:t></a:r><a:br/><a:r><a:t>5</a:t></a:r>", "Label 5")]
+    [InlineData("<a:r><a:t>Label</a:t></a:r><a:br/><a:r><a:t> 5</a:t></a:r>", "Label 5")]
+    [InlineData("<a:r><a:t>One</a:t></a:r><a:br/><a:br/><a:r><a:t>Two</a:t></a:r>", "One Two")]
+    [InlineData("<a:br/><a:r><a:t>Lead</a:t></a:r><a:br/>", "Lead")]
+    public void PS_SMA_02_LineBreakInAParagraphOfOneNodeIsOneSpaceAndNeverTwo(string paragraph, string expected)
+    {
+        string model = DataModel(
+            Pt("doc", null, "doc") + $"<dgm:pt modelId=\"a\"><dgm:t><a:bodyPr/><a:lstStyle/><a:p>{paragraph}</a:p></dgm:t></dgm:pt>",
+            Cxn("doc", "a", 0));
+
+        string markdown = Convert(Deck(DiagramFrame(), model));
+
+        Assert.Equal($"# Slide 1\n\n- {expected}\n", markdown);
+    }
+
     [Fact]
     public void PS_SMA_03_CycleIsCutAtItsFirstNodeInThePartAndNoNodeIsWrittenTwiceOrLost()
     {
