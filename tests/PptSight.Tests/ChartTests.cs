@@ -273,6 +273,18 @@ public sealed partial class ChartTests
     }
 
     [Fact]
+    public void PS_CHT_05_OneChartNamedByTwentyThousandFramesStopsAtTheChartBudgetWithinTheTimeBound()
+    {
+        // Each frame is charged at least 4 KiB, so the 64 MiB budget takes 16,384 frames and the rest write nothing.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string markdown = Convert(Deck(string.Concat(Enumerable.Repeat(ChartFrame(), 20_000))));
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"took {watch.Elapsed}");
+        Assert.Equal(16_384, markdown.Split("**Sales**", StringSplitOptions.None).Length - 1);
+        Assert.EndsWith(Notice + "\n", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PS_CHT_05_ChartPartOverThePartLimitFailsWithLimitExceeded()
     {
         byte[] deck = Deck(ChartFrame()).ToBytes();
