@@ -3,6 +3,7 @@ using System.Text;
 using DocSight.Internal.Package;
 using DocSight.Internal.Xml;
 using Sight.Common.Markdown;
+using Sight.Common.Text;
 using static Sight.Common.Text.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
@@ -402,21 +403,7 @@ internal sealed partial class BodyReader
     private static bool EndsWithLetterOrDigit(ReadOnlySpan<byte> text) =>
         !text.IsEmpty && Rune.DecodeLastFromUtf8(text, out Rune last, out _) == OperationStatus.Done && Rune.IsLetterOrDigit(last);
 
-    private static int CodePointBoundary(ReadOnlySpan<byte> text, int limit)
-    {
-        if (text.Length <= limit)
-        {
-            return text.Length;
-        }
-
-        int cut = limit;
-        while (cut > 0 && (text[cut] & 0xC0) == 0x80)
-        {
-            cut--;
-        }
-
-        return cut;
-    }
+    private static int CodePointBoundary(ReadOnlySpan<byte> text, int limit) => Utf8CodePoints.Boundary(text, limit);
 
     // What kind of text AppendVisible adds: a run of the document, or alt text. Alt text has no emphasis and gets a space next to a word (MD-LNK-05).
     private enum AltKind : byte

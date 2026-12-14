@@ -26,6 +26,7 @@ Areas:
 | `Markdown/` | `Sight.Common.Markdown` | The inline buffer and renderer, escaping, block writer, output gate | DocSight |
 | `Tables/` | `Sight.Common.Tables` | Table buffer, header promotion, table writer | DocSight |
 | `Equations/` | `Sight.Common.Equations` | OMML to LaTeX writer | DocSight |
+| `Charts/` | `Sight.Common.Charts` | Chart part reader: title, series names, categories and values into a buffer | DocSight |
 
 XLSight links only `CommonThrow.cs` and `Packaging/*.cs` (the glob is not recursive). Put new areas in
 their own folder, and never add to `CommonThrow.cs` or `Packaging/`. A hook that a new area needs goes
@@ -42,6 +43,7 @@ call the matching members. These areas take their inputs through format-neutral 
 - `TableLimits` bounds the memory of a `TableWriter`. `TableWriter` writes a table with one cell as a layout container unless the product
   passes `unwrapLayoutTables: false` (PptSight does).
 - `MathNamespace` tells `OmmlLatexWriter` which elements are math.
+- `ChartLimits` (rows, series, cell text bytes) bounds a `ChartBuffer`, and `IChartXml` is the seam for `ChartReader`: a product wraps its own XML reader, with its namespace classes and its text cleaning, in a struct that implements it. The reader fills the buffer and writes nothing; the product writes the title and the table.
 
 `OutputGate` takes a `NoticeFormatter` that writes its truncation notice. The gate reserves the
 formatter's maximum length when it tests whether a unit fits, and a unit carries an integer tag
