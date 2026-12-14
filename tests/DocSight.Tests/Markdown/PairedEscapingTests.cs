@@ -1,7 +1,6 @@
 using System.Text;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
-using DocSight.Internal.Styles;
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
@@ -364,14 +363,14 @@ public sealed class PairedEscapingTests
     [Fact]
     public void MD_ESC_03_StyledTextSuppliesItsEmphasisCharacterABacktickAClosingBracketAndADollar()
     {
-        Assert.Equal(Delims.Star, PartnerSearch.StyledClosers("x"u8, RunToggles.Bold));
-        Assert.Equal(Delims.Star, PartnerSearch.StyledClosers("x"u8, RunToggles.Italic));
-        Assert.Equal(Delims.Tilde, PartnerSearch.StyledClosers("x"u8, RunToggles.Strike));
-        Assert.Equal(Delims.Star | Delims.Backtick, PartnerSearch.StyledClosers("a`b]c"u8, RunToggles.Bold));
-        Assert.Equal(Delims.Star | Delims.CloseBracket, PartnerSearch.StyledClosers("a](b"u8, RunToggles.Bold));
-        Assert.Equal(Delims.Star | Delims.CloseBracket, PartnerSearch.StyledClosers("a]"u8, RunToggles.Bold));
-        Assert.Equal(Delims.Dollar, PartnerSearch.StyledClosers("a$5"u8, RunToggles.Italic) & Delims.Dollar);
-        Assert.Equal(Delims.None, PartnerSearch.StyledClosers("a $5"u8, RunToggles.Italic) & Delims.Dollar);
+        Assert.Equal(Delims.Star, PartnerSearch.StyledClosers("x"u8, EmphasisStyle.Bold));
+        Assert.Equal(Delims.Star, PartnerSearch.StyledClosers("x"u8, EmphasisStyle.Italic));
+        Assert.Equal(Delims.Tilde, PartnerSearch.StyledClosers("x"u8, EmphasisStyle.Strike));
+        Assert.Equal(Delims.Star | Delims.Backtick, PartnerSearch.StyledClosers("a`b]c"u8, EmphasisStyle.Bold));
+        Assert.Equal(Delims.Star | Delims.CloseBracket, PartnerSearch.StyledClosers("a](b"u8, EmphasisStyle.Bold));
+        Assert.Equal(Delims.Star | Delims.CloseBracket, PartnerSearch.StyledClosers("a]"u8, EmphasisStyle.Bold));
+        Assert.Equal(Delims.Dollar, PartnerSearch.StyledClosers("a$5"u8, EmphasisStyle.Italic) & Delims.Dollar);
+        Assert.Equal(Delims.None, PartnerSearch.StyledClosers("a $5"u8, EmphasisStyle.Italic) & Delims.Dollar);
     }
 
     // ---- Generated text: nothing is lost, whatever the reader does ----

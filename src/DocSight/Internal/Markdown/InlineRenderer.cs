@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Buffers.Text;
 using System.Runtime.InteropServices;
 using System.Text;
-using DocSight.Internal.Styles;
 using Sight.Common.Text;
 using static Sight.Common.Text.Utf8WhiteSpace;
 
@@ -41,7 +40,7 @@ namespace DocSight.Internal.Markdown;
 /// </remarks>
 internal sealed class InlineRenderer : IDisposable
 {
-    private const RunToggles EmphasisMask = RunToggles.Bold | RunToggles.Italic | RunToggles.Strike;
+    private const EmphasisStyle EmphasisMask = EmphasisStyle.Bold | EmphasisStyle.Italic | EmphasisStyle.Strike;
 
     private Run[] _runs = ArrayPool<Run>.Shared.Rent(256);
     private byte[] _urlText = ArrayPool<byte>.Shared.Rent(256);
@@ -54,10 +53,10 @@ internal sealed class InlineRenderer : IDisposable
 
     // The emphasis markers that are open, outermost first. Adjacent styled runs that share their outer markers keep them open
     // instead of closing and opening them again (MD-INL-03).
-    private readonly RunToggles[] _stack = new RunToggles[3];
+    private readonly EmphasisStyle[] _stack = new EmphasisStyle[3];
     private int _stackCount;
 
-    private static readonly RunToggles[] s_openingOrder = [RunToggles.Strike, RunToggles.Bold, RunToggles.Italic];
+    private static readonly EmphasisStyle[] s_openingOrder = [EmphasisStyle.Strike, EmphasisStyle.Bold, EmphasisStyle.Italic];
 
     // The length of the unit when the piece began: the bytes before it are the reserved headroom, not text.
     private int _pieceStart;
@@ -216,11 +215,11 @@ internal sealed class InlineRenderer : IDisposable
                 case 1 when !run.ForcePeel && HasEdgePunctuation(text.Slice(run.Start, run.Length)):
                     run.ForcePeel = true;
                     return true;
-                case 2 when (run.Style & RunToggles.Strike) != RunToggles.None && run.Style != RunToggles.Strike:
-                    run.Style = RunToggles.Strike;
+                case 2 when (run.Style & EmphasisStyle.Strike) != EmphasisStyle.None && run.Style != EmphasisStyle.Strike:
+                    run.Style = EmphasisStyle.Strike;
                     return true;
                 case 3:
-                    run.Style = RunToggles.None;
+                    run.Style = EmphasisStyle.None;
                     return true;
                 default:
                     break;
@@ -251,7 +250,7 @@ internal sealed class InlineRenderer : IDisposable
             if (_runs[i].Vanished)
             {
                 _runs[i].Vanished = false;
-                _runs[i].Style = RunToggles.None;
+                _runs[i].Style = EmphasisStyle.None;
                 vanished = true;
             }
         }
@@ -290,7 +289,7 @@ internal sealed class InlineRenderer : IDisposable
     {
         for (int i = 0; i < count; i++)
         {
-            _runs[i].Style = RunToggles.None;
+            _runs[i].Style = EmphasisStyle.None;
             _runs[i].Repair = 3;
         }
     }
@@ -414,7 +413,7 @@ internal sealed class InlineRenderer : IDisposable
         Run run = _runs[index];
         InlineKind next = index + 1 < count ? _runs[index + 1].Kind : InlineKind.Text;
         bool hasNext = index + 1 < count;
-        bool nextIsStyled = hasNext && (next == InlineKind.LinkStart || (next == InlineKind.NoteRef && (_runs[index + 1].Flags & InlineFlags.Comment) == InlineFlags.None) || IsObject(next) || (next == InlineKind.Text && _runs[index + 1].Style != RunToggles.None));
+        bool nextIsStyled = hasNext && (next == InlineKind.LinkStart || (next == InlineKind.NoteRef && (_runs[index + 1].Flags & InlineFlags.Comment) == InlineFlags.None) || IsObject(next) || (next == InlineKind.Text && _runs[index + 1].Style != EmphasisStyle.None));
         bool nextIsBreak = hasNext && next == InlineKind.HardBreak && context != InlineContext.Heading;
         bool nextIsMarkup = hasNext && (next == InlineKind.Checkbox || IsObject(next) || (_openRun >= 0 && next == InlineKind.LinkEnd));
         anchors.SetRunEnd(run.EndItem);
@@ -433,7 +432,7 @@ internal sealed class InlineRenderer : IDisposable
         };
 
         // What follows the end of the run decides whether a closing marker can close (MD-INL-10).
-        bool nextIsStyledText = hasNext && next == InlineKind.Text && _runs[index + 1].Style != RunToggles.None;
+        bool nextIsStyledText = hasNext && next == InlineKind.Text && _runs[index + 1].Style != EmphasisStyle.None;
         bool nextTextStartsWithWhiteSpace = false;
         bool nextTextStartsWithBoundary = true;
         if (hasNext && next == InlineKind.Text)
@@ -446,7 +445,7 @@ internal sealed class InlineRenderer : IDisposable
         trailing = trailing with
         {
             Joins = nextIsStyledText && !nextTextStartsWithWhiteSpace,
-            NextStyle = nextIsStyledText ? _runs[index + 1].Style : RunToggles.None,
+            NextStyle = nextIsStyledText ? _runs[index + 1].Style : EmphasisStyle.None,
             NextTextStartsWithBoundary = nextTextStartsWithBoundary,
             EndsWithBoundary = !hasNext ? _isLastPiece : next != InlineKind.Text || nextTextStartsWithBoundary,
             // An anchor between the two runs is written first, and it is not white space.
@@ -523,7 +522,7 @@ internal sealed class InlineRenderer : IDisposable
         bool afterBreak = state.PendingBreak && context == InlineContext.Block;
         byte before = context != InlineContext.Cell ? (byte)0 : state.PendingBreak ? (byte)'>' : !state.LineHasContent ? state.CellBefore : (byte)0;
         WriteDeferred(ref state, unit);
-        if (run.Style == RunToggles.None)
+        if (run.Style == EmphasisStyle.None)
         {
             if (unit.Length == _markerEnd && _markerChar == (byte)'$' && char.IsAsciiDigit((char)text[0]))
             {
@@ -565,7 +564,7 @@ internal sealed class InlineRenderer : IDisposable
     private void RenderStyledRun(
         ReadOnlySpan<byte> text,
         int offset,
-        RunToggles style,
+        EmphasisStyle style,
         bool forcePeel,
         InlineContext context,
         Trailing trailing,
@@ -589,7 +588,7 @@ internal sealed class InlineRenderer : IDisposable
 
         // The markers that this run opens go inside the markers that earlier runs left open.
         int carriedIn = _stackCount;
-        Span<RunToggles> toOpen = stackalloc RunToggles[3];
+        Span<EmphasisStyle> toOpen = stackalloc EmphasisStyle[3];
         int opened = CollectOpenings(style, toOpen);
 
         bool prevBoundary = coreStart > 0 || (unit.Length > _pieceStart ? PreviousIsBoundary(unit) : atLineStart);
@@ -640,7 +639,7 @@ internal sealed class InlineRenderer : IDisposable
     private void WriteMarkedText(
         ReadOnlySpan<byte> core,
         int coreOffset,
-        scoped ReadOnlySpan<RunToggles> toOpen,
+        scoped ReadOnlySpan<EmphasisStyle> toOpen,
         int keep,
         InlineContext context,
         in EscapeOptions options,
@@ -703,12 +702,12 @@ internal sealed class InlineRenderer : IDisposable
     }
 
     // Puts the markers of style that are not open yet in toOpen, in the order that they open. Returns their number.
-    private int CollectOpenings(RunToggles style, Span<RunToggles> toOpen)
+    private int CollectOpenings(EmphasisStyle style, Span<EmphasisStyle> toOpen)
     {
         int opened = 0;
-        foreach (RunToggles toggle in s_openingOrder)
+        foreach (EmphasisStyle toggle in s_openingOrder)
         {
-            if ((style & toggle) != RunToggles.None && !IsOpen(toggle))
+            if ((style & toggle) != EmphasisStyle.None && !IsOpen(toggle))
             {
                 toOpen[opened++] = toggle;
             }
@@ -718,10 +717,10 @@ internal sealed class InlineRenderer : IDisposable
     }
 
     // The number of outer markers that the next style shares. They stay open across the join of the two runs.
-    private int CountKept(RunToggles nextStyle, int total, int carriedIn, ReadOnlySpan<RunToggles> toOpen)
+    private int CountKept(EmphasisStyle nextStyle, int total, int carriedIn, ReadOnlySpan<EmphasisStyle> toOpen)
     {
         int keep = 0;
-        while (keep < total && (nextStyle & StackOrOpened(keep, carriedIn, toOpen)) != RunToggles.None)
+        while (keep < total && (nextStyle & StackOrOpened(keep, carriedIn, toOpen)) != EmphasisStyle.None)
         {
             keep++;
         }
@@ -730,18 +729,18 @@ internal sealed class InlineRenderer : IDisposable
     }
 
     // Whether the closing markers of the run can close: what follows them is white space or punctuation, or the run ends the paragraph.
-    private bool EndFlanks(Trailing trailing, int keep, int total, int carriedIn, ReadOnlySpan<RunToggles> toOpen)
+    private bool EndFlanks(Trailing trailing, int keep, int total, int carriedIn, ReadOnlySpan<EmphasisStyle> toOpen)
     {
         if (keep < total && trailing.Joins)
         {
             // The next run opens markers right after the closing ones, or continues with its text.
-            return (trailing.NextStyle & ~KeptMask(keep, carriedIn, toOpen)) != RunToggles.None || trailing.NextTextStartsWithBoundary;
+            return (trailing.NextStyle & ~KeptMask(keep, carriedIn, toOpen)) != EmphasisStyle.None || trailing.NextTextStartsWithBoundary;
         }
 
         return trailing.EndsWithBoundary;
     }
 
-    private bool IsOpen(RunToggles toggle)
+    private bool IsOpen(EmphasisStyle toggle)
     {
         for (int i = 0; i < _stackCount; i++)
         {
@@ -755,11 +754,11 @@ internal sealed class InlineRenderer : IDisposable
     }
 
     // The toggle at position index of the stack as it is after the run opens its markers.
-    private RunToggles StackOrOpened(int index, int carriedIn, ReadOnlySpan<RunToggles> toOpen) => index < carriedIn ? _stack[index] : toOpen[index - carriedIn];
+    private EmphasisStyle StackOrOpened(int index, int carriedIn, ReadOnlySpan<EmphasisStyle> toOpen) => index < carriedIn ? _stack[index] : toOpen[index - carriedIn];
 
-    private RunToggles KeptMask(int keep, int carriedIn, ReadOnlySpan<RunToggles> toOpen)
+    private EmphasisStyle KeptMask(int keep, int carriedIn, ReadOnlySpan<EmphasisStyle> toOpen)
     {
-        RunToggles mask = RunToggles.None;
+        EmphasisStyle mask = EmphasisStyle.None;
         for (int i = 0; i < keep; i++)
         {
             mask |= StackOrOpened(i, carriedIn, toOpen);
@@ -776,18 +775,18 @@ internal sealed class InlineRenderer : IDisposable
         }
     }
 
-    private void WriteMarker(RunToggles toggle, UnitBuffer unit, bool closing)
+    private void WriteMarker(EmphasisStyle toggle, UnitBuffer unit, bool closing)
     {
         if (_markerCount == _markers.Length)
         {
             PooledArray.Grow(ref _markers, _markers.Length * 2, _markerCount);
         }
 
-        byte character = toggle == RunToggles.Strike ? (byte)'~' : (byte)'*';
-        byte width = toggle == RunToggles.Italic ? (byte)1 : (byte)2;
+        byte character = toggle == EmphasisStyle.Strike ? (byte)'~' : (byte)'*';
+        byte width = toggle == EmphasisStyle.Italic ? (byte)1 : (byte)2;
         _markers[_markerCount++] = new EmphasisMarker { Position = unit.Length, Character = character, Width = width, Closing = closing, Owner = _owner };
         // "**"u8[..width] is "*" for italic and "**" for bold.
-        unit.Write(toggle == RunToggles.Strike ? "~~"u8 : "**"u8[..width]);
+        unit.Write(toggle == EmphasisStyle.Strike ? "~~"u8 : "**"u8[..width]);
         _markerChar = character;
         _markerEnd = unit.Length;
     }
@@ -830,9 +829,9 @@ internal sealed class InlineRenderer : IDisposable
         return IsPunctuation(first) ? width + IndexOfNonWhiteSpace(text[width..]) : 0;
     }
 
-    private void OpenMarkers(ReadOnlySpan<RunToggles> toOpen, UnitBuffer unit)
+    private void OpenMarkers(ReadOnlySpan<EmphasisStyle> toOpen, UnitBuffer unit)
     {
-        foreach (RunToggles toggle in toOpen)
+        foreach (EmphasisStyle toggle in toOpen)
         {
             _stack[_stackCount++] = toggle;
             WriteMarker(toggle, unit, closing: false);
@@ -1472,7 +1471,7 @@ internal sealed class InlineRenderer : IDisposable
         }
 
         ReadOnlySpan<byte> text = buffer.Text.Slice(run.Start, run.Length);
-        if (run.Style != RunToggles.None)
+        if (run.Style != EmphasisStyle.None)
         {
             return PartnerSearch.StyledClosers(text, run.Style);
         }
@@ -1522,7 +1521,7 @@ internal sealed class InlineRenderer : IDisposable
     private void AddTextItem(ref int count, in InlineItem item, int index, ReadOnlySpan<byte> text)
     {
         bool whiteSpaceOnly = IsAllWhiteSpace(text.Slice(item.Start, item.Length));
-        RunToggles style = whiteSpaceOnly ? RunToggles.None : (_forceBold ? item.Style | RunToggles.Bold : item.Style) & EmphasisMask;
+        EmphasisStyle style = whiteSpaceOnly ? EmphasisStyle.None : (_forceBold ? item.Style | EmphasisStyle.Bold : item.Style) & EmphasisMask;
         if (count > 0 && _runs[count - 1].Kind == InlineKind.Text && _runs[count - 1].Style == style)
         {
             _runs[count - 1].Length += item.Length;
@@ -1532,10 +1531,10 @@ internal sealed class InlineRenderer : IDisposable
         }
 
         // [styled S][white space][styled S] is one run of style S.
-        if (style != RunToggles.None
+        if (style != EmphasisStyle.None
             && count >= 2
             && _runs[count - 1].Kind == InlineKind.Text
-            && _runs[count - 1].Style == RunToggles.None
+            && _runs[count - 1].Style == EmphasisStyle.None
             && _runs[count - 1].WhiteSpaceOnly
             && _runs[count - 2].Kind == InlineKind.Text
             && _runs[count - 2].Style == style)
@@ -1602,7 +1601,7 @@ internal sealed class InlineRenderer : IDisposable
         bool NonSpace,
         bool TextContinues = false,
         bool Joins = false,
-        RunToggles NextStyle = RunToggles.None,
+        EmphasisStyle NextStyle = EmphasisStyle.None,
         bool NextTextStartsWithBoundary = true,
         bool EndsWithBoundary = true,
         bool EndsLine = false,
@@ -1615,7 +1614,7 @@ internal sealed class InlineRenderer : IDisposable
         public InlineKind Kind;
         public int Start;
         public int Length;
-        public RunToggles Style;
+        public EmphasisStyle Style;
         public bool WhiteSpaceOnly;
         public int FirstItem;
         public int EndItem;

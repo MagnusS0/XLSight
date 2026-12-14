@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using DocSight.Internal.Styles;
 
 namespace DocSight.Internal.Markdown;
 
@@ -21,8 +20,8 @@ internal struct InlineItem
 
     public InlineKind Kind;
 
-    /// <summary>The emphasis of a text item: <see cref="RunToggles.Bold"/>, <see cref="RunToggles.Italic"/> and <see cref="RunToggles.Strike"/>.</summary>
-    public RunToggles Style;
+    /// <summary>The emphasis of a text item: <see cref="EmphasisStyle.Bold"/>, <see cref="EmphasisStyle.Italic"/> and <see cref="EmphasisStyle.Strike"/>.</summary>
+    public EmphasisStyle Style;
 
     /// <summary>The properties of a link start or a check box.</summary>
     public InlineFlags Flags;

@@ -1,5 +1,4 @@
 using DocSight.Internal.Markdown;
-using DocSight.Internal.Styles;
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
@@ -74,9 +73,9 @@ public sealed class AnchorWordStartTests
     public void MD_LNK_04_BufferMovesTheAnchorsToTheItemThatHoldsTheWordStart()
     {
         using var buffer = new InlineBuffer(4096);
-        buffer.AppendText("see foo"u8, RunToggles.None, out _);
+        buffer.AppendText("see foo"u8, EmphasisStyle.None, out _);
         buffer.AppendAnchor("m"u8);
-        buffer.AppendText("bar"u8, RunToggles.None, out _);
+        buffer.AppendText("bar"u8, EmphasisStyle.None, out _);
 
         Assert.Equal(3, buffer.ItemCount);
         AnchorMark mark = Assert.Single(buffer.Anchors.ToArray());

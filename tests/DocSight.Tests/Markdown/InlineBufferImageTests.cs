@@ -1,6 +1,5 @@
 using System.Text;
 using DocSight.Internal.Markdown;
-using DocSight.Internal.Styles;
 using Xunit;
 
 namespace DocSight.Tests.Markdown;
@@ -29,7 +28,7 @@ public sealed class InlineBufferImageTests
     {
         using var buffer = new InlineBuffer(256);
         buffer.AppendLinkStart(Utf8("https://e.com/long/destination"), InlineFlags.None);
-        buffer.AppendText(Utf8("text"), RunToggles.None, out _);
+        buffer.AppendText(Utf8("text"), EmphasisStyle.None, out _);
         buffer.AppendLinkEnd();
         buffer.AppendImage(Utf8("alt"), Utf8("http://e/x.png"));
 
@@ -62,19 +61,19 @@ public sealed class InlineBufferImageTests
         using var buffer = new InlineBuffer(256);
 
         Assert.False(buffer.EndsWithWordCharacter);
-        buffer.AppendText(Utf8("word"), RunToggles.None, out _);
+        buffer.AppendText(Utf8("word"), EmphasisStyle.None, out _);
         Assert.True(buffer.EndsWithWordCharacter);
-        buffer.AppendText(Utf8(" "), RunToggles.None, out _);
+        buffer.AppendText(Utf8(" "), EmphasisStyle.None, out _);
         Assert.False(buffer.EndsWithWordCharacter);
-        buffer.AppendText(Utf8("x"), RunToggles.Bold, out _);
+        buffer.AppendText(Utf8("x"), EmphasisStyle.Bold, out _);
         Assert.True(buffer.EndsWithWordCharacter);
         buffer.AppendBreak();
         Assert.False(buffer.EndsWithWordCharacter);
-        buffer.AppendText(Utf8("é9"), RunToggles.None, out _);
+        buffer.AppendText(Utf8("é9"), EmphasisStyle.None, out _);
         Assert.True(buffer.EndsWithWordCharacter);
         buffer.AppendAnchor(Utf8("a"));
         Assert.False(buffer.EndsWithWordCharacter);
-        buffer.AppendText(Utf8("y"), RunToggles.None, out _);
+        buffer.AppendText(Utf8("y"), EmphasisStyle.None, out _);
         buffer.AppendNoteRef(1);
         Assert.False(buffer.EndsWithWordCharacter);
     }
@@ -83,15 +82,15 @@ public sealed class InlineBufferImageTests
     public void MD_LNK_05_AltWordMarkClearsWhenAnythingElseIsAppended()
     {
         using var buffer = new InlineBuffer(256);
-        buffer.AppendText(Utf8("alt"), RunToggles.None, out _);
+        buffer.AppendText(Utf8("alt"), EmphasisStyle.None, out _);
         buffer.MarkAltWordEnd();
         Assert.True(buffer.AfterAltWord);
 
-        buffer.AppendText(Utf8(" "), RunToggles.None, out _);
+        buffer.AppendText(Utf8(" "), EmphasisStyle.None, out _);
 
         Assert.False(buffer.AfterAltWord);
 
-        buffer.AppendText(Utf8("alt"), RunToggles.None, out _);
+        buffer.AppendText(Utf8("alt"), EmphasisStyle.None, out _);
         buffer.MarkAltWordEnd();
         buffer.AppendCheckbox(isChecked: true);
         Assert.False(buffer.AfterAltWord);
@@ -101,7 +100,7 @@ public sealed class InlineBufferImageTests
     public void MD_LNK_05_WordStateStaysWhenTheItemsAreRemovedAndMovesWithTheContent()
     {
         using var buffer = new InlineBuffer(256);
-        buffer.AppendText(Utf8("alt"), RunToggles.None, out _);
+        buffer.AppendText(Utf8("alt"), EmphasisStyle.None, out _);
         buffer.MarkAltWordEnd();
         buffer.RemovePrefix(1);
 

@@ -1050,14 +1050,14 @@ internal sealed partial class BodyReader : IDisposable
             }
         }
 
-        RunToggles style = alt != AltKind.None ? RunToggles.None : (_para.HeadingLevel > 0 ? _run.Value.BeyondParagraphStyle : _run.Value.Effective) & EmphasisMask;
+        EmphasisStyle style = alt != AltKind.None ? EmphasisStyle.None : (EmphasisStyle)((_para.HeadingLevel > 0 ? _run.Value.BeyondParagraphStyle : _run.Value.Effective) & EmphasisMask);
         OpenPlaceholderMarker(cleaned);
         SeparateAltText(cleaned, alt);
         StoreText(cleaned, style);
     }
 
     // Stores the text in the paragraph buffer, and writes a piece when the buffer is full. A space that a w:tab left gets a mark.
-    private void StoreText(ReadOnlySpan<byte> cleaned, RunToggles style)
+    private void StoreText(ReadOnlySpan<byte> cleaned, EmphasisStyle style)
     {
         while (!cleaned.IsEmpty)
         {

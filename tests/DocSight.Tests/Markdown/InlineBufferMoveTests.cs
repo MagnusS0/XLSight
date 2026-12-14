@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using DocSight.Internal.Markdown;
-using DocSight.Internal.Styles;
 using Xunit;
 
 namespace DocSight.Tests.Markdown;
@@ -13,7 +12,7 @@ public sealed class InlineBufferMoveTests
     private const int Items = 256;
 
     private static readonly string[] s_words = ["alpha", "beta", "gamma", "delta", "x", "[y]", "café", "a_b", "1."];
-    private static readonly RunToggles[] s_styles = [RunToggles.None, RunToggles.Bold, RunToggles.Italic, RunToggles.Bold | RunToggles.Italic, RunToggles.Strike];
+    private static readonly EmphasisStyle[] s_styles = [EmphasisStyle.None, EmphasisStyle.Bold, EmphasisStyle.Italic, EmphasisStyle.Bold | EmphasisStyle.Italic, EmphasisStyle.Strike];
 
     // Fills a buffer with a random paragraph: text with every style, breaks, links that are open or closed, anchors, check boxes, and
     // pieces that were removed, which leave a link that continues. One seed always gives the same buffer.
@@ -150,7 +149,7 @@ public sealed class InlineBufferMoveTests
     public void MoveTo_ContentLargerThanTheDestination_ThrowsAndKeepsTheSource()
     {
         using var source = new InlineBuffer(Capacity, Items);
-        source.AppendText(new byte[200].Select(static _ => (byte)'a').ToArray(), RunToggles.None, out _);
+        source.AppendText(new byte[200].Select(static _ => (byte)'a').ToArray(), EmphasisStyle.None, out _);
         using var small = new InlineBuffer(64, InlineBuffer.MinItemCapacity);
 
         Assert.Throws<InvalidOperationException>(() => source.MoveTo(small));
@@ -161,9 +160,9 @@ public sealed class InlineBufferMoveTests
     public void Totals_CountWhatWasAppendedAndStartAtZeroAfterClear()
     {
         using var buffer = new InlineBuffer(Capacity, Items);
-        buffer.AppendText("abc"u8, RunToggles.Bold, out _);
-        buffer.AppendText("def"u8, RunToggles.Bold, out _);
-        buffer.AppendText("g"u8, RunToggles.None, out _);
+        buffer.AppendText("abc"u8, EmphasisStyle.Bold, out _);
+        buffer.AppendText("def"u8, EmphasisStyle.Bold, out _);
+        buffer.AppendText("g"u8, EmphasisStyle.None, out _);
         buffer.AppendBreak();
         buffer.AppendLinkStart("https://example.com"u8, InlineFlags.None);
         buffer.AppendLinkEnd();
@@ -191,7 +190,7 @@ public sealed class InlineBufferMoveTests
         for (int i = 0; i < 600; i++)
         {
             ReadOnlySpan<byte> chunk = Encoding.UTF8.GetBytes(s_words[random.Next(s_words.Length)] + " ");
-            RunToggles style = s_styles[(i / 4) % s_styles.Length];
+            EmphasisStyle style = s_styles[(i / 4) % s_styles.Length];
             while (!chunk.IsEmpty)
             {
                 int stored = buffer.AppendText(chunk, style, out bool itemCapReached);

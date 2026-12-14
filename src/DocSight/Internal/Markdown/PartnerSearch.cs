@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
-using DocSight.Internal.Styles;
 
 namespace DocSight.Internal.Markdown;
 
@@ -56,15 +55,15 @@ internal static class PartnerSearch
     /// </summary>
     /// <param name="text">The text of the styled run.</param>
     /// <param name="style">The emphasis of the run.</param>
-    public static Delims StyledClosers(ReadOnlySpan<byte> text, RunToggles style)
+    public static Delims StyledClosers(ReadOnlySpan<byte> text, EmphasisStyle style)
     {
         Delims result = Delims.None;
-        if ((style & (RunToggles.Bold | RunToggles.Italic)) != RunToggles.None)
+        if ((style & (EmphasisStyle.Bold | EmphasisStyle.Italic)) != EmphasisStyle.None)
         {
             result |= Delims.Star;
         }
 
-        if ((style & RunToggles.Strike) != RunToggles.None)
+        if ((style & EmphasisStyle.Strike) != EmphasisStyle.None)
         {
             result |= Delims.Tilde;
         }

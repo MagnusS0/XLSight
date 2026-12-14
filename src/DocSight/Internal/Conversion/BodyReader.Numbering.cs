@@ -1,5 +1,4 @@
 using DocSight.Internal.Markdown;
-using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
 using Sight.Common.Markdown;
 
@@ -132,7 +131,7 @@ internal sealed partial class BodyReader
         ReadOnlySpan<byte> rest = text[..(marker.Label.Length + 1)];
         while (!rest.IsEmpty)
         {
-            int stored = _buffer.AppendText(rest, RunToggles.None, out bool itemCapReached);
+            int stored = _buffer.AppendText(rest, EmphasisStyle.None, out bool itemCapReached);
             rest = rest[stored..];
             if (!rest.IsEmpty && !Overflow(itemCapReached))
             {

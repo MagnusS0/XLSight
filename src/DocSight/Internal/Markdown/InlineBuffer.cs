@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using DocSight.Internal.Styles;
 using Sight.Common.Text;
 using static Sight.Common.Text.Utf8WhiteSpace;
 
@@ -216,7 +215,7 @@ internal sealed class InlineBuffer : IDisposable
     /// The number of bytes stored. The count ends at a code point boundary, so a value below the
     /// text length means the buffer is full.
     /// </returns>
-    public int AppendText(ReadOnlySpan<byte> text, RunToggles style, out bool itemCapReached)
+    public int AppendText(ReadOnlySpan<byte> text, EmphasisStyle style, out bool itemCapReached)
     {
         itemCapReached = false;
         if (text.IsEmpty)
