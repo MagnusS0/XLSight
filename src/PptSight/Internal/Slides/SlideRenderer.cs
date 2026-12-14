@@ -30,7 +30,7 @@ namespace PptSight.Internal.Slides;
 /// <para>
 /// A picture, a picture fill and a media file name a part of the package. The renderer writes the destination of that part and never opens it
 /// (PS-IMG-01 to PS-IMG-06). Every other shape that has alt text writes it as a paragraph before its content (PS-EXC-14). A table streams its rows
-/// and cells to the sink, which gives the paragraphs of a cell to the table writer (PS-TBL-01 to PS-TBL-05).
+/// and cells to the sink, which gives the paragraphs of a cell to the table writer (PS-TBL-01 to PS-TBL-04).
 /// </para>
 /// <para>
 /// <see cref="RenderNotes"/> reads the notes page of a slide with the same code: the shapes come in z-order, the filter policy also drops the header and slide-image placeholders, and the list cascade has the notes

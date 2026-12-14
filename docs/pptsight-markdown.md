@@ -28,7 +28,7 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 | `PS-DOC` | The document as a whole |
 | `PS-SLD` | One slide: heading, flags, numbering, selection |
 | `PS-ORD` | The order of the shapes of a slide |
-| `PS-TXT` | The text of shapes: paragraphs, runs, breaks, fields, links, scripts |
+| `PS-TXT` | The text of shapes: paragraphs, runs, breaks, fields, links, scripts, private-use code points |
 | `PS-LST` | Lists: bullets, numbers, levels |
 | `PS-TBL` | Tables: rows, header, merged cells, cell text |
 | `PS-IMG` | Pictures, picture fills, media files, alt text, decorative shapes |
@@ -181,6 +181,10 @@ Button text
 - The link text is not the text or the alt text of the shape, so that the line repeats nothing that the shape wrote. The text is the same for every link line, so a reader can find them.
 - The shape writes no link line when the relationship is missing or has no usable target, when the scheme is `javascript`, `vbscript` or `data`, when the `r:id` is empty (the play action of media has an empty `r:id`), when the action is not a slide jump, when it is hidden or decorative, and when its text is the heading of the slide ([PS-ORD-01](#ps-ord-01)).
 - The mouse-over link (`a:hlinkMouseOver`) is ignored. A link on a group is ignored. A shape in a notes page has its link line in the notes ([PS-NOT-02](#ps-not-02)).
+
+<a id="ps-txt-12"></a>**PS-TXT-12 Private-use code points.** A code point of a private-use area (U+E000 to U+F8FF and the planes 15 and 16) is written as stored. Symbol and Wingdings
+runs hold their glyphs there (U+F0B7 is the bullet of Symbol), and decks with legacy-encoded text hold whole words there. PptSight does not read typefaces and does not map symbol fonts, so such a code point reaches the
+output unchanged and a reader shows it as a box or nothing. The text of the characters is not lost, but it has no meaning without its font. A mapping of the Symbol and Wingdings tables is not part of the contract.
 
 <a id="ps-lst-01"></a>**PS-LST-01 List items.** A paragraph is a list item when its effective bullet is a character (`a:buChar`), a picture (`a:buBlip`) or an automatic number
 (`a:buAutoNum`). A bullet is written as `- `, a number as `1.`. A paragraph whose bullet is `a:buNone`, and a paragraph that no tier of the cascade gives a bullet, is a
@@ -392,7 +396,7 @@ The relationships of the presentation part must fit the relationship limits, els
 `[Content_Types].xml`. The root element decides, so the six variants open alike. A damaged relationships part leaves the slides dangling
 ([PS-SLD-08](#ps-sld-08)); a damaged layout leaves its placeholders without a type ([PS-SLD-02](#ps-sld-02)).
 
-<a id="ps-err-02"></a>**PS-ERR-02 Damaged slide.** A slide part that is damaged does not stop the conversion. The part is damaged when its zip entry cannot be inflated (a deflate error; PptSight does not check the CRC-32 of a part), when its root element is not a PresentationML `sld`, when it has a DOCTYPE declaration,
+<a id="ps-err-02"></a>**PS-ERR-02 Damaged slide.** A slide part that is damaged does not stop the conversion. The part is damaged when its zip entry cannot be inflated (a deflate error), when its root element is not a PresentationML `sld`, when it has a DOCTYPE declaration,
 when its XML declaration names another encoding than UTF-8 or UTF-16 or is longer than PptSight reads, or when it ends inside markup or with elements still open. Damage is a property of the file, so it does not depend on how PptSight reads the part.
 The slide then has:
 
@@ -405,6 +409,14 @@ The slide then has:
 ```
 
 4. the notes of the slide, as for any slide ([PS-NOT-01](#ps-not-01)), because the notes page is another part.
+
+PptSight does not check the CRC-32 of a zip entry, so damaged compressed data does not always give the damage notice. Data that is damaged inside the compressed stream has three outcomes, and the damage decides which:
+
+1. the stream does not inflate: the slide has the damage notice;
+2. the stream still inflates, to other bytes: the slide has the text that those bytes give, with no notice, and nothing in the output or in the result shows the damage;
+3. the other bytes are XML that exceeds a limit, such as the nesting limit of 256 levels: the conversion fails with `LimitExceeded` ([PS-LIM-01](#ps-lim-01)).
+
+A stored CRC-32 that does not match intact data changes nothing.
 
 The notice names the slide in deck numbers. A slide has one notice, also when its notes page is damaged too ([PS-ERR-03](#ps-err-03)). The conversion goes on with the next slide, and the result counts the slide ([PS-RES-01](#ps-res-01)).
 A hidden slide that `IncludeHiddenSlides = false` skips is not read past its root element, so damage after the root element of a skipped slide is not seen. A limit of a slide ([PS-LIM-01](#ps-lim-01)), an encrypted package and a defect of PptSight are not damage: they stop the conversion.
@@ -432,7 +444,7 @@ The result has no count of the skipped hidden slides: `SlideCount - SlidesWritte
 
 ## 11. Exclusions and policies
 
-Nothing is dropped silently: every row names a default. Status: PS-EXC-01 to PS-EXC-04, PS-EXC-07 (for text shapes), PS-EXC-08, PS-EXC-11, PS-EXC-12 (connectors), PS-EXC-14 to PS-EXC-16, PS-EXC-18, PS-EXC-19 and PS-EXC-22 are implemented. All other rows are planned.
+Nothing is dropped silently: every row names a default. Status: every row is implemented except PS-EXC-09 (comments), PS-EXC-20 (charts) and PS-EXC-23 (embedded objects). Those three are not written: the output has no line for them.
 
 | Id | Content | Default |
 |----|---------|---------|
@@ -444,7 +456,7 @@ Nothing is dropped silently: every row names a default. Status: PS-EXC-01 to PS-
 | <a id="ps-exc-06"></a>PS-EXC-06 | Placeholder prompt text | dropped |
 | <a id="ps-exc-07"></a>PS-EXC-07 | Empty placeholders and shapes | dropped |
 | <a id="ps-exc-08"></a>PS-EXC-08 | Hidden shapes | dropped |
-| <a id="ps-exc-09"></a>PS-EXC-09 | Comments | excluded by default; `IncludeComments = true` writes them |
+| <a id="ps-exc-09"></a>PS-EXC-09 | Comments | not written; `IncludeComments` has no effect |
 | <a id="ps-exc-10"></a>PS-EXC-10 | Animations, transitions and timing | not written; they have no text |
 | <a id="ps-exc-11"></a>PS-EXC-11 | Decorative pictures | skipped ([PS-IMG-07](#ps-img-07)) |
 | <a id="ps-exc-12"></a>PS-EXC-12 | Ink, and connectors without text | dropped |

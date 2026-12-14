@@ -143,7 +143,8 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable
         }
     }
 
-    // Copies at most maxBytes. The copy stops at the first byte past the limit, so a stream of any length costs at most maxBytes of memory.
+    // Copies at most maxBytes. The copy stops at the first byte past the limit. The MemoryStream doubles its buffer as it grows, so the copy can
+    // hold up to twice the bytes that it has read.
     private static async ValueTask CopyWithinLimitAsync(Stream source, MemoryStream destination, long maxBytes, CancellationToken cancellationToken)
     {
         byte[] chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);

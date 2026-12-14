@@ -48,7 +48,7 @@ The presentation disposes a stream that it opened and leaves the stream of a cal
 
 ## Options
 
-`PptxMarkdownOptions` has these settings. A setting that applies to content that is not written yet is accepted and has no effect.
+`PptxMarkdownOptions` has these settings. `IncludeComments` is accepted and has no effect.
 
 | Property | Default | Meaning |
 |----------|---------|---------|
@@ -56,7 +56,7 @@ The presentation disposes a stream that it opened and leaves the stream of a cal
 | `ImageBaseUrl` | `null` | Text that is written before the part name of each picture and each media file, such as `https://host/deck-42/`. End it with `/`: PptSight adds nothing and encodes nothing. External pictures and links do not use it. A value with the scheme `javascript`, `vbscript` or `data` throws `ArgumentException`. See [Pictures](#pictures). |
 | `IncludeNotes` | `true` | Write the speaker notes of each slide under `## Notes`, after its shapes. `false` does not read the notes pages. See [Notes](#notes). |
 | `IncludeHiddenSlides` | `true` | Write hidden slides and flag them. `false` skips them without renumbering the other slides. |
-| `IncludeComments` | `false` | Write the comments of each slide. Comments are not written yet. |
+| `IncludeComments` | `false` | Has no effect: PptSight does not read comments. |
 | `Slides` | `null` (every slide) | A `SlideRange` of slides to convert. |
 
 `SlideRange` is a struct with 1-based, inclusive slide numbers. `new SlideRange(3, 5)` selects the
@@ -74,6 +74,8 @@ date of the notes page are not written, and notes without text write no heading.
 A slide part or a notes page that is damaged does not stop the conversion. The slide has its heading, the text that PptSight read before the damage, and the notice `> **[PptSight: slide 7 could not be read completely]**`, and the conversion goes on with the next slide.
 `DamagedSlideCount` counts these slides. Damage is a truncated or malformed part, a part with a DOCTYPE declaration, a part with another root element, and a zip entry that cannot be inflated. A limit, an encrypted file and a defect of PptSight still stop the conversion. The rules are
 [PS-ERR-02](pptsight-markdown.md#ps-err-02) and [PS-ERR-03](pptsight-markdown.md#ps-err-03).
+
+PptSight does not check the CRC-32 of a zip entry. A slide whose compressed data is damaged therefore has one of three outcomes: the notice above, text that is wrong with no notice (the damage is not visible in the output or in the result), or a failure with `LimitExceeded` when the damaged bytes exceed a limit. If you need to know that a file is intact, check it before you convert it, for example with a checksum.
 
 ## Pictures
 
@@ -127,7 +129,7 @@ A slide whose relationship names no part is not an error: the slide has its numb
 
 ## Limits
 
-The limits are sized from measurements of real presentations, and they bound the memory of a conversion whatever the input. A
+The limits are sized from measurements of real presentations, and they bound the memory of a conversion whatever the input.
 The size of a part, its inflate ratio and the inflate budget are checked against the size in the zip directory before a part is read, so the result depends on the file only. A presentation that passes one fails with `PptSightErrorKind.LimitExceeded`, except where the table says otherwise.
 
 | Limit | Value | Applies to |

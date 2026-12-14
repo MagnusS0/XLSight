@@ -165,7 +165,7 @@ internal sealed class LayoutCache(PptxPackage package, InflateBudget budget)
 
     /// <summary>
     /// Gets the table of the notes master of a notes page. The placeholders of the notes master give the bullets of the notes placeholders, and
-    /// <c>p:notesStyle</c> gives the rest. The presentation defaults do not apply (PS-LST-06). A notes master that is missing or damaged gives an empty table.
+    /// <c>p:notesStyle</c> gives the rest. The presentation defaults do not apply (PS-NOT-03). A notes master that is missing or damaged gives an empty table.
     /// </summary>
     /// <param name="notesPart">The part name of the notes page.</param>
     /// <returns>The table.</returns>

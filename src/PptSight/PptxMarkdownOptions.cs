@@ -35,12 +35,12 @@ public sealed class PptxMarkdownOptions
     }
 
     /// <summary>
-    /// Gets or initializes the text that PptSight writes before the part name of each embedded picture. The default, <see langword="null"/>, writes
+    /// Gets or initializes the text that PptSight writes before the part name of each embedded picture and each media file. The default, <see langword="null"/>, writes
     /// the part name alone: <c>![alt](ppt/media/image1.png)</c>.
     /// </summary>
     /// <value>
     /// <see langword="null"/>, or a URL or path that ends with <c>/</c>, such as <c>https://example.com/deck-42/</c>. PptSight concatenates the value
-    /// and the part name as they are. It does not add a <c>/</c> and does not encode the part name. External pictures do not use this value.
+    /// and the part name as they are. It does not add a <c>/</c> and does not encode the part name. External pictures and links do not use this value.
     /// </value>
     /// <remarks>
     /// The part name is the name of the picture in the .pptx zip archive. Use it to fetch the picture from the package, or to map the destination to
@@ -73,7 +73,9 @@ public sealed class PptxMarkdownOptions
     public bool IncludeHiddenSlides { get; init; } = true;
 
     /// <summary>Gets or initializes a value indicating whether PptSight writes the comments of each slide. The default is <see langword="false"/>.</summary>
-    /// <value><see langword="true"/> to write the comments of a slide in a <c>## Comments</c> section after its notes.</value>
+    /// <value>
+    /// <see langword="true"/> or <see langword="false"/>. PptSight does not read comments, so the value has no effect and the output of a slide never has a comments section.
+    /// </value>
     public bool IncludeComments { get; init; }
 
     /// <summary>Gets or initializes the slides to convert. The default, <see langword="null"/>, converts every slide.</summary>
