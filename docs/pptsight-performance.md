@@ -160,6 +160,46 @@ stay in the cache of the conversion.
 About half of the real-world slides have no title placeholder with text, and the scan reads those slides
 to the end. That is why the scan inflates almost all the slide XML of that sample.
 
+### Slides without a placeholder
+
+A title is a placeholder, and a placeholder is an element named `ph`. After the root element, and before it
+walks the shape tree, the scan searches the inflated bytes for `<` or `:`, then `ph`, then a space, `/` or `>`
+(a vectorized byte search, with the bytes of a possible match kept across reads). A slide whose bytes hold no such
+name is untitled, and the scan does not tokenize it. On the real-world sample, about 7 of every 32 slides have no placeholder at all,
+and they carry 65% of the time that the scan took. A match that is not an element, such as a comment, a CDATA section
+or an attribute value, only sends the slide to the full scan. A part larger than the lexer buffer is searched as it
+inflates; when the name comes after the first 64 KiB, the part opens again for the full scan, without a second charge
+to the inflate budget, because the render pass opens it once more as before.
+
+The search changes no output, result field or error kind. Damage in a slide without a placeholder gives the slide
+an untitled heading in the scan as before, and the render pass reports it. The scan used to hit a nesting, namespace or group limit
+(`LimitExceeded`) of such a slide before any output of the slide. The render pass hits the same limit when it reads the whole part. When
+the output limit ends the slide before that, the scan reads the part for its limits at that point, so the conversion fails as before.
+The bytes that a failed conversion wrote before the error can now include the heading and the first shapes of that one slide.
+
+### Skipped content
+
+The reader hides the children of a shape that the caller skips, and elements of namespaces that it does not read.
+70% to 87% of the start tags of a slide are in such content. One loop in `OoxmlReader` now handles the tags of hidden content:
+it pushes a frame for each start tag that has content, matches each end tag by name as before, and returns to the general path when an end tag
+closes an element that is shown. Unmatched end tags, outer end tags, elements still open at the end of the part and the nesting limit behave as they did.
+
+### Effect
+
+AOT harness (`benchmarks/PptSight.Harness`, one pinned core, 5 timed passes, mean of 3 runs), commit 1daa36a, then the
+search, then both changes. Mean and p50 per file in ms, peak RSS of the whole process in MiB:
+
+| Set | 1daa36a | With the search | With both | Peak RSS |
+|---|---|---|---|---|
+| Real-world (200) | 3.05 / 1.29 | 2.69 / 1.24 | 2.51 / 1.19 | 27 |
+| Library sample (1,189) | 0.223 / 0.113 | 0.215 / 0.109 | 0.205 / 0.105 | 26 |
+| pptxboss-equivalent (888) | 0.224 / 0.116 | | 0.207 / 0.110 | 27 |
+| Large stratum (10) | 4.75 / 4.73 | 4.55 / 4.72 | 4.29 / 4.39 | 25 |
+
+Per stage on the real-world sample (Native AOT, µs per file): heading scan 715 to 282, slide render 1,326 to 1,211, re-inflate of
+a part that opened before 94 to 119 (the late `ph` of large slides), the rest unchanged. The whole conversion went from 3.17 to 2.63 ms with the
+timers off. The numbers of the comparison tables above are from before these changes.
+
 ## Zip directory memory
 
 PptSight bounds the central directory of a package by `MaxPackageEntries`, which is 4,096. `ZipArchive`
