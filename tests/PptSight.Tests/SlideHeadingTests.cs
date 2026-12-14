@@ -83,6 +83,87 @@ public sealed class SlideHeadingTests
         Assert.Equal("# Slide 1: Typeless title\n", Markdown(deck));
     }
 
+    private static string Typeless(string text) => Pml.Shape("idx=\"0\"", Pml.TextBody(text));
+
+    [Fact]
+    public void PS_SLD_02_TitleWithATypeOfItsOwnBeatsAnEarlierTitleThatTheLayoutTyped()
+    {
+        var deck = new DeckBuilder().Slide(Typeless("From the layout") + Pml.Title("Explicit"));
+
+        Assert.Equal("# Slide 1: Explicit\n", Markdown(deck));
+        Assert.Equal("# Slide 1: Explicit\n\nFrom the layout\n", TestSupport.Convert.ToMarkdown(deck));
+    }
+
+    [Fact]
+    public void PS_SLD_02_TitleThatOnlyTheLayoutTypedIsTheHeadingWhenNoShapeHasATypeOfItsOwn()
+    {
+        var deck = new DeckBuilder().Slide(Typeless("First") + Typeless("Second") + Pml.Body("Body"));
+
+        Assert.Equal("# Slide 1: First\n", Markdown(deck));
+    }
+
+    [Fact]
+    public void PS_SLD_02_FirstOfTwoTitlesWithATypeOfTheirOwnWinsOverALayoutTypedOne()
+    {
+        var deck = new DeckBuilder().Slide(Typeless("From the layout") + Pml.Title("One") + Pml.Title("Two", "ctrTitle"));
+
+        Assert.Equal("# Slide 1: One\n", Markdown(deck));
+    }
+
+    [Fact]
+    public void PS_SLD_02_TitleWithATypeOfItsOwnInAGroupBeatsAnEarlierTitleThatTheLayoutTyped()
+    {
+        var deck = new DeckBuilder().Slide(Typeless("From the layout") + Pml.Group(Pml.TextBox("Note"), Pml.Group(Pml.Title("Nested explicit"))));
+
+        Assert.Equal("# Slide 1: Nested explicit\n", Markdown(deck));
+    }
+
+    [Fact]
+    public void PS_SLD_02_LayoutTypedTitleWithoutTextDoesNotHideATitleWithATypeOfItsOwn()
+    {
+        var deck = new DeckBuilder().Slide(Pml.Shape("idx=\"0\"", "<p:txBody><a:bodyPr/><a:p><a:endParaRPr/></a:p></p:txBody>") + Pml.Title("Explicit"));
+
+        Assert.Equal("# Slide 1: Explicit\n", Markdown(deck));
+    }
+
+    [Fact]
+    public void PS_SLD_02_SlideRangeOfOneSlideFindsTheTitleWithATypeOfItsOwn()
+    {
+        var deck = new DeckBuilder()
+            .Slide(Typeless("A layout") + Pml.Title("A explicit"))
+            .Slide(Typeless("B layout") + Pml.Title("B explicit"))
+            .Slide(Typeless("C layout"));
+
+        Assert.Equal("# Slide 2: B explicit\n", Markdown(deck, new PptxMarkdownOptions { Slides = new SlideRange(2, 2) }));
+        Assert.Equal("# Slide 3: C layout\n", Markdown(deck, new PptxMarkdownOptions { Slides = new SlideRange(3, 3) }));
+    }
+
+    [Fact]
+    public void PS_SLD_02_HeadingCutInsideALayoutTypedTitleKeepsItsEllipsisWhileAnExplicitTitleWins()
+    {
+        string longText = new string('é', 600);
+
+        Assert.Equal("# Slide 1: " + new string('é', 512) + "…\n", Markdown(new DeckBuilder().Slide(Typeless(longText) + Typeless("Other"))));
+        Assert.Equal("# Slide 1: Short\n", Markdown(new DeckBuilder().Slide(Typeless(longText) + Pml.Title("Short"))));
+        Assert.Equal("# Slide 1: " + new string('é', 512) + "…\n", Markdown(new DeckBuilder().Slide(Typeless("Short") + Pml.Title(longText))));
+    }
+
+    [Fact]
+    public void PS_SLD_02_OutputCapInsideTheTitleShapesNeverWritesAHeadingTwiceOrBreaksTheOutput()
+    {
+        DeckBuilder Deck() => new DeckBuilder().Slide(Typeless("From the layout") + Pml.Title(new string('t', 300)) + Pml.Body("Body"));
+        string full = TestSupport.Convert.ToMarkdown(Deck());
+        int fullBytes = System.Text.Encoding.UTF8.GetByteCount(full);
+
+        for (int limit = 0; limit <= fullBytes + 1; limit++)
+        {
+            string markdown = TestSupport.Convert.ToMarkdown(Deck(), new PptxMarkdownOptions { MaxOutputBytes = limit });
+
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(markdown) <= limit);
+            Assert.True(full.StartsWith(markdown, StringComparison.Ordinal) || markdown.Contains("PptSight:", StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public void PS_SLD_02_TypelessPlaceholderWithTheIndexOfABodyStaysBody()
     {

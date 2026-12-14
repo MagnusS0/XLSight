@@ -5,8 +5,9 @@ namespace PptSight.Internal.Slides;
 
 /// <summary>
 /// Finds the heading of a slide (<c>ScanHeading</c>): the hidden flag from the root element and the text of the first title
-/// placeholder that has visible text. The scan walks the shape tree in skim mode and stops inflating the slide part at that
-/// title, so the part after the title is never read.
+/// placeholder with a <c>type</c> of its own that has visible text, else of the first title whose type came from the layout. The scan walks the
+/// shape tree in skim mode and stops inflating the slide part at a title with its own type, so the part after it is never read. A title that the
+/// layout typed makes the scan go on to the end of the part.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,7 +32,11 @@ internal sealed class HeadingScanner : IDisposable
     private readonly PptxLimits _limits;
     private readonly OoxmlReader _slideReader;
     private readonly TextCleaner _cleaner = new();
-    private readonly HeadingText _title;
+    private HeadingText _title;
+
+    // The text of the first title whose type came from the layout, kept while the scan looks for a title with a type of its own. Its shape ordinal is -1 when there is none.
+    private HeadingText _resolvedTitle;
+    private int _resolvedOrdinal;
     private readonly PlaceholderTypeResolver _resolver;
     private string _slidePath = string.Empty;
     private bool _hidden;
@@ -51,6 +56,7 @@ internal sealed class HeadingScanner : IDisposable
         _limits = package.Limits;
         _slideReader = new OoxmlReader(_limits.MaxElementDepth);
         _title = new HeadingText(_limits.MaxHeadingBytes);
+        _resolvedTitle = new HeadingText(_limits.MaxHeadingBytes);
         _resolver = ResolveType;
     }
 
@@ -72,6 +78,8 @@ internal sealed class HeadingScanner : IDisposable
     public HeadingScan Scan(in SlideEntry slide, bool stopIfHidden, bool retain = false)
     {
         _title.Clear();
+        _resolvedTitle.Clear();
+        _resolvedOrdinal = -1;
         InflatedBytes = 0;
         _hidden = false;
         _unverified = false;
@@ -114,6 +122,7 @@ internal sealed class HeadingScanner : IDisposable
         {
             // A damaged slide part keeps its number and the flag that its root element gave. The render pass finds the same damage and reports it.
             _title.Clear();
+            _resolvedTitle.Clear();
             return new HeadingScan(_hidden, HasTitle: false, TitleOrdinal: -1);
         }
     }
@@ -199,6 +208,13 @@ internal sealed class HeadingScanner : IDisposable
             {
                 case WalkEvent.End:
                     SlidePartChecks.ThrowIfDamaged(_slideReader, part.PartPath);
+                    if (_resolvedOrdinal >= 0)
+                    {
+                        // No placeholder with a type of its own had text, so the first title that the layout typed stands.
+                        (_title, _resolvedTitle) = (_resolvedTitle, _title);
+                        return new HeadingScan(_hidden, HasTitle: true, _resolvedOrdinal);
+                    }
+
                     return new HeadingScan(_hidden, HasTitle: false, TitleOrdinal: -1);
                 case WalkEvent.ShapeStart:
                     ShapeHeader header = walker.Header;
@@ -214,6 +230,20 @@ internal sealed class HeadingScanner : IDisposable
                     }
                     else if (ReadTitle(walker))
                     {
+                        if (!header.HasType)
+                        {
+                            // The type came from the layout. Keep the text of the first such title and look on for one with a type of its own.
+                            if (_resolvedOrdinal < 0)
+                            {
+                                _resolvedOrdinal = header.Ordinal;
+                                (_title, _resolvedTitle) = (_resolvedTitle, _title);
+                            }
+
+                            _title.Clear();
+                            walker.SkipContent();
+                            break;
+                        }
+
                         // The scan stops inflating here. The render pass reads the whole part and reports its damage.
                         return new HeadingScan(_hidden, HasTitle: true, header.Ordinal);
                     }

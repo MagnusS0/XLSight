@@ -59,11 +59,13 @@ body of a slide never writes a heading, because the text of a shape is escaped (
 and `^# Slide (\d+)` finds each slide.
 
 <a id="ps-sld-02"></a>**PS-SLD-02 Heading text.** The title is the first title placeholder, in the order of the shape tree, that has
-visible text. The rules:
+visible text and a `type` of its own (`title` or `ctrTitle`). When no such placeholder has text, it is the first title placeholder with
+visible text whose type came from the layout. The rules:
 
 - A placeholder has its own `type`. A placeholder without a `type` takes the type of the placeholder of its layout that has the
   same `idx`. A placeholder without an `idx` has `idx` 0. The `idx` value 4294967295 matches nothing. A layout that is missing or
-  damaged leaves such a placeholder without a type, so it is not a title.
+  damaged leaves such a placeholder without a type, so it is not a title. A title of this kind is the heading only when the slide has
+  no title with a type of its own and text; the other title is then body text.
 - A title placeholder with no visible text does not count, and the search goes on. A second title placeholder with text
   is body text, not a second heading.
 - Shapes inside groups count. A hidden shape, a hidden group with its children, and the date, slide-number and footer
