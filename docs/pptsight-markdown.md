@@ -392,7 +392,7 @@ The relationships of the presentation part must fit the relationship limits, els
 `[Content_Types].xml`. The root element decides, so the six variants open alike. A damaged relationships part leaves the slides dangling
 ([PS-SLD-08](#ps-sld-08)); a damaged layout leaves its placeholders without a type ([PS-SLD-02](#ps-sld-02)).
 
-<a id="ps-err-02"></a>**PS-ERR-02 Damaged slide.** A slide part that is damaged does not stop the conversion. The part is damaged when its zip entry cannot be inflated (a deflate or CRC error), when its root element is not a PresentationML `sld`, when it has a DOCTYPE declaration,
+<a id="ps-err-02"></a>**PS-ERR-02 Damaged slide.** A slide part that is damaged does not stop the conversion. The part is damaged when its zip entry cannot be inflated (a deflate error; PptSight does not check the CRC-32 of a part), when its root element is not a PresentationML `sld`, when it has a DOCTYPE declaration,
 when its XML declaration names another encoding than UTF-8 or UTF-16 or is longer than PptSight reads, or when it ends inside markup or with elements still open. Damage is a property of the file, so it does not depend on how PptSight reads the part.
 The slide then has:
 
