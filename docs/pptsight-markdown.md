@@ -314,6 +314,12 @@ A decorative picture, media file or picture fill writes nothing ([PS-EXC-11](#ps
 <a id="ps-img-08"></a>**PS-IMG-08 Alt text of other shapes.** The alt text of a shape that is not a picture is written as a plain paragraph before the content of the shape ([PS-EXC-14](#ps-exc-14)):
 a text shape before its text, a group before its children, a table before its rows. A graphic frame that holds an embedded object writes its alt text and then its line ([PS-OBJ-01](#ps-obj-01)). A chart writes its alt text and then its title and table ([PS-CHT-03](#ps-cht-03)), and a diagram its alt text and then its list ([PS-SMA-06](#ps-sma-06)). A connector and an ink part write nothing ([PS-EXC-12](#ps-exc-12)). A hidden shape writes nothing, and neither does the title shape that the heading wrote ([PS-ORD-01](#ps-ord-01)).
 
+<a id="ps-img-09"></a>**PS-IMG-09 Alt text that is a payload.** An alt text that holds data and no description is written as the marker `[embedded data]` and never as the data ([PS-EXC-27](#ps-exc-27)). The text is a payload when, after the cleaning of [PS-IMG-02](#ps-img-02) and before the cut at 4096 bytes, it
+- starts with `data:`, `cid:`, `blob:` or `mk:@MSITStore:`, in any ASCII case, or
+- is a run of 200 bytes or more that has only the characters `A-Z`, `a-z`, `0-9`, `+`, `/` and `=` (base64, and so hex).
+
+The description and the title are tested one by one, and each one that is a payload is the marker. The rest of PS-IMG-02 applies to the result: the marker is escaped as any alt text (`\[embedded data\]` in `![...]`), a title that differs is written after it, and a payload title that equals a payload description is written once. An alt text that only mentions a payload after other text, an `http`, `https` or `file` address, a drive path and any text with a space or another character in a long run are written as they are.
+
 ## 6. Speaker notes
 
 A slide can have a notes page: a part that the slide names with a relationship of the type `notesSlide`. The page has the same kinds of shapes as a slide, and a notes master gives it its styles.
@@ -466,6 +472,7 @@ Nothing is dropped silently: every row names a default. Status: every row is imp
 | <a id="ps-exc-18"></a>PS-EXC-18 | Shape-level hyperlinks | a click link is written as a link line ([PS-TXT-11](#ps-txt-11)); a mouse-over link is ignored |
 | <a id="ps-exc-19"></a>PS-EXC-19 | Superscript and subscript | `<sup>` and `<sub>` |
 | <a id="ps-exc-20"></a>PS-EXC-20 | Chart axis titles beyond the first category axis, data labels, hidden series and user shapes | the title of the first category axis is the header of the innermost category column ([PS-CHT-03](#ps-cht-03), [PS-CHT-08](#ps-cht-08)); data labels not written; series, rows and levels past the caps reported in a line ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02), [PS-CHT-08](#ps-cht-08)); the text of user shapes is not written; the series of a filtered list (`c15:filteredBarSeries` and the like), which PowerPoint hides, are not read and are counted in a line ([PS-CHT-13](#ps-cht-13)) |
+| <a id="ps-exc-27"></a>PS-EXC-27 | Data that an alt text holds (a `data:` URI, a `cid:`, `blob:` or `mk:@MSITStore:` reference, a long base64 or hex run) | not written: the alt text is the marker `[embedded data]` ([PS-IMG-09](#ps-img-09)) |
 | <a id="ps-exc-26"></a>PS-EXC-26 | Comment dates, resolved state and anchors | not written: a comment is its author and text, in the order of the file; the date, whether the thread is resolved, and the shape or text that a modern comment points at are not read ([PS-CMT-02](#ps-cmt-02)) |
 | <a id="ps-exc-21"></a>PS-EXC-21 | Empty sections | not written |
 | <a id="ps-exc-22"></a>PS-EXC-22 | Static text of the notes master | dropped; the header, footer, date, slide number and slide image placeholders of a notes page are not written either ([PS-NOT-02](#ps-not-02)) |

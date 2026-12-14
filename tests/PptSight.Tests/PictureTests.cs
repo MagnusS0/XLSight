@@ -61,6 +61,97 @@ public sealed class PictureTests
         Assert.Equal("# Slide 1\n\n![" + new string('é', 2048) + "](ppt/media/image1.png)\n", cut);
     }
 
+    // The marker as text: escaped in an image alt text and in a paragraph (PS-IMG-02).
+    private const string Marker = "\\[embedded data\\]";
+    private const string ParagraphMarker = "\\[embedded data]";
+
+    [Theory]
+    [InlineData("data:image/png;base64,iVBORw0KGgo=")]
+    [InlineData("DATA:image/png;base64,iVBORw0KGgo=")]
+    [InlineData("Data:text/plain,hello")]
+    [InlineData("cid:image001.png@01D2083B.876BD750")]
+    [InlineData("CID:image001.png")]
+    [InlineData("blob:https://web.whatsapp.com/4f038380-a857-4c9e-b53e-e72b0db68e3b")]
+    [InlineData("mk:@MSITStore:C:\\Program%20Files\\help.chm::/img/left.gif")]
+    [InlineData("MK:@msitstore:F:\\x.chm::/a.gif")]
+    public void PS_IMG_09_AltTextThatIsAPayloadIsTheMarkerAndNeverThePayload(string payload)
+    {
+        string picture = Slide(Pml.Picture($"descr=\"{Pml.Xml(payload)}\""));
+        string shape = Slide(Pml.Shape(null, Pml.TextBody("Body"), $"descr=\"{Pml.Xml(payload)}\""));
+
+        Assert.Equal($"# Slide 1\n\n![{Marker}](ppt/media/image1.png)\n", picture);
+        Assert.Equal($"# Slide 1\n\n{ParagraphMarker}\n\nBody\n", shape);
+    }
+
+    [Fact]
+    public void PS_IMG_09_PayloadLongerThanTheAltTextLimitIsTheMarkerWhereTheCutWouldHaveBeen()
+    {
+        string payload = "data:image/jpeg;base64," + new string('A', 6000);
+
+        Assert.Equal($"# Slide 1\n\n![{Marker}](ppt/media/image1.png)\n", Slide(Pml.Picture($"descr=\"{payload}\"")));
+    }
+
+    [Fact]
+    public void PS_IMG_09_TextThatMentionsAPayloadOrHasAPrefixBeforeItIsKept()
+    {
+        string markdown = Slide(
+            Pml.Picture("descr=\"Logo data:image/png;base64,AAAA\"")
+            + Pml.Shape(null, Pml.TextBody("x"), "descr=\"See cid:image001.png\"")
+            + Pml.Shape(null, Pml.TextBody("y"), "descr=\"mk:@MSITStoreX\""));
+
+        Assert.Equal("# Slide 1\n\n![Logo data:image/png;base64,AAAA](ppt/media/image1.png)\n\nSee cid:image001.png\n\nx\n\nmk:@MSITStoreX\n\ny\n", markdown);
+    }
+
+    [Theory]
+    [InlineData("http://example.com/a.png")]
+    [InlineData("HTTPS://example.com/a.png")]
+    [InlineData("file:///C:/pics/a.png")]
+    [InlineData("C:\\pics\\a.png")]
+    [InlineData("mk:other")]
+    public void PS_IMG_09_AltTextThatIsAnAddressOrAPathIsKept(string address)
+    {
+        string markdown = Slide(Pml.Picture($"descr=\"{Pml.Xml(address)}\""));
+
+        Assert.StartsWith("# Slide 1\n\n![", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("embedded data", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PS_IMG_09_RunOfBase64OrHexIsAPayloadFromTwoHundredBytesOnly()
+    {
+        string run199 = new string('a', 199);
+        string run200 = string.Concat(Enumerable.Repeat("aB3+/=", 34))[..200];
+        string hex = new string('f', 272);
+        string withSpace = new string('a', 150) + " " + new string('b', 150);
+        string withDash = new string('a', 150) + "-" + new string('b', 150);
+
+        Assert.Equal($"# Slide 1\n\n![{run199}](ppt/media/image1.png)\n", Slide(Pml.Picture($"descr=\"{run199}\"")));
+        Assert.Equal($"# Slide 1\n\n![{Marker}](ppt/media/image1.png)\n", Slide(Pml.Picture($"descr=\"{run200}\"")));
+        Assert.Equal($"# Slide 1\n\n![{Marker}](ppt/media/image1.png)\n", Slide(Pml.Picture($"descr=\"{hex}\"")));
+        Assert.Equal($"# Slide 1\n\n![{withSpace}](ppt/media/image1.png)\n", Slide(Pml.Picture($"descr=\"{withSpace}\"")));
+        Assert.Equal($"# Slide 1\n\n![{withDash}](ppt/media/image1.png)\n", Slide(Pml.Picture($"descr=\"{withDash}\"")));
+    }
+
+    [Fact]
+    public void PS_IMG_09_PayloadDescriptionKeepsItsTitleAndAPayloadTitleIsWrittenOnce()
+    {
+        string withTitle = Slide(Pml.Picture("descr=\"data:image/png;base64,AAAA\" title=\"Logo\""));
+        string both = Slide(Pml.Picture("descr=\"data:image/png;base64,AAAA\" title=\"cid:a.png\""));
+        string titleOnly = Slide(Pml.Picture("title=\"blob:https://x/y\""));
+
+        Assert.Equal($"# Slide 1\n\n![{Marker} Logo](ppt/media/image1.png)\n", withTitle);
+        Assert.Equal($"# Slide 1\n\n![{Marker}](ppt/media/image1.png)\n", both);
+        Assert.Equal($"# Slide 1\n\n![{Marker}](ppt/media/image1.png)\n", titleOnly);
+    }
+
+    [Fact]
+    public void PS_IMG_09_PayloadMarkerIsTheAltTextOfAPictureWithoutASource()
+    {
+        string markdown = Slide(Pml.Picture("descr=\"data:image/png;base64,AAAA\"").Replace("r:embed=\"rId2\"", string.Empty, StringComparison.Ordinal));
+
+        Assert.Equal($"# Slide 1\n\n{ParagraphMarker}\n", markdown);
+    }
+
     [Fact]
     public void PS_IMG_03_ImageBaseUrlComesBeforeThePartNameAndIsTheOnlyChange()
     {

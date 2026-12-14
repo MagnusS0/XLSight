@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text;
 using Sight.Common.Text;
 
 namespace PptSight.Internal.Slides;
@@ -8,11 +10,16 @@ namespace PptSight.Internal.Slides;
 /// </summary>
 /// <remarks>
 /// The alt text is the description of the shape (<c>descr</c>) with its title (<c>title</c>) after it when the title differs. Both are cleaned as text,
-/// trimmed, and cut at a code point boundary.
+/// trimmed, and cut at a code point boundary. A text that is a payload and no description (<see cref="IsPayload"/>) is the marker <see cref="EmbeddedDataMarker"/>.
 /// </remarks>
 internal sealed class ShapeDescription
 {
     private const int MaxRelationshipIdBytes = 256;
+
+    // A run of this many bytes or more with only base64 characters (hex included) is a payload.
+    private const int MinBase64PayloadBytes = 200;
+
+    private static readonly SearchValues<byte> Base64Bytes = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="u8);
 
     private readonly TextCleaner _cleaner;
     private readonly int _maxPartBytes;
@@ -70,6 +77,27 @@ internal sealed class ShapeDescription
         _clickLength = id.Length;
         ClickIsSlideJump = jump;
     }
+
+    /// <summary>Gets the text that stands for an alt text that is a payload (PS-IMG-09).</summary>
+    public static ReadOnlySpan<byte> EmbeddedDataMarker => "[embedded data]"u8;
+
+    /// <summary>
+    /// Gets whether a cleaned alt text is a non-text payload: it starts with <c>data:</c>, <c>cid:</c>, <c>blob:</c> or <c>mk:@MSITStore:</c>
+    /// (any ASCII case), or it is a run of 200 bytes or more that has only base64 characters.
+    /// </summary>
+    /// <param name="text">The cleaned and trimmed text, before any cut.</param>
+    internal static bool IsPayload(ReadOnlySpan<byte> text)
+    {
+        if (StartsWithScheme(text, "data:"u8) || StartsWithScheme(text, "cid:"u8) || StartsWithScheme(text, "blob:"u8) || StartsWithScheme(text, "mk:@MSITStore:"u8))
+        {
+            return true;
+        }
+
+        return text.Length >= MinBase64PayloadBytes && !text.ContainsAnyExcept(Base64Bytes);
+    }
+
+    private static bool StartsWithScheme(ReadOnlySpan<byte> text, ReadOnlySpan<byte> scheme)
+        => text.Length >= scheme.Length && Ascii.EqualsIgnoreCase(text[..scheme.Length], scheme);
 
     /// <summary>Sets the alt text from the raw attribute values of <c>cNvPr</c>.</summary>
     /// <param name="descr">The raw <c>descr</c>, or an empty span.</param>
@@ -131,6 +159,11 @@ internal sealed class ShapeDescription
 
         _cleaner.Reset();
         ReadOnlySpan<byte> text = Utf8WhiteSpace.TrimWhiteSpace(_cleaner.Clean(raw, isCData: false));
+        if (IsPayload(text))
+        {
+            text = EmbeddedDataMarker;
+        }
+
         if (text.Length > _maxPartBytes)
         {
             int cut = _maxPartBytes;
