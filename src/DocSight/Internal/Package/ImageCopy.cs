@@ -1,4 +1,5 @@
 using System.Buffers;
+using DocSight.Internal.Hashing;
 
 namespace DocSight.Internal.Package;
 

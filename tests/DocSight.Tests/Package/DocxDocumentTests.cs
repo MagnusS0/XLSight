@@ -1,4 +1,5 @@
 using System.Text;
+using DocSight.Internal.Hashing;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
