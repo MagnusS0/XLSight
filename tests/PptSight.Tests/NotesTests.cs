@@ -200,7 +200,7 @@ public sealed class NotesTests
     }
 
     [Fact]
-    public void PS_NOT_05_NotesOutputDoesNotDependOnTheReadSize()
+    public void PS_NOT_04_NotesOutputDoesNotDependOnTheReadSize()
     {
         DeckBuilder deck = new DeckBuilder()
             .NotesMaster(Pml.Shape("type=\"body\" idx=\"1\"", Pml.BodyOf(string.Empty)), Pml.Level(1, Pml.BulletChar))
@@ -215,7 +215,7 @@ public sealed class NotesTests
     }
 
     [Fact]
-    public void PS_NOT_05_NotesPageIsReadOnlyWhenItsSlideIsWritten()
+    public void PS_NOT_04_NotesPageIsReadOnlyWhenItsSlideIsWritten()
     {
         DeckBuilder deck = new DeckBuilder()
             .Slide(Pml.Title("A")).Notes(Pml.NotesBody("one"))

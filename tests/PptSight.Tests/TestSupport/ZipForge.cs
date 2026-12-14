@@ -40,6 +40,45 @@ internal static class ZipForge
         }
     }
 
+    /// <summary>
+    /// Rewrites the end of a package that has no comment into the zip64 form: a zip64 end record and its locator are inserted, and the
+    /// fields of the end record that they replace are set to their marker values. <paramref name="entries"/> overrides the entry count of the zip64 record.
+    /// </summary>
+    public static byte[] ToZip64(byte[] zip, ulong? entries = null)
+    {
+        int end = zip.Length - 22;
+        if (BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(end)) != 0x06054b50)
+        {
+            throw new InvalidOperationException("The package has a comment or no end record.");
+        }
+
+        ushort count = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(end + 10));
+        uint directorySize = BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(end + 12));
+        uint directoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(end + 16));
+        var result = new byte[zip.Length + 56 + 20];
+        zip.AsSpan(0, end).CopyTo(result);
+        Span<byte> record = result.AsSpan(end, 56);
+        BinaryPrimitives.WriteUInt32LittleEndian(record, 0x06064b50);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[4..], 44);
+        BinaryPrimitives.WriteUInt16LittleEndian(record[12..], 45);
+        BinaryPrimitives.WriteUInt16LittleEndian(record[14..], 45);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[24..], entries ?? count);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[32..], entries ?? count);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[40..], directorySize);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[48..], directoryOffset);
+        Span<byte> locator = result.AsSpan(end + 56, 20);
+        BinaryPrimitives.WriteUInt32LittleEndian(locator, 0x07064b50);
+        BinaryPrimitives.WriteUInt64LittleEndian(locator[8..], (ulong)end);
+        BinaryPrimitives.WriteUInt32LittleEndian(locator[16..], 1);
+        zip.AsSpan(end).CopyTo(result.AsSpan(end + 76));
+        Span<byte> endRecord = result.AsSpan(end + 76, 22);
+        BinaryPrimitives.WriteUInt16LittleEndian(endRecord[8..], ushort.MaxValue);
+        BinaryPrimitives.WriteUInt16LittleEndian(endRecord[10..], ushort.MaxValue);
+        BinaryPrimitives.WriteUInt32LittleEndian(endRecord[12..], uint.MaxValue);
+        BinaryPrimitives.WriteUInt32LittleEndian(endRecord[16..], uint.MaxValue);
+        return result;
+    }
+
     /// <summary>Reads every entry of a package, in the order of the central directory.</summary>
     public static List<(string Name, byte[] Content)> ReadAll(byte[] zip)
     {

@@ -96,6 +96,22 @@ public sealed class SlideTextTests
     }
 
     [Fact]
+    public void PS_TXT_10_LineBreakNeverJoinsWordsAndParagraphsAreNeverMerged()
+    {
+        string markdown = OneSlide(Pml.Box(Pml.P(Pml.R("foo"), Pml.Br(), Pml.R("bar")), Pml.P(Pml.R("baz")), Pml.P(Pml.R("qux"))));
+
+        Assert.Equal("# Slide 1\n\nfoo\\\nbar\n\nbaz\n\nqux\n", markdown);
+    }
+
+    [Fact]
+    public void PS_TXT_12_PrivateUseCodePointsAreWrittenAsStored()
+    {
+        string markdown = OneSlide(Pml.Box(Pml.P(Pml.R("\uF0B7 point \uF0E0 next"))));
+
+        Assert.Equal("# Slide 1\n\n\uF0B7 point \uF0E0 next\n", markdown);
+    }
+
+    [Fact]
     public void PS_TXT_06_ExternalLinkIsWrittenAroundTheTextOfItsRuns()
     {
         DeckBuilder deck = WithRelationships(
@@ -210,7 +226,7 @@ public sealed class SlideTextTests
     }
 
     [Fact]
-    public void PS_TXT_09_GroupsAreReadInPlaceAtAnyDepth()
+    public void PS_TXT_01_GroupsAreReadInPlaceAtAnyDepth()
     {
         string shapes = Pml.TextBox("before")
             + Pml.Group(Pml.TextBox("in group"), Pml.Group(Pml.TextBox("nested")), Pml.TextBox("after nested"))
@@ -234,7 +250,7 @@ public sealed class SlideTextTests
     }
 
     [Fact]
-    public void PS_TXT_10_AlternateContentWritesTheFirstUnderstoodChoiceOrTheFallback()
+    public void PS_TXT_09_AlternateContentWritesTheFirstUnderstoodChoiceOrTheFallback()
     {
         const string A14 = "xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"";
         string understood =
@@ -257,12 +273,9 @@ public sealed class SlideTextTests
     }
 
     [Fact]
-    public void PS_EXC_03_DatesSlideNumbersFootersAndHiddenShapesAreNotWritten()
+    public void PS_EXC_08_HiddenShapesAndHiddenGroupsWithTheirChildrenAreNotWritten()
     {
-        string shapes = Pml.Shape("type=\"dt\" idx=\"10\"", Pml.TextBody("12/14/2026"))
-            + Pml.Shape("type=\"sldNum\" idx=\"11\"", Pml.TextBody("7"))
-            + Pml.Shape("type=\"ftr\" idx=\"12\"", Pml.TextBody("Confidential"))
-            + Pml.Shape(null, Pml.TextBody("secret"), "hidden=\"1\"")
+        string shapes = Pml.Shape(null, Pml.TextBody("secret"), "hidden=\"1\"")
             + Pml.Group(Pml.TextBox("hidden child")).Replace("name=\"Group\"", "name=\"Group\" hidden=\"1\"", StringComparison.Ordinal)
             + Pml.TextBox("visible");
 

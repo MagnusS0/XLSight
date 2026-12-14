@@ -272,21 +272,114 @@ public sealed class AbuseTests
         Assert.Equal("# Slide 1: Slide 1\n\nbody 1\n\n> **[PptSight: slide 1 could not be read completely]**\n\n# Slide 2: Slide 2\n\nbody 2\n", markdown);
     }
 
-    [Fact]
-    public void PS_ERR_02_CorruptDataInTheMiddleOfASlideLeavesTheOtherSlidesWhole()
+    // The text is the same for a seed, so the damage and its outcome are the same on every run. PptSight does not check the CRC-32, so damaged
+    // deflate data has three outcomes that depend on the damage: a deflate error (a notice), text that is wrong with no notice, and a limit
+    // that the garbage XML exceeds (PS-ERR-02). The first two are pinned here.
+    private static (byte[] Bytes, string Text) DeckWithCorruptSecondSlide(int seed)
     {
+        byte[] raw = new byte[150_000];
+        new Random(seed).NextBytes(raw);
+        string text = System.Convert.ToBase64String(raw);
         byte[] bytes = new DeckBuilder()
             .Slide(Pml.Title("One"))
-            .Slide(Pml.Title("Two") + Pml.TextBox(RandomText(200_000)))
+            .Slide(Pml.Title("Two") + Pml.TextBox(text))
             .Slide(Pml.Title("Three"))
             .ToBytes();
         ZipForge.CorruptDataInTheMiddle(bytes, "ppt/slides/slide2.xml");
+        return (bytes, text);
+    }
+
+    [Fact]
+    public void PS_ERR_02_CorruptDataThatDoesNotInflateGivesANoticeAndLeavesTheOtherSlidesWhole()
+    {
+        (byte[] bytes, string text) = DeckWithCorruptSecondSlide(seed: 2);
 
         string markdown = Converts(bytes);
 
-        // Damaged deflate data gives a notice, or text that is wrong when the data still inflates, because PptSight does not check the CRC-32.
+        Assert.StartsWith("# Slide 1: One\n\n# Slide 2: Two\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("> **[PptSight: slide 2 could not be read completely]**\n\n# Slide 3: Three\n", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain(text, markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PS_ERR_02_CorruptDataThatStillInflatesGivesWrongTextWithoutANotice()
+    {
+        (byte[] bytes, string text) = DeckWithCorruptSecondSlide(seed: 1);
+
+        string markdown = Converts(bytes);
+
         Assert.StartsWith("# Slide 1: One\n\n# Slide 2: Two\n", markdown, StringComparison.Ordinal);
         Assert.EndsWith("# Slide 3: Three\n", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be read", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain(text, markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PS_LIM_01_Zip64PackageConvertsLikeAClassicOne()
+    {
+        byte[] classic = Deck().ToBytes();
+
+        Assert.Equal(Converts(classic), Converts(ZipForge.ToZip64(classic)));
+    }
+
+    [Fact]
+    public void PS_LIM_01_Zip64RecordThatClaimsAHugeEntryCountIsRefusedAsATypedError()
+    {
+        byte[] bytes = ZipForge.ToZip64(Deck().ToBytes(), entries: 1UL << 40);
+
+        PptSightException exception = Fails(bytes);
+
+        Assert.Contains(exception.Kind, new[] { PptSightErrorKind.LimitExceeded, PptSightErrorKind.InvalidPackage });
+    }
+
+    [Fact]
+    public void PS_ERR_02_Utf16SlidePartWithAByteOrderMarkConvertsLikeUtf8()
+    {
+        string slide = Pml.Slide(Pml.Title("Wide") + Pml.TextBox("text")).Replace("encoding=\"UTF-8\"", "encoding=\"UTF-16\"", StringComparison.Ordinal);
+        byte[] wide = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(slide)];
+        byte[] bytes = new DeckBuilder().Slide(string.Empty).Part("ppt/slides/slide1.xml", wide).ToBytes();
+
+        Assert.Equal("# Slide 1: Wide\n\ntext\n", Converts(bytes));
+    }
+
+    [Fact]
+    public void PS_ERR_02_Utf16SlidePartWithoutAByteOrderMarkIsADamagedSlide()
+    {
+        string slide = Pml.Slide(Pml.Title("Wide")).Replace("encoding=\"UTF-8\"", "encoding=\"UTF-16\"", StringComparison.Ordinal);
+        byte[] bytes = new DeckBuilder().Slide(string.Empty).Part("ppt/slides/slide1.xml", Encoding.Unicode.GetBytes(slide)).ToBytes();
+
+        Assert.Equal("# Slide 1\n\n> **[PptSight: slide 1 could not be read completely]**\n", Converts(bytes));
+    }
+
+    [Fact]
+    public void PS_LIM_01_OneNotesPartThatAllSlidesShareIsReadAndChargedForEachSlide()
+    {
+        var parts = ZipForge.ReadAll(NotesDeck(20).ToBytes());
+        for (int i = 2; i <= 20; i++)
+        {
+            parts.RemoveAll(part => part.Name == $"ppt/notesSlides/notesSlide{i}.xml");
+            int index = parts.FindIndex(part => part.Name == $"ppt/slides/_rels/slide{i}.xml.rels");
+            parts[index] = (parts[index].Name, Encoding.UTF8.GetBytes(Pml.Relationships(
+                ("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"),
+                ("rId90", "notesSlide", "../notesSlides/notesSlide1.xml"))));
+        }
+
+        byte[] bytes = DeckBuilder.Zip(parts);
+        string markdown = Converts(bytes);
+
+        Assert.Equal(20, markdown.Split("## Notes\n\nshared note", StringSplitOptions.None).Length - 1);
+        Assert.Equal(PptSightErrorKind.LimitExceeded, Fails(bytes, new PptxLimits { MaxInflateBytes = 30_000 }).Kind);
+    }
+
+    private static DeckBuilder NotesDeck(int slides)
+    {
+        var deck = new DeckBuilder();
+        for (int i = 1; i <= slides; i++)
+        {
+            deck.Slide(Pml.Title($"S{i}")).Notes(Pml.NotesBody("shared note" + new string(' ', 1500)));
+        }
+
+        return deck;
     }
 
     [Fact]

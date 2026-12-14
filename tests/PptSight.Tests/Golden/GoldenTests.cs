@@ -52,6 +52,11 @@ public sealed class GoldenTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
+    public void PS_LIM_01_FixtureGivesTheSameMarkdownWithALayoutCacheOfOneEntry(string name) =>
+        DeckProperties.AssertLayoutCacheSizeDoesNotChangeTheOutput(File.ReadAllBytes(FixturePath(name)));
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
     public void Convert_FixtureGivesTheSameMarkdownInParallelConversionsOfOneHandle(string name) =>
         DeckProperties.AssertParallelConversionsAgree(FixturePath(name));
 }

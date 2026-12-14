@@ -3,7 +3,7 @@ using Xunit;
 
 namespace PptSight.Tests;
 
-// The click link of a shape: PS-EXC-18.
+// The click link of a shape: PS-TXT-11 (row PS-EXC-18).
 public sealed class ShapeLinkTests
 {
     private const string Click = "<a:hlinkClick r:id=\"rId5\"/>";
@@ -19,7 +19,7 @@ public sealed class ShapeLinkTests
         WithLink(shapes, Pml.ExternalRelationship("rId5", url));
 
     [Fact]
-    public void PS_EXC_18_ClickLinkOfATextShapeIsALineAfterItsText()
+    public void PS_TXT_11_ClickLinkOfATextShapeIsALineAfterItsText()
     {
         DeckBuilder deck = External(Pml.Shape(null, Pml.TextBody("Button"), cNvPrChildren: Click));
 
@@ -27,7 +27,7 @@ public sealed class ShapeLinkTests
     }
 
     [Fact]
-    public void PS_EXC_18_ClickLinkOfAPictureIsALineAfterTheImage()
+    public void PS_TXT_11_ClickLinkOfAPictureIsALineAfterTheImage()
     {
         DeckBuilder deck = External(Pml.Picture("descr=\"Logo\"", cNvPrChildren: Click));
 
@@ -35,7 +35,7 @@ public sealed class ShapeLinkTests
     }
 
     [Fact]
-    public void PS_EXC_18_ClickLinkOfAShapeWithoutTextIsALineOfItsOwn()
+    public void PS_TXT_11_ClickLinkOfAShapeWithoutTextIsALineOfItsOwn()
     {
         DeckBuilder deck = External(Pml.Shape(null, "<p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody>", cNvPrChildren: Click));
 
@@ -43,7 +43,7 @@ public sealed class ShapeLinkTests
     }
 
     [Fact]
-    public void PS_EXC_18_ClickLinkOfATableIsALineAfterTheTable()
+    public void PS_TXT_11_ClickLinkOfATableIsALineAfterTheTable()
     {
         DeckBuilder deck = External(Pml.Frame($"<a:tbl><a:tblPr/><a:tblGrid><a:gridCol w=\"1\"/></a:tblGrid>{Pml.Tr(Pml.Tc("cell"))}</a:tbl>", cNvPrChildren: Click));
 
@@ -51,7 +51,7 @@ public sealed class ShapeLinkTests
     }
 
     [Fact]
-    public void PS_EXC_18_ClickLinkToASlideIsASlideReference()
+    public void PS_TXT_11_ClickLinkToASlideIsASlideReference()
     {
         DeckBuilder deck = WithLink(
                 Pml.Shape(null, Pml.TextBody("Next"), cNvPrChildren: "<a:hlinkClick r:id=\"rId5\" action=\"ppaction://hlinksldjump\"/>"),
@@ -67,7 +67,7 @@ public sealed class ShapeLinkTests
     [InlineData("<a:hlinkClick r:id=\"rId99\"/>")]
     [InlineData("<a:hlinkClick/>")]
     [InlineData("<a:hlinkHover r:id=\"rId5\"/>")]
-    public void PS_EXC_18_OtherActionsMissingRelationshipsAndMouseOverWriteNoLink(string link)
+    public void PS_TXT_11_OtherActionsMissingRelationshipsAndMouseOverWriteNoLink(string link)
     {
         DeckBuilder deck = External(Pml.Shape(null, Pml.TextBody("Text"), cNvPrChildren: link));
 
@@ -78,7 +78,7 @@ public sealed class ShapeLinkTests
     [InlineData("javascript:alert(1)")]
     [InlineData("data:text/html;base64,AAAA")]
     [InlineData("vbscript:x")]
-    public void PS_EXC_18_ClickLinkWithAnUnusableSchemeWritesNoLink(string url)
+    public void PS_TXT_11_ClickLinkWithAnUnusableSchemeWritesNoLink(string url)
     {
         DeckBuilder deck = External(Pml.Shape(null, Pml.TextBody("Text"), cNvPrChildren: Click), url);
 
@@ -86,7 +86,7 @@ public sealed class ShapeLinkTests
     }
 
     [Fact]
-    public void PS_EXC_18_ClickLinkToAPartThatIsNoSlideWritesNoLink()
+    public void PS_TXT_11_ClickLinkToAPartThatIsNoSlideWritesNoLink()
     {
         DeckBuilder deck = WithLink(
             Pml.Shape(null, Pml.TextBody("Next"), cNvPrChildren: "<a:hlinkClick r:id=\"rId5\" action=\"ppaction://hlinksldjump\"/>"),
@@ -96,7 +96,7 @@ public sealed class ShapeLinkTests
     }
 
     [Fact]
-    public void PS_EXC_18_HiddenDecorativeAndTitleShapesWriteNoLink()
+    public void PS_TXT_11_HiddenDecorativeAndTitleShapesWriteNoLink()
     {
         string hidden = Pml.Shape(null, Pml.TextBody("Hidden"), "hidden=\"1\"", Click);
         string decorative = Pml.Picture(cNvPrChildren: Click + Pml.Decorative());
@@ -107,7 +107,7 @@ public sealed class ShapeLinkTests
     }
 
     [Fact]
-    public void PS_EXC_18_ClickLinkOfAShapeInANotesPageIsALineInTheNotes()
+    public void PS_TXT_11_ClickLinkOfAShapeInANotesPageIsALineInTheNotes()
     {
         string notes = Pml.Part("notes", Pml.Shape("type=\"body\" idx=\"1\"", Pml.TextBody("Note"), cNvPrChildren: Click));
         DeckBuilder deck = new DeckBuilder().Slide(Pml.Title("T")).NotesPart(notes)
@@ -117,7 +117,7 @@ public sealed class ShapeLinkTests
     }
 
     [Fact]
-    public void PS_EXC_18_LinkLineDoesNotChangeTheLinksOfRuns()
+    public void PS_TXT_11_LinkLineDoesNotChangeTheLinksOfRuns()
     {
         string shape = Pml.Shape(null, $"<p:txBody><a:bodyPr/><a:lstStyle/>{Pml.P(Pml.Run("run", children: Pml.HlinkClick("rId6")))}</p:txBody>", cNvPrChildren: Click);
         DeckBuilder deck = WithLink(shape, Pml.ExternalRelationship("rId5", "https://example.com/shape"), Pml.ExternalRelationship("rId6", "https://example.com/run"));

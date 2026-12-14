@@ -6,7 +6,7 @@ namespace PptSight.Tests.TestSupport;
 
 /// <summary>
 /// Properties that hold for every deck that converts in full: a slide range gives the bytes of its slides in the full output (PS-SLD-05),
-/// the read size does not change the output (PS-ERR-02), and parallel conversions of one handle agree.
+/// the read size and the size of the layout cache do not change the output (PS-ERR-02, PS-LIM-01), and parallel conversions of one handle agree.
 /// </summary>
 internal static partial class DeckProperties
 {
@@ -58,6 +58,10 @@ internal static partial class DeckProperties
             Assert.Equal(expected, Convert(deck, new PptxLimits { LexerReadSize = readSize }));
         }
     }
+
+    /// <summary>Asserts that a layout cache of one entry gives the output of the default cache.</summary>
+    public static void AssertLayoutCacheSizeDoesNotChangeTheOutput(byte[] deck) =>
+        Assert.Equal(Convert(deck), Convert(deck, new PptxLimits { MaxLayoutCacheEntries = 1 }));
 
     /// <summary>Asserts that parallel conversions of one file-backed handle give the output of a single conversion.</summary>
     public static void AssertParallelConversionsAgree(string path, int parallel = 8)

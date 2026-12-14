@@ -228,7 +228,7 @@ public sealed class PictureTests
     }
 
     [Fact]
-    public void PS_EXC_14_AltTextOfATextShapeIsWrittenAsAParagraphBeforeItsText()
+    public void PS_IMG_08_AltTextOfATextShapeIsWrittenAsAParagraphBeforeItsText()
     {
         string markdown = Slide(Pml.Shape(null, Pml.TextBody("Body"), "descr=\"Arrow *diagram*\" title=\"Flow\""));
 
@@ -236,7 +236,7 @@ public sealed class PictureTests
     }
 
     [Fact]
-    public void PS_EXC_14_AltTextOfAShapeWithoutTextIsWrittenAndAShapeWithoutAltTextWritesNothing()
+    public void PS_IMG_08_AltTextOfAShapeWithoutTextIsWrittenAndAShapeWithoutAltTextWritesNothing()
     {
         string markdown = Slide(
             Pml.Shape(null, "<p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody>", "descr=\"A box\"")
@@ -246,7 +246,7 @@ public sealed class PictureTests
     }
 
     [Fact]
-    public void PS_EXC_14_AltTextOfAGroupIsWrittenBeforeItsChildren()
+    public void PS_IMG_08_AltTextOfAGroupIsWrittenBeforeItsChildren()
     {
         string group = Pml.Group(Pml.TextBox("child")).Replace("name=\"Group\"", "name=\"Group\" descr=\"Org chart\"", StringComparison.Ordinal);
 
@@ -254,7 +254,7 @@ public sealed class PictureTests
     }
 
     [Fact]
-    public void PS_EXC_14_AltTextOfATableIsWrittenBeforeTheTableAndOfAChartFrameAlone()
+    public void PS_IMG_08_AltTextOfATableIsWrittenBeforeTheTableAndOfAChartFrameAlone()
     {
         string table = Pml.Table(string.Empty, 1, Pml.Tr(Pml.Tc("H")), Pml.Tr(Pml.Tc("v")))
             .Replace("name=\"Frame ", "descr=\"Prices\" name=\"Frame ", StringComparison.Ordinal);
@@ -264,7 +264,7 @@ public sealed class PictureTests
     }
 
     [Fact]
-    public void PS_EXC_14_DecorativeShapeWritesNoAltTextButKeepsItsText()
+    public void PS_IMG_08_DecorativeShapeWritesNoAltTextButKeepsItsText()
     {
         string markdown = Slide(Pml.Shape(null, Pml.TextBody("Body"), "descr=\"Ignored\"", Pml.Decorative()));
 
@@ -278,7 +278,7 @@ public sealed class PictureTests
     }
 
     [Fact]
-    public void PS_EXC_14_ConnectorsAndInkWriteNoAltText()
+    public void PS_EXC_12_ConnectorsAndInkWriteNoAltText()
     {
         const string Connector = "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"5\" name=\"Line\" descr=\"A line\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr/></p:cxnSp>";
 

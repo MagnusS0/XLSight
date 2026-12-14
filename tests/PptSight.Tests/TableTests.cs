@@ -143,7 +143,7 @@ public sealed class TableTests
     }
 
     [Fact]
-    public void PS_TBL_05_TrailingBlankRowsAndColumnsAreRemovedAndABlankTableWritesNothing()
+    public void PS_TBL_01_TrailingBlankRowsAndColumnsAreRemovedAndABlankTableWritesNothing()
     {
         string trimmed = OneSlide(Pml.Table(
             "firstRow=\"1\"",
