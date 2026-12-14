@@ -10,34 +10,13 @@ public sealed class DocumentationExamples
     private static async Task ReadmeExample1(string outputFolder, Stream stream, CancellationToken cancellationToken)
     {
         using PptxDocument deck = PptxDocument.Open("deck.pptx");
-
-        // The whole output as a string, held in memory.
         string markdown = deck.ConvertToString();
 
-        // To a stream: memory use does not grow with the presentation.
-        // The output is UTF-8 without a byte order mark.
         using FileStream output = File.Create("deck.md");
-        PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptions
-        {
-            Slides = SlideRange.From(12),
-            MaxOutputBytes = 1_000_000,
-        });
-
-        Console.WriteLine($"{result.SlidesWritten} of {result.SlideCount} slides, {result.BytesWritten} bytes");
+        PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptions { MaxOutputBytes = 1_000_000 });
         if (result.IsTruncated)
         {
             Console.WriteLine($"The output reached MaxOutputBytes. Continue from slide {result.NextSlide}.");
-        }
-        await Task.CompletedTask;
-    }
-
-    private static async Task ReadmeExample2(string outputFolder, Stream stream, CancellationToken cancellationToken)
-    {
-        await using PptxDocument deck = await PptxDocument.OpenAsync("deck.pptx");
-        if (deck.TryGetImage("ppt/media/image1.png", out PptxImage? image))
-        {
-            await using FileStream file = File.Create("image1.png");
-            await deck.CopyImageToAsync(image, file);
         }
         await Task.CompletedTask;
     }
