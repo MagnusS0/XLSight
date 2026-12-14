@@ -1,7 +1,7 @@
 # PptSight performance
 
-PptSight converts a typical public deck in about 1 ms and needs about 5 MiB of resident memory for one conversion. That memory does not
-grow with the size of the file or with its media. [pptxboss](https://github.com/4thel00z/pptxboss) is 1.2 to 1.5 times faster and
+PptSight converts a typical public deck in about 1 ms and needs about 5 MiB of resident memory for one conversion. That memory grows slowly
+with the number of slides and does not grow with the size of the file or with its media. [pptxboss](https://github.com/4thel00z/pptxboss) is 1.2 to 1.5 times faster and
 uses less memory on most decks. The sections below give the numbers and the method.
 
 The numbers come from a Release build of commit 6a55844 on an Intel Core i9-14900K (32 logical cores, 64 GB) running Linux 7.0
@@ -26,7 +26,8 @@ speaker notes on, as PptSight writes them by default). Each library takes a file
 [the DocSight comparison](docsight-performance.md#comparison-with-other-converters): one process for each library and set, one thread
 (pinned to one core, except the JIT row), one untimed pass, then 5 timed passes (3 for office_oxide and anydoc), and the median for each
 file. PptSight with JIT is the self-contained build with tiered compilation. It runs unpinned, because the JIT compiles hot methods on a
-background thread. "OK files" counts files that converted with visible output.
+background thread. "OK files" counts files that converted without an error and wrote visible text. A file that converts without an error but writes no visible
+text (for example a presentation of pictures only) is "empty", not "OK", and a file that fails with an error is not "OK" either.
 
 **Real-world sample (200 files)**
 
@@ -60,11 +61,12 @@ Total time on the files that all libraries converted, as a multiple of PptSight 
 - PptSight is faster than office_oxide (2.4 to 7.4 times in total time) and anydoc (3.3 to 12.8 times).
 - The libraries do not write the same output. pptxboss does not resolve placeholders from layouts and masters and does not write
   sections. The comparison measures time, not quality, and leaves out the files that a library did not convert.
+- The library-sample table has no JIT row. Its files are mostly tiny, and the total-time table gives the JIT multiple (1.20).
 - The JIT row of the large stratum includes tiering time, because 10 files with 5 passes do not warm the JIT. On the real-world sample the
   JIT build is as fast as Native AOT.
-- On the 9 damaged or hostile files of the library sample, PptSight returns a typed error for 9 (8 `InvalidPackage`, 1 `Encrypted`) and
-  writes no visible text for 12 more. anydoc rejects two files of the large stratum and one real-world file for its limit on embedded
-  assets.
+- On the library sample, PptSight returns a typed error for 9 files (8 `InvalidPackage`, 1 `Encrypted`; they are the damaged or hostile files)
+  and converts 12 more without visible text. Those 12 are the "empty" count: they are not misses, because they have no text to write.
+  anydoc rejects two files of the large stratum and one real-world file for its limit on embedded assets.
 - The process peak RSS column covers the runtime, the file list and many conversions. It is not the memory of one conversion; see the
   next section.
 
@@ -111,16 +113,16 @@ without compression, at 1, 10, 100 and 400 times its size. Each file was convert
 | 400x | 385 MB | 6.4, 6.2, 6.2 MiB |
 
 The spread between runs (0.4 MiB) is larger than any trend, because PptSight does not read a media part. On the large stratum (55 to
-239 MB, mostly media) the peak is 5.4 to 8.2 MB, and it follows the slide XML (correlation 0.88) and not the file size (0.22).
+239 MB, mostly media) the peak is 5.4 to 8.2 MiB, and it follows the slide XML (correlation 0.88) and not the file size (0.22).
 
-### 64 concurrent conversions in 256 MB
+### 64 concurrent conversions in 256 MiB
 
 The `--rss` mode of the benchmark program starts 64 threads and converts the 10 decks of the large stratum for 10 rounds (640
-conversions), with `PptxDocument.Open(path)` and a discarding writer. The run happened in a cgroup scope with a hard limit of 256 MB and
-no swap, so exceeding the limit would have killed the process. Three runs gave a peak RSS of 187, 184 and 187 MB (`VmHWM`, with the JIT
+conversions), with `PptxDocument.Open(path)` and a discarding writer. The run happened in a cgroup scope with a hard limit of 256 MiB and
+no swap, so exceeding the limit would have killed the process. Three runs gave a peak RSS of 187, 184 and 187 MiB (`VmHWM`, with the JIT
 runtime and the benchmark host), with 640 conversions, 0 typed errors and 0 failures in each run, in 1.6 to 1.7 s. Most of that peak is the
 runtime and the zip directories of the 64 open archives. `ZipArchive` keeps about 440 bytes for each entry, and PptSight accepts up to
-4,096 entries (`MaxPackageEntries`), so the worst case is about 109 MB of managed memory for 64 concurrent conversions. A real deck has
+4,096 entries, so the worst case is about 110 MiB of managed memory for the directories of 64 concurrent conversions. A real deck has
 about 5.5 entries for each slide.
 
 ## Throughput and allocation
@@ -136,10 +138,15 @@ every slide and a small table on every tenth slide.
 | Real deck, 24 slides, 1.0 MB file | 1.16 ms | 261 KB |
 | Real deck, 691 slides, 0.9 MB file | 11.0 ms | 4.1 MB |
 
-The time is about 15 μs for each synthetic slide. Allocation grows with the number of slides, at about 5 KB for each slide, and not with
-the size of a slide. `ConvertToString` allocates 1% to 22% more than the writer overload.
+The time is about 15 μs for each synthetic slide, and allocation is about 5 KB for each slide. `ConvertToString` allocates 1% to 22% more
+than the writer overload.
 
 ## Reproduce
+
+To measure on your own decks, set `PPTSIGHT_BENCH_PPTX` to a list of paths (separated by `:`) and run `ConvertBenchmarks` from `benchmarks/PptSight.Benchmarks`
+after a Release build. The commands for the other measurements are in the contributor section below.
+
+## Contributors: reproduce the measurements
 
 ```bash
 dotnet build benchmarks/PptSight.Benchmarks -c Release
@@ -162,7 +169,7 @@ systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
 ```
 
 `--heading-scan list.txt --passes 7` times the heading pass of the conversion for each file in a list with one path on each line. It is a
-tool for working on PptSight and does not feed any number on this page.
+tool for working on PptSight, and no number on this page comes from it.
 
 The comparison uses `benchmarks/PptSight.Harness`, a port of the
 [DocSight benchmark harness](https://gist.github.com/MagnusS0/3b9c645fe234a955f0aefe95d6903166), with Rust drivers of the same protocol

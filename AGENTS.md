@@ -19,7 +19,7 @@
 | Test DocSight | `dotnet test --project tests/DocSight.Tests/DocSight.Tests.csproj` |
 | Test PptSight | `dotnet test --project tests/PptSight.Tests/PptSight.Tests.csproj` |
 | PptSight AOT smoke | `dotnet publish tests/PptSight.AotSmoke/PptSight.AotSmoke.csproj -c Release` (0 warnings) |
-| PptSight benchmarks | `dotnet bin/Release/net10.0/PptSight.Benchmarks.dll --filter "*ConvertBenchmarks*"`, run from `benchmarks/PptSight.Benchmarks` after a Release build; `--rss` and `--heading-scan` modes in `docs/pptsight-performance.md` |
+| PptSight benchmarks | `dotnet bin/Release/net10.0/PptSight.Benchmarks.dll --filter "*ConvertBenchmarks*"`, run from `benchmarks/PptSight.Benchmarks` after a Release build; `--rss` and `--heading-scan` modes in the contributor section of `docs/pptsight-performance.md` |
 
 - Always pass `--project`. `dotnet test path/to.csproj` exits 0 without running any tests.
 - Treat a run as passing only when the `Test run summary` shows a non-zero `total`.
