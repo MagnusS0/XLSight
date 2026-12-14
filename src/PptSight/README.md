@@ -41,7 +41,7 @@ PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptio
 Console.WriteLine($"{result.SlidesWritten} of {result.SlideCount} slides, {result.BytesWritten} bytes");
 if (result.IsTruncated)
 {
-    Console.WriteLine($"The output reached MaxOutputBytes. Continue from the slide after {result.LastCompleteSlide}.");
+    Console.WriteLine($"The output reached MaxOutputBytes. Continue from slide {result.NextSlide}.");
 }
 ```
 

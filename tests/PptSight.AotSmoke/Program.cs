@@ -16,6 +16,7 @@ var result = new PptxMarkdownResult
     SlideCount = 4,
     SlidesWritten = 3,
     LastCompleteSlide = 4,
+    NextSlide = 0,
     DamagedSlideCount = 0,
     BytesWritten = 0,
     BlockCount = 0,

@@ -117,6 +117,7 @@ internal sealed class PptxConversion : IDisposable
                 SlideCount = _package.Presentation.Slides.Length,
                 SlidesWritten = written,
                 LastCompleteSlide = complete,
+                NextSlide = _gate.Truncated ? _gate.CutTag : 0,
                 DamagedSlideCount = damaged,
                 BytesWritten = _gate.Committed,
                 BlockCount = _gate.CommittedBlocks,

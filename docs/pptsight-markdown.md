@@ -374,8 +374,8 @@ A damaged notes page is [PS-ERR-03](#ps-err-03).
 `N` is `MaxOutputBytes`, `T` is the number of slides in the presentation, and `S` is the number of the slide of the first unit that PptSight dropped. All three
 are deck numbers ([PS-SLD-04](#ps-sld-04)), so a caller can continue with `Slides = SlideRange.From(S)`. A unit is never cut. The heading of a slide and the `## Notes` heading are written only together with the unit after them in the same slide, so the output never ends with a heading that has lost its content, and a slide that is only a heading is still written. The heading of a slide, the `## Notes` heading, each paragraph of the notes and a damage notice are units of the slide that they belong to, so a cut in the notes of slide 12 names slide 12, and a conversion that continues from slide 12 writes its heading and its notes again. The
 output, including the notice, is not longer than the limit. If the notice does not fit, the output is empty. A document that fits
-the limit exactly is not truncated. The result reports `IsTruncated`, the slides written, and the number of the last slide written
-in full ([PS-RES-01](#ps-res-01)). A slide that is only a heading is complete.
+the limit exactly is not truncated. The result reports `IsTruncated`, the slides written, the number of the last slide written
+in full, and `NextSlide`, which is `S` ([PS-RES-01](#ps-res-01)). A slide that is only a heading is complete.
 
 ## 8. Limits
 
@@ -438,7 +438,8 @@ when the notes had content before the damage. A slide whose notes page is damage
 |-------|-------|
 | `SlideCount` | The number of slides in the slide list. It does not depend on `Slides` or `IncludeHiddenSlides`. |
 | `SlidesWritten` | The slides whose heading is in the output. A hidden slide that is skipped is not written. |
-| `LastCompleteSlide` | The number of the last slide that is complete in the output, with its notes and its damage notice, or 0. A slide that is only a heading is complete. After a truncation, it is the last written slide before the slide that the notice names, and a conversion that continues from that slide follows it. |
+| `LastCompleteSlide` | The number of the last slide that is complete in the output, with its notes and its damage notice, or 0. A slide that is only a heading is complete. After a truncation, it is the last written slide before the slide that the notice names. To continue, use `NextSlide`, not the slide after this one. |
+| `NextSlide` | After a truncation, the number `S` in the truncation notice ([PS-TRN-01](#ps-trn-01)): the first slide that is not written in full, to pass to `SlideRange.From` to continue. 0 when the output is not truncated. It is not the slide after `LastCompleteSlide` when a skipped hidden slide or the start of a range lies between them: a cut inside the first slide of a range leaves `LastCompleteSlide` at 0. A slide that is larger than the limit on its own is named again by every continuation. |
 | `DamagedSlideCount` | The slides before the end of the output that carry a damage notice ([PS-ERR-02](#ps-err-02)). A slide that the truncation cut is not counted: it is written again by a conversion that continues from it. |
 | `BytesWritten` | The bytes in the output, including a truncation notice. |
 | `BlockCount` | The blocks written: slide headings with their flags, paragraphs, list items, images, tables, headings of notes, headings of comments, comments and notices. |

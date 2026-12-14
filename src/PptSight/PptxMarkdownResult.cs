@@ -16,10 +16,23 @@ public sealed class PptxMarkdownResult
 
     /// <summary>Gets the number of the last slide that the conversion wrote in full, including its notes.</summary>
     /// <value>
-    /// A slide number of the presentation, not a count, or 0 when no slide was written in full. After a
-    /// truncation, continue from the slide that follows this one.
+    /// A slide number of the presentation, not a count, or 0 when no slide was written in full. To continue
+    /// after a truncation, use <see cref="NextSlide"/>, not the slide after this one: with a range that starts
+    /// at slide 12, a cut inside slide 12 leaves this value at 0.
     /// </value>
     public required int LastCompleteSlide { get; init; }
+
+    /// <summary>Gets the slide number to continue from after a truncation.</summary>
+    /// <value>
+    /// The slide that the truncation notice names, which is the first slide that the output does not contain in full,
+    /// or 0 when <see cref="IsTruncated"/> is <see langword="false"/>. Pass it to <see cref="SlideRange.From(int)"/> to write the rest.
+    /// </value>
+    /// <remarks>
+    /// A slide that is larger than <see cref="PptxMarkdownOptions.MaxOutputBytes"/> on its own is cut every time,
+    /// so <see cref="NextSlide"/> names it again. A caller that continues in a loop must stop, or raise the limit,
+    /// when <see cref="NextSlide"/> equals the first slide of the range that it passed.
+    /// </remarks>
+    public required int NextSlide { get; init; }
 
     /// <summary>Gets the number of written slides that PptSight could not read completely.</summary>
     /// <value>

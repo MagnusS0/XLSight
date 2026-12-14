@@ -120,8 +120,35 @@ using PptxDocument deck = PptxDocument.Open("deck.pptx");
 string slideFive = deck.ConvertToString(new PptxMarkdownOptions { Slides = new SlideRange(5, 5) });
 ```
 
-To read a long deck in pieces, convert with `MaxOutputBytes`, and continue with `SlideRange.From(S)`, where `S` is the slide that the
-truncation notice names ([Result](#result)).
+To read a long deck in pieces, convert with `MaxOutputBytes`. After a truncation, `NextSlide` of the result is the slide to pass to
+`SlideRange.From` (it is the slide that the truncation notice names), and it is 0 when nothing was cut. The slide that was cut is written
+again from its heading. `LastCompleteSlide` is not the right number for this: a range that starts at slide 12 and cuts slide 12 has a
+`LastCompleteSlide` of 0 and a `NextSlide` of 12.
+
+```csharp
+using PptSight;
+
+using PptxDocument deck = PptxDocument.Open("deck.pptx");
+int start = 1;
+while (start > 0)
+{
+    using var output = new MemoryStream();
+    var options = new PptxMarkdownOptions { Slides = SlideRange.From(start), MaxOutputBytes = 100_000 };
+    PptxMarkdownResult result = deck.ConvertToMarkdown(output, options);
+    Console.WriteLine($"Slides {start} to {result.LastCompleteSlide} are complete.");
+
+    // A slide that is larger than the limit is named again. Stop, or raise the limit.
+    if (result.NextSlide == start)
+    {
+        throw new InvalidOperationException($"Slide {start} does not fit in {options.MaxOutputBytes} bytes.");
+    }
+
+    start = result.NextSlide;
+}
+```
+
+A slide that is larger than `MaxOutputBytes` on its own is cut every time, so `NextSlide` names it again. A caller that loops must stop,
+or raise the limit, when `NextSlide` equals the first slide of the range that it passed.
 
 ## Notes
 
@@ -237,12 +264,13 @@ A shape with a click link (`a:hlinkClick` on the shape, such as a button or a li
 | `SlideCount` | The slides in the presentation. It does not depend on `Slides` or on `IncludeHiddenSlides`. |
 | `SlidesWritten` | The slides whose heading was written. A skipped hidden slide is not written. |
 | `LastCompleteSlide` | The number of the last slide written in full, with its notes. 0 if no slide was. A slide that is only a heading is complete, and so is a damaged slide with its notice. A cut leaves the slide that the truncation notice names incomplete. |
+| `NextSlide` | After a truncation, the slide to continue from: the slide that the truncation notice names. 0 when the output was not truncated. |
 | `DamagedSlideCount` | The written slides that carry the damage notice ([Damaged slides](#damaged-slides)). After a truncation, the slide that the cut names is not counted. |
 | `BytesWritten` | The bytes written, including a truncation notice. |
 | `BlockCount` | The blocks written. Each slide heading, paragraph, picture line, link line, notes heading, comments heading, comment, notice and table is one block. |
 | `IsTruncated` | `true` when `MaxOutputBytes` stopped the output. |
 
-After a truncation, continue with `Slides = SlideRange.From(S)`, where `S` is the slide that the truncation notice names. The rules are [PS-RES-01](pptsight-markdown.md#ps-res-01).
+After a truncation, continue with `Slides = SlideRange.From(result.NextSlide)` ([Slide ranges](#slide-ranges)). The rules are [PS-RES-01](pptsight-markdown.md#ps-res-01).
 
 ## Errors
 
@@ -302,8 +330,12 @@ static string ReadDeck(string path)
         PptxMarkdownResult result = deck.ConvertToMarkdown(output, options);
         string markdown = System.Text.Encoding.UTF8.GetString(output.ToArray());
         return result.IsTruncated
-            ? markdown + $"\n(The deck has {result.SlideCount} slides. This excerpt is complete up to slide {result.LastCompleteSlide}.)"
+            ? markdown + $"\n(The deck has {result.SlideCount} slides. The excerpt ends before slide {result.NextSlide}.)"
             : markdown;
+    }
+    catch (IOException)
+    {
+        return "The file does not exist or cannot be read.";
     }
     catch (PptSightException ex)
     {
@@ -328,10 +360,11 @@ static string ReportBug(PptSightException ex)
 
 - Set `MaxOutputBytes` to fit the context window of the model. A small file can expand to a very large output, and one slide can hold a
   large table or chart.
-- Check `IsTruncated`, and tell the agent where the text ends. The truncation notice at the end of the output names the slide to continue from.
+- Check `IsTruncated`, and tell the agent where the text ends. `NextSlide` names the slide to continue from.
 - Read a long deck in pieces with `Slides`, so that the agent asks for the slides it needs.
 - Set `IncludeComments` when the agent reviews the deck, so it sees what the reviewers asked. Comments, notes, alt text and hidden
   slides are untrusted content too. Set `IncludeHiddenSlides` to `false` when the agent must see only what an audience sees.
+- Catch `IOException` for a file that does not exist or cannot be read: `Open` does not wrap it ([Which exceptions you see](#which-exceptions-you-see)).
 - Catch `PptSightException` and switch on `Kind`. Do not show an `InternalError` as a problem with the presentation: log the inner
   exception and report it as a PptSight bug.
 - Image destinations are part names in the package, such as `ppt/media/image1.png`. The host can give the agent the image when it asks,

@@ -26,7 +26,7 @@ public sealed class DocumentationExamples
         Console.WriteLine($"{result.SlidesWritten} of {result.SlideCount} slides, {result.BytesWritten} bytes");
         if (result.IsTruncated)
         {
-            Console.WriteLine($"The output reached MaxOutputBytes. Continue from the slide after {result.LastCompleteSlide}.");
+            Console.WriteLine($"The output reached MaxOutputBytes. Continue from slide {result.NextSlide}.");
         }
         await Task.CompletedTask;
     }
@@ -76,6 +76,28 @@ public sealed class DocumentationExamples
         await Task.CompletedTask;
     }
 
+    private static async Task ConvertingExample6b(string outputFolder, Stream stream, CancellationToken cancellationToken)
+    {
+        using PptxDocument deck = PptxDocument.Open("deck.pptx");
+        int start = 1;
+        while (start > 0)
+        {
+            using var output = new MemoryStream();
+            var options = new PptxMarkdownOptions { Slides = SlideRange.From(start), MaxOutputBytes = 100_000 };
+            PptxMarkdownResult result = deck.ConvertToMarkdown(output, options);
+            Console.WriteLine($"Slides {start} to {result.LastCompleteSlide} are complete.");
+
+            // A slide that is larger than the limit is named again. Stop, or raise the limit.
+            if (result.NextSlide == start)
+            {
+                throw new InvalidOperationException($"Slide {start} does not fit in {options.MaxOutputBytes} bytes.");
+            }
+
+            start = result.NextSlide;
+        }
+        await Task.CompletedTask;
+    }
+
     private static async Task ConvertingExample7(string outputFolder, Stream stream, CancellationToken cancellationToken)
     {
         using PptxDocument deck = PptxDocument.Open("deck.pptx");
@@ -107,8 +129,12 @@ public sealed class DocumentationExamples
                 PptxMarkdownResult result = deck.ConvertToMarkdown(output, options);
                 string markdown = System.Text.Encoding.UTF8.GetString(output.ToArray());
                 return result.IsTruncated
-                    ? markdown + $"\n(The deck has {result.SlideCount} slides. This excerpt is complete up to slide {result.LastCompleteSlide}.)"
+                    ? markdown + $"\n(The deck has {result.SlideCount} slides. The excerpt ends before slide {result.NextSlide}.)"
                     : markdown;
+            }
+            catch (IOException)
+            {
+                return "The file does not exist or cannot be read.";
             }
             catch (PptSightException ex)
             {
