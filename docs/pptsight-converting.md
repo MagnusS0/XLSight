@@ -35,8 +35,7 @@ Open a presentation once, then convert it with per-call options.
 
 Opening reads the zip directory, the presentation part and its relationships: the slide list, the sections and the
 number of the first slide. The slide parts are read by the conversions. A conversion reads only the slides that
-`Slides` selects, and it reads each of them once. It stops reading a slide at its title, so a slide with a title in
-front costs little more than the bytes before the title.
+`Slides` selects, and it reads each of them once, to its end: a damaged slide fails the same way wherever its title is.
 
 `OpenAsync` copies a stream that cannot seek into memory, up to 64 MiB. Pass a file path or a seekable stream for a
 larger file. The synchronous `Open(Stream)` throws `InvalidOperationException` for a stream that cannot seek.
@@ -100,7 +99,7 @@ part that is damaged is an error in this version. Writing a notice in that slide
 ## Limits
 
 The limits are sized from measurements of real presentations, and they bound the memory of a conversion whatever the input. A
-presentation that passes one fails with `PptSightErrorKind.LimitExceeded`, except where the table says otherwise.
+The size of a part, its inflate ratio and the inflate budget are checked against the size in the zip directory before a part is read, so the result depends on the file only. A presentation that passes one fails with `PptSightErrorKind.LimitExceeded`, except where the table says otherwise.
 
 | Limit | Value | Applies to |
 |-------|-------|------------|
@@ -108,13 +107,14 @@ presentation that passes one fails with `PptSightErrorKind.LimitExceeded`, excep
 | Central directory | 512 KiB | the open |
 | Slides in the slide list | 1,000 | the open |
 | Presentation part, relationships parts | 4 MiB each | the open |
+| Relationships of the presentation part | 4,096 and 256 KiB of ids and targets | the open fails |
 | Start tag with readable attributes | 64 KiB | the presentation part fails the open; a larger tag in a slide has no attributes |
 | Slide, layout part | 16 MiB each | a conversion |
 | XML inflated by one conversion, all parts together | 128 MiB | a conversion. Media is never inflated. |
 | Inflate ratio | 512 times the compressed size, checked above 8 MiB | each XML part |
 | Element nesting | 256 levels | each XML part |
 | Group nesting | 32 levels | each slide |
-| Relationships kept per part | 4,096 and 256 KiB of ids and targets | each relationships part; later ones are dropped |
+| Relationships kept per slide part | 4,096 and 256 KiB of ids and targets | later ones are dropped |
 | Sections read | 1,024 | later sections give no section |
 | Layouts in the placeholder cache | 256 | not an error. The cache is cleared when it is full, and a layout is read again when a slide needs it. The output does not depend on the size. |
 | Placeholders read per layout | 64 | later ones are ignored |
@@ -123,7 +123,7 @@ presentation that passes one fails with `PptSightErrorKind.LimitExceeded`, excep
 | Input that cannot seek | 64 MiB | `OpenAsync` |
 
 A zip archive keeps about 440 bytes per entry in memory. The entry limit keeps 64 conversions of a file at the same time within
-64 MB for the directories. The slide list and the part-name map cost about 40 bytes per slide.
+64 MB for the directories. The slide list and the part-name map cost about 100 bytes per slide.
 
 `ZipArchive` reads the zip directory when it opens a file, so the memory of an open grows with the entries, up to the limit. It does not
 grow with the size of a slide, the size of a picture or the output.

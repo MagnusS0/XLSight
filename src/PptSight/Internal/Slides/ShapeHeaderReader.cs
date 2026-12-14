@@ -3,7 +3,7 @@ using PptSight.Internal.Xml;
 namespace PptSight.Internal.Slides;
 
 /// <summary>
-/// The shape-header routine (seam 2). It reads the <c>nvXxPr</c> child of a shape: the hidden flag of <c>cNvPr</c> and the
+/// The shape-header routine. It reads the <c>nvXxPr</c> child of a shape: the hidden flag of <c>cNvPr</c> and the
 /// placeholder of <c>nvPr</c>. It never reads <c>xfrm</c>, shape style or <c>spPr</c>, because the <c>nvXxPr</c> element
 /// comes first and the routine stops at its end. The bits of <see cref="ShapeNeeds"/> switch on extra reads inside the header.
 /// </summary>
@@ -101,7 +101,7 @@ internal static class ShapeHeaderReader
         }
     }
 
-    // Gated by ShapeNeeds.AltText. The Markdown writer reads descr, title and the decorative extension here when it writes pictures (slice 5).
+    // Gated by ShapeNeeds.AltText. The Markdown writer reads descr, title and the decorative extension here when it writes pictures. Not implemented yet.
     private static void ReadAltText(OoxmlReader reader, ref ShapeHeader header)
     {
     }

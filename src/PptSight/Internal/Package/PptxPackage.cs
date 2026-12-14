@@ -221,22 +221,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable
     /// <returns>The position in the zip directory, or -1 when the package has no such part.</returns>
     public int IndexOfEntry(string path)
     {
-        ZipArchiveEntry? entry = _package.GetEntry(path);
-        if (entry is null)
-        {
-            return -1;
-        }
-
-        var entries = _package.Entries;
-        for (int i = 0; i < entries.Count; i++)
-        {
-            if (ReferenceEquals(entries[i], entry))
-            {
-                return i;
-            }
-        }
-
-        return -1;
+        return _package.Names.IndexOf(_package.Archive, path);
     }
 
     /// <summary>Reads the relationships of a part.</summary>
@@ -388,8 +373,22 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable
         return entry is null ? null : OpenPart(entry, path, maxBytes, limits, budget);
     }
 
+    // The zip directory declares the uncompressed size, and ZipArchive ends the entry there. The checks on the declared size make
+    // the errors depend on the file alone, not on how far a reader inflates. The checks on the inflated bytes guard the rest.
     private static XmlPart OpenPart(ZipArchiveEntry entry, string path, long maxBytes, PptxLimits limits, InflateBudget budget)
     {
+        long declared = entry.Length;
+        if (declared > maxBytes)
+        {
+            throw new PptSightException(PptSightErrorKind.LimitExceeded, $"The part '{path}' is larger than the limit of {maxBytes} bytes.");
+        }
+
+        if (declared > limits.RatioCheckThresholdBytes && declared > entry.CompressedLength * limits.MaxInflateRatio)
+        {
+            throw new PptSightException(PptSightErrorKind.LimitExceeded, $"The part '{path}' inflates by more than the allowed ratio of its compressed size.");
+        }
+
+        budget.Charge(declared);
         Stream inflated;
         try
         {
@@ -402,7 +401,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable
 
         try
         {
-            return new XmlPart(path, new LimitedPartStream(inflated, entry, maxBytes, limits, budget), limits.LexerReadSize, limits.MaxTagBytes);
+            return new XmlPart(path, new LimitedPartStream(inflated, entry, maxBytes, limits), limits.LexerReadSize, limits.MaxTagBytes);
         }
         catch
         {

@@ -2,7 +2,7 @@ namespace PptSight.Internal.Package;
 
 /// <summary>
 /// What the pre-pass of the presentation part found: the slides in presentation order, their sections, the number that
-/// the first slide shows, and a map from slide part name to slide number. It costs about 40 bytes per slide.
+/// the first slide shows, and a map from slide part name to slide number. It costs about 100 bytes per slide.
 /// </summary>
 internal sealed class PresentationIndex
 {

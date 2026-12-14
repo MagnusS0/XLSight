@@ -26,8 +26,9 @@ internal sealed class RelationshipTable
     private readonly Record[] _records;
     private readonly int[] _index;
 
-    private RelationshipTable(byte[] arena, Record[] records, bool isIncomplete)
+    private RelationshipTable(byte[] arena, Record[] records, bool isIncomplete, bool droppedByLimit = false)
     {
+        DroppedByLimit = droppedByLimit;
         _arena = arena;
         _records = records;
         IsIncomplete = isIncomplete;
@@ -46,6 +47,9 @@ internal sealed class RelationshipTable
     /// the part ended inside markup, or the part could not be read.
     /// </summary>
     public bool IsIncomplete { get; }
+
+    /// <summary>Gets a value indicating whether a record or size limit dropped relationships. A table that is only damaged does not set it.</summary>
+    public bool DroppedByLimit { get; }
 
     /// <summary>Reads the relationships from a <c>.rels</c> part.</summary>
     /// <param name="part">The relationships part. The method reads it to the end.</param>
@@ -97,7 +101,7 @@ internal sealed class RelationshipTable
             return Empty;
         }
 
-        return new RelationshipTable(arena.AsSpan(0, arenaLength).ToArray(), [.. records], dropped || lexer.IsTruncated);
+        return new RelationshipTable(arena.AsSpan(0, arenaLength).ToArray(), [.. records], dropped || lexer.IsTruncated, dropped);
     }
 
     /// <summary>Looks up a relationship by id. The comparison is case-sensitive, as OPC requires.</summary>

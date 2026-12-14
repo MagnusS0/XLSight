@@ -3,8 +3,8 @@ using System.IO.Compression;
 namespace PptSight.Internal.Package;
 
 /// <summary>
-/// A read-only stream over one part that enforces the part-size and inflate-ratio limits, charges the
-/// inflate budget of the operation, and reports a damaged part as a <see cref="PptSightException"/>.
+/// A read-only stream over one part that enforces the part-size and inflate-ratio limits on the bytes it inflates,
+/// and reports a damaged part as a <see cref="PptSightException"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,7 +21,6 @@ internal sealed class LimitedPartStream : Stream
     private readonly long _maxBytes;
     private readonly long _ratioThreshold;
     private readonly long _maxRatioBytes;
-    private readonly InflateBudget? _budget;
     private long _count;
 
     /// <summary>Creates a stream over <paramref name="inner"/> with the limits that apply to <paramref name="entry"/>.</summary>
@@ -29,12 +28,10 @@ internal sealed class LimitedPartStream : Stream
     /// <param name="entry">The entry. Its compressed size sets the inflate-ratio limit.</param>
     /// <param name="maxBytes">The most inflated bytes the part may have.</param>
     /// <param name="limits">The ratio settings.</param>
-    /// <param name="budget">The inflate budget that the part charges, or <see langword="null"/> for none.</param>
-    public LimitedPartStream(Stream inner, ZipArchiveEntry entry, long maxBytes, PptxLimits limits, InflateBudget? budget = null)
+    public LimitedPartStream(Stream inner, ZipArchiveEntry entry, long maxBytes, PptxLimits limits)
     {
         _inner = inner;
         _maxBytes = maxBytes;
-        _budget = budget;
         _ratioThreshold = limits.RatioCheckThresholdBytes;
         _maxRatioBytes = entry.CompressedLength * limits.MaxInflateRatio;
     }
@@ -99,7 +96,6 @@ internal sealed class LimitedPartStream : Stream
                 "A part of the package inflates by more than the allowed ratio of its compressed size.");
         }
 
-        _budget?.Charge(read);
         return read;
     }
 
@@ -108,11 +104,6 @@ internal sealed class LimitedPartStream : Stream
     private int ReadSize(int requested)
     {
         long boundary = Math.Min(_maxBytes, Math.Max(_ratioThreshold, _maxRatioBytes));
-        if (_budget is not null)
-        {
-            boundary = Math.Min(boundary, _count + _budget.Remaining);
-        }
-
         long room = Math.Max(0, boundary - _count);
         return room < requested ? (int)room + 1 : requested;
     }

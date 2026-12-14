@@ -60,12 +60,17 @@ public sealed class LimitTests
         Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
     }
 
-    [Fact]
-    public void PS_LIM_01_LargeSlidePartFailsTheConversion()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(16)]
+    [InlineData(64)]
+    [InlineData(65536)]
+    public void PS_LIM_01_LargeSlidePartFailsTheConversionWhateverTheReadSizeAndTheTitlePosition(int readSize)
     {
+        // The title comes first, so a heading scan would stop long before the limit. The declared size of the part decides.
         byte[] bytes = new DeckBuilder().Slide(Pml.Title("T") + Pml.TextBox(new string('x', 5000))).ToBytes();
 
-        PptSightException exception = TestSupport.Convert.Fails(bytes, limits: new PptxLimits { MaxSlidePartBytes = 2000 });
+        PptSightException exception = TestSupport.Convert.Fails(bytes, limits: new PptxLimits { MaxSlidePartBytes = 2000, LexerReadSize = readSize });
 
         Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
     }
@@ -121,13 +126,15 @@ public sealed class LimitTests
         Assert.Equal("# Slide 1: Deep\n", TestSupport.Convert.ToMarkdown(bytes, limits: new PptxLimits { MaxGroupDepth = 3 }));
     }
 
-    [Fact]
-    public void PS_LIM_01_PartThatInflatesByMoreThanTheRatioFails()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(257)]
+    public void PS_LIM_01_PartThatInflatesByMoreThanTheRatioFailsWhateverTheReadSize(int readSize)
     {
         string padding = new(' ', 600_000);
         byte[] bytes = new DeckBuilder().Slide(Pml.Title("T") + Pml.TextBox(padding)).ToBytes();
 
-        PptSightException exception = TestSupport.Convert.Fails(bytes, limits: new PptxLimits { RatioCheckThresholdBytes = 1000, MaxInflateRatio = 8 });
+        PptSightException exception = TestSupport.Convert.Fails(bytes, limits: new PptxLimits { RatioCheckThresholdBytes = 1000, MaxInflateRatio = 8, LexerReadSize = readSize });
 
         Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
     }
@@ -159,5 +166,57 @@ public sealed class LimitTests
         Assert.Equal(1024, limits.MaxHeadingBytes);
         Assert.Equal(256, limits.MaxSectionNameBytes);
         Assert.Equal(64L * 1024 * 1024, limits.MaxBufferedInputBytes);
+    }
+
+    [Fact]
+    public void PS_LIM_01_PresentationRelationshipsOverTheRecordLimitFailTheOpen()
+    {
+        PptSightException exception = OpenFails(Deck(4).ToBytes(), new PptxLimits { MaxRelationships = 2 });
+
+        Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
+    }
+
+    [Fact]
+    public void PS_LIM_01_PresentationRelationshipsOverTheArenaLimitFailTheOpen()
+    {
+        PptSightException exception = OpenFails(Deck(4).ToBytes(), new PptxLimits { MaxRelationshipArenaBytes = 40 });
+
+        Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
+    }
+
+    [Fact]
+    public void PS_LIM_01_PlaceholdersOfALayoutPastTheLimitAreIgnored()
+    {
+        // The title placeholder is the second one of the layout. The typeless slide placeholder finds it only when the table keeps two.
+        var deck = new DeckBuilder()
+            .Layout(1, Pml.Body("x") + Pml.Shape("type=\"title\" idx=\"0\"", Pml.TextBody("x")))
+            .Slide(Pml.Shape("idx=\"0\"", Pml.TextBody("Typeless")));
+
+        Assert.Equal("# Slide 1: Typeless\n", TestSupport.Convert.ToMarkdown(deck));
+        Assert.Equal("# Slide 1\n", TestSupport.Convert.ToMarkdown(deck, limits: new PptxLimits { MaxLayoutPlaceholders = 1 }));
+    }
+
+    [Fact]
+    public void PS_LIM_01_StartTagOverTheLimitInASlideHasNoReadableAttributes()
+    {
+        // The long description makes the tag of cNvPr too large to read, so its hidden flag is lost and the shape stays visible.
+        // The element itself and the placeholder are still found.
+        string big = new('d', 5000);
+        string title = Pml.Title("Kept").Replace("<p:cNvPr ", $"<p:cNvPr descr=\"{big}\" hidden=\"1\" ", StringComparison.Ordinal);
+        var deck = new DeckBuilder().Slide(title);
+
+        Assert.Equal("# Slide 1: Kept\n", TestSupport.Convert.ToMarkdown(deck, limits: new PptxLimits { MaxTagBytes = 2048 }));
+        Assert.Equal("# Slide 1\n", TestSupport.Convert.ToMarkdown(deck, limits: new PptxLimits { MaxTagBytes = 65536 }));
+    }
+
+    [Fact]
+    public void PS_LIM_01_PlaceholderTagOverTheLimitFallsBackToTheLayoutIndex()
+    {
+        // The tag of p:ph is too large to read, so the placeholder has no type and index 0. The layout says that index 0 is a title.
+        string title = Pml.Title("Via layout").Replace("<p:ph type=\"title\"/>", $"<p:ph type=\"body\" idx=\"5\" note=\"{new string('n', 5000)}\"/>", StringComparison.Ordinal);
+        var deck = new DeckBuilder().Slide(title);
+
+        Assert.Equal("# Slide 1: Via layout\n", TestSupport.Convert.ToMarkdown(deck, limits: new PptxLimits { MaxTagBytes = 2048 }));
+        Assert.Equal("# Slide 1\n", TestSupport.Convert.ToMarkdown(deck));
     }
 }

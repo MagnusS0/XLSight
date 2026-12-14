@@ -32,6 +32,9 @@ internal sealed class HeadingScanner : IDisposable
     private readonly OoxmlReader _layoutReader;
     private readonly TextCleaner _cleaner = new();
     private readonly HeadingText _title;
+    private readonly PlaceholderTypeResolver _resolver;
+    private string _slidePath = string.Empty;
+    private LayoutPlaceholders? _layout;
     private readonly Dictionary<string, LayoutPlaceholders> _layouts = new(StringComparer.OrdinalIgnoreCase);
 
     public HeadingScanner(PptxPackage package, InflateBudget budget)
@@ -42,6 +45,7 @@ internal sealed class HeadingScanner : IDisposable
         _slideReader = new OoxmlReader(_limits.MaxElementDepth);
         _layoutReader = new OoxmlReader(_limits.MaxElementDepth);
         _title = new HeadingText(_limits.MaxHeadingBytes);
+        _resolver = ResolveType;
     }
 
     /// <summary>Gets the plain text of the title found by the last <see cref="Scan"/>, with an ellipsis when it was cut. It is valid until the next scan.</summary>
@@ -75,13 +79,20 @@ internal sealed class HeadingScanner : IDisposable
             return new HeadingScan(IsHidden: true, HasTitle: false, TitleOrdinal: -1);
         }
 
-        var walker = new ShapeTreeWalker(_slideReader, ShapePolicy.Markdown, ShapeNeeds.None, _limits.MaxGroupDepth);
-        LayoutPlaceholders? layout = null;
+        if (_slideReader.HasDocumentTypeDeclaration)
+        {
+            throw Damaged(part.PartPath);
+        }
+
+        _slidePath = part.PartPath.Replace('\\', '/');
+        _layout = null;
+        var walker = new ShapeTreeWalker(_slideReader, ShapePolicy.Markdown, ShapeNeeds.None, _limits.MaxGroupDepth, _resolver);
         while (true)
         {
             switch (walker.Read())
             {
                 case WalkEvent.End:
+                    ThrowIfDamaged(_slideReader, part.PartPath);
                     return new HeadingScan(hidden, HasTitle: false, TitleOrdinal: -1);
                 case WalkEvent.ShapeStart:
                     ShapeHeader header = walker.Header;
@@ -91,13 +102,15 @@ internal sealed class HeadingScanner : IDisposable
                         break;
                     }
 
-                    PlaceholderType type = header.HasType ? header.Type : (layout ??= LoadLayout(part.PartPath.Replace('\\', '/'))).ResolveTypeless(header);
-                    if (type is not (PlaceholderType.Title or PlaceholderType.CtrTitle))
+                    if (header.Type is not (PlaceholderType.Title or PlaceholderType.CtrTitle))
                     {
                         walker.SkipContent();
                     }
                     else if (ReadTitle(walker))
                     {
+                        // The rest of the part is read, so that a damaged slide fails whatever the position of its title.
+                        DrainTree(walker);
+                        ThrowIfDamaged(_slideReader, part.PartPath);
                         return new HeadingScan(hidden, HasTitle: true, header.Ordinal);
                     }
 
@@ -107,6 +120,40 @@ internal sealed class HeadingScanner : IDisposable
     }
 
     public void Dispose() => _cleaner.Dispose();
+
+    // The lexer does not throw at the end of a cut part or at a DOCTYPE declaration, which Office Open XML does not allow. A part that
+    // ends with elements still open is cut too. The check reads the part to its end first, so the answer depends on the file only.
+    private static void ThrowIfDamaged(OoxmlReader reader, string partPath)
+    {
+        while (reader.Read())
+        {
+            if (reader.Kind == OoxmlEventKind.Start)
+            {
+                reader.SkipChildren();
+            }
+        }
+
+        if (reader.IsTruncated || reader.UnclosedAtEndCount > 0 || reader.HasDocumentTypeDeclaration)
+        {
+            throw Damaged(partPath);
+        }
+    }
+
+    private static PptSightException Damaged(string partPath) =>
+        new(PptSightErrorKind.InvalidPackage, $"The slide part '{partPath}' is damaged: it ends inside markup or has a DOCTYPE declaration.");
+
+    // Reads the rest of the shape tree without looking at its content.
+    private static void DrainTree(ShapeTreeWalker walker)
+    {
+        walker.SkipContent();
+        while (walker.Read() != WalkEvent.End)
+        {
+            walker.SkipContent();
+        }
+    }
+
+    // The layout of the slide is read at the first placeholder without a type.
+    private PlaceholderType ResolveType(in ShapeHeader header) => (_layout ??= LoadLayout(_slidePath)).ResolveTypeless(header);
 
     private static bool IsRoot(OoxmlReader reader, ReadOnlySpan<byte> name) =>
         reader.Depth == 0 && reader.Namespace == NsClass.P && reader.LocalName.SequenceEqual(name);

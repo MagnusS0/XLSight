@@ -18,6 +18,7 @@ namespace PptSight.Internal.Package;
 /// slide that two sections list belongs to the first. The slide list sits before the extension list in the file, so every
 /// id that a section names is known when the section is read.
 /// </para>
+/// <para>The relationships must fit the relationship limits, else the open fails: a dropped relationship would leave its slide without a part. An extension list that precedes the slide list has no sections, because a section names slide ids that must be known first.</para>
 /// <para>The part is small by definition. A start tag that is larger than the tag limit fails the open.</para>
 /// </remarks>
 internal static class PresentationReader
@@ -37,6 +38,12 @@ internal static class PresentationReader
         PptxLimits limits = package.Limits;
         string mainPath = package.MainPartPath;
         RelationshipTable relationships = package.ReadRelationships(mainPath, budget);
+        if (relationships.DroppedByLimit)
+        {
+            throw new PptSightException(
+                PptSightErrorKind.LimitExceeded,
+                $"The relationships of the presentation part '{mainPath}' pass the limit of {limits.MaxRelationships} relationships or {limits.MaxRelationshipArenaBytes} bytes.");
+        }
 
         using XmlPart part = package.OpenPart(mainPath, limits.MaxAuxiliaryPartBytes, budget)
             ?? throw new PptSightException(PptSightErrorKind.InvalidPackage, "The package has no presentation part.");

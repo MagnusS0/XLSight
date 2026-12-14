@@ -6,7 +6,7 @@ using Sight.Common.Xml;
 namespace PptSight.Internal.Slides;
 
 /// <summary>
-/// Turns the raw character data of an XML text chunk into the cleaned UTF-8 text of PS-TXT-01:
+/// Turns the raw character data of an XML text chunk into the cleaned UTF-8 text of the text rules:
 /// entities decoded, no-break space as space, soft hyphen and zero-width characters removed, line
 /// ends as one space, other control characters removed, and invalid UTF-8 as U+FFFD.
 /// </summary>

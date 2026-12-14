@@ -150,4 +150,55 @@ public sealed class OpenErrorTests
             bytes[dataStart + 4 + i] = 0xFF;
         }
     }
+
+    private static string TruncatedSlide(string shapes, string cut) =>
+        Pml.Slide(shapes)[..Pml.Slide(shapes).IndexOf(cut, StringComparison.Ordinal)];
+
+    [Fact]
+    public void PS_ERR_01_SlideCutInsideTheTitleIsInvalidPackage()
+    {
+        string xml = TruncatedSlide(Pml.Title("Hello world"), "ld</a:t>");
+        DeckBuilder deck = new DeckBuilder().Slide(Pml.Title("x")).Part("ppt/slides/slide1.xml", xml);
+
+        Assert.Equal(PptSightErrorKind.InvalidPackage, TestSupport.Convert.Fails(deck.ToBytes()).Kind);
+    }
+
+    [Fact]
+    public void PS_ERR_01_SlideCutAfterTheTitleIsInvalidPackage()
+    {
+        string xml = TruncatedSlide(Pml.Title("Hello") + Pml.TextBox("Tail"), "<a:t>Tail");
+        DeckBuilder deck = new DeckBuilder().Slide(Pml.Title("x")).Part("ppt/slides/slide1.xml", xml);
+
+        Assert.Equal(PptSightErrorKind.InvalidPackage, TestSupport.Convert.Fails(deck.ToBytes()).Kind);
+    }
+
+    [Fact]
+    public void PS_ERR_01_SlideCutBeforeTheTitleIsInvalidPackage()
+    {
+        string xml = TruncatedSlide(Pml.TextBox("Head") + Pml.Title("Hello"), "Head");
+        DeckBuilder deck = new DeckBuilder().Slide(Pml.Title("x")).Part("ppt/slides/slide1.xml", xml);
+
+        Assert.Equal(PptSightErrorKind.InvalidPackage, TestSupport.Convert.Fails(deck.ToBytes()).Kind);
+    }
+
+    [Fact]
+    public void PS_ERR_01_SlideWithADocumentTypeDeclarationIsInvalidPackage()
+    {
+        string xml = Pml.Slide(Pml.Title("Hello")).Replace("?><p:sld", "?><!DOCTYPE p:sld [<!ENTITY e \"x\">]><p:sld", StringComparison.Ordinal);
+        DeckBuilder deck = new DeckBuilder().Slide(Pml.Title("x")).Part("ppt/slides/slide1.xml", xml);
+
+        Assert.Equal(PptSightErrorKind.InvalidPackage, TestSupport.Convert.Fails(deck.ToBytes()).Kind);
+    }
+
+    [Fact]
+    public void PS_ERR_01_ErrorOfASlideAfterTheTitleDoesNotDependOnTheReadSize()
+    {
+        string xml = TruncatedSlide(Pml.Title("Hello") + Pml.TextBox("Tail"), "<a:t>Tail");
+        byte[] bytes = new DeckBuilder().Slide(Pml.Title("x")).Part("ppt/slides/slide1.xml", xml).ToBytes();
+
+        foreach (int readSize in new[] { 1, 16, 64, 65536 })
+        {
+            Assert.Equal(PptSightErrorKind.InvalidPackage, TestSupport.Convert.Fails(bytes, limits: new Internal.Package.PptxLimits { LexerReadSize = readSize }).Kind);
+        }
+    }
 }

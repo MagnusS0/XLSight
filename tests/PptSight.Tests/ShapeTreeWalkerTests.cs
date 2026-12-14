@@ -78,6 +78,23 @@ public sealed class ShapeTreeWalkerTests
     }
 
     [Fact]
+    public void Walk_TypelessPlaceholderIsDroppedByTheTypeThatTheResolverGives()
+    {
+        byte[] xml = Encoding.UTF8.GetBytes(Pml.Slide(Pml.Shape("idx=\"12\"", Pml.TextBody("5")) + Pml.Shape("idx=\"1\"", Pml.TextBody("kept"))));
+        using var stream = new MemoryStream(xml);
+        using var part = new XmlPart("slide.xml", stream);
+        var reader = new OoxmlReader();
+        reader.Rebind(part);
+        Assert.True(reader.Read());
+        var walker = new ShapeTreeWalker(reader, ShapePolicy.Markdown, ShapeNeeds.None, 32, static (in ShapeHeader header) => header.Index == 12 ? PlaceholderType.SlideNumber : PlaceholderType.Body);
+
+        Assert.Equal(WalkEvent.Skipped, walker.Read());
+        Assert.Equal(SkipReason.DateOrSlideNumber, walker.SkipReason);
+        Assert.Equal(WalkEvent.ShapeStart, walker.Read());
+        Assert.Equal(PlaceholderType.Body, walker.Header.Type);
+    }
+
+    [Fact]
     public void Walk_KeepAllPolicyDropsNothing()
     {
         string shapes = Pml.Shape("type=\"ftr\" idx=\"11\"", Pml.TextBody("f")) + Pml.Shape(null, Pml.TextBody("h"), "hidden=\"1\"");

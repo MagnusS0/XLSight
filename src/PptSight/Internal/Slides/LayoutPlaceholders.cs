@@ -23,8 +23,8 @@ internal sealed class LayoutPlaceholders
 
     /// <summary>
     /// Finds the type of a slide placeholder that has no <c>type</c> attribute: it takes the type of the layout placeholder with
-    /// the same index. A placeholder without an index, one that no layout placeholder matches, and a layout placeholder without a type
-    /// give <see cref="PlaceholderType.Obj"/>, the schema default.
+    /// the same index. A placeholder whose index is the sentinel value or cannot be read, one that no layout placeholder matches, and a layout placeholder
+    /// without a type give <see cref="PlaceholderType.Obj"/>, the schema default.
     /// </summary>
     /// <param name="header">The header of the slide placeholder.</param>
     /// <returns>The resolved type.</returns>

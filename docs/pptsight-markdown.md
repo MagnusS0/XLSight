@@ -97,9 +97,9 @@ and the other slides keep their numbers.
 the presentation part with the `uri` `{521415D9-36F7-43E2-AB2F-B90AF26B5E84}` (`p14:sectionLst`). A section names the ids of its slides. It does not
 change the order of the slides. A slide that two sections name belongs to the first. A slide that no section names has no section. Every slide of
 a section has the section name in its flags comment, so that a part of the output has the section without the slides before it. The name is
-cleaned for a comment: line ends, tabs, other control characters, `"`, `<` and `>` become a space, a hyphen that follows a hyphen becomes
+cleaned for a comment: line ends, tabs, `"`, `<` and `>` become a space, other control characters are removed, a hyphen that follows a hyphen becomes
 a space, the ends are trimmed, and the name is cut after 256 bytes at a code point. A section whose cleaned name is empty gives no
-`section` attribute. PptSight reads at most 1024 sections. The slides of the sections after the limit have no section ([PS-LIM-01](#ps-lim-01)).
+`section` attribute. Sections are read only when the extension list follows the slide list, as PowerPoint writes it. PptSight reads at most 1024 sections. The slides of the sections after the limit have no section ([PS-LIM-01](#ps-lim-01)).
 
 <a id="ps-sld-08"></a>**PS-SLD-08 Slide order and missing parts.** The slides come in the order of the slide list, not in the order of the file names or of the
 zip directory. `p14:sldIdLst` inside a section is not the slide list. A slide whose relationship does not name a slide part that the package holds
@@ -125,7 +125,7 @@ in full. A slide that is only a heading is complete.
 <a id="ps-lim-01"></a>**PS-LIM-01 Limits.** A presentation that passes a limit fails with `PptSightErrorKind.LimitExceeded`. The limits
 are sized for presentations, not for documents. See [the limits table](pptsight-converting.md#limits) for the values.
 A limit of the package or of the presentation part (zip entries, central directory, part size, slide count, tag size, nesting) fails the open.
-A limit of a slide (part size, nesting, group depth, inflate ratio) and the inflate budget of one conversion fail the conversion, and the output that was
+The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide (part size, nesting, group depth, inflate ratio) and the inflate budget of one conversion fail the conversion, and the output that was
 completed before the failure stays. The limit of sections is not an error: slides in the later sections have no section.
 
 ## 5. Errors
@@ -135,11 +135,11 @@ completed before the failure stays. The limit of sections is not an error: slide
 | Kind | Cause |
 |------|-------|
 | `Encrypted` | The input is an Office compound file with an encrypted package. |
-| `InvalidPackage` | The input is not a zip archive; the zip directory is damaged; the package has no presentation part; the root of the presentation part is not `p:presentation` in the PresentationML namespace (Transitional or Strict); the presentation part is damaged; or a slide part is damaged, has another root element, or has a deflate stream that cannot be read. |
+| `InvalidPackage` | The input is not a zip archive; the zip directory is damaged; the package has no presentation part; the root of the presentation part is not `p:presentation` in the PresentationML namespace (Transitional or Strict); the presentation part is damaged; or a slide part is damaged, has another root element, ends inside markup or with elements still open, has a DOCTYPE declaration, or has a deflate stream that cannot be read. PptSight reads a slide part to its end, so the error does not depend on where the title is. A hidden slide that `IncludeHiddenSlides = false` skips is not read past its root element. |
 | `LimitExceeded` | [PS-LIM-01](#ps-lim-01). |
 | `InternalError` | A defect in PptSight. |
 
-The presentation part is found through the `officeDocument` relationship of the package, else at `ppt/presentation.xml`. PptSight does not read
+The relationships of the presentation part must fit the relationship limits, else the open fails with `LimitExceeded`. The presentation part is found through the `officeDocument` relationship of the package, else at `ppt/presentation.xml`. PptSight does not read
 `[Content_Types].xml`. The root element decides, so the six variants open alike. A damaged relationships part leaves the slides dangling
 ([PS-SLD-08](#ps-sld-08)); a damaged layout leaves its placeholders without a type ([PS-SLD-02](#ps-sld-02)).
 

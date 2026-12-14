@@ -6,7 +6,7 @@ namespace PptSight.Internal.Slides;
 internal static class FlagText
 {
     /// <summary>
-    /// Makes a section name safe for the flags comment. White space, control characters, quotes and angle brackets become a space, a hyphen
+    /// Makes a section name safe for the flags comment. Tabs, quotes and angle brackets become a space, other control characters are removed, a hyphen
     /// that follows a hyphen becomes a space (a comment must not contain two hyphens in a row), the ends are trimmed, and the name is cut
     /// at a code point after <paramref name="maxBytes"/> bytes.
     /// </summary>
