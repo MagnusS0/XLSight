@@ -27,6 +27,7 @@ Areas:
 | `Tables/` | `Sight.Common.Tables` | Table buffer, header promotion, table writer | DocSight |
 | `Equations/` | `Sight.Common.Equations` | OMML to LaTeX writer | DocSight |
 | `Charts/` | `Sight.Common.Charts` | Chart part reader: title, series names, categories and values into a buffer | DocSight, PptSight |
+| `Diagrams/` | `Sight.Common.Diagrams` | SmartArt data part reader: the text of each point, and optionally its id, type and connections, into a sink | DocSight, PptSight |
 
 XLSight links only `CommonThrow.cs` and `Packaging/*.cs` (the glob is not recursive). Put new areas in
 their own folder, and never add to `CommonThrow.cs` or `Packaging/`. A hook that a new area needs goes
@@ -44,6 +45,7 @@ call the matching members. These areas take their inputs through format-neutral 
   passes `unwrapLayoutTables: false` (PptSight does).
 - `MathNamespace` tells `OmmlLatexWriter` which elements are math.
 - `ChartLimits` (rows, series, cell text bytes) bounds a `ChartBuffer`, and `IChartXml` is the seam for `ChartReader`: a product wraps its own XML reader, with its namespace classes and its text cleaning, in a struct that implements it. The reader fills the buffer and writes nothing; the product writes the title and the table.
+- `DiagramLimits` (items, bytes of one item) and `IDiagramXml` are the seam for `DiagramReader`, like the chart seam. The reader streams the text of each point to an `IDiagramSink`. A sink that returns `WantsStructure` also gets every point with its `modelId` and `type`, and every connection, so that it can build the tree. DocSight does not ask for the structure and writes a flat list.
 
 `OutputGate` takes a `NoticeFormatter` that writes its truncation notice. The gate reserves the
 formatter's maximum length when it tests whether a unit fits, and a unit carries an integer tag

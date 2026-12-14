@@ -1,13 +1,12 @@
-using System.Runtime.InteropServices;
 using System.Text;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
 using Sight.Common.Charts;
+using Sight.Common.Diagrams;
 using Sight.Common.Markdown;
 // Chart and SmartArt text follow the behavior of anydoc (MIT): https://github.com/firecrawl/anydoc/blob/0a6a4fd/src/shared/drawingml.rs. See THIRD-PARTY-NOTICES.txt in the package.
-using static Sight.Common.Text.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
 
@@ -16,8 +15,7 @@ namespace DocSight.Internal.Conversion;
 internal sealed partial class BodyReader
 {
     // The most items that one diagram writes, and the most bytes of text that one item keeps.
-    private const int MaxDiagramItems = 1024;
-    private const int MaxDiagramItemBytes = 1024;
+    private static readonly DiagramLimits s_diagramLimits = new(MaxItems: 1024, MaxItemBytes: 1024);
 
     private readonly DrawingPartSource? _drawingParts;
 
@@ -87,112 +85,18 @@ internal sealed partial class BodyReader
         EndAttachedBlocks(frame);
     }
 
-    // Where the reader of a diagram part is: the depths of the open dgm:pt and of its dgm:t (-1 when none is open), and the item that is being built.
-    [StructLayout(LayoutKind.Auto)]
-    private struct PointState
-    {
-        public int Items;
-        public int PointDepth;
-        public int TextDepth;
-        public int Room;
-        public bool TextSeen;
-        public bool Began;
-    }
-
-    // Reads the part once and writes each point with text as one item, when the text of the point ends. A point is a dgm:pt, its text is all text under
-    // its first dgm:t, and the paragraphs of the text have no separator between them. The reader stops at the item cap.
+    // Reads the part once and writes each point with text as one item, when the text of the point ends. The reader stops at the item cap.
     // A part that is damaged after some points keeps them.
     private void WriteDiagramPoints(OoxmlReader part, int slot)
     {
-        var state = new PointState { PointDepth = -1, TextDepth = -1 };
         try
         {
-            while (part.Read() && !Stopped)
-            {
-                if (part.Kind == OoxmlEventKind.Start && part.Namespace == NsClass.Dgm)
-                {
-                    StartDiagramElement(part, ref state);
-                }
-                else if (part.Kind == OoxmlEventKind.Text && state.TextDepth >= 0 && !AppendDiagramText(part, ref state, slot))
-                {
-                    return;
-                }
-                else if (part.Kind == OoxmlEventKind.End)
-                {
-                    EndDiagramElement(part, ref state);
-                }
-            }
+            DiagramReader.Read(new DiagramXml(part, this), new DiagramItems(this, slot), s_diagramLimits);
         }
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
         {
             // A part that is damaged after some points keeps them.
         }
-    }
-
-    private void StartDiagramElement(OoxmlReader part, ref PointState state)
-    {
-        if (state.PointDepth < 0 && Is(part.LocalName, "pt"u8))
-        {
-            state.PointDepth = part.Depth;
-            state.TextSeen = false;
-        }
-        else if (state.TextDepth < 0 && !state.TextSeen && state.PointDepth >= 0 && part.Depth == state.PointDepth + 1 && Is(part.LocalName, "t"u8))
-        {
-            state.TextDepth = part.Depth;
-            state.TextSeen = true;
-            state.Began = false;
-            state.Room = MaxDiagramItemBytes;
-            _cleaner.Reset();
-        }
-    }
-
-    // The end of the text finishes the item. A text that the end of the part closed, or that the budget cut, is not a point that was read.
-    private void EndDiagramElement(OoxmlReader part, ref PointState state)
-    {
-        if (part.Depth == state.TextDepth)
-        {
-            state.TextDepth = -1;
-            if (state.Began && !part.IsRepaired)
-            {
-                FinishParagraph();
-                state.Items++;
-            }
-        }
-        else if (part.Depth == state.PointDepth)
-        {
-            state.PointDepth = -1;
-        }
-    }
-
-    // Appends a chunk of the text of the open point. The first chunk with a word starts the item, so a point of white space writes nothing.
-    // Returns false when the point would be the first one over the cap. The text is cut at the room of the item, at a code point, and the rest is dropped.
-    private bool AppendDiagramText(OoxmlReader part, ref PointState state, int slot)
-    {
-        ReadOnlySpan<byte> cleaned = _cleaner.Clean(part.Text, part.IsCData);
-        if (!state.Began)
-        {
-            if (!HasNonWhiteSpace(cleaned))
-            {
-                return true;
-            }
-
-            if (state.Items == MaxDiagramItems)
-            {
-                return false;
-            }
-
-            BeginDiagramItem(slot);
-            state.Began = true;
-        }
-
-        int length = CodePointBoundary(cleaned, state.Room);
-        if (length > 0)
-        {
-            AppendVisible(cleaned[..length]);
-            state.Room -= length;
-        }
-
-        return true;
     }
 
     // A new paragraph that is an item of the diagram list. It has no style, no numbering of its own and no run properties.
@@ -304,6 +208,59 @@ internal sealed partial class BodyReader
         }
 
         _tables.EndTable();
+    }
+
+    // The reader of a diagram part, as the shared diagram reader sees it. The reader stops when the output has stopped.
+    private readonly struct DiagramXml(OoxmlReader part, BodyReader owner) : IDiagramXml
+    {
+        public DiagramEventKind Kind => part.Kind switch
+        {
+            OoxmlEventKind.Start => DiagramEventKind.Start,
+            OoxmlEventKind.End => DiagramEventKind.End,
+            OoxmlEventKind.Text => DiagramEventKind.Text,
+            _ => DiagramEventKind.Other,
+        };
+
+        public bool IsDiagramElement => part.Namespace == NsClass.Dgm;
+
+        public int Depth => part.Depth;
+
+        public ReadOnlySpan<byte> LocalName => part.LocalName;
+
+        public bool IsRepaired => part.IsRepaired;
+
+        public bool Read() => part.Read() && !owner.Stopped;
+
+        public ReadOnlySpan<byte> CleanText() => owner._cleaner.Clean(part.Text, part.IsCData);
+
+        public void ResetText() => owner._cleaner.Reset();
+
+        public bool TryGetAttribute(ReadOnlySpan<byte> name, out ReadOnlySpan<byte> value)
+        {
+            bool found = part.TryGetAttribute(NsClass.Unbound, name, out ReadOnlySpan<byte> raw);
+            value = found ? OoxmlValues.Decoded(raw) : default;
+            return found;
+        }
+    }
+
+    // The items of the diagram list: each point with text is a paragraph of the story slot.
+    private readonly struct DiagramItems(BodyReader owner, int slot) : IDiagramSink
+    {
+        public bool WantsStructure => false;
+
+        public void Point(ReadOnlySpan<byte> modelId, ReadOnlySpan<byte> type)
+        {
+        }
+
+        public void Connection(ReadOnlySpan<byte> type, ReadOnlySpan<byte> sourceId, ReadOnlySpan<byte> destinationId, ReadOnlySpan<byte> sourceOrder)
+        {
+        }
+
+        public void BeginItem() => owner.BeginDiagramItem(slot);
+
+        public void Append(ReadOnlySpan<byte> text) => owner.AppendVisible(text);
+
+        public void EndItem() => owner.FinishParagraph();
     }
 
     // The reader of a chart part, as the shared chart reader sees it. The reader stops when the output has stopped.
