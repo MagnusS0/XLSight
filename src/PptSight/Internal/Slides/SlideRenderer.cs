@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Unicode;
 using PptSight.Internal.Package;
 using PptSight.Internal.Xml;
+using Sight.Common.Images;
 using Sight.Common.Markdown;
 using Sight.Common.Office;
 using Sight.Common.Text;
@@ -506,25 +507,14 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     private bool TryBuildPartDestination(ReadOnlySpan<byte> target, out int length)
     {
         length = 0;
-        if (PartPath.Resolve(_slidePath, Encoding.UTF8.GetString(target)) is not { } path)
-        {
-            return false;
-        }
-
-        int index = _package.IndexOfEntry(path);
+        ReadOnlySpan<byte> prefix = _imageBaseUrl;
+        int index = _package.ResolveImagePart(_slidePath, target, prefix.Length);
         if (index < 0)
         {
             return false;
         }
 
-        string name = _package.Archive.Entries[index].FullName.Replace('\\', '/');
-        bool isXmlPart = name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase);
-        ReadOnlySpan<byte> prefix = _imageBaseUrl;
-        if (isXmlPart || name.Contains(':', StringComparison.Ordinal) || prefix.Length + Encoding.UTF8.GetByteCount(name) > _destination.Length)
-        {
-            return false;
-        }
-
+        string name = ImagePartNames.Of(_package.Archive.Entries[index]);
         prefix.CopyTo(_destination);
         length = prefix.Length + Encoding.UTF8.GetBytes(name, _destination.AsSpan(prefix.Length));
 
