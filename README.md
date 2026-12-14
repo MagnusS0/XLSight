@@ -18,7 +18,8 @@ and get back only the answer it needs.
 > running macros. It does not write workbooks, and it does not support legacy `.xls` or `.csv` files.
 
 This repository also contains [DocSight](https://github.com/MagnusS0/XLSight/tree/master/src/DocSight),
-a streaming Word (`.docx`) to Markdown converter.
+a streaming Word (`.docx`) to Markdown converter, and
+[PptSight](https://github.com/MagnusS0/XLSight/tree/master/src/PptSight), a streaming PowerPoint (`.pptx`) to Markdown converter.
 
 ## Installation
 
@@ -88,6 +89,7 @@ QueryResult result = workbook.ExecuteQuery("""
 | [XLSight.Layout](https://www.nuget.org/packages/XLSight.Layout/) | Infer label axes, data blocks, and table groups in unknown worksheets. | [README](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Layout) |
 | [XLSight.Query](https://www.nuget.org/packages/XLSight.Query/) | Filter, group, aggregate, and order worksheet data in one streaming pass, from .NET code or a text query language. | [README](https://github.com/MagnusS0/XLSight/tree/master/src/XLSight.Query) |
 | [DocSight](https://www.nuget.org/packages/DocSight/) | Convert `.docx`, `.docm`, and `.dotx` files to Markdown in one streaming pass. | [README](https://github.com/MagnusS0/XLSight/tree/master/src/DocSight), [Converting](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md), [Output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-markdown.md) |
+| [PptSight](https://www.nuget.org/packages/PptSight/) | Convert `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx`, and `.ppsm` files to Markdown in one streaming pass. | [README](https://github.com/MagnusS0/XLSight/tree/master/src/PptSight), [Converting](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-converting.md), [Output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-markdown.md) |
 
 ### How the packages fit together
 
@@ -121,6 +123,9 @@ for a tool example.
 | Converting Word documents, options, results, and errors | [Converting Word documents](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md) |
 | The Markdown that DocSight writes, with stable rule ids | [Output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-markdown.md) |
 | DocSight memory bounds, throughput, and how to measure them | [DocSight performance](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-performance.md) |
+| Converting PowerPoint decks, options, results, and errors | [Converting PowerPoint decks](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-converting.md) |
+| The Markdown that PptSight writes, with stable rule ids | [Output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-markdown.md) |
+| PptSight memory bounds, throughput, and how to measure them | [PptSight performance](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-performance.md) |
 
 ## License
 
