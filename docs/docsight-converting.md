@@ -5,7 +5,8 @@ is the class `DocxDocument`, which opens a document, converts it and gives the i
 Markdown links to; the options class `DocxMarkdownOptions`; the result class `DocxMarkdownResult`;
 the image class `DocxImage`; and the error types `DocSightException` and `DocSightErrorKind`.
 The Markdown follows the [output contract](docsight-markdown.md), which has a summary table of what
-DocSight writes for each Word feature.
+DocSight writes for each Word feature. DocSight does not read `.doc`, RTF or ODT files, and it does
+not write Word documents.
 
 ## Convert a file
 
@@ -20,18 +21,6 @@ string markdown = document.ConvertToString();
 `IBufferWriter<byte>`. Memory use then stays bounded by fixed buffers and does not grow with the
 size of the document ([Performance](docsight-performance.md)). The output is UTF-8 without a byte
 order mark, with `\n` line endings ([MD-DOC-03](docsight-markdown.md#md-doc-03)).
-
-```csharp
-using DocSight;
-
-using DocxDocument document = DocxDocument.Open("report.docx");
-using FileStream output = File.Create("report.md");
-
-DocxMarkdownResult result = document.ConvertToMarkdown(output);
-Console.WriteLine($"{result.BytesWritten} bytes, {result.BlockCount} blocks");
-```
-
-The asynchronous method awaits the writes to the output stream:
 
 ```csharp
 using DocSight;
@@ -61,31 +50,28 @@ Open a document, then convert it:
 | `ConvertToMarkdownAsync(Stream output, options, cancellationToken)` | stream |
 | `ConvertToString(options)` | `string` |
 
-- Opening reads only the zip directory and checks that the main part is a Word document. A damaged
-  or oversized styles, numbering or notes part surfaces at the conversion call, not at `Open`.
+- A .docx file is a zip archive. Opening reads only the zip directory and checks that the main part
+  (the XML file with the body) is a Word document. A damaged or oversized styles, numbering or notes
+  part surfaces at the conversion call, not at `Open`.
 - Each conversion takes its own options, so one document can be converted more than once with
-  different options. Dispose the document when you are done.
-- The document leaves the streams you pass open. A conversion does not flush the output stream.
-- A zip archive is read from its end, so `Open(Stream)` needs a seekable stream. It throws
-  `InvalidOperationException` for any other stream.
-- `OpenAsync(Stream)` copies a stream that cannot seek into memory first. The copy costs memory in
-  proportion to the file, stops at 64 MiB (a larger stream fails with a `LimitExceeded` error), and
-  stays in memory until you dispose the document. Pass a file path or a seekable stream for a larger file.
-- The cancellation token of `OpenAsync` stops the copy of a stream that cannot seek and the read of
-  the end record of the zip directory. .NET then reads the entries of the directory synchronously,
-  and the check of the main part is synchronous too: the token cannot interrupt those steps.
-- Reading the document parts is synchronous in every method. `ConvertToMarkdownAsync` is asynchronous
-  when it writes the output. Its token is checked before the conversion and before each chunk of
-  output, about every 32 KiB, and passed to each write. It does not interrupt the read of a part
-  between two checks, and it is not checked while DocSight reads the styles, numbering and notes parts
-  before the body.
+  different options. Dispose the document when you are done. The document leaves the streams you pass
+  open, and a conversion does not flush the output stream.
+- `Open(Stream)` needs a seekable stream, because a zip archive is read from its end. It throws
+  `InvalidOperationException` for any other stream. `OpenAsync(Stream)` copies a stream that cannot seek
+  into memory first, up to 64 MiB, and keeps the copy until you dispose the document. A larger stream
+  fails with a `LimitExceeded` error. Pass a file path or a seekable stream for a larger file.
+- Reading the document parts is synchronous in every method. `ConvertToMarkdownAsync` awaits only the
+  writes to the output stream, and checks its token before each chunk of output, about every 32 KiB.
+  The token of `OpenAsync` stops only the copy of a stream that cannot seek and the read of the end
+  record of the zip directory.
 - Conversions of different documents share no state and are safe to run on several threads. For
   several operations on one document at once, see [Concurrency and lifetime](#concurrency-and-lifetime).
 
 ## Options
 
 `DocxMarkdownOptions` has these settings. `DocxMarkdownOptions.Default` is a shared instance with the
-default values.
+default values. The reading limits are fixed and are not options. Only `MaxOutputBytes` and the
+`maxBytes` argument of an image copy are settable.
 
 | Property | Default | Meaning |
 |----------|---------|---------|
@@ -94,25 +80,26 @@ default values.
 | `IncludeHeadersAndFooters` | `false` | Write the headers before the body and the footers after it. |
 | `IncludeComments` | `false` | Write a `<!-- comment N -->` marker at each comment and a list of the comments at the end. |
 
-Set `MaxOutputBytes` when you convert input that you do not trust. A small file can expand to a
-very large Markdown output, and without a limit DocSight writes all of it.
+### Truncation
 
-When the output reaches the limit, DocSight truncates it: it stops after the last complete unit that
-fits. A unit is a whole heading, a whole paragraph, one list item without its nested items, or a
-whole table that fits the table buffer. A very long paragraph or a very large table can also stop
-between two of its pieces or rows. [MD-DOC-06](docsight-markdown.md#md-doc-06) lists every unit.
-DocSight then writes a blank line and this notice as the last block, so the output stays valid
-Markdown and never exceeds the limit:
+Set `MaxOutputBytes` when you convert input that you do not trust. A small file can expand to a
+very large Markdown output, and without a limit DocSight writes all of it. When the output reaches
+the limit, DocSight stops after the last complete unit that fits, then writes a blank line and this
+notice as the last block, so the output stays valid Markdown and never exceeds the limit:
 
 ```markdown
 > **[DocSight: output truncated at 1048576 bytes]**
 ```
 
-- If the notice does not fit either, the output is empty.
-- A document that fits the limit is never truncated, even when it fits by less than the length of
-  the notice.
-- DocSight writes the definitions of footnotes and endnotes after the body. A truncation in the body
-  therefore leaves out all definitions ([MD-NOTE-03](docsight-markdown.md#md-note-03)).
+[MD-DOC-06](docsight-markdown.md#md-doc-06) defines the units, and what happens when not even the
+notice fits. A document that fits the limit is never truncated. DocSight writes the note definitions
+after the body, so a truncation in the body leaves out all definitions
+([MD-NOTE-03](docsight-markdown.md#md-note-03)).
+
+DocSight has no way to continue after a truncation. No option or result value starts the output at a
+block, and no method accepts the block ordinals ([MD-ORD-01](docsight-markdown.md#md-ord-01)). To read
+more of the document, raise `MaxOutputBytes`, or convert the whole document to a stream and read the
+file in pieces yourself.
 
 ### Image destinations
 
@@ -126,63 +113,33 @@ var options = new DocxMarkdownOptions { ImageBaseUrl = "https://files.example.co
 // ![alt](https://files.example.com/doc-42/word/media/image1.png)
 ```
 
-DocSight concatenates the value and the part name as they are. It adds no `/` and encodes nothing.
-A part name can contain characters such as a space, `#` or `%` that are not valid in a URL after a plain prefix.
-A host that stores images under other names should map the part name, not only prefix it.
-An image that Word marks as decorative writes nothing. An image whose part is missing writes its alt
-text as plain text. [MD-LNK-05](docsight-markdown.md#md-lnk-05) has every case.
+DocSight concatenates the value and the part name as they are. It adds no `/` and encodes nothing,
+so a host that stores images under other names should map the part name, not only prefix it. An image
+that Word marks as decorative writes nothing ([MD-LNK-05](docsight-markdown.md#md-lnk-05) has every
+case).
 
 ### Headers, footers and comments
 
-By default, DocSight writes no headers, footers or comments. Two options add them. Each part of the
-output is a block between two HTML comment lines, so a reader or a script can find it or remove it:
+By default, DocSight writes no headers, footers or comments. Each part that you add is a block
+between two HTML comment lines, so a reader or a script can find it or remove it
+([MD-DOC-10](docsight-markdown.md#md-doc-10) has a sample).
 
-```markdown
-<!-- header -->
-
-Contoso Ltd. | Annual report
-
-<!-- /header -->
-
-The budget is final<!-- comment 1 --> for this year.
-
-<!-- footer -->
-
-Page 3 of 9
-
-<!-- /footer -->
-
-<!-- comments -->
-
-- Comment 1 (Ann Lee): Is this the final figure?
-
-  - Comment 2 (Bo Berg): Yes, approved on Monday.
-
-<!-- /comments -->
-```
-
-- `IncludeHeadersAndFooters` writes every header and footer part of the document once, also the
-  first-page and even-page variants. A part with the same text as an earlier part is left out
-  ([MD-DOC-10](docsight-markdown.md#md-doc-10)). A field such as `PAGE` writes the value that Word
-  last stored.
-- `IncludeComments` writes the marker after the commented text, where Word stores the comment
-  reference. The list comes after the footnote and endnote definitions. Replies go under the comment
-  that starts their thread ([MD-NOTE-04](docsight-markdown.md#md-note-04),
-  [MD-NOTE-05](docsight-markdown.md#md-note-05)).
-- These blocks count toward `MaxOutputBytes`. The headers come first, so they take space before the
-  body does.
+`IncludeHeadersAndFooters` writes every header and footer part once, including the first-page and
+even-page variants. `IncludeComments` writes the marker
+after the commented text, and the list after the note definitions
+([MD-NOTE-04](docsight-markdown.md#md-note-04), [MD-NOTE-05](docsight-markdown.md#md-note-05)).
+These blocks count toward `MaxOutputBytes`, and the headers come first.
 
 ## Result
 
 `DocxMarkdownResult` reports the totals of a conversion. `ConvertToMarkdownAsync` returns it in a
 `ValueTask<DocxMarkdownResult>`. `ConvertToString` returns only the text: use `ConvertToMarkdown`
-when you need the result, such as `IsTruncated`. A conversion returns a result only when it completes or truncates. After
-an exception, the counts are lost.
+when you need the result, such as `IsTruncated`. After an exception, the counts are lost.
 
 | Property | Meaning |
 |----------|---------|
 | `BytesWritten` | The number of bytes written, including a truncation notice. |
-| `BlockCount` | The number of blocks written. Each list item and each note definition counts as a block, not the whole list ([MD-ORD-02](docsight-markdown.md#md-ord-02)). The blocks have the ordinals 0 to `BlockCount - 1` ([MD-ORD-01](docsight-markdown.md#md-ord-01)). |
+| `BlockCount` | The number of blocks written. Each list item and each footnote or endnote definition counts as a block, not the whole list ([MD-ORD-02](docsight-markdown.md#md-ord-02)). |
 | `IsTruncated` | Whether `MaxOutputBytes` stopped the output before the end of the document. |
 
 ## Errors
@@ -192,66 +149,43 @@ tells the causes apart:
 
 | `DocSightErrorKind` | Meaning |
 |---------------------|---------|
-| `InvalidPackage` | The input is not a readable Word package: it is not a zip archive, it has no main document part, the root element of the main part is not a Word `document`, the main part is damaged, or the main part has an encoding other than UTF-8 or UTF-16. |
+| `InvalidPackage` | The input is not a readable Word package: it is not a zip archive, it has no main document part, the main part is not a Word document or is damaged, or it has an encoding other than UTF-8 or UTF-16. |
 | `Encrypted` | The file is encrypted or protected with a password. DocSight cannot decrypt it. |
-| `LimitExceeded` | The file passes a reading limit. See the list below. |
+| `LimitExceeded` | The file passes a reading limit, such as part size, inflate ratio, nesting depth or entry count. |
 | `InternalError` | A defect in DocSight raised an unexpected exception. The `InnerException` holds the original. Report it with the document that caused it. |
 
-A `LimitExceeded` error has one of these causes:
-
-- A part is larger than the part-size limit: 128 MiB for the main part, the footnotes and
-  endnotes parts and the comments part, 32 MiB for other parts.
-- A part that inflates to more than 8 MiB has an inflate ratio above 512 to 1.
-- Elements nest deeper than 256 levels, more than 256 namespace prefixes are in scope at once,
-  text boxes nest deeper than eight levels, or more than 64 fields are open at once.
-- The package has more than 4,096 zip entries, or its zip directory is larger than 1 MiB. A typical
-  Word document has fewer than 200 entries.
-- The numbering part has more definitions, instances or level overrides than its limits allow, or
-  too much level text and too many style ids ([MD-LIM-07](docsight-markdown.md#md-lim-07)). The styles part has no such
-  error: DocSight drops the styles after the limit and goes on.
-- `OpenAsync` gets a stream that cannot seek and is larger than 64 MiB.
-
-[MD-LIM-01](docsight-markdown.md#md-lim-01) lists the limits that change the output without an error.
-
-Only damage to the package or to the main part stops the conversion. A damaged styles, numbering or
-relationships part, a damaged footnotes or endnotes part, and a damaged chart or diagram part do not.
-DocSight reads the document without that part. This includes a part with an unsupported XML
-encoding. DocSight repairs damaged markup in the main part where possible.
+[MD-LIM-01](docsight-markdown.md#md-lim-01) lists every limit and says which ones fail with a
+`LimitExceeded` error and which ones only change the output. A damaged styles, numbering,
+relationships, notes, chart or diagram part does not stop the conversion, apart from the numbering
+limits: DocSight reads the document without that part. Only damage to the package or to the main part
+stops it.
 
 ### Which exceptions you see
 
 Every conversion, `GetImages`, `TryGetImage` and the image copies throw `DocSightException` for every
-failure that comes from the document. This includes a defect in DocSight itself: these members wrap
-any unexpected exception in a `DocSightException` of kind `InternalError` and keep the original as the
-inner exception. `Open` and `OpenAsync` are the exception: they throw `DocSightException` for a file
-that is not a readable Word package, but do not wrap other failures, which come from the file or the
-stream before DocSight reads a part. A host that catches `DocSightException` therefore never sees an
-untyped failure from an untrusted file. These exceptions keep their own type:
+failure that comes from the content of the document, including a defect in DocSight itself, which
+they report as `InternalError`. `Open` and `OpenAsync` also throw `DocSightException` for a file that
+is not a readable Word package, but they do not wrap failures of the file or stream, which happen
+before DocSight reads a part. A host must therefore catch both groups:
 
-- argument errors;
-- misuse: `ObjectDisposedException` after `Dispose`, also for an operation that was running when
-  the document was disposed, and `InvalidOperationException` for a second
-  concurrent operation on a stream-backed document or a stream that cannot seek passed to `Open`;
-- `OperationCanceledException`;
-- I/O errors on your own stream or file, including `IOException` for a file that changed after it
-  was opened ([Concurrency and lifetime](#concurrency-and-lifetime) says which changes DocSight
-  detects);
-- exceptions that your own output stream, `IBufferWriter<byte>` or copy destination throws, as the
-  same instance, even when it disposed the document first.
-
-### Output after an error
+| Exception | When |
+|-----------|------|
+| `DocSightException` | The content of the document is unreadable, protected or over a limit. |
+| `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`, `IOException` | `Open(path)` and `OpenAsync(path)` cannot open or read the file. `IOException` also reports a file that changed after it was opened ([When the file changes](#when-the-file-changes)). `UnauthorizedAccessException` is not an `IOException`. |
+| `ArgumentException`, `ArgumentNullException` | An invalid argument, such as an `ImageBaseUrl` with an unsafe scheme. |
+| `ObjectDisposedException`, `InvalidOperationException` | Misuse: an operation after `Dispose`, a stream that cannot seek passed to `Open`, or a second concurrent operation on a stream-backed document. |
+| `OperationCanceledException` | The token was canceled. |
+| Any exception of your own output stream, buffer writer or copy destination | It is thrown as the same instance, even when it disposed the document first. |
 
 When an error happens after DocSight has started to write, the output written before the error is
 valid Markdown that ends at a block boundary. The overloads that write to a stream or to an
-`IBufferWriter<byte>` keep that output: they write the completed units before they rethrow. If that
-last write fails, you still get the original error.
-`ConvertToString` throws and returns no partial string. DocSight does not write output that it has
-not completed. The caller decides whether to keep or delete a partial file.
+`IBufferWriter<byte>` keep that output. `ConvertToString` throws and returns no partial string. The
+caller decides whether to keep or delete a partial file.
 
 ## Convert documents for an AI agent
 
-An agent tool that reads uploaded Word files must handle large and hostile input. This example
-bounds the output and turns every document failure into a message for the agent:
+An agent tool that reads uploaded Word files must handle large and hostile input, and paths that the
+model gets wrong. This example bounds the output and turns every failure into a message for the agent:
 
 ```csharp
 using DocSight;
@@ -280,6 +214,11 @@ static string ReadDocument(string path)
             _ => "DocSight failed to read the document.",
         };
     }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        // FileNotFoundException and DirectoryNotFoundException are IOExceptions.
+        return "The file could not be opened.";
+    }
 }
 
 // An InternalError is a defect in DocSight, not a problem with the document.
@@ -290,28 +229,93 @@ static string ReportBug(DocSightException ex)
 }
 ```
 
-- Set `MaxOutputBytes` to fit the context window of the model. A small file can expand to a very
-  large output.
-- Set `IncludeComments` when the agent reviews or edits the document, so it sees what the reviewers
-  asked. Set `IncludeHeadersAndFooters` when the agent needs the running titles or document numbers.
-  Header, footer and comment text is untrusted document content too.
-- Check `IsTruncated`, and tell the agent that the text is incomplete. The truncation notice at the
-  end of the output also says so.
-- Catch `DocSightException` and switch on `Kind`. Do not show an `InternalError` as a problem with
-  the document: log the inner exception and report it as a DocSight bug.
-- Image destinations are part names in the package, such as `word/media/image1.png`. The host can
-  give the agent the image when it asks, with `DocxDocument.TryGetImage` and `CopyImageToAsync`
-  ([Extract images](#extract-images)), or map the name to a URL with `ImageBaseUrl`.
-- Treat the Markdown as untrusted content. A document can contain text that tries to give the model
-  instructions (prompt injection). Such text can be in alt text, in image part names, in link text, or in text that
-  Word shows in white or very small type. Keep the Markdown apart from your own instructions.
+- Set `MaxOutputBytes` to fit the context window of the model, and tell the agent when
+  `IsTruncated` is true. It cannot ask for the rest ([Truncation](#truncation)): raise the limit
+  or split the document yourself.
+- Set `IncludeComments` when the agent reviews the document, so it sees what the reviewers asked. Set
+  `IncludeHeadersAndFooters` when the agent needs the running titles or document numbers.
+- Do not show an `InternalError` as a problem with the document: log the inner exception and report
+  it as a DocSight bug.
+- Image destinations are part names in the package, such as `word/media/image1.png`. Give the agent
+  the image when it asks ([Extract images](#extract-images)), or map the name to a URL with
+  `ImageBaseUrl`.
+- Treat the Markdown as untrusted content, headers, footers and comments included. A document can
+  contain text that tries to give the model instructions (prompt injection). Such text can be in alt
+  text, in image part names, in link text, or in text that Word shows in white or very small type.
+  Keep the Markdown apart from your own instructions.
 
 ## Extract images
 
 `DocxDocument.GetImages` lists the image parts that the document, its headers and footers, its
 footnotes and endnotes, and its comments refer to. It reads only relationships, never the body.
-`TryGetImage` finds an image by the destination that the Markdown writes, and `CopyImageTo` or
-`CopyImageToAsync` copy its bytes to a stream. Convert and extract with one open document:
+`TryGetImage` finds an image by the destination that the Markdown writes. `CopyImageTo` and
+`CopyImageToAsync` copy its bytes to a stream, up to `maxBytes` (16 MiB by default), and return the
+number of bytes written. DocSight does not read the bytes of an image or check its format:
+`ContentType` comes from the extension of the part name.
+
+This tool returns one image when an agent asks for it:
+
+```csharp
+// view_image(document_id, path): the path is the image destination from the Markdown.
+async Task<ImageBlock?> ViewImageAsync(string documentId, string path, CancellationToken cancellationToken)
+{
+    string file = await documents.AuthorizeAndGetPathAsync(user, documentId, cancellationToken);
+    await using DocxDocument document = await DocxDocument.OpenAsync(file, cancellationToken);
+    if (!document.TryGetImage(path, out DocxImage? image) || !IsModelImageType(image.ContentType))
+    {
+        return null;
+    }
+
+    using var bytes = new MemoryStream();
+    await document.CopyImageToAsync(image, bytes, maxBytes: 5 * 1024 * 1024, cancellationToken);
+    return ImageBlock.FromBytes(bytes.ToArray()); // Checks the magic bytes, see the checklist.
+}
+```
+
+`TryGetImage` accepts the part name, such as `word/media/my image.png`, and the destination text that
+the Markdown writes for it, such as `<word/media/my image.png>`. It does not decode escapes or resolve
+`..`, and it refuses every name that is not an image part, so a path that a model sends cannot reach
+`word/document.xml` or another part. A name that matches two images is refused. A successful lookup
+proves only that the part is the target of an image relationship of this package. The document
+chooses its relationships, its part names and the bytes of its parts, so the bytes are untrusted.
+
+A copy throws `DocSightException` with `LimitExceeded` when the image is larger than `maxBytes`, and
+with `InvalidPackage` when its zip entry is damaged. After the last byte, it checks the byte count and
+the CRC-32 against the zip directory, so a corrupted image fails instead of returning garbage. That
+check fails after the bytes are written, so write to a destination that you can discard. See
+[Hosting untrusted documents](#hosting-untrusted-documents) before you serve the images.
+
+## Concurrency and lifetime
+
+A `DocxDocument` is file-backed when it reads a seekable stream whose type is exactly `FileStream`:
+a document opened from a path, or from such a stream that you pass. A file-backed document allows
+concurrent operations of any kind, including several conversions and copies at once. Each operation
+reads the file through its own zip archive with positional reads of the same handle. The document
+never opens the file again by its path, so a `FileStream` opened with `FileShare.None` works.
+
+Any other document is stream-backed, including one over a subclass of `FileStream`. A stream-backed
+document runs one operation at a time: a conversion, a copy, or the first `GetImages` or `TryGetImage`
+call, which builds the image list. A second operation while one runs throws
+`InvalidOperationException`. Once built, the image list does not change, so later `GetImages` and
+`TryGetImage` calls work at any time, on any document.
+
+Open a document per request, or per batch of tool calls on one document, rather than one per idle
+user. A document opened from a path holds one file handle until you dispose it. A document opened
+with `OpenAsync` from a stream that cannot seek holds its copy, up to 64 MiB.
+`Dispose` does not wait for operations that run on other threads. Those operations then fail
+with `ObjectDisposedException`, or complete when they read a stream of yours that is still open:
+dispose the document after its operations end. It disposes a file that it opened, and leaves a
+stream that you passed open.
+
+## Hosting untrusted documents
+
+This section is for a host that stores or serves the images of documents that its users upload.
+
+### Stage the images
+
+Convert and extract with one open document. The part name and the bytes are document content, so
+stage each copy under a key of your own and publish it only after the copy and your own format check
+succeed:
 
 ```csharp
 using DocSight;
@@ -325,8 +329,6 @@ await using (Stream markdown = await store.CreateAsync($"{documentId}/document.m
 
 foreach (DocxImage image in document.GetImages())
 {
-    // The part name and the bytes are document content. Stage the copy under a key of your own,
-    // and publish it only after the copy and your own format check succeed.
     string staged = $"staging/{Guid.NewGuid():N}";
     try
     {
@@ -353,47 +355,13 @@ foreach (DocxImage image in document.GetImages())
 }
 ```
 
-`CopyImageToAsync` returns only after it has checked the byte count and the CRC-32 against the zip
-directory, so a staged copy is complete when the call returns. The Markdown can write a destination
-that differs from the part name, such as `<word/media/my image.png>` or `word/media/a%3Cb.png`. To
-find the key of a destination, look it up with `TryGetImage`, which accepts both forms and gives the
-image with its `PartName`.
+`CopyImageToAsync` returns only after it has checked the byte count and the CRC-32, so a staged copy
+is complete when the call returns. The Markdown can write a destination that differs from the part
+name, such as `<word/media/my image.png>` or `word/media/a%3Cb.png`. To find the key of a
+destination, look it up with `TryGetImage`, which accepts both forms and gives the image with its
+`PartName`.
 
-Or give an agent a tool that returns one image when it asks for it:
-
-```csharp
-// view_image(document_id, path): the path is the image destination from the Markdown.
-async Task<ImageBlock?> ViewImageAsync(string documentId, string path, CancellationToken cancellationToken)
-{
-    string file = await documents.AuthorizeAndGetPathAsync(user, documentId, cancellationToken);
-    await using DocxDocument document = await DocxDocument.OpenAsync(file, cancellationToken);
-    if (!document.TryGetImage(path, out DocxImage? image) || !IsModelImageType(image.ContentType))
-    {
-        return null;
-    }
-
-    using var bytes = new MemoryStream();
-    await document.CopyImageToAsync(image, bytes, maxBytes: 5 * 1024 * 1024, cancellationToken);
-    return ImageBlock.FromBytes(bytes.ToArray()); // Checks the magic bytes, see below.
-}
-```
-
-`TryGetImage` accepts the part name, such as `word/media/my image.png`, and the destination text that
-the Markdown writes for it, such as `<word/media/my image.png>`. It does not decode escapes or resolve
-`..`, and it refuses every name that is not an image part, so a path that a model sends cannot reach
-`word/document.xml` or another part. A name that matches two images, or the name of an image that two
-zip entries share, is refused. A successful lookup proves only that the part is the target of an
-image relationship of this package. The document chooses its relationships, its part names and the
-bytes of its parts, so the bytes are untrusted.
-
-Each copy has its own cap, `maxBytes`, with a default of 16 MiB. A copy throws `DocSightException` with
-`LimitExceeded` when the image is larger, and with `InvalidPackage` when its zip entry is damaged. After
-the last byte, a copy checks the byte count and the CRC-32 against the zip directory, and throws
-`InvalidPackage` when either differs. That check fails after the bytes are written. The token of
-`CopyImageToAsync` is checked before each read and passed to the reads and writes; inflating the
-bytes of one read is synchronous. When the copy runs beside another operation and opens a new zip
-archive, the entries of its directory are read synchronously, which the token cannot interrupt. `ContentType` comes from the extension of the part name. DocSight
-does not read the bytes of an image or check its format.
+### Image checklist
 
 Check these points before you serve images from a document to a browser or a model:
 
@@ -422,40 +390,15 @@ Check these points before you serve images from a document to a browser or a mod
 - **Cap each document.** `maxBytes` caps one copy. Cap the total bytes that you copy from one
   document as well.
 
-## Concurrency and lifetime
+### When the file changes
 
-A `DocxDocument` is file-backed when it reads a seekable stream whose type is exactly `FileStream`:
-a document opened from a path, or from such a stream that you pass. A file-backed document allows
-concurrent operations of any kind, including several conversions and copies at once. Each operation
-reads the file through its own zip archive with positional reads of the same handle. The first
-operation reuses the archive that `Open` read, so opening and converting once reads the zip directory
-once. The document never opens the file again by its path, so a `FileStream` opened with
-`FileShare.None` works.
-
-Any other document is stream-backed, including one over a subclass of `FileStream`, which can show
-a view of its file that positional reads would bypass. A stream-backed document runs one operation at
-a time: a conversion, a copy, or the first `GetImages` or `TryGetImage` call, which builds the image
-list. A second operation while one runs throws `InvalidOperationException`. Once built, the image list
-does not change, so later `GetImages` and `TryGetImage` calls work at any time, beside any operation,
-on any document.
-
-An open document has these costs:
-
-- A document opened from a path holds one file handle, opened with `FileShare.Read`. On Windows this
-  blocks writers and deletes of the file until you dispose the document. On Linux, replacing the file
-  by a rename leaves the document reading the old file. DocSight detects two changes and reports them
-  with `IOException`: a length that differs from the length at open, which every operation checks when
-  it starts, and a zip directory that differs from the one read at open, which an operation checks
-  when it opens a new archive. A rewrite in place that keeps the length is not detected up front: an
-  operation that reads the changed bytes fails with `InvalidPackage`, or a copy fails its CRC-32 check.
-- A document opened with `OpenAsync` from a stream that cannot seek holds its copy, up to 64 MiB,
-  until you dispose it.
-
-Open a document per request, or per batch of tool calls on one document, rather than one per idle
-user. `Dispose` does not wait for operations that run on other threads. Those operations then fail
-with `ObjectDisposedException`, or complete when they read a stream of yours that is still open:
-dispose the document after its operations end. It disposes a file that it opened, and leaves a
-stream that you passed open.
+A document opened from a path holds one file handle, opened with `FileShare.Read`. On Windows this
+blocks writers and deletes of the file until you dispose the document. On Linux, replacing the file
+by a rename leaves the document reading the old file. DocSight detects two changes and reports them
+with `IOException`: a length that differs from the length at open, which every operation checks when
+it starts, and a zip directory that differs from the one read at open, which an operation checks when
+it opens a new archive. A rewrite in place that keeps the length is not detected up front: an
+operation that reads the changed bytes fails with `InvalidPackage`, or a copy fails its CRC-32 check.
 
 ## See also
 
