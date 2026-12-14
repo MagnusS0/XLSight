@@ -72,7 +72,8 @@ Open a document, then convert it:
   proportion to the file, stops at 64 MiB (a larger stream fails with a `LimitExceeded` error), and
   stays in memory until you dispose the document. Pass a file path or a seekable stream for a larger file.
 - The cancellation token of `OpenAsync` stops the copy of a stream that cannot seek and the read of
-  the zip directory. The check of the main part after that read is synchronous.
+  the end record of the zip directory. .NET then reads the entries of the directory synchronously,
+  and the check of the main part is synchronous too: the token cannot interrupt those steps.
 - Reading the document parts is synchronous in every method. `ConvertToMarkdownAsync` is asynchronous
   when it writes the output. Its token is checked before the conversion and before each chunk of
   output, about every 32 KiB, and passed to each write. It does not interrupt the read of a part
@@ -232,9 +233,11 @@ untyped failure from an untrusted file. These exceptions keep their own type:
   the document was disposed, and `InvalidOperationException` for a second
   concurrent operation on a stream-backed document or a stream that cannot seek passed to `Open`;
 - `OperationCanceledException`;
-- I/O errors on your own stream or file, including `IOException` for a file that changed length
-  after it was opened;
-- exceptions that your own output stream or `IBufferWriter<byte>` throws.
+- I/O errors on your own stream or file, including `IOException` for a file that changed after it
+  was opened ([Concurrency and lifetime](#concurrency-and-lifetime) says which changes DocSight
+  detects);
+- exceptions that your own output stream, `IBufferWriter<byte>` or copy destination throws, as the
+  same instance, even when it disposed the document first.
 
 ### Output after an error
 
@@ -388,7 +391,8 @@ Each copy has its own cap, `maxBytes`, with a default of 16 MiB. A copy throws `
 the last byte, a copy checks the byte count and the CRC-32 against the zip directory, and throws
 `InvalidPackage` when either differs. That check fails after the bytes are written. The token of
 `CopyImageToAsync` is checked before each read and passed to the reads and writes; inflating the
-bytes of one read is synchronous. `ContentType` comes from the extension of the part name. DocSight
+bytes of one read is synchronous. When the copy runs beside another operation and opens a new zip
+archive, the entries of its directory are read synchronously, which the token cannot interrupt. `ContentType` comes from the extension of the part name. DocSight
 does not read the bytes of an image or check its format.
 
 Check these points before you serve images from a document to a browser or a model:
@@ -439,10 +443,11 @@ An open document has these costs:
 
 - A document opened from a path holds one file handle, opened with `FileShare.Read`. On Windows this
   blocks writers and deletes of the file until you dispose the document. On Linux, replacing the file
-  by a rename leaves the document reading the old file. Rewriting it in place makes a later operation
-  fail with `IOException` when the length of the file changed, or when the zip directory of a new
-  archive or the entry of an image differs from what DocSight read at open. A rewrite that keeps the
-  length can also fail with a `DocSightException` when damaged bytes are read.
+  by a rename leaves the document reading the old file. DocSight detects two changes and reports them
+  with `IOException`: a length that differs from the length at open, which every operation checks when
+  it starts, and a zip directory that differs from the one read at open, which an operation checks
+  when it opens a new archive. A rewrite in place that keeps the length is not detected up front: an
+  operation that reads the changed bytes fails with `InvalidPackage`, or a copy fails its CRC-32 check.
 - A document opened with `OpenAsync` from a stream that cannot seek holds its copy, up to 64 MiB,
   until you dispose it.
 
