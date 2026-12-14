@@ -61,6 +61,12 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     private LinkKind _openKind;
     private bool _linkOpen;
 
+    // The click link of the shape that is read, resolved when the shape starts, and whether a run link of the shape has the same kind and destination.
+    private readonly byte[] _click = new byte[InlineBuffer.MaxDestinationBytes];
+    private int _clickLength;
+    private LinkKind _clickKind;
+    private bool _clickWrittenInRun;
+
     // The destination of the picture or media file that the shape names: the base URL and the part name, or an external target.
     private readonly byte[] _destination = new byte[InlineBuffer.MaxDestinationBytes];
     private readonly byte[]? _imageBaseUrl;
@@ -360,6 +366,8 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         _inTable = false;
         _altPending = isPicture || !alt.IsEmpty;
         _listId++;
+        _clickLength = ResolveClickLink(out _clickKind);
+        _clickWrittenInRun = false;
         Array.Clear(_shapeStyle);
         _counters.Reset();
         if (header.Media != MediaKind.None)
@@ -387,37 +395,54 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
 
     // The click link of a shape is a line of its own after the content of the shape (PS-EXC-18). It has no text of the shape: the destination is the
     // information, and the shape already wrote its own text and alt text. A link that PptSight cannot resolve, or that the output refuses, writes nothing.
+    // A shape whose runs already wrote a link with the same kind and the same destination, byte for byte, writes no line (PS-TXT-11).
     private void WriteClickLink(ref TSink sink)
     {
+        if (_clickLength > 0 && !_clickWrittenInRun)
+        {
+            sink.LinkLine(_click.AsSpan(0, _clickLength), _clickKind);
+        }
+
+        _clickLength = 0;
+    }
+
+    // Puts the destination of the click link of the shape that just started into the click buffer. Returns its length, or 0 when the shape has no link that PptSight writes.
+    private int ResolveClickLink(out LinkKind kind)
+    {
+        kind = LinkKind.External;
         ReadOnlySpan<byte> id = _description.ClickId;
         if (id.IsEmpty)
         {
-            return;
+            return 0;
         }
 
         RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
         if (!relationships.TryGet(id, out Relationship relationship))
         {
-            return;
+            return 0;
         }
 
         if (_description.ClickIsSlideJump)
         {
-            if (!relationship.IsExternal
+            kind = LinkKind.SlideJump;
+            return !relationship.IsExternal
                 && relationship.Kind == RelationshipKind.Slide
                 && PartPath.Resolve(_slidePath, Encoding.UTF8.GetString(relationship.Target)) is { } path
                 && _package.Presentation.TryGetSlideNumber(path, out int number)
-                && Utf8.TryWrite(_pending, CultureInfo.InvariantCulture, $"slide-{number}", out int length))
-            {
-                sink.LinkLine(_pending.AsSpan(0, length), LinkKind.SlideJump);
-            }
+                && Utf8.TryWrite(_click, CultureInfo.InvariantCulture, $"slide-{number}", out int length)
+                    ? length
+                    : 0;
         }
-        else if (relationship.IsExternal
+
+        if (relationship.IsExternal
             && relationship.Target.Length is > 0 and <= InlineBuffer.MaxDestinationBytes
             && LinkDestination.IsUsable(relationship.Target, isImage: false))
         {
-            sink.LinkLine(relationship.Target, LinkKind.External);
+            relationship.Target.CopyTo(_click);
+            return relationship.Target.Length;
         }
+
+        return 0;
     }
 
     // A picture that plays media writes a link to the media file, never its poster. Without a usable target it writes its alt text (PS-IMG-05).
@@ -986,6 +1011,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
             }
 
             sink.BeginLink(pending, _pendingKind);
+            _clickWrittenInRun |= _clickLength > 0 && _pendingKind == _clickKind && pending.SequenceEqual(_click.AsSpan(0, _clickLength));
             pending.CopyTo(_open);
             _openLength = _pendingLength;
             _openKind = _pendingKind;

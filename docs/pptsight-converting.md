@@ -226,7 +226,7 @@ model gets an image (models take no EMF or WMF), never use `PartName` as a file 
 A table is written as a GFM pipe table, with the header row of its `firstRow` flag, merged cells that write their text once and leave the covered cells empty, and a cell that is one line (paragraphs joined with `<br>`).
 The rules are [PS-TBL-01](pptsight-markdown.md#ps-tbl-01) to [PS-TBL-04](pptsight-markdown.md#ps-tbl-04). A table with more than 1,000 rows or 4,096 cells fails the conversion ([Limits](#limits)).
 
-A shape with a click link (`a:hlinkClick` on the shape, such as a button or a linked picture) is followed by a line `[Link](https://example.com/)` ([PS-TXT-11](pptsight-markdown.md#ps-txt-11)).
+A shape with a click link (`a:hlinkClick` on the shape, such as a button or a linked picture) is followed by a line `[Link](https://example.com/)` ([PS-TXT-11](pptsight-markdown.md#ps-txt-11)), unless a run of the same shape already wrote a link to the same destination.
 
 ## Result
 
