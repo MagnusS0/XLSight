@@ -154,6 +154,35 @@ public sealed partial class ResultTests
     }
 
     [Fact]
+    public void PS_TRN_01_CutNeverLeavesAHeadingAsTheLastUnitBeforeTheNotice()
+    {
+        // Every slide has body text and notes, so a heading that ends the output is a heading without its content.
+        var deck = new DeckBuilder()
+            .Slide(Pml.Title("One") + Pml.TextBox("first")).Notes(Pml.NotesBody("note one"))
+            .Slide(Pml.Title("Two") + Pml.TextBox("second")).Notes(Pml.NotesBody(new string('n', 60)))
+            .Slide(Pml.Title("Three") + Pml.TextBox("third")).Notes(Pml.NotesBody("note three"));
+        (string full, _) = Run(deck);
+        int truncated = 0;
+
+        for (int limit = 0; limit < full.Length; limit++)
+        {
+            (string markdown, PptxMarkdownResult result) = Run(deck, new PptxMarkdownOptions { MaxOutputBytes = limit });
+            if (!result.IsTruncated || markdown.Length == 0)
+            {
+                continue;
+            }
+
+            truncated++;
+            Match notice = TruncationNotice().Match(markdown);
+            string[] lines = markdown[..notice.Index].TrimEnd('\n').Split('\n');
+            Assert.NotEqual("## Notes", lines[^1]);
+            Assert.False(lines[^1].StartsWith("# Slide ", StringComparison.Ordinal) || lines[^1].StartsWith("<!--", StringComparison.Ordinal), $"limit {limit} ends with a heading: {lines[^1]}");
+        }
+
+        Assert.True(truncated > 20);
+    }
+
+    [Fact]
     public void PS_SLD_05_RangeOfOneSlideIsTheSliceOfTheFullOutputWithNotesAndDamage()
     {
         DeckBuilder deck = Deck();

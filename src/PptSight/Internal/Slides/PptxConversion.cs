@@ -71,7 +71,7 @@ internal sealed class PptxConversion : IDisposable
             _blockWriter,
             new TableLimits(_limits.TableBufferRows, _limits.TableBufferBytes, _limits.ParagraphBufferBytes),
             unwrapLayoutTables: false);
-        _text = new SlideTextWriter(_blockWriter, _tables, _limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
+        _text = new SlideTextWriter(_blockWriter, _gate, _tables, _limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
 
         int count = package.Presentation.Slides.Length;
         SlideRange? range = options.Slides;
@@ -208,6 +208,7 @@ internal sealed class PptxConversion : IDisposable
         _offered.Add(number);
         _inProgress = number;
         _gate.SetUnitTag(number);
+        _gate.HoldNextUnitWithFollowing();
         if (!_gate.Submit(_unit.Written, endsLine: true, startsBlock: true))
         {
             return false;

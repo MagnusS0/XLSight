@@ -30,10 +30,12 @@ internal sealed class SlideTextWriter : IDisposable
     private bool _hasText;
     private bool _stopped;
     private bool _sectionPending;
+    private readonly OutputGate _gate;
 
-    public SlideTextWriter(MarkdownBlockWriter writer, TableWriter tables, int bufferBytes, int bufferItems)
+    public SlideTextWriter(MarkdownBlockWriter writer, OutputGate gate, TableWriter tables, int bufferBytes, int bufferItems)
     {
         _writer = writer;
+        _gate = gate;
         _tables = tables;
         _buffer = new InlineBuffer(bufferBytes, bufferItems);
     }
@@ -300,6 +302,7 @@ internal sealed class SlideTextWriter : IDisposable
         _sectionPending = false;
         _sectionBuffer.Clear();
         _sectionBuffer.AppendText("Notes"u8, EmphasisStyle.None, out _);
+        _gate.HoldNextUnitWithFollowing();
         if (_writer.WriteParagraphEnd(_sectionBuffer, new ParagraphInfo(HeadingLevel: 2)))
         {
             return true;

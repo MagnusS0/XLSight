@@ -328,10 +328,10 @@ public sealed class SlideTextTests
         PptxMarkdownResult result = document.ConvertToMarkdown(output, new PptxMarkdownOptions { MaxOutputBytes = 160 });
 
         Assert.Equal(
-            $"# Slide 1: One\n\n{a}\n\n# Slide 2: Two\n\n> **[PptSight: output truncated at 160 bytes in slide 2 of 3; continue from slide 2]**\n",
+            $"# Slide 1: One\n\n{a}\n\n> **[PptSight: output truncated at 160 bytes in slide 2 of 3; continue from slide 2]**\n",
             System.Text.Encoding.UTF8.GetString(output.ToArray()));
         Assert.True(result.IsTruncated);
-        Assert.Equal(2, result.SlidesWritten);
+        Assert.Equal(1, result.SlidesWritten);
         Assert.Equal(1, result.LastCompleteSlide);
         Assert.Equal(output.Length, result.BytesWritten);
     }

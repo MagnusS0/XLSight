@@ -363,7 +363,7 @@ A damaged notes page is [PS-ERR-03](#ps-err-03).
 ```
 
 `N` is `MaxOutputBytes`, `T` is the number of slides in the presentation, and `S` is the number of the slide of the first unit that PptSight dropped. All three
-are deck numbers ([PS-SLD-04](#ps-sld-04)), so a caller can continue with `Slides = SlideRange.From(S)`. A unit is never cut: the heading of a slide, the `## Notes` heading, each paragraph of the notes and a damage notice are units of the slide that they belong to, so a cut in the notes of slide 12 names slide 12, and a conversion that continues from slide 12 writes its heading and its notes again. The
+are deck numbers ([PS-SLD-04](#ps-sld-04)), so a caller can continue with `Slides = SlideRange.From(S)`. A unit is never cut. The heading of a slide and the `## Notes` heading are written only together with the unit after them in the same slide, so the output never ends with a heading that has lost its content, and a slide that is only a heading is still written. The heading of a slide, the `## Notes` heading, each paragraph of the notes and a damage notice are units of the slide that they belong to, so a cut in the notes of slide 12 names slide 12, and a conversion that continues from slide 12 writes its heading and its notes again. The
 output, including the notice, is not longer than the limit. If the notice does not fit, the output is empty. A document that fits
 the limit exactly is not truncated. The result reports `IsTruncated`, the slides written, and the number of the last slide written
 in full ([PS-RES-01](#ps-res-01)). A slide that is only a heading is complete.

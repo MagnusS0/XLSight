@@ -65,6 +65,7 @@ internal sealed class OutputGate : IDisposable
     private readonly NoticeFormatter _formatter;
     private readonly int _noticeMaxLength;
     private int _unitTag;
+    private bool _holdNext;
     private IBufferWriter<byte>? _sink;
     private bool _midLine;
     private bool _cellOpen;
@@ -127,6 +128,12 @@ internal sealed class OutputGate : IDisposable
     /// <summary>Sets the tag that the units from now on carry. The notice names the tag of the first unit that a cut drops. The default is 0.</summary>
     /// <param name="tag">The tag, such as the number of the slide that the units belong to.</param>
     public void SetUnitTag(int tag) => _unitTag = tag;
+
+    /// <summary>
+    /// Marks the next unit as a heading that the gate keeps with the unit after it, when that unit has the same tag. The gate commits the
+    /// two together or drops the two together, so a cut never leaves the heading as the last unit of its section.
+    /// </summary>
+    public void HoldNextUnitWithFollowing() => _holdNext = true;
 
     public void Attach(IBufferWriter<byte> sink)
     {
@@ -197,7 +204,7 @@ internal sealed class OutputGate : IDisposable
         }
 
         Hold(unit, endsLine, startsBlock, opensCell);
-        while (_heldCount >= 2 && FitsWithNotice(_held[_heldFirst]))
+        while (_heldCount >= 2 && FirstFits())
         {
             CommitFirst();
         }
@@ -281,10 +288,20 @@ internal sealed class OutputGate : IDisposable
         _heldCount = 0;
     }
 
+    // True when the first held unit can be committed. A heading that has to stay with the unit after it needs room for both.
+    private bool FirstFits()
+    {
+        HeldUnit first = _held[_heldFirst];
+        HeldUnit second = _held[_heldFirst + 1];
+        return first.HoldsNext && second.Tag == first.Tag
+            ? FitsWithNotice(second, first.Length)
+            : FitsWithNotice(first, 0);
+    }
+
     // True when the unit, a blank line and the notice fit after the committed bytes.
     // A unit that leaves a fence open needs the closing sequence, which ends its own line, so only the blank line is added.
-    private bool FitsWithNotice(in HeldUnit unit) =>
-        _maxBytes - Committed - unit.Length >= _noticeMaxLength + (unit.ClosingLength > 0 ? 1 + unit.ClosingLength : unit.EndsLine ? 1 : 2) + (unit.OpenCell ? CellClosing.Length : 0);
+    private bool FitsWithNotice(in HeldUnit unit, int lengthBefore) =>
+        _maxBytes - Committed - lengthBefore - unit.Length >= _noticeMaxLength + (unit.ClosingLength > 0 ? 1 + unit.ClosingLength : unit.EndsLine ? 1 : 2) + (unit.OpenCell ? CellClosing.Length : 0);
 
     private void Hold(ReadOnlySpan<byte> unit, bool endsLine, bool startsBlock, bool opensCell)
     {
@@ -325,7 +342,8 @@ internal sealed class OutputGate : IDisposable
         }
 
         int closingLength = _closing is null ? 0 : (endsLine ? 0 : 1) + ClosingIndent() + _closing.Length;
-        _held[_heldFirst + _heldCount++] = new HeldUnit(length, endsLine, startsBlock, opensCell, _closing, closingLength, _unitTag);
+        _held[_heldFirst + _heldCount++] = new HeldUnit(length, endsLine, startsBlock, opensCell, _closing, closingLength, _unitTag, _holdNext);
+        _holdNext = false;
         _heldLength = needed;
     }
 
@@ -497,5 +515,5 @@ internal sealed class OutputGate : IDisposable
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct HeldUnit(int Length, bool EndsLine, bool StartsBlock, bool OpenCell, byte[]? Closing, int ClosingLength, int Tag);
+    private readonly record struct HeldUnit(int Length, bool EndsLine, bool StartsBlock, bool OpenCell, byte[]? Closing, int ClosingLength, int Tag, bool HoldsNext);
 }
