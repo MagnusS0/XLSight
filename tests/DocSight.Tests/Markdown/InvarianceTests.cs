@@ -250,7 +250,7 @@ public sealed class InvarianceTests
         using var input = new MemoryStream(Docx(body));
         var sink = new ExactSpanWriter();
 
-        DocxMarkdown.Convert(input, sink);
+        DocxConvert.Convert(input, sink);
 
         Assert.Equal(Run(body, new DocxLimits()).Markdown, Encoding.UTF8.GetString(sink.ToArray()));
     }

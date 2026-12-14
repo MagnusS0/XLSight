@@ -2,7 +2,9 @@ using System.IO.Compression;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
+using Sight.Common;
 using Sight.Common.Packaging;
+using Microsoft.Win32.SafeHandles;
 using Sight.Common.Xml;
 
 namespace DocSight.Internal.Package;
@@ -26,7 +28,8 @@ namespace DocSight.Internal.Package;
 /// (Transitional or Strict), which also rejects Excel and PowerPoint packages.
 /// </para>
 /// <para>
-/// All reads share one zip archive, so callers read one part at a time. The package disposes a
+/// All reads of a package share one zip archive, so callers read one part at a time.
+/// <see cref="CreateView"/> gives another archive of the same file its own package. The package disposes a
 /// stream that it opened itself, such as a file stream for a path, and leaves a caller's stream
 /// open.
 /// </para>
@@ -37,15 +40,19 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     private const string PackageRelationshipsPath = "_rels/.rels";
 
 
-    private readonly OpcPackage _package;
+    private readonly ZipParts _package;
     private readonly Stream? _ownedStream;
 
-    private DocxPackage(OpcPackage package, Stream? ownedStream, DocxLimits limits, string mainPartPath)
+    // The stream that the package reads, or null for a view, which reads an archive that another package or a pool owns.
+    private readonly Stream? _source;
+
+    private DocxPackage(ZipParts package, Stream? source, Stream? ownedStream, DocxLimits limits, string mainPartPath)
     {
         _package = package;
         _ownedStream = ownedStream;
         Limits = limits;
         MainPartPath = mainPartPath;
+        _source = source;
     }
 
     /// <summary>Gets the part name of the main document part, without a leading slash.</summary>
@@ -173,13 +180,75 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <returns><see langword="true"/> when the part is in the zip directory.</returns>
     public bool HasPart(string path) => _package.GetEntry(path) is not null;
 
-    /// <summary>Gets the name of the zip entry that holds a part, without opening it.</summary>
-    /// <param name="path">The part name, without a leading slash.</param>
+    /// <summary>
+    /// Gets a value indicating whether the package reads a seekable <see cref="FileStream"/>: the one that it opened for a path, or a caller's.
+    /// Positional reads of its handle can then run beside the reads of the package.
+    /// </summary>
+    /// <remarks>
+    /// Only <see cref="FileStream"/> itself qualifies, never a subclass. A subclass can show a logical view through <see cref="Stream.Read(byte[], int, int)"/>
+    /// and <see cref="Stream.Seek"/>, such as a window into a larger file, which positional reads of the handle would bypass.
+    /// </remarks>
+    public bool IsPositionalFile => _source is { CanRead: true, CanSeek: true } file && file.GetType() == typeof(FileStream);
+
+    /// <summary>Gets the handle of the file that the package reads, when <see cref="IsPositionalFile"/> is <see langword="true"/>.</summary>
+    /// <returns>The handle.</returns>
+    /// <remarks>
+    /// Reading <see cref="FileStream.SafeFileHandle"/> drops the read buffer of the stream and moves the position of the handle to the
+    /// position of the stream. Call it only while no read of the package runs.
+    /// </remarks>
+    public SafeFileHandle GetFileHandle() =>
+        IsPositionalFile ? ((FileStream)_source!).SafeFileHandle : throw new InvalidOperationException("The package does not read a file.");
+
+    /// <summary>Gets the zip archive that the package reads.</summary>
+    public ZipArchive Archive => _package.Archive;
+
+    /// <summary>
+    /// Creates a package that reads another archive of the same file, with the main part and the limits of this package. Nothing is read: the
+    /// archive must have the zip directory of this package. Disposing the view does nothing, and the caller keeps ownership of the archive.
+    /// </summary>
+    /// <param name="archive">An archive over the same bytes.</param>
+    /// <returns>The view.</returns>
+    public DocxPackage CreateView(ZipArchive archive) => new(new ZipParts(archive, _package.Names), source: null, ownedStream: null, Limits, MainPartPath);
+
+    /// <summary>Gets the entries of the zip directory, in directory order.</summary>
+    public IReadOnlyList<ZipArchiveEntry> Entries => _package.Entries;
+
+    /// <summary>
+    /// Finds the zip entry of the image part that a relationship names (MD-LNK-05). The converter and <see cref="DocxDocument"/> both use this
+    /// method, so every part destination in the Markdown names an image that <see cref="DocxDocument.TryGetImage"/> finds.
+    /// </summary>
+    /// <param name="ownerPartPath">The name of the part that holds the relationship.</param>
+    /// <param name="relationship">The relationship.</param>
     /// <returns>
-    /// The entry name as the zip directory spells it, with <c>\</c> written as <c>/</c>, or <see langword="null"/> when the package has no such
-    /// part. The lookup ignores case, as OPC part names do, so the result can differ from <paramref name="path"/> in case.
+    /// The entry, or <see langword="null"/> when the relationship is not an internal image relationship, the target is empty or leaves the
+    /// package root, the package has no such entry, the entry name ends in <c>.xml</c> or <c>.rels</c>, or it contains <c>:</c>. The
+    /// suffix rule refuses <c>[Content_Types].xml</c>, the document part and every other XML part that a hostile package labels as an image.
+    /// The colon rule refuses a name such as <c>C:/x.png</c>, which a host could take for an absolute path on Windows. Word never writes
+    /// either kind of name for an image.
     /// </returns>
-    public string? EntryName(string path) => _package.GetEntry(path)?.FullName.Replace('\\', '/');
+    /// <remarks>The lookup ignores case, as OPC part names do. The method never opens the entry.</remarks>
+    public ZipArchiveEntry? ResolveImagePart(string ownerPartPath, in Relationship relationship)
+    {
+        if (relationship.Kind != RelationshipKind.Image || relationship.IsExternal)
+        {
+            return null;
+        }
+
+        string? path = PartPath.Resolve(ownerPartPath, System.Text.Encoding.UTF8.GetString(relationship.Target));
+        if (path is null || _package.GetEntry(path) is not { } entry)
+        {
+            return null;
+        }
+
+        string name = ImagePartName(entry);
+        bool isXmlPart = name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase);
+        return isXmlPart || name.Contains(':', StringComparison.Ordinal) ? null : entry;
+    }
+
+    /// <summary>Gets the part name that DocSight writes for an image entry: the entry name as the zip directory spells it, with <c>\</c> written as <c>/</c>.</summary>
+    /// <param name="entry">An entry from <see cref="ResolveImagePart"/>.</param>
+    /// <returns>The part name.</returns>
+    public static string ImagePartName(ZipArchiveEntry entry) => entry.FullName.Replace('\\', '/');
 
     /// <summary>Opens a chart or diagram part for reading as XML, with the auxiliary part-size limit and a share of the drawing budget (MD-LIM-08).</summary>
     /// <param name="path">The part name, without a leading slash.</param>
@@ -282,13 +351,21 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// writes it, and no file name is assumed.
     /// </remarks>
     /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
-    public XmlPart? OpenNotesPart(RelationshipTable mainRelationships, RelationshipKind kind)
+    public XmlPart? OpenNotesPart(RelationshipTable mainRelationships, RelationshipKind kind) =>
+        NotesPartPath(mainRelationships, kind) is { } path ? OpenPart(path, Limits.MaxMainPartBytes) : null;
+
+    /// <summary>Finds the footnotes or endnotes part that <see cref="OpenNotesPart"/> opens, without opening it.</summary>
+    /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
+    /// <param name="kind"><see cref="RelationshipKind.Footnotes"/> or <see cref="RelationshipKind.Endnotes"/>.</param>
+    /// <returns>
+    /// The target of the first internal relationship of the kind, or <see langword="null"/> when there is none, the target does not resolve,
+    /// or the target is the main part. The package need not hold the part.
+    /// </returns>
+    public string? NotesPartPath(RelationshipTable mainRelationships, RelationshipKind kind)
     {
         ArgumentNullException.ThrowIfNull(mainRelationships);
         string? target = ResolveFirst(mainRelationships, kind, MainPartPath);
-        return target is null || string.Equals(target, MainPartPath, StringComparison.OrdinalIgnoreCase)
-            ? null
-            : OpenPart(target, Limits.MaxMainPartBytes);
+        return target is null || string.Equals(target, MainPartPath, StringComparison.OrdinalIgnoreCase) ? null : target;
     }
 
     /// <summary>
@@ -403,14 +480,24 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        _package.Dispose();
+        if (_source is null)
+        {
+            return;
+        }
+
+        _package.Archive.Dispose();
         _ownedStream?.Dispose();
     }
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
-        await _package.DisposeAsync().ConfigureAwait(false);
+        if (_source is null)
+        {
+            return;
+        }
+
+        await _package.Archive.DisposeAsync().ConfigureAwait(false);
         if (_ownedStream is not null)
         {
             await _ownedStream.DisposeAsync().ConfigureAwait(false);
@@ -421,65 +508,64 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     {
         limits ??= DocxLimits.Default;
 
-        OpcPackage package;
+        ZipArchive archive;
         try
         {
-            if (stream.CanSeek)
+            if (!stream.CanSeek)
             {
-                ZipDirectoryGuard.Check(stream, limits);
+                throw CommonThrow.NonSeekableStream();
             }
 
-            package = OpcPackage.Open(stream);
+            ZipDirectoryGuard.Check(stream, limits);
+            archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
         }
         catch (InvalidDataException ex)
         {
             throw ClassifyNonZip(stream, ex);
         }
 
-        return Finish(package, ownedStream, limits);
+        return Finish(new ZipParts(archive, new PartNameIndex()), stream, ownedStream, limits);
     }
 
     private static async ValueTask<DocxPackage> OpenAsync(Stream stream, Stream? ownedStream, DocxLimits? limits, CancellationToken cancellationToken)
     {
         limits ??= DocxLimits.Default;
 
-        OpcPackage package;
+        ZipArchive archive;
         try
         {
-            if (stream.CanSeek)
-            {
-                ZipDirectoryGuard.Check(stream, limits);
-            }
-
-            package = await OpcPackage.OpenAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            // DocxPackage.OpenAsync(Stream) copies a stream that cannot seek into memory first.
+            ZipDirectoryGuard.Check(stream, limits);
+            archive = await ZipArchive.CreateAsync(stream, ZipArchiveMode.Read, leaveOpen: true, entryNameEncoding: null, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (InvalidDataException ex)
         {
             throw ClassifyNonZip(stream, ex);
         }
 
-        return Finish(package, ownedStream, limits);
+        return Finish(new ZipParts(archive, new PartNameIndex()), stream, ownedStream, limits);
     }
 
     // Disposes the package when no usable main part exists, so a failed open leaks nothing.
-    private static DocxPackage Finish(OpcPackage package, Stream? ownedStream, DocxLimits limits)
+    private static DocxPackage Finish(ZipParts package, Stream source, Stream? ownedStream, DocxLimits limits)
     {
         try
         {
             string mainPartPath = FindMainPart(package, limits);
-            var result = new DocxPackage(package, ownedStream, limits, mainPartPath);
+            var result = new DocxPackage(package, source, ownedStream, limits, mainPartPath);
             result.RequireWordDocumentRoot();
             return result;
         }
         catch (InvalidDataException ex)
         {
             // ZipArchive reads parts of the central directory on first lookup, so a damaged directory can fail here.
-            package.Dispose();
+            package.Archive.Dispose();
             throw new DocSightException(DocSightErrorKind.InvalidPackage, "The zip directory of the package is damaged.", ex);
         }
         catch
         {
-            package.Dispose();
+            package.Archive.Dispose();
             throw;
         }
     }
@@ -489,7 +575,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
             ? new DocSightException(DocSightErrorKind.Encrypted, "The file is encrypted or password-protected. DocSight cannot read it.", inner)
             : new DocSightException(DocSightErrorKind.InvalidPackage, "The input is not a zip-based Office Open XML package.", inner);
 
-    private static string FindMainPart(OpcPackage package, DocxLimits limits)
+    private static string FindMainPart(ZipParts package, DocxLimits limits)
     {
         string? fromRelationship = ReadMainPartTarget(package, limits);
         if (fromRelationship is not null && package.GetEntry(fromRelationship) is not null)
@@ -502,7 +588,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
             : throw new DocSightException(DocSightErrorKind.InvalidPackage, "The package has no main document part.");
     }
 
-    private static string? ReadMainPartTarget(OpcPackage package, DocxLimits limits) =>
+    private static string? ReadMainPartTarget(ZipParts package, DocxLimits limits) =>
         ResolveFirst(ReadRelationshipsPart(package, PackageRelationshipsPath, limits), RelationshipKind.OfficeDocument, string.Empty);
 
     // The path of the target of the first internal relationship of the kind, or null when there is none or the target does not resolve.
@@ -514,7 +600,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     private RelationshipTable ReadRelationshipsPart(string relationshipsPath, DocxLimits limits) =>
         ReadRelationshipsPart(_package, relationshipsPath, limits);
 
-    private static RelationshipTable ReadRelationshipsPart(OpcPackage package, string relationshipsPath, DocxLimits limits)
+    private static RelationshipTable ReadRelationshipsPart(ZipParts package, string relationshipsPath, DocxLimits limits)
     {
         try
         {
@@ -530,7 +616,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
 
     private XmlPart? OpenPart(string path, long maxBytes) => OpenPart(_package, path, maxBytes, Limits);
 
-    private static XmlPart? OpenPart(OpcPackage package, string path, long maxBytes, DocxLimits limits, long budgetBytes = long.MaxValue)
+    private static XmlPart? OpenPart(ZipParts package, string path, long maxBytes, DocxLimits limits, long budgetBytes = long.MaxValue)
     {
         ZipArchiveEntry? entry = package.GetEntry(path);
         if (entry is null)

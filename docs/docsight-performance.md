@@ -42,7 +42,7 @@ For the full benchmark, see
 
 ## Throughput on large documents
 
-Measured on 2026-12-07. Each document is converted with `DocxMarkdown.Convert` into a discarding
+Measured on 2026-12-07. Each document is converted with `DocxDocument.ConvertToMarkdown` into a discarding
 `IBufferWriter<byte>`. "XML MB/s" is the uncompressed size of `word/document.xml` divided by the
 mean time.
 
@@ -78,7 +78,7 @@ scales with the body. The 36 KB is the fixed cost of opening the package.
 ## Peak RSS under 64 concurrent conversions
 
 The `--rss` mode of the benchmark program starts 64 threads, releases them together, and has each
-convert large files from disk with `DocxMarkdown.Convert(path, writer)`. Worker `i` converts file
+convert large files from disk with `DocxDocument.Open(path)` and `ConvertToMarkdown(writer)`. Worker `i` converts file
 `(i + round) % n`, for 10 rounds: 640 conversions. The output goes to a discarding writer. A
 sampler thread records `VmRSS` every 20 ms, and the report prints `VmHWM` from
 `/proc/self/status`, which is the kernel's peak RSS.

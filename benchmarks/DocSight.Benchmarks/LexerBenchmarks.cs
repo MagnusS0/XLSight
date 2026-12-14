@@ -6,7 +6,7 @@ namespace DocSight.Benchmarks;
 
 /// <summary>
 /// Compares three levels on the largest real <c>word/document.xml</c> parts: inflating the part (the floor),
-/// lexing it, and running the full <see cref="DocxMarkdown"/> conversion into a discarding writer.
+/// lexing it, and running the full <see cref="DocxDocument"/> conversion into a discarding writer.
 /// The ratio column is relative to inflate. Set <c>DOCSIGHT_BENCH_DOCX</c> to a list of .docx paths.
 /// </summary>
 [MemoryDiagnoser]
@@ -59,6 +59,7 @@ public class LexerBenchmarks
     public long ConvertToMarkdown()
     {
         using var input = new MemoryStream(Fixture.Package);
-        return DocxMarkdown.Convert(input, _writer).BytesWritten;
+        using DocxDocument document = DocxDocument.Open(input);
+        return document.ConvertToMarkdown(_writer).BytesWritten;
     }
 }

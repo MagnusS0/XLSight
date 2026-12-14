@@ -99,7 +99,7 @@ internal static class Md
     public static string Convert(byte[] docx, DocxMarkdownOptions? options = null)
     {
         using var stream = new MemoryStream(docx);
-        return DocxMarkdown.ConvertToString(stream, options);
+        return DocxConvert.ConvertToString(stream, options);
     }
 
     /// <summary>A UTF-8 encoding that throws on invalid bytes, so that output cut inside a character fails the test.</summary>
@@ -110,7 +110,7 @@ internal static class Md
     {
         var writer = new ArrayBufferWriter<byte>();
         using var stream = new MemoryStream(docx);
-        DocxMarkdown.Convert(stream, writer, Options(limits, maxOutputBytes));
+        DocxConvert.Convert(stream, writer, Options(limits, maxOutputBytes));
         return StrictUtf8.GetString(writer.WrittenSpan);
     }
 
@@ -121,7 +121,7 @@ internal static class Md
         using var stream = new MemoryStream(docx);
         try
         {
-            DocxMarkdown.Convert(stream, writer, options);
+            DocxConvert.Convert(stream, writer, options);
             return (StrictUtf8.GetString(writer.WrittenSpan), null);
         }
         catch (DocSightException error)
@@ -142,7 +142,7 @@ internal static class Md
     {
         var sink = new DiscardingWriter();
         long before = GC.GetAllocatedBytesForCurrentThread();
-        DocxMarkdown.Convert(stream, sink);
+        DocxConvert.Convert(stream, sink);
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
@@ -154,7 +154,7 @@ internal static class Md
     {
         var output = new ArrayBufferWriter<byte>();
         using var input = new MemoryStream(docx);
-        DocxMarkdownResult result = DocxMarkdown.Convert(input, output, Options(limits, maxOutputBytes));
+        DocxMarkdownResult result = DocxConvert.Convert(input, output, Options(limits, maxOutputBytes));
         return (Encoding.UTF8.GetString(output.WrittenSpan), result.BlockCount);
     }
 }

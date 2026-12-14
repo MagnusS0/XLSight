@@ -55,6 +55,32 @@ public sealed class ImagePartTests
         Assert.Equal("ab\n", Out(P(R("a"), PicRun(null), R("b")), target, parts: part));
     }
 
+    [Theory]
+    // An image relationship whose part name ends in .xml or .rels names no image part, even when the package holds the part.
+    [InlineData("document.xml", "word/document.xml")]
+    [InlineData("/[Content_Types].xml", "[Content_Types].xml")]
+    [InlineData("_rels/document.xml.rels", "word/_rels/document.xml.rels")]
+    [InlineData("media/image1.XML", "word/media/image1.XML")]
+    [InlineData("media/a.Rels", "word/media/a.Rels")]
+    public void MD_LNK_05_ImageRelationshipToAnXmlOrRelsPartWritesItsAltTextAsText(string target, string part)
+    {
+        byte[] docx = ImageDocx(P(R("a"), PicRun("alt"), R("b")), target, string.Equals(part, "word/document.xml", StringComparison.Ordinal) ? [] : [part]);
+
+        Assert.Equal("a alt b\n", Convert(docx));
+    }
+
+    [Theory]
+    // A part name with a colon could be taken for a Windows drive path, so it names no image part.
+    [InlineData("/C:/x.png", "C:/x.png")]
+    [InlineData("/C:x.png", "C:x.png")]
+    [InlineData("media/a:b.png", "word/media/a:b.png")]
+    public void MD_LNK_05_ImageRelationshipToAPartNameWithAColonWritesItsAltTextAsText(string target, string part)
+    {
+        byte[] docx = ImageDocx(P(R("a"), PicRun("alt"), R("b")), target, [part]);
+
+        Assert.Equal("a alt b\n", Convert(docx));
+    }
+
     [Fact]
     public void MD_LNK_05_EmbeddedImageWithoutAltTextWritesAnImageWithEmptyAltText()
     {

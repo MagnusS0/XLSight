@@ -114,7 +114,12 @@ internal static class RssDriver
         string name = Path.GetFileName(item.Path);
         try
         {
-            DocxMarkdownResult result = DocxMarkdown.Convert(item.Path, writer);
+            DocxMarkdownResult result;
+            using (DocxDocument document = DocxDocument.Open(item.Path))
+            {
+                result = document.ConvertToMarkdown(writer);
+            }
+
             Interlocked.Add(ref stats.MarkdownBytes, result.BytesWritten);
             Interlocked.Add(ref stats.XmlBytes, item.XmlBytes);
             Interlocked.Increment(ref stats.Converted);

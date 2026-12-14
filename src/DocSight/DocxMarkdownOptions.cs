@@ -3,7 +3,7 @@ using DocSight.Internal.Package;
 
 namespace DocSight;
 
-/// <summary>Options for <see cref="DocxMarkdown"/>.</summary>
+/// <summary>Options for a conversion of a <see cref="DocxDocument"/> to Markdown.</summary>
 public sealed class DocxMarkdownOptions
 {
     private long? _maxOutputBytes;

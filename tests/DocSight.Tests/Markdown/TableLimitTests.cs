@@ -13,7 +13,7 @@ public sealed class TableLimitTests
     {
         var sink = new DiscardingWriter();
         using var stream = new MemoryStream(docx);
-        DocxMarkdownResult result = DocxMarkdown.Convert(stream, sink);
+        DocxMarkdownResult result = DocxConvert.Convert(stream, sink);
         bytes = sink.BytesWritten;
         return result;
     }
@@ -112,7 +112,7 @@ public sealed class TableLimitTests
         var sink = new DiscardingWriter();
         using var stream = new MemoryStream(docx);
 
-        DocxMarkdownResult result = DocxMarkdown.Convert(stream, sink, Options(maxOutputBytes: 100_000));
+        DocxMarkdownResult result = DocxConvert.Convert(stream, sink, Options(maxOutputBytes: 100_000));
 
         Assert.True(result.IsTruncated);
         Assert.True(sink.BytesWritten <= 100_000);

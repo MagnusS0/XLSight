@@ -261,7 +261,7 @@ public sealed class InlineMathTests
 
         using var stream = new MemoryStream(docx);
         var output = new System.Buffers.ArrayBufferWriter<byte>();
-        DocSightException error = Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(stream, output, new DocxMarkdownOptions()));
+        DocSightException error = Assert.Throws<DocSightException>(() => DocxConvert.Convert(stream, output, new DocxMarkdownOptions()));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, error.Kind);
         Assert.StartsWith("a $x$ b[^1]\n\n[^1]: one\n", Encoding.UTF8.GetString(output.WrittenSpan), StringComparison.Ordinal);

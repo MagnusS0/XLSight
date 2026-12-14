@@ -29,7 +29,7 @@ namespace DocSight.Internal.Conversion;
 /// The comments part works the same way (MD-NOTE-05). A header or footer part is probed in its phase, just before it is written, so that a part
 /// that shows the same text as an earlier part is left out (MD-DOC-10).
 /// </para>
-/// <para>The conversion is not thread safe. The conversion disposes the package it was given.</para>
+/// <para>The conversion is not thread safe. It borrows the package it was given: the caller disposes the package after the conversion.</para>
 /// </remarks>
 internal sealed class DocxConversion : IDisposable
 {
@@ -114,11 +114,14 @@ internal sealed class DocxConversion : IDisposable
     /// <param name="endnotes"><see langword="true"/> for the endnotes part.</param>
     internal bool ProbeStopped(bool endnotes) => _probeStopped[endnotes ? 1 : 0];
 
+    /// <summary>Gets the exception that the caller's writer threw, if it threw one. It passes through <see cref="Pump"/> unchanged.</summary>
+    public Exception? SinkFailure => _gate.SinkFailure;
+
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
     public DocxMarkdownResult Result => new() { BytesWritten = _gate.Committed, BlockCount = _gate.CommittedBlocks, IsTruncated = _gate.Truncated };
 
     /// <summary>Starts a conversion.</summary>
-    /// <param name="package">The open package. The conversion owns it and disposes it, also when this method throws.</param>
+    /// <param name="package">The open package. The conversion borrows it, and the caller disposes it after the conversion.</param>
     /// <param name="options">The options.</param>
     /// <exception cref="DocSightException">The package has a damaged part, or a part exceeds a limit.</exception>
     public static DocxConversion Open(DocxPackage package, DocxMarkdownOptions options)
@@ -150,13 +153,7 @@ internal sealed class DocxConversion : IDisposable
         }
         catch (Exception ex) when (IsDefect(ex, null))
         {
-            package.Dispose();
             throw WrapDefect(ex);
-        }
-        catch
-        {
-            package.Dispose();
-            throw;
         }
     }
 
@@ -612,16 +609,10 @@ internal sealed class DocxConversion : IDisposable
     /// </summary>
     /// <param name="exception">The exception.</param>
     /// <param name="sinkFailure">The exception that the caller's writer threw, if any.</param>
-    internal static bool IsDefect(Exception exception, Exception? sinkFailure) =>
-        exception is not (DocSightException or OperationCanceledException or IOException or OutOfMemoryException)
-        && !ReferenceEquals(exception, sinkFailure);
+    internal static bool IsDefect(Exception exception, Exception? sinkFailure) => Defects.IsDefect(exception, sinkFailure);
 
     /// <param name="exception">The exception that <see cref="IsDefect"/> accepted.</param>
-    internal static DocSightException WrapDefect(Exception exception) =>
-        new(
-            DocSightErrorKind.InternalError,
-            $"DocSight failed unexpectedly ({exception.GetType().Name}) while it converted the document. This is a defect in DocSight, not in the document.",
-            exception);
+    internal static DocSightException WrapDefect(Exception exception) => Defects.Wrap(exception, "converted the document");
 
     public void Dispose()
     {
@@ -634,6 +625,5 @@ internal sealed class DocxConversion : IDisposable
         _buffer.Dispose();
         _cleaner.Dispose();
         _drawingParts.Dispose();
-        _package.Dispose();
     }
 }

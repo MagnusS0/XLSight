@@ -28,14 +28,15 @@ The package targets .NET 10, so it works in .NET 10 and later projects. It canno
 ```csharp
 using DocSight;
 
-// The whole output as a string, held in memory.
-string markdown = DocxMarkdown.ConvertToString("report.docx");
+using DocxDocument document = DocxDocument.Open("report.docx");
 
-// Stream to stream: memory use does not grow with the document.
+// The whole output as a string, held in memory.
+string markdown = document.ConvertToString();
+
+// To a stream: memory use does not grow with the document.
 // The output is UTF-8 without a byte order mark.
-using FileStream input = File.OpenRead("report.docx");
 using FileStream output = File.Create("report.md");
-DocxMarkdownResult result = DocxMarkdown.Convert(input, output, new DocxMarkdownOptions { MaxOutputBytes = 1_000_000 });
+DocxMarkdownResult result = document.ConvertToMarkdown(output, new DocxMarkdownOptions { MaxOutputBytes = 1_000_000 });
 
 Console.WriteLine($"{result.BytesWritten} bytes, {result.BlockCount} blocks");
 if (result.IsTruncated)
@@ -44,11 +45,30 @@ if (result.IsTruncated)
 }
 ```
 
-`DocxMarkdown` also writes to an `IBufferWriter<byte>` and has `ConvertAsync` overloads. An
-asynchronous conversion copies an input stream that cannot seek into memory first, up to 64 MiB. See
+`DocxDocument` is the whole API: `Open` and `OpenAsync` open a file or a stream, `ConvertToMarkdown`,
+`ConvertToMarkdownAsync` and `ConvertToString` convert it with per-call options, and `GetImages`,
+`TryGetImage` and `CopyImageToAsync` give the images that the Markdown links to. `OpenAsync` copies a
+stream that cannot seek into memory first, up to 64 MiB. A document opened from a path allows
+concurrent conversions and copies. See
 [Converting Word documents](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md).
 To feed documents to an AI agent, see
 [Convert documents for an AI agent](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#convert-documents-for-an-ai-agent).
+
+`TryGetImage` finds an image by its destination in the Markdown, and `CopyImageToAsync` copies its
+bytes with a size cap:
+
+```csharp
+await using DocxDocument document = await DocxDocument.OpenAsync("report.docx");
+if (document.TryGetImage("word/media/image1.png", out DocxImage? image))
+{
+    await using FileStream file = File.Create("image1.png");
+    await document.CopyImageToAsync(image, file);
+}
+```
+
+The image bytes are document content. See
+[Extract images](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#extract-images)
+for the host checklist.
 
 ## What it writes
 
@@ -74,7 +94,7 @@ The [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsi
 - DocSight drops hidden text. By default it also drops headers, footers and comments:
   `IncludeHeadersAndFooters` and `IncludeComments` add them, between HTML comment lines. It writes
   no destination for unsafe schemes such as `javascript:` and `data:`.
-- DocSight never opens a picture. It writes the alt text of an image and the name of its part in the
+- A conversion never opens a picture. It writes the alt text of an image and the name of its part in the
   package, such as `word/media/image1.png`. `ImageBaseUrl` puts a URL before that name. Alt text and
   part names are untrusted document content. An image that Word marks as decorative writes nothing.
 - `MaxOutputBytes` truncates the output after the last complete unit that fits and ends it with a
@@ -95,7 +115,8 @@ the causes apart:
 | `LimitExceeded` | The file passes a reading limit, such as part size, inflate ratio, or nesting depth. |
 | `InternalError` | A defect in DocSight. The `InnerException` holds the original. |
 
-Catch `DocSightException` to handle every failure that comes from a document. Output written before
+Catch `DocSightException` to handle every failure that comes from a document, from conversions and
+image copies alike. Output written before
 an error stays in the stream or buffer writer. `ConvertToString` returns no partial string. See [Errors](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#errors).
 
 ## License

@@ -135,7 +135,7 @@ internal static class StoryXml
     {
         var output = new System.Buffers.ArrayBufferWriter<byte>();
         using var input = new MemoryStream(docx);
-        DocxMarkdownResult result = DocxMarkdown.Convert(input, output, new DocxMarkdownOptions
+        DocxMarkdownResult result = DocxConvert.Convert(input, output, new DocxMarkdownOptions
         {
             IncludeHeadersAndFooters = options.IncludeHeadersAndFooters,
             IncludeComments = options.IncludeComments,

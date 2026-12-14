@@ -863,6 +863,14 @@ The image source and the alt text decide the output:
 - The part is usable when the target stays inside the package and the package holds the part. DocSight finds the zip
   entry without regard to case and writes its name as the zip directory spells it. It never opens the part.
 - A part name that has a scheme of [MD-LNK-03](#md-lnk-03) or `file`, such as a root entry `javascript:x`, is not usable.
+- A part whose zip entry name ends in `.xml` or `.rels`, without regard to case, is not usable. This refuses
+  `word/document.xml`, `[Content_Types].xml` and every other XML part that a package labels as an image. Word never stores
+  an image under such a name.
+- A part whose zip entry name contains `:` is not usable. A host could take a name such as `C:/x.png` for an absolute
+  path on Windows. Word never stores an image under such a name.
+- `DocxDocument.TryGetImage` finds the image part behind every part destination that DocSight writes, with the
+  same rule, unless two images or two zip entries give the same destination text. It refuses such text
+  ([Extract images](docsight-converting.md#extract-images)).
 - An external target is usable when it is not empty, is not longer than 4096 bytes, and its scheme is not `file`,
   `javascript`, `vbscript` or `data` ([MD-LNK-03](#md-lnk-03)). DocSight drops `file:` targets because they are paths
   on the author's computer, and some viewers fetch them when they show the page. DocSight keeps `http`, `https`,

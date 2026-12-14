@@ -112,13 +112,13 @@ internal sealed class DrawingPartSource : IDisposable
 
     /// <summary>Gets the zip entry name of the part that an image relationship names, without opening the part (MD-LNK-05). It charges no budget.</summary>
     /// <param name="ownerPartPath">The name of the part that holds the drawing.</param>
-    /// <param name="relationship">An internal relationship.</param>
+    /// <param name="relationship">An internal image relationship.</param>
     /// <returns>
-    /// The entry name as UTF-8, or <see langword="null"/> when the target is empty, leaves the package root, or names no part of the package.
+    /// The entry name as UTF-8, or <see langword="null"/> when <see cref="DocxPackage.ResolveImagePart"/> finds no image part.
     /// A missing part costs a scan of the zip directory, so the caller keeps the answer.
     /// </returns>
     public byte[]? EntryName(string ownerPartPath, in Relationship relationship) =>
-        Resolve(ownerPartPath, in relationship) is { } path && _package.EntryName(path) is { } entry ? Encoding.UTF8.GetBytes(entry) : null;
+        _package.ResolveImagePart(ownerPartPath, in relationship) is { } entry ? Encoding.UTF8.GetBytes(DocxPackage.ImagePartName(entry)) : null;
 
     private static string? Resolve(string ownerPartPath, in Relationship relationship) =>
         PartPath.Resolve(ownerPartPath, Encoding.UTF8.GetString(relationship.Target));
