@@ -13,9 +13,9 @@ internal sealed record PptxLimits
     /// <summary>
     /// Gets the most entries that the zip directory of a package may hold. A package with more fails with a limit error
     /// before the archive reads the directory. <c>ZipArchive</c> keeps about 440 bytes for each entry, and the cap keeps 64
-    /// concurrent archives of the same file inside 64 MB.
+    /// concurrent archives of the same file inside 120 MB.
     /// </summary>
-    public int MaxPackageEntries { get; init; } = 2048;
+    public int MaxPackageEntries { get; init; } = 4096;
 
     /// <summary>Gets the most bytes that the zip central directory may span.</summary>
     public long MaxCentralDirectoryBytes { get; init; } = 512 * 1024;
@@ -33,7 +33,7 @@ internal sealed record PptxLimits
     public int MaxSections { get; init; } = 1024;
 
     /// <summary>Gets the most bytes PptSight reads from a slide, layout or master part.</summary>
-    public long MaxSlidePartBytes { get; init; } = 16L * 1024 * 1024;
+    public long MaxSlidePartBytes { get; init; } = 32L * 1024 * 1024;
 
     /// <summary>Gets the most bytes PptSight reads from the presentation part and from relationships and content-type parts.</summary>
     public long MaxAuxiliaryPartBytes { get; init; } = 4L * 1024 * 1024;

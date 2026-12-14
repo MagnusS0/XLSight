@@ -103,13 +103,13 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 
 | Limit | Value | Applies to |
 |-------|-------|------------|
-| Zip entries | 2,048 | the open |
+| Zip entries | 4,096 | the open. A slide takes about 5.5 entries (6.2 with notes), so the practical ceiling is about 650 slides with notes. The slide limit below is separate. |
 | Central directory | 512 KiB | the open |
 | Slides in the slide list | 1,000 | the open |
 | Presentation part, relationships parts | 4 MiB each | the open |
 | Relationships of the presentation part | 4,096 and 256 KiB of ids and targets | the open fails |
 | Start tag with readable attributes | 64 KiB | the presentation part fails the open; a larger tag in a slide has no attributes |
-| Slide, layout part | 16 MiB each | a conversion |
+| Slide, layout part | 32 MiB each | a conversion |
 | XML inflated by one conversion, all parts together | 128 MiB | a conversion. Media is never inflated. |
 | Inflate ratio | 512 times the compressed size, checked above 8 MiB | each XML part |
 | Element nesting | 256 levels | each XML part |
@@ -123,7 +123,7 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Input that cannot seek | 64 MiB | `OpenAsync` |
 
 A zip archive keeps about 440 bytes per entry in memory. The entry limit keeps 64 conversions of a file at the same time within
-64 MB for the directories. The slide list and the part-name map cost about 100 bytes per slide.
+120 MB for the directories. The slide list and the part-name map cost about 100 bytes per slide.
 
 `ZipArchive` reads the zip directory when it opens a file, so the memory of an open grows with the entries, up to the limit. It does not
 grow with the size of a slide, the size of a picture or the output.

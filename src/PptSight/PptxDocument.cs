@@ -20,7 +20,7 @@ namespace PptSight;
 /// </para>
 /// <para>
 /// Opening reads the zip directory, the presentation part and its relationships. It checks that the main part is a PresentationML
-/// presentation, and it reads the slide list, the sections and the number of the first slide. A package with more than 2048 zip
+/// presentation, and it reads the slide list, the sections and the number of the first slide. A package with more than 4096 zip
 /// entries or more than 1000 slides fails at open with <see cref="PptSightErrorKind.LimitExceeded"/>. The slide parts are read by
 /// the conversions, not by the open.
 /// </para>

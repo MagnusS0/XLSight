@@ -156,9 +156,9 @@ public sealed class LimitTests
     {
         PptxLimits limits = PptxLimits.Default;
 
-        Assert.Equal(2048, limits.MaxPackageEntries);
+        Assert.Equal(4096, limits.MaxPackageEntries);
         Assert.Equal(1000, limits.MaxSlides);
-        Assert.Equal(16L * 1024 * 1024, limits.MaxSlidePartBytes);
+        Assert.Equal(32L * 1024 * 1024, limits.MaxSlidePartBytes);
         Assert.Equal(128L * 1024 * 1024, limits.MaxInflateBytes);
         Assert.Equal(32, limits.MaxGroupDepth);
         Assert.Equal(64 * 1024, limits.MaxTagBytes);
