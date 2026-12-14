@@ -11,4 +11,7 @@ internal enum ChartNamespace : byte
 
     /// <summary>DrawingML main (<c>a:</c>), the namespace of the rich text of a title.</summary>
     DrawingMain,
+
+    /// <summary>The chart extensions of Office 2013 (<c>c15:</c>), where a filtered list of series is kept.</summary>
+    ChartExtension,
 }

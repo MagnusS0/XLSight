@@ -62,7 +62,11 @@ internal static class ChartReader
     {
         int depth = xml.Depth;
         ReadOnlySpan<byte> local = xml.LocalName;
-        if (chart.TitleDepth >= 0)
+        if (xml.Namespace == ChartNamespace.ChartExtension)
+        {
+            StartExtension(local, depth, chart);
+        }
+        else if (chart.TitleDepth >= 0)
         {
             if (xml.Namespace == ChartNamespace.Chart && Is(local, "f"u8))
             {
@@ -113,6 +117,24 @@ internal static class ChartReader
         else if (Is(local, "catAx"u8) && !chart.AxisSeen)
         {
             (chart.AxisSeen, chart.AxisDepth) = (true, depth);
+        }
+    }
+
+    // A filtered list (c15:filteredBarSeries, filteredScatterSeries and the like) holds series that PowerPoint hides. Each c15:ser in it is counted, and nothing of it is read.
+    private static void StartExtension(ReadOnlySpan<byte> local, int depth, ChartBuffer chart)
+    {
+        if (!chart.Has(ChartOptions.HiddenSeries))
+        {
+            return;
+        }
+
+        if (chart.FilteredDepth < 0 && local.StartsWith("filtered"u8) && local.EndsWith("Series"u8))
+        {
+            chart.FilteredDepth = depth;
+        }
+        else if (chart.FilteredDepth >= 0 && depth == chart.FilteredDepth + 1 && Is(local, "ser"u8))
+        {
+            chart.HiddenSeries++;
         }
     }
 
@@ -310,6 +332,10 @@ internal static class ChartReader
         else if (depth == chart.LvlDepth)
         {
             chart.LvlDepth = -1;
+        }
+        else if (depth == chart.FilteredDepth)
+        {
+            chart.FilteredDepth = -1;
         }
         else if (depth == chart.PartDepth)
         {

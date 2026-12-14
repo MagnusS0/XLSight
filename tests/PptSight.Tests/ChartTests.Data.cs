@@ -84,7 +84,7 @@ public sealed partial class ChartTests
 
         string markdown = Convert(Deck(ChartFrame(), chart), new PptxLimits { MaxChartRows = 3, MaxChartSeries = 1 });
 
-        Assert.Equal("# Slide 1\n\n| Series | x | y |\n| --- | --- | --- |\n| S | 1 | 1 |\n| S | 2 | 2 |\n| S | 3 | 3 |\n\n> **[PptSight: 1 more chart series not written]**\n\n> **[PptSight: 2 more chart rows not written]**\n", markdown);
+        Assert.Equal("# Slide 1\n\n| Series | x | y |\n| --- | --- | --- |\n| S | 1 | 1 |\n| S | 2 | 2 |\n| S | 3 | 3 |\n\n> **[PptSight: 1 more chart series not written]**\n\n> **[PptSight: 2 more chart scatter rows not written]**\n", markdown);
     }
 
     [Fact]
@@ -225,14 +225,128 @@ public sealed partial class ChartTests
     }
 
     [Fact]
-    public void PS_EXC_20_SeriesOfAFilteredListAreNotRead()
+    public void PS_CHT_13_SeriesOfAFilteredListAreNotReadAndTheirCountIsWrittenInALine()
     {
         string hidden = $"<c:extLst><c:ext uri=\"{{x}}\"><c15:filteredBarSeries xmlns:c15=\"http://schemas.microsoft.com/office/drawing/2012/chart\"><c15:ser>{Name("Hidden")}<c:val><c:numRef><c:numCache>{Pt(0, "99")}</c:numCache></c:numRef></c:val></c15:ser></c15:filteredBarSeries></c:ext></c:extLst>";
         string chart = ChartPart(null, null, Ser("Shown", Points(Pt(0, "a")), Points(Pt(0, "1"))) + hidden);
 
         string markdown = Convert(Deck(ChartFrame(), chart));
 
-        Assert.Equal("# Slide 1\n\n|  | Shown |\n| --- | --- |\n| a | 1 |\n", markdown);
+        Assert.Equal("# Slide 1\n\n|  | Shown |\n| --- | --- |\n| a | 1 |\n\n> **[PptSight: 1 hidden chart series not written]**\n", markdown);
+    }
+
+    private static string HiddenList(string kind, int count) =>
+        $"<c:extLst><c:ext uri=\"{{x}}\"><c15:{kind} xmlns:c15=\"http://schemas.microsoft.com/office/drawing/2012/chart\">"
+        + string.Concat(Enumerable.Range(0, count).Select(static i => $"<c15:ser>{Name("H" + i.ToString(CultureInfo.InvariantCulture))}<c:val><c:numRef><c:numCache>{Pt(0, "99")}</c:numCache></c:numRef></c:val></c15:ser>"))
+        + $"</c15:{kind}></c:ext></c:extLst>";
+
+    [Fact]
+    public void PS_CHT_13_HiddenSeriesOfSeveralFilteredListsAreCountedTogetherAndAChartWithOnlyHiddenSeriesWritesItsAltTextAndTheLine()
+    {
+        string lists = HiddenList("filteredBarSeries", 2) + HiddenList("filteredScatterSeries", 3);
+
+        string markdown = Convert(Deck(ChartFrame("descr=\"Hidden\""), ChartPart(null, null, lists)));
+
+        Assert.Equal("# Slide 1\n\nHidden\n\n> **[PptSight: 5 hidden chart series not written]**\n", markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_13_TheLinesAfterAChartComeInTheOrderSeriesRowsScatterRowsHiddenSeriesLevels()
+    {
+        string nine = MultiLevelCategories(Enumerable.Range(0, 9).Select(static level => Level((0, "L" + level.ToString(CultureInfo.InvariantCulture)), (1, "x"))).ToArray());
+        string chart = ChartPart(
+            null,
+            null,
+            XySer("P", NumPts(null, (0, "1"), (1, "2")), NumPts(null, (0, "3"), (1, "4"))),
+            ValueSer("A", nine, NumPts(null, (0, "1"), (1, "2")), strCategories: false),
+            ValueSer("B", string.Empty, NumPts(null, (0, "5"))) + HiddenList("filteredBarSeries", 1));
+
+        string markdown = Convert(Deck(ChartFrame(), chart), new PptxLimits { MaxChartRows = 1, MaxChartSeries = 1 });
+
+        Assert.Equal(
+            "# Slide 1\n\n|  |  |  |  |  |  |  |  | A |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| L7 | L6 | L5 | L4 | L3 | L2 | L1 | L0 | 1 |\n\n"
+            + "| Series | x | y |\n| --- | --- | --- |\n| P | 1 | 3 |\n\n"
+            + "> **[PptSight: 1 more chart series not written]**\n\n> **[PptSight: 1 more chart rows not written]**\n\n> **[PptSight: 1 more chart scatter rows not written]**\n\n"
+            + "> **[PptSight: 1 hidden chart series not written]**\n\n> **[PptSight: 1 more chart category levels not written]**\n",
+            markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_07_ASparseSeriesDoesNotUseTheRowsOfTheSeriesAfterIt()
+    {
+        string chart = ChartPart(
+            null,
+            null,
+            XySer("A", NumPts(null, (0, "1"), (2000000000, "2")), NumPts(null, (0, "10"), (2000000000, "20"))),
+            XySer("B", NumPts(null, (0, "3"), (1, "4")), NumPts(null, (0, "30"), (1, "40"))));
+
+        string markdown = Convert(Deck(ChartFrame(), chart));
+
+        Assert.Equal("# Slide 1\n\n| Series | x | y |\n| --- | --- | --- |\n| A | 1 | 10 |\n| B | 3 | 30 |\n| B | 4 | 40 |\n\n> **[PptSight: 1 more chart scatter rows not written]**\n", markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_07_RowsOfASeriesThatNoPointReachesAreClosedUpBeforeTheNextSeries()
+    {
+        string chart = ChartPart(
+            null,
+            null,
+            XySer("A", NumPts(null, (0, "1"), (4, "2")), NumPts(null, (0, "10"), (4, "20"))),
+            XySer("B", NumPts(null, (0, "3"), (1, "4"), (2, "5")), NumPts(null, (0, "30"), (1, "40"), (2, "50"))));
+
+        string markdown = Convert(Deck(ChartFrame(), chart), new PptxLimits { MaxChartRows = 6 });
+
+        Assert.Equal("# Slide 1\n\n| Series | x | y |\n| --- | --- | --- |\n| A | 1 | 10 |\n| A | 2 | 20 |\n| B | 3 | 30 |\n| B | 4 | 40 |\n| B | 5 | 50 |\n", markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_02_TheRowsLineOfTheCategoryTableAndTheLineOfTheScatterTableAreTwoLines()
+    {
+        string chart = ChartPart(
+            null,
+            null,
+            Ser("v", Points(Pt(0, "a"), Pt(1, "b"), Pt(2, "c")), Points(Pt(0, "1"), Pt(1, "2"), Pt(2, "3"))),
+            XySer("P", NumPts(null, (0, "1"), (1, "2")), NumPts(null, (0, "3"), (1, "4"))));
+
+        string markdown = Convert(Deck(ChartFrame(), chart), new PptxLimits { MaxChartRows = 1 });
+
+        Assert.EndsWith("\n\n> **[PptSight: 2 more chart rows not written]**\n\n> **[PptSight: 1 more chart scatter rows not written]**\n", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PS_CHT_08_AnExplicitlyEmptyOuterValueEndsTheGroupBeforeIt()
+    {
+        string categories = MultiLevelCategories(Level((0, "a"), (1, "b"), (2, "c")), Level((0, "X"), (1, string.Empty)));
+        string chart = ChartPart(null, null, ValueSer("v", categories, NumPts(null, (0, "1"), (1, "2"), (2, "3")), strCategories: false));
+
+        string markdown = Convert(Deck(ChartFrame(), chart));
+
+        Assert.Equal("# Slide 1\n\n|  |  | v |\n| --- | --- | --- |\n| X | a | 1 |\n|  | b | 2 |\n|  | c | 3 |\n", markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_09_AFormatCodeOfAPointOver128BytesGivesTheStoredTextAndNotTheCodeOfTheSeries()
+    {
+        string longCode = "0.00" + new string(' ', 140);
+        string cache = NumPts("0.00", (0, "1.234")).Replace("<c:pt idx=\"0\">", $"<c:pt idx=\"0\" formatCode=\"{longCode}\">", StringComparison.Ordinal) + Pt(1, "1.234");
+        string chart = ChartPart(null, null, ValueSer("v", Points(Pt(0, "a"), Pt(1, "b")), cache));
+
+        string markdown = Convert(Deck(ChartFrame(), chart));
+
+        Assert.Equal("# Slide 1\n\n|  | v |\n| --- | --- |\n| a | 1.234 |\n| b | 1.23 |\n", markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_12_ExtendedChartNumbersWithoutAFormatCodeAreWrittenAsGeneral()
+    {
+        string data = "<cx:data id=\"0\">"
+            + ExtendedDim("str", "cat", ExtendedLevel(null, (0, "a")))
+            + ExtendedDim("num", "val", ExtendedLevel(null, (0, "4.2999999999999998")))
+            + "</cx:data>";
+
+        string markdown = Convert(ExtendedDeck(ExtendedPart(data)));
+
+        Assert.Equal("# Slide 1\n\n|  |  |\n| --- | --- |\n| a | 4.3 |\n", markdown);
     }
 
     // The part of an extended chart: the data blocks, and the chart with its series.

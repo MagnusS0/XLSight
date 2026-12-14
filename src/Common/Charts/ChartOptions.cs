@@ -25,6 +25,9 @@ internal enum ChartOptions : byte
     /// <summary>Only <c>c:chart/c:title</c> is the title of the chart. An axis title is never promoted to it.</summary>
     ChartTitleOnly = 16,
 
+    /// <summary>The series of a filtered list (<c>c15:filteredBarSeries</c> and the like), which PowerPoint hides, are counted. Their values are never read.</summary>
+    HiddenSeries = 32,
+
     /// <summary>Every option.</summary>
-    All = XyTable | MultiLevel | NumberFormats | IndexedRows | ChartTitleOnly,
+    All = XyTable | MultiLevel | NumberFormats | IndexedRows | ChartTitleOnly | HiddenSeries,
 }

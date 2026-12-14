@@ -52,6 +52,9 @@ internal sealed class ChartBuffer : IDisposable
     // The scatter series: the ordinal of the open series (-1 when it has none), the first row of its points, the rows its points reach, and the part whose points count.
     public int XyOrdinal, XyBase, XyReach, XyCountPart;
 
+    // The depth of a filtered list of series (a hidden series), -1 when none is open.
+    public int FilteredDepth;
+
     // The value rows of a chart whose series have no categories: the rows, the points past the cap in the open series, and the most of those in one series.
     public int ValueRows, ValuePast, SeriesValuePast;
 
@@ -136,6 +139,12 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>Gets or sets the number of rows of the table: the highest category index plus one, at most <see cref="ChartLimits.MaxRows"/>.</summary>
     public int Rows { get; set; }
 
+    /// <summary>Gets the number of series of the filtered lists, which PowerPoint hides and the reader does not read.</summary>
+    public int HiddenSeries { get; set; }
+
+    /// <summary>Gets or sets the number of points of the scatter series that have no row because the rows of the table are used up.</summary>
+    public int XyRowsPast { get; set; }
+
     /// <summary>Gets or sets the number of rows after the first <see cref="ChartLimits.MaxRows"/> that the categories name: the highest category index plus one, less the cap.</summary>
     public int RowsPast { get; set; }
 
@@ -161,7 +170,7 @@ internal sealed class ChartBuffer : IDisposable
     public void Reset()
     {
         _slots.AsSpan(0, _cellSlots).Fill(new Slot(0, -1));
-        (Series, SeriesPast, XySeries, XyRows, LevelsPast) = (0, 0, 0, 0, 0);
+        (Series, SeriesPast, XySeries, XyRows, LevelsPast, HiddenSeries, XyRowsPast) = (0, 0, 0, 0, 0, 0, 0);
         (XyHasSize, HasXyTable, Numeric, PointFormatSet) = (false, false, false, false);
         (_levels, XyBase, XyOrdinal, XyReach, XyCountPart, ValueRows, ValuePast, SeriesValuePast, SerKind) = (0, 0, -1, 0, 0, 0, 0, 0, 0);
         (_seriesFormat, _pointFormat, _seriesCodeLength, _pointCodeLength, _codeOverflow) = (default, default, 0, 0, false);
@@ -174,7 +183,7 @@ internal sealed class ChartBuffer : IDisposable
         Rows = 0;
         RowsPast = 0;
         (SerDepth, PartDepth, PtDepth, ValueDepth, AxisDepth, TitleDepth, ParaDepth, Owner) = (-1, -1, -1, -1, -1, -1, -1, -1);
-        (ChartDepth, LvlDepth, Level, FormatDepth) = (-1, -1, -1, -1);
+        (ChartDepth, LvlDepth, Level, FormatDepth, FilteredDepth) = (-1, -1, -1, -1, -1);
         AxisSeen = TitleSeen = AxisTitleSeen = false;
     }
 
@@ -233,13 +242,48 @@ internal sealed class ChartBuffer : IDisposable
         return true;
     }
 
-    /// <summary>Ends a series: the points of the next scatter series start after the rows that this one reached.</summary>
+    /// <summary>
+    /// Ends a series. The rows of a scatter series that no point reaches are closed up, so a series with gaps in its indexes uses only the rows of its points, and the
+    /// points of the next series start after them.
+    /// </summary>
     public void EndSeries()
     {
-        if (SerKind == 1 && XyOrdinal >= 0)
+        if (SerKind != 1 || XyOrdinal < 0)
         {
-            XyBase = Math.Min(XyBase + XyReach, Limits.MaxRows);
+            return;
         }
+
+        int end = XyBase + XyReach;
+        int target = XyBase;
+        for (int row = XyBase; row < end; row++)
+        {
+            if (_slots[XyCell(0, row)].Length < 0 && _slots[XyCell(1, row)].Length < 0 && _slots[XyCell(2, row)].Length < 0)
+            {
+                continue;
+            }
+
+            if (target != row)
+            {
+                for (int column = 0; column < XyColumns; column++)
+                {
+                    _slots[XyCell(column, target)] = _slots[XyCell(column, row)];
+                }
+
+                _xyRowSeries[target] = _xyRowSeries[row];
+            }
+
+            target++;
+        }
+
+        for (int row = target; row < end; row++)
+        {
+            for (int column = 0; column < XyColumns; column++)
+            {
+                _slots[XyCell(column, row)] = new Slot(0, -1);
+            }
+        }
+
+        (XyBase, XyRows) = (target, target);
     }
 
     /// <summary>The slot of a point of a scatter series, or -1 when the point has no room.</summary>
@@ -252,15 +296,15 @@ internal sealed class ChartBuffer : IDisposable
             return -1;
         }
 
-        int maxRows = Limits.MaxRows;
+        // A point whose row is past the cap has no room, and does not count for the rows of its series.
         long row = (long)XyBase + index;
-        XyReach = Math.Max(XyReach, (int)Math.Min((long)index + 1, maxRows));
-        if (row >= maxRows)
+        if (row >= Limits.MaxRows)
         {
-            RowsPast += Part == XyCountPart ? 1 : 0;
+            XyRowsPast += Part == XyCountPart ? 1 : 0;
             return -1;
         }
 
+        XyReach = Math.Max(XyReach, index + 1);
         XyRows = Math.Max(XyRows, (int)row + 1);
         _xyRowSeries[(int)row] = XyOrdinal;
         XyHasSize |= column == 2;
@@ -307,9 +351,10 @@ internal sealed class ChartBuffer : IDisposable
             for (int row = 0; row < Rows; row++)
             {
                 ref Slot slot = ref _slots[LevelCell(level, row)];
-                if (slot.Length > 0)
+                if (slot.Length >= 0)
                 {
-                    last = slot;
+                    // A point with text starts a group, and a point that is there but empty ends the previous one.
+                    last = slot.Length > 0 ? slot : new Slot(0, -1);
                 }
                 else if (last.Length > 0)
                 {
@@ -460,12 +505,20 @@ internal sealed class ChartBuffer : IDisposable
     /// <param name="code">The <c>formatCode</c> attribute of the point, or empty when it has none.</param>
     public void SetPointFormat(ReadOnlySpan<byte> code)
     {
-        PointFormatSet = !code.IsEmpty && code.Length <= _pointCode.Length;
-        if (PointFormatSet)
+        PointFormatSet = !code.IsEmpty;
+        if (!PointFormatSet)
+        {
+            return;
+        }
+
+        // A code that is too long is not understood: the point keeps its stored text, whatever the code of the series is.
+        bool fits = code.Length <= _pointCode.Length;
+        if (fits)
         {
             code.CopyTo(_pointCode);
-            (_pointCodeLength, _pointFormat) = (code.Length, ChartNumberFormat.Parse(code));
         }
+
+        (_pointCodeLength, _pointFormat) = fits ? (code.Length, ChartNumberFormat.Parse(code)) : (0, default);
     }
 
     /// <summary>Writes the number of the open cell in its format, when the part holds numbers, the cell has text that is a number, and the format is understood.</summary>

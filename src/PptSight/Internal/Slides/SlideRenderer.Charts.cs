@@ -186,7 +186,7 @@ internal sealed partial class SlideRenderer<TSink>
     {
         ReadOnlySpan<byte> title = chart.TitleText(0);
         bool table = chart.Series > 0 && chart.Rows > 0;
-        if (title.IsEmpty && !table && !chart.HasXyTable)
+        if (title.IsEmpty && !table && !chart.HasXyTable && chart.HiddenSeries == 0)
         {
             return;
         }
@@ -203,9 +203,12 @@ internal sealed partial class SlideRenderer<TSink>
             WriteXyTable(chart, ref sink);
         }
 
-        WriteCountLine(chart.LevelsPast, "category levels"u8, ref sink);
-        WriteCountLine(chart.SeriesPast, "series"u8, ref sink);
-        WriteCountLine(chart.RowsPast, "rows"u8, ref sink);
+        // The lines come in the order of PS-CHT-13.
+        WriteCountLine(chart.SeriesPast, "more chart series not written"u8, ref sink);
+        WriteCountLine(chart.RowsPast, "more chart rows not written"u8, ref sink);
+        WriteCountLine(chart.XyRowsPast, "more chart scatter rows not written"u8, ref sink);
+        WriteCountLine(chart.HiddenSeries, "hidden chart series not written"u8, ref sink);
+        WriteCountLine(chart.LevelsPast, "more chart category levels not written"u8, ref sink);
     }
 
     // One paragraph of the chart: the title, or the text of a cell. An empty text writes no paragraph.
@@ -287,7 +290,7 @@ internal sealed partial class SlideRenderer<TSink>
         _ => "size"u8,
     };
 
-    // "> **[PptSight: 16 more chart series not written]**" (PS-CHT-01), and the same for rows (PS-CHT-02).
+    // "> **[PptSight: 16 more chart series not written]**" (PS-CHT-01), and the same for rows (PS-CHT-02) and the other lines (PS-CHT-13).
     private static void WriteCountLine(int count, ReadOnlySpan<byte> what, ref TSink sink)
     {
         if (count <= 0)
@@ -296,7 +299,7 @@ internal sealed partial class SlideRenderer<TSink>
         }
 
         Span<byte> line = stackalloc byte[96];
-        if (Utf8.TryWrite(line, CultureInfo.InvariantCulture, $"> **[PptSight: {count} more chart {what} not written]**", out int length))
+        if (Utf8.TryWrite(line, CultureInfo.InvariantCulture, $"> **[PptSight: {count} {what}]**", out int length))
         {
             sink.Statement(line[..length]);
         }
@@ -317,6 +320,7 @@ internal sealed partial class SlideRenderer<TSink>
         {
             NsClass.Chart => ChartNamespace.Chart,
             NsClass.A => ChartNamespace.DrawingMain,
+            NsClass.C15 => ChartNamespace.ChartExtension,
             _ => ChartNamespace.Other,
         };
 

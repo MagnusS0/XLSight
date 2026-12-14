@@ -53,4 +53,7 @@ internal enum NsClass : byte
 
     /// <summary>PowerPoint 2018 modern comments (<c>p188</c>).</summary>
     P188,
+
+    /// <summary>Office 2013 chart extensions (<c>c15</c>), the namespace of the filtered lists of series.</summary>
+    C15,
 }

@@ -113,7 +113,14 @@ internal static class ChartExReader
             state.Level++;
             if (state.DimKind == DimValue)
             {
-                chart.BeginNumbers(reader.TryGetAttribute(NsClass.Unbound, "formatCode"u8, out ReadOnlySpan<byte> code) ? OoxmlValues.Decoded(code) : default);
+                if (reader.TryGetAttribute(NsClass.Unbound, "formatCode"u8, out ReadOnlySpan<byte> code))
+                {
+                    chart.BeginNumbers(OoxmlValues.Decoded(code));
+                }
+                else
+                {
+                    chart.BeginNumbers();
+                }
             }
             else
             {
