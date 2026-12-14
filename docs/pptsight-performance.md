@@ -1,11 +1,10 @@
 # PptSight performance
 
-PptSight is in development. The numbers below come from a Release build on an Intel Core i9-14900K
-(32 logical cores, 64 GB) running Linux, with .NET SDK 10.0.116, runtime 10.0.16 and
-BenchmarkDotNet 0.15.8, measured on 2026-12-14. The PptSight Native AOT and pptxboss rows of the comparison use one pinned core and the median of
-five timed passes. Peak RSS (resident set size) is the most physical
-memory the process held at one time. All numbers keep the package in the page cache, so they show CPU
-cost, not disk speed.
+The numbers below come from a Release build of commit 6a55844 on an Intel Core i9-14900K (32 logical cores, 64 GB) running Linux 7.0
+(`7.0.0-44-generic`), with .NET SDK 10.0.116, runtime 10.0.16, BenchmarkDotNet 0.15.8 and rustc 1.98.0, measured on 2026-12-14. Peak RSS
+(resident set size) is the most physical memory that the process held at one time, from `/usr/bin/time -v` or `VmHWM`. All numbers keep
+the package in the page cache, so they show CPU cost, not disk speed. The machine had no other load that mattered: the harness waits while the one-minute load average is 4 or
+more, and the average stayed between 2 and 3.5. They are one run on one machine: read differences of a few percent as noise.
 
 The real decks are not in the repository. The sets are:
 
@@ -16,93 +15,113 @@ The real decks are not in the repository. The sets are:
 | Real-world sample | 200 | Public decks from Zenodo, GOV.UK and US government sites, drawn by size and producer |
 | Large stratum | 10 | Public decks of 55 to 239 MB, mostly media |
 
+The library sample and the subset overlap. The library sample is mostly tiny files, so process start, tiering and fixed costs weigh most
+there.
+
 ## Comparison with other converters
 
 The benchmark converts each file with PptSight and three Rust libraries:
 [anydoc](https://github.com/firecrawl/anydoc) 0.2.5, [office_oxide](https://github.com/yfedoseev/office_oxide)
-0.1.17 and [pptxboss](https://github.com/4thel00z/pptxboss) 2.4.0 (`pptxboss-core`, one thread, speaker notes on).
+0.1.17 (`Document::open` and `to_markdown()`, default features) and [pptxboss](https://github.com/4thel00z/pptxboss) 2.4.0 (`pptxboss-core`,
+commit `c22230cb`, `Document::open(path).with_threads(1)` and `markdown()` with speaker notes on, as PptSight writes them by default).
 Each library takes a file path and returns the whole Markdown. The method follows
-[the DocSight comparison](docsight-performance.md#comparison-with-other-converters): one thread, a
-warm file cache, and the median of three timed passes for each file. "Files/s" and "MB/s" divide the
-number of files and the size of the files by the total time. Peak RSS is for the whole process.
+[the DocSight comparison](docsight-performance.md#comparison-with-other-converters): one process for each library and set, one thread,
+one untimed pass that records the status of each file, then timed passes, and the median of the passes for each file. A file that runs for
+more than 30 s ends the run. "Files/s" and "MB/s" divide the number of files and the size of the files by the total time. Peak RSS is for
+the whole process, with the runtime and the file list. The Rust libraries use their own release profiles.
+
+- PptSight with Native AOT (speed, `linux-x64`), pptxboss, office_oxide and anydoc run pinned to one core (`taskset -c 4`) with 5 timed
+  passes (3 for office_oxide and anydoc).
+- PptSight with JIT is the self-contained build with tiered compilation. It runs without pinning, because the tiered JIT compiles hot
+  methods on a background thread, and one pinned core makes that thread compete with the conversion. Pinned, the JIT row was 4 to 5 times
+  slower on the small files.
+- "Empty" means no error and no visible output. "Error" means a typed error or an exception.
 
 **Real-world sample (200 files)**
 
 | Library | OK files | Mean | p50 | p99 | Files/s | MB/s | Peak RSS |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| PptSight, Native AOT | 200 | 2.97 ms | 1.27 ms | 14.3 ms | 336 | 2,455 | 27 MiB |
-| PptSight, JIT | 200 | 3.24 ms | 1.52 ms | 22.8 ms | 309 | 2,254 | 64 MiB |
-| pptxboss | 200 | 1.96 ms | 0.95 ms | 9.5 ms | 511 | 3,730 | 40 MiB |
-| office_oxide `to_markdown()` | 199 | 10.28 ms | 5.13 ms | 86.2 ms | 97 | 710 | 395 MiB |
-| anydoc | 196 | 13.75 ms | 5.24 ms | 91.8 ms | 73 | 531 | 319 MiB |
+| PptSight, Native AOT | 200 | 2.68 ms | 1.27 ms | 13.7 ms | 373 | 2,721 | 28 MiB |
+| PptSight, JIT | 200 | 2.46 ms | 1.25 ms | 12.2 ms | 407 | 2,972 | 71 MiB |
+| pptxboss | 200 | 2.06 ms | 1.00 ms | 10.3 ms | 485 | 3,543 | 40 MiB |
+| office_oxide `to_markdown()` | 199 | 8.77 ms | 3.45 ms | 83.9 ms | 114 | 832 | 495 MiB |
+| anydoc | 196 | 14.49 ms | 5.15 ms | 113.7 ms | 69 | 504 | 335 MiB |
 
 **Library sample (1,189 files)**
 
 | Library | OK files | Mean | p50 | p99 | Files/s | MB/s | Peak RSS |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| PptSight, Native AOT | 1,168 | 0.20 ms | 0.11 ms | 2.3 ms | 5,026 | 383 | 27 MiB |
-| PptSight, JIT | 1,168 | 0.38 ms | 0.20 ms | 5.3 ms | 2,634 | 201 | 61 MiB |
-| pptxboss | 1,169 | 0.14 ms | 0.06 ms | 1.6 ms | 7,354 | 560 | 11 MiB |
-| office_oxide `to_markdown()` | 1,166 | 0.86 ms | 0.66 ms | 5.2 ms | 1,162 | 88 | 12 MiB |
-| anydoc | 930 | 0.74 ms | 0.45 ms | 9.1 ms | 1,356 | 103 | 77 MiB |
+| PptSight, Native AOT | 1,168 | 0.22 ms | 0.11 ms | 2.2 ms | 4,574 | 348 | 28 MiB |
+| PptSight, JIT | 1,168 | 0.26 ms | 0.14 ms | 2.7 ms | 3,814 | 290 | 72 MiB |
+| pptxboss | 1,169 | 0.14 ms | 0.06 ms | 1.7 ms | 6,942 | 529 | 11 MiB |
+| office_oxide `to_markdown()` | 1,166 | 0.57 ms | 0.43 ms | 4.0 ms | 1,759 | 134 | 16 MiB |
+| anydoc | 930 | 0.75 ms | 0.42 ms | 7.2 ms | 1,343 | 102 | 53 MiB |
 
 **pptxboss-equivalent subset (888 files)**
 
 | Library | OK files | Mean | p50 | p99 | Files/s | MB/s | Peak RSS |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| PptSight, Native AOT | 870 | 0.20 ms | 0.11 ms | 2.2 ms | 4,903 | 408 | 25 MiB |
-| PptSight, JIT | 870 | 0.51 ms | 0.26 ms | 6.3 ms | 1,949 | 162 | 59 MiB |
-| pptxboss | 871 | 0.14 ms | 0.06 ms | 1.5 ms | 7,287 | 606 | 11 MiB |
-| office_oxide `to_markdown()` | 868 | 0.88 ms | 0.67 ms | 5.0 ms | 1,131 | 94 | 16 MiB |
-| anydoc | 691 | 0.77 ms | 0.44 ms | 9.0 ms | 1,302 | 108 | 77 MiB |
+| PptSight, Native AOT | 870 | 0.22 ms | 0.12 ms | 2.2 ms | 4,512 | 375 | 28 MiB |
+| PptSight, JIT | 870 | 0.34 ms | 0.19 ms | 3.3 ms | 2,905 | 242 | 66 MiB |
+| pptxboss | 871 | 0.14 ms | 0.06 ms | 1.6 ms | 6,935 | 577 | 11 MiB |
+| office_oxide `to_markdown()` | 868 | 0.58 ms | 0.43 ms | 3.8 ms | 1,727 | 144 | 20 MiB |
+| anydoc | 691 | 0.78 ms | 0.42 ms | 7.2 ms | 1,290 | 107 | 53 MiB |
 
-**Large stratum (10 files, 3 timed passes)**
+**Large stratum (10 files, 5 timed passes)**
 
 | Library | OK files | Mean | p50 | p99 | Peak RSS |
 |---|---:|---:|---:|---:|---:|
-| PptSight, Native AOT | 10 | 4.67 ms | 5.54 ms | 7.8 ms | 24 MiB |
-| PptSight, JIT | 10 | 31.18 ms | 30.09 ms | 53.9 ms | 58 MiB |
-| pptxboss | 10 | 3.47 ms | 3.60 ms | 5.5 ms | 6 MiB |
-| office_oxide `to_markdown()` | 10 | 47.09 ms | 51.34 ms | 84.7 ms | 281 MiB |
-| anydoc | 8 | 84.41 ms | 56.89 ms | 98.0 ms | 725 MiB |
+| PptSight, Native AOT | 10 | 4.53 ms | 4.64 ms | 7.9 ms | 24 MiB |
+| PptSight, JIT | 10 | 22.49 ms | 22.97 ms | 41.3 ms | 60 MiB |
+| pptxboss | 10 | 3.67 ms | 3.46 ms | 6.7 ms | 6 MiB |
+| office_oxide `to_markdown()` | 10 | 41.20 ms | 43.23 ms | 76.9 ms | 304 MiB |
+| anydoc | 8 | 80.61 ms | 63.39 ms | 164.9 ms | 640 MiB |
 
-On the 200 real-world files, pptxboss took 0.66 times the total time of PptSight with Native AOT, and on
-the 10 large files 0.74 times. The PptSight JIT, office_oxide and anydoc rows were not measured again. On the 195 real-world
-files that all five libraries converted in the first run, office_oxide took 2.5 times and anydoc 3.6 times the total time of
-PptSight with Native AOT of that run.
-The two files that anydoc rejected exceed its limit for embedded assets. Read the numbers with these limits:
+Total time on the files that all five libraries converted, as a multiple of PptSight with Native AOT (1.00):
 
-- The libraries do not write the same output. pptxboss does not resolve placeholders from layouts and
-  masters and does not write sections. anydoc and office_oxide differ again. The comparison measures time,
-  not quality.
-- pptxboss reads each part whole and runs on one thread here. It is faster than PptSight on every set. The
-  gap on small files is the cost of opening a part with `ZipArchive` and the BCL inflater, which PptSight pays
-  for several parts of each slide, and of the layout and master that PptSight reads for inheritance and
-  pptxboss does not. On the real-world sample the mean also carries the large slides that the heading scan
-  inflates twice ([Heading scan](#heading-scan)).
-- The library sample is mostly tiny files. Process start, tiering and fixed costs dominate there, and the
-  JIT row of the large stratum includes tiering time, because 10 files with 3 passes do not warm it.
-- The sets are small. The MB/s of the large stratum is not shown: most of those bytes are media, which no
-  library reads.
-- 9 files of the library sample are damaged or hostile, and every library must reject them.
-  PptSight returns a typed error for 9 of them (8 `InvalidPackage`, 1 `Encrypted`), and 12 more files give
-  no visible text.
+| Set | Files | pptxboss | PptSight JIT | office_oxide | anydoc |
+|---|---:|---:|---:|---:|---:|
+| Real-world sample | 195 | 0.77 | 0.91 | 2.80 | 5.15 |
+| Library sample | 930 | 0.66 | 1.20 | 2.44 | 3.34 |
+| pptxboss-equivalent subset | 691 | 0.65 | 1.56 | 2.46 | 3.44 |
+| Large stratum | 8 | 0.81 | 4.99 | 7.36 | 12.78 |
+
+Read the numbers with these limits:
+
+- **pptxboss is faster than PptSight on every set**, by 1.2 to 1.5 times in total time, and its median is lower on every set (1.00 against
+  1.27 ms on the real-world sample, 0.06 against 0.11 ms on the library sample). pptxboss reads each part whole, on one thread here, and it
+  does not read the layouts and masters that PptSight reads to resolve placeholders and bullets. PptSight pays a cost for each part that it
+  opens with `ZipArchive` and the BCL inflater, for several parts of each slide. On the real-world sample the mean also carries the large
+  slides that the heading scan inflates twice ([Heading scan](#heading-scan)). pptxboss uses more memory than PptSight on the real-world
+  sample (40 against 28 MiB) and less on the small files and on the large stratum (6 against 24 MiB).
+- PptSight is faster than office_oxide (2.4 to 7.4 times in total time) and anydoc (3.3 to 12.8 times), and its peak RSS is a fraction of
+  theirs on the real-world sample and the large stratum.
+- The libraries do not write the same output. pptxboss does not resolve placeholders from layouts and masters and does not write sections.
+  anydoc and office_oxide differ again. The comparison measures time, not quality. The files that a library did not convert are left out of
+  the like-for-like totals.
+- The JIT row of the large stratum includes tiering time, because 10 files with 5 passes do not warm the JIT. On the real-world sample, the
+  JIT build is as fast as the Native AOT build, and on the small files it is slower.
+- Pass rates: the library sample holds 9 files that are damaged or hostile, and every library must reject them. PptSight returns a typed
+  error for 9 files of the library sample (8 `InvalidPackage`, 1 `Encrypted`) and writes no visible text for 12 more. pptxboss returns 5
+  errors and 15 empty results, office_oxide 11 and 12, anydoc 24 and 235. anydoc rejects two files of the large stratum and one real-world
+  file for its limit on embedded assets.
+- The sets are small, so the MB/s of the large stratum is not shown: most of its bytes are media, which no library reads.
 
 ## Throughput and allocation
 
-Measured with BenchmarkDotNet (`ConvertBenchmarks`). A deck is converted from a `MemoryStream` with
+Measured with BenchmarkDotNet (`ConvertBenchmarks`, 3 warmups and 8 iterations, `MemoryDiagnoser`). A deck is converted from a `MemoryStream` with
 `PptxDocument.ConvertToMarkdown` into a discarding `IBufferWriter<byte>`, or with `ConvertToString`.
 The synthetic decks have a title and five two-run paragraphs on every slide and a small table on every
 tenth slide.
 
 | Deck | Mean (writer) | Allocated (writer) | Mean (`ConvertToString`) | Allocated (`ConvertToString`) |
 |---|---:|---:|---:|---:|
-| Fixture of 2 slides | 176 μs | 89.6 KB | 176 μs | 90.3 KB |
-| Synthetic, 10 slides | 161 μs | 104 KB | 164 μs | 109 KB |
-| Synthetic, 100 slides | 1.47 ms | 581 KB | 1.49 ms | 628 KB |
-| Synthetic, 1,000 slides | 15.3 ms | 5.2 MB | 15.0 ms | 5.6 MB |
-| Real deck, 24 slides, 1.0 MB file | 1.15 ms | 260 KB | 1.15 ms | 277 KB |
-| Real deck, 691 slides, 0.9 MB file | 10.7 ms | 4.1 MB | 11.1 ms | 4.9 MB |
+| Fixture of 2 slides | 163 μs | 89.9 KB | 163 μs | 90.6 KB |
+| Synthetic, 10 slides | 165 μs | 105 KB | 165 μs | 110 KB |
+| Synthetic, 100 slides | 1.51 ms | 581 KB | 1.52 ms | 629 KB |
+| Synthetic, 1,000 slides | 15.5 ms | 5.2 MB | 16.1 ms | 5.6 MB |
+| Real deck, 24 slides, 1.0 MB file | 1.16 ms | 261 KB | 1.17 ms | 278 KB |
+| Real deck, 691 slides, 0.9 MB file | 11.0 ms | 4.1 MB | 11.8 ms | 5.0 MB |
 
 The time is about 15 μs for each synthetic slide. Allocation grows with the number of slides, at about 5 KB
 for each slide, because PptSight opens each slide part and inflates it through a pooled stream. It does not
@@ -110,8 +129,8 @@ grow with the size of a slide, and the garbage collector reclaims it, as the nex
 
 ## Peak RSS and deck size
 
-Each deck of the large stratum was converted by itself from its path, with Native AOT and
-`/usr/bin/time -v`. A process that converts a 5-slide deck peaks at 5.5 MB.
+Each deck of the large stratum was converted by itself from its path, with Native AOT and `/usr/bin/time -v`. A process that converts a
+5-slide deck peaks at 5.5 MB.
 
 | File | Slides | Slide XML | Media | Peak RSS |
 |---:|---:|---:|---:|---:|
@@ -126,16 +145,32 @@ Each deck of the large stratum was converted by itself from its path, with Nativ
 | 226 MB | 5 | 0.12 MB | 226 MB | 5.5 MB |
 | 239 MB | 38 | 1.32 MB | 240 MB | 7.1 MB |
 
-Peak RSS follows the slide XML (correlation 0.88 with the number of slides and with the size of the slide
-XML) and not the size of the file (0.22). A deck 4 times as large, because of its media, adds no memory.
-PptSight does not read a media part.
+Peak RSS follows the slide XML (correlation 0.88 with the number of slides and with the size of the slide XML) and not the size of the file
+(0.22). A deck 4 times as large, because of its media, adds no memory. PptSight does not read a media part.
 
-Peak RSS under concurrency: the `--rss` mode of the benchmark program starts 64 threads, releases them
-together, and has worker `i` convert deck `(i + round) % 10` from the large stratum for 10 rounds (640
-conversions), with `PptxDocument.Open(path)` and a discarding writer. The run happened in a cgroup scope
-with a hard limit of 256 MB and no swap, so exceeding the limit would have killed the process. Three runs
-gave a peak RSS of 182, 175 and 173 MB (`VmHWM`, with the JIT runtime and the benchmark host), with 640
-conversions and no failure.
+### Scaling with media, slide XML held
+
+One real deck (24 slides, 0.33 MB of slide XML and relationships, 0.96 MB of media in 14 files) was rewritten with each media file replaced
+by random bytes, stored without compression, at 1, 10, 100 and 400 times its size. The slide XML is the same in every file. Each file was
+converted from its path with Native AOT in its own process (`/usr/bin/time -v`, three runs each):
+
+| Media | File | Peak RSS (three runs) |
+|---:|---:|---:|
+| 1x | 1.1 MB | 6.3, 6.3, 6.1 MiB |
+| 10x | 9.7 MB | 6.2, 6.2, 6.2 MiB |
+| 100x | 96 MB | 6.0, 6.3, 6.0 MiB |
+| 400x | 385 MB | 6.4, 6.2, 6.2 MiB |
+
+The peak does not grow with the media: the spread between runs (0.4 MiB) is larger than any trend, and the limit of the plan, 5 MB growth
+from 1x to 10x, is met by a wide margin.
+
+### 64 concurrent conversions in 256 MB
+
+The `--rss` mode of the benchmark program starts 64 threads, releases them together, and has worker `i` convert deck `(i + round) % 10`
+from the large stratum for 10 rounds (640 conversions), with `PptxDocument.Open(path)` and a discarding writer. The run happened in a
+cgroup scope with a hard limit of 256 MB and no swap, so exceeding the limit would have killed the process. Three runs gave a peak RSS of
+187, 184 and 187 MB (`VmHWM`, with the JIT runtime and the benchmark host), 640 conversions each, 0 typed errors and 0 failures, in 1.6 to
+1.7 s. Most of that peak is the zip directories of the 64 open archives ([Zip directory memory](#zip-directory-memory)) and the runtime.
 
 ## Heading scan
 
@@ -154,8 +189,8 @@ stay in the cache of the conversion.
 
 | Set | Decks | Slides | Slides without a title | Scan time, share of the conversion | Slide XML inflated by the scan |
 |---|---:|---:|---:|---:|---:|
-| Development sample | 60 | 707 | 129 | 18.9% | 78% (untitled slides: 100%) |
-| Real-world sample | 200 | 6,536 | 3,326 | 30.1% | 96% (untitled slides: 100%) |
+| Development sample | 60 | 707 | 129 | 17.6% | 78% (untitled slides: 100%) |
+| Real-world sample | 200 | 6,536 | 3,327 | 26.4% | 96% (untitled slides: 100%) |
 
 About half of the real-world slides have no title placeholder with text, and the scan reads those slides
 to the end. That is why the scan inflates almost all the slide XML of that sample.
@@ -172,10 +207,9 @@ inflates; when the name comes after the first 64 KiB, the part opens again for t
 to the inflate budget like the others: such a slide is inflated three times. A conversion that ends at an output cap opens a part once more, uncharged, to check its limits.
 
 The search changes no output, result field or error kind. Damage in a slide without a placeholder gives the slide
-an untitled heading in the scan as before, and the render pass reports it. The scan used to hit a nesting, namespace or group limit
-(`LimitExceeded`) of such a slide before any output of the slide. The render pass hits the same limit when it reads the whole part. When
-the output limit ends the slide before that, the scan reads the part for its limits at that point, so the conversion fails as before.
-The bytes that a failed conversion wrote before the error can now include the heading and the first shapes of that one slide.
+an untitled heading in the scan as before, and the render pass reports it. The scan of such a slide does not report a nesting, namespace or group limit (`LimitExceeded`). The render pass hits the same limit when it
+reads the whole part. When the output limit ends the slide before that, the scan reads the part for its limits at that point, so the conversion
+fails. The bytes that a failed conversion wrote before the error can include the heading and the first shapes of that one slide.
 
 ### Skipped content
 
@@ -183,22 +217,6 @@ The reader hides the children of a shape that the caller skips, and elements of 
 70% to 87% of the start tags of a slide are in such content. One loop in `OoxmlReader` now handles the tags of hidden content:
 it pushes a frame for each start tag that has content, matches each end tag by name as before, and returns to the general path when an end tag
 closes an element that is shown. Unmatched end tags, outer end tags, elements still open at the end of the part and the nesting limit behave as they did.
-
-### Effect
-
-AOT harness (`benchmarks/PptSight.Harness`, one pinned core, 5 timed passes, mean of 3 runs), commit 1daa36a, then the
-search, then both changes. Mean and p50 per file in ms, peak RSS of the whole process in MiB:
-
-| Set | 1daa36a | With the search | With both | Peak RSS |
-|---|---|---|---|---|
-| Real-world (200) | 3.05 / 1.29 | 2.69 / 1.24 | 2.51 / 1.19 | 27 |
-| Library sample (1,189) | 0.223 / 0.113 | 0.215 / 0.109 | 0.205 / 0.105 | 26 |
-| pptxboss-equivalent (888) | 0.224 / 0.116 | | 0.207 / 0.110 | 27 |
-| Large stratum (10) | 4.75 / 4.73 | 4.55 / 4.72 | 4.29 / 4.39 | 25 |
-
-Per stage on the real-world sample (Native AOT, µs per file): heading scan 715 to 282, slide render 1,326 to 1,211, re-inflate of
-a part that opened before 94 to 119 (the late `ph` of large slides), the rest unchanged. The whole conversion went from 3.17 to 2.63 ms with the
-timers off. The numbers of the comparison tables above are from before these changes.
 
 ## Zip directory memory
 
@@ -240,13 +258,19 @@ systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
 ```
 
 The comparison with other converters uses `benchmarks/PptSight.Harness`, a port of the
-[DocSight benchmark harness](https://gist.github.com/MagnusS0/3b9c645fe234a955f0aefe95d6903166). It reads
-a file with one path on each line and writes one row for each file:
+[DocSight benchmark harness](https://gist.github.com/MagnusS0/3b9c645fe234a955f0aefe95d6903166). It reads a file with one path on each line
+and writes one row for each file (path, size, status, out bytes, median time):
 
 ```bash
 dotnet publish benchmarks/PptSight.Harness -c Release -p:AotBuild=true -o build/aot   # Native AOT
-dotnet publish benchmarks/PptSight.Harness -c Release -o build/jit                    # JIT
-/usr/bin/time -v build/aot/PptSight.Harness --files list.txt --out result.tsv --passes 3
+dotnet publish benchmarks/PptSight.Harness -c Release -o build/jit                    # JIT, self-contained
+/usr/bin/time -v taskset -c 4 build/aot/PptSight.Harness --files list.txt --out result.tsv --passes 5
+/usr/bin/time -v build/jit/PptSight.Harness --files list.txt --out result.tsv --passes 5
 ```
 
-The harness for the other libraries is the Rust code of the gist, with `pptxboss-core` added.
+`--mode string` times `ConvertToString` instead of a counting stream. The harness for the other libraries is the Rust code of the gist,
+which keeps the same protocol, with one binary for each library. The pptxboss binary calls `Document::open(path)`, `with_threads(1)` and
+`markdown(&MarkdownOptions { notes: true, ..Default::default() })` and drops the result inside the timed call.
+
+The scaling run rewrites one deck with `zipfile` in Python (every `ppt/media/` entry replaced by random bytes of 1, 10, 100 and 400 times
+its size, stored), keeps all other entries, and converts each result in its own process.
