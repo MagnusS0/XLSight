@@ -86,4 +86,16 @@ public sealed class PackagingTests
         Assert.Contains("startsWith(github.ref_name, 'pptsight-v')", workflow, StringComparison.Ordinal);
         Assert.Contains("dotnet pack src/PptSight/PptSight.csproj", workflow, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void PackWorkflow_RunsThePptSightAotSmokeBeforePackingItOnItsTag()
+    {
+        string workflow = File.ReadAllText(RepoFile(".github", "workflows", "pack.yml"));
+
+        int publish = workflow.IndexOf("dotnet publish tests/PptSight.AotSmoke/PptSight.AotSmoke.csproj", StringComparison.Ordinal);
+        int run = workflow.IndexOf("PptSight.AotSmoke\"", StringComparison.Ordinal);
+        int pack = workflow.IndexOf("dotnet pack src/PptSight/PptSight.csproj", StringComparison.Ordinal);
+
+        Assert.True(publish >= 0 && run > publish && pack > run);
+    }
 }
