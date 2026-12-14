@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
@@ -20,7 +22,7 @@ internal sealed partial class BodyReader
     private readonly DrawingPartSource? _drawingParts;
 
     // The sizes of a chart table (MD-SPC-08, MD-LIM-03): 128 rows, 32 series, 64 KiB of cell text.
-    private static readonly ChartLimits s_chartLimits = new(MaxRows: 128, MaxSeries: 32, TextBytes: 64 * 1024);
+    private static readonly ChartLimits s_chartLimits = new(MaxRows: 128, MaxSeries: 32, TextBytes: 64 * 1024, Options: ChartOptions.XyTable | ChartOptions.NumberFormats);
 
     // The text of the chart that is read, rented at the first chart.
     private ChartBuffer? _chart;
@@ -142,7 +144,7 @@ internal sealed partial class BodyReader
 
         ReadOnlySpan<byte> title = chart.TitleText(0);
         bool table = chart.Series > 0 && chart.Rows > 0;
-        if (!complete || Stopped || (title.IsEmpty && !table))
+        if (!complete || Stopped || (title.IsEmpty && !table && !chart.HasXyTable))
         {
             return;
         }
@@ -154,7 +156,23 @@ internal sealed partial class BodyReader
             WriteChartTable(chart);
         }
 
+        if (chart.HasXyTable)
+        {
+            WriteXyTable(chart);
+        }
+
+        WriteChartRowsPast(chart.RowsPast + chart.XyRowsPast);
         EndAttachedBlocks(frame);
+    }
+
+    // The line for the rows that the cap of the chart tables left out (MD-SPC-15), in bold and in the form of the notice of a cut output.
+    private void WriteChartRowsPast(int count)
+    {
+        Span<byte> line = stackalloc byte[64];
+        if (count > 0 && Utf8.TryWrite(line, CultureInfo.InvariantCulture, $"[DocSight: {count} more chart rows not written]", out int length))
+        {
+            WriteChartCell(line[..length], bold: true);
+        }
     }
 
     // One paragraph of the chart, the title in bold or the text of a cell. An empty cell writes no paragraph.
@@ -209,6 +227,47 @@ internal sealed partial class BodyReader
 
         _tables.EndTable();
     }
+
+    // The points of the scatter and bubble series: a table with a header row and one row for each point (MD-SPC-13). A row without any text is not written.
+    private void WriteXyTable(ChartBuffer chart)
+    {
+        EnsureAnchorsWritten();
+        _tables.BeginTable();
+        _tables.SetGrid(chart.XyColumnCount);
+        for (int row = -1; row < chart.XyRows; row++)
+        {
+            if (row >= 0 && !chart.XyRowHasText(row))
+            {
+                continue;
+            }
+
+            _tables.BeginRow();
+            if (row < 0)
+            {
+                _tables.MarkRowHeader();
+            }
+
+            for (int column = 0; column < chart.XyColumnCount; column++)
+            {
+                _tables.BeginCell();
+                _tables.BeginCellContent();
+                WriteChartCell(row >= 0 ? chart.XyCellText(row, column) : XyHeader(column));
+                _tables.EndCell();
+            }
+
+            _tables.EndRow();
+        }
+
+        _tables.EndTable();
+    }
+
+    private static ReadOnlySpan<byte> XyHeader(int column) => column switch
+    {
+        0 => "Series"u8,
+        1 => "x"u8,
+        2 => "y"u8,
+        _ => "size"u8,
+    };
 
     // The reader of a diagram part, as the shared diagram reader sees it. The reader stops when the output has stopped.
     private readonly struct DiagramXml(OoxmlReader part, BodyReader owner) : IDiagramXml
