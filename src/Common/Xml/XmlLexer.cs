@@ -78,6 +78,7 @@ internal sealed class XmlLexer : IDisposable
     private bool _disposed;
     private bool _inCData;
     private bool _declarationRead;
+    private bool _retain;
     private byte[]? _declaredEncoding;
 
     // Start-tag scan state. It survives Fill, which moves the unconsumed bytes to the start of
@@ -237,6 +238,51 @@ internal sealed class XmlLexer : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             return AttributesAvailable ? _buffer.AsSpan(_attributesStart, _attributesLength) : default;
         }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="TryRewind"/> can start the input again: retaining was requested and the bytes read so
+    /// far still sit at the start of the buffer.
+    /// </summary>
+    public bool CanRewind => _retain;
+
+    /// <summary>
+    /// Keeps the bytes that the lexer has read in the buffer, so that <see cref="TryRewind"/> can read them again. Call it before the first
+    /// <see cref="Read"/>. The buffer never moves its content while the lexer retains. When the input fills the buffer, the lexer stops retaining
+    /// and goes on as usual, so memory stays bounded and <see cref="CanRewind"/> becomes <see langword="false"/>.
+    /// </summary>
+    public void RetainForRewind() => _retain = true;
+
+    /// <summary>
+    /// Starts reading the input again from its first byte, without reading the stream again for bytes that the buffer holds. The lexer is in
+    /// the state of a new lexer: the same tokens follow, and the flags and the declared encoding are set again when the lexer meets them.
+    /// </summary>
+    /// <returns><see langword="false"/> when the lexer cannot rewind (see <see cref="CanRewind"/>). It is unchanged then.</returns>
+    public bool TryRewind()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_retain)
+        {
+            return false;
+        }
+
+        _pos = 0;
+        _tokenPosition = 0;
+        _textStart = 0;
+        _textLength = 0;
+        _inCData = false;
+        _nameCopied = false;
+        _declarationRead = false;
+        _declaredEncoding = null;
+        Kind = XmlTokenKind.None;
+        Depth = 0;
+        IsEmptyElement = false;
+        AttributesAvailable = false;
+        IsCData = false;
+        IsTruncated = false;
+        HasDocumentTypeDeclaration = false;
+        IsDeclarationUnreadable = false;
+        return true;
     }
 
     /// <summary>Gets the capacity of the internal buffer, for tests of the memory bound.</summary>
@@ -935,7 +981,13 @@ internal sealed class XmlLexer : IDisposable
             return false;
         }
 
-        if (_pos > 0)
+        // While the lexer retains, the bytes stay where they are. A full buffer ends the retaining.
+        if (_retain && _end == _buffer.Length)
+        {
+            _retain = false;
+        }
+
+        if (!_retain && _pos > 0)
         {
             int remaining = _end - _pos;
             _buffer.AsSpan(_pos, remaining).CopyTo(_buffer);

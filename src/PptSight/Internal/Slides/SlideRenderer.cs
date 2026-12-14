@@ -126,12 +126,29 @@ internal sealed class SlideRenderer<TSink> : IDisposable
     /// <param name="sink">The sink. The renderer stops early when the sink reports <see cref="IContentSink.Stopped"/>.</param>
     /// <param name="cancellationToken">A token that cancels the pass before the next shape.</param>
     /// <exception cref="PptSightException">The slide part is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>) or passes a limit.</exception>
-    public void Render(in SlideEntry slide, int number, ref TSink sink, CancellationToken cancellationToken)
+    public void Render(in SlideEntry slide, int number, ref TSink sink, CancellationToken cancellationToken) =>
+        Render(slide, number, ref sink, retained: null, retainedCharge: 0, cancellationToken);
+
+    /// <summary>Reads a slide and gives its content to the sink, from a part that the heading scan kept open.</summary>
+    /// <param name="slide">The slide from the slide list.</param>
+    /// <param name="number">The deck number of the slide.</param>
+    /// <param name="sink">The sink.</param>
+    /// <param name="retained">
+    /// The part that <see cref="HeadingScanner.TakeRetained"/> gave, or <see langword="null"/> to open the part. The renderer rewinds it, reads it and
+    /// disposes it, also when it throws.
+    /// </param>
+    /// <param name="retainedCharge">The charge of one open of the part. The renderer charges it again, as the open that the part replaces would.</param>
+    /// <param name="cancellationToken">A token that cancels the pass before the next shape.</param>
+    /// <exception cref="PptSightException">The slide part is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>) or passes a limit.</exception>
+    public void Render(in SlideEntry slide, int number, ref TSink sink, XmlPart? retained, long retainedCharge, CancellationToken cancellationToken)
     {
         if (slide.EntryIndex >= 0)
         {
-            RenderPart(slide.EntryIndex, "sld"u8, isNotes: false, number, ref sink, cancellationToken);
+            RenderPart(slide.EntryIndex, "sld"u8, isNotes: false, number, ref sink, retained, retainedCharge, cancellationToken);
+            return;
         }
+
+        retained?.Dispose();
     }
 
     /// <summary>
@@ -164,12 +181,40 @@ internal sealed class SlideRenderer<TSink> : IDisposable
             return;
         }
 
-        RenderPart(index, "notes"u8, isNotes: true, number, ref sink, cancellationToken);
+        RenderPart(index, "notes"u8, isNotes: true, number, ref sink, retained: null, retainedCharge: 0, cancellationToken);
     }
 
-    private void RenderPart(int entryIndex, ReadOnlySpan<byte> rootName, bool isNotes, int number, ref TSink sink, CancellationToken cancellationToken)
+    private void RenderPart(
+        int entryIndex,
+        ReadOnlySpan<byte> rootName,
+        bool isNotes,
+        int number,
+        ref TSink sink,
+        XmlPart? retained,
+        long retainedCharge,
+        CancellationToken cancellationToken)
     {
-        using XmlPart part = _package.OpenEntry(entryIndex, _limits.MaxSlidePartBytes, _budget);
+        XmlPart part;
+        if (retained is null)
+        {
+            part = _package.OpenEntry(entryIndex, _limits.MaxSlidePartBytes, _budget);
+        }
+        else
+        {
+            part = retained;
+            try
+            {
+                _budget.Charge(retainedCharge);
+                part.TryRewind();
+            }
+            catch
+            {
+                part.Dispose();
+                throw;
+            }
+        }
+
+        using XmlPart owned = part;
         _reader.Rebind(part);
         string kind = isNotes ? "notes page" : "slide";
         if (!_reader.Read() || !SlidePartChecks.IsRoot(_reader, rootName))

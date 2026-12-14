@@ -42,6 +42,28 @@ internal sealed class XmlPart : IDisposable
     /// <summary>Gets the lexer. Call <see cref="Read"/> instead of <see cref="XmlLexer.Read"/> for the first token.</summary>
     public XmlLexer Lexer { get; }
 
+    /// <summary>Makes the part rewindable: the lexer keeps what it reads in its buffer. Call it before the first <see cref="Read"/>.</summary>
+    public void RetainForRewind() => Lexer.RetainForRewind();
+
+    /// <summary>Gets a value indicating whether <see cref="TryRewind"/> can succeed.</summary>
+    public bool CanRewind => Lexer.CanRewind;
+
+    /// <summary>
+    /// Starts the part again from its first byte. The next <see cref="Read"/> checks the encoding again, as for a new part. The stream goes on from
+    /// where it stopped, so bytes that were read are not inflated again.
+    /// </summary>
+    /// <returns><see langword="false"/> when the lexer's buffer no longer holds the start of the part.</returns>
+    public bool TryRewind()
+    {
+        if (!Lexer.TryRewind())
+        {
+            return false;
+        }
+
+        _encodingChecked = false;
+        return true;
+    }
+
     /// <summary>Advances the lexer to the next token.</summary>
     /// <returns><see langword="false"/> at the end of the part.</returns>
     public bool Read()

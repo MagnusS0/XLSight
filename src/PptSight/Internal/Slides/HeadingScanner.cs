@@ -34,6 +34,8 @@ internal sealed class HeadingScanner : IDisposable
     private bool _hidden;
     private readonly LayoutCache _layouts;
     private LayoutPlaceholders? _layout;
+    private XmlPart? _retained;
+    private long _retainedCharge;
 
     public HeadingScanner(PptxPackage package, InflateBudget budget, LayoutCache layouts)
     {
@@ -52,16 +54,22 @@ internal sealed class HeadingScanner : IDisposable
     /// <summary>Gets the number of bytes that the last <see cref="Scan"/> inflated from the slide part. A scan that finds a title stops there.</summary>
     internal long InflatedBytes { get; private set; }
 
-    /// <summary>Scans a slide.</summary>
-    /// <param name="slide">The slide from the slide list. A slide whose part is missing (a dangling relationship) has no title and is not hidden.</param>
-    /// <param name="stopIfHidden">Whether the scan ends at the root element when the slide is hidden, because the caller skips hidden slides.</param>
+    /// <summary>Scans a slide, and can keep the part open for the render pass.</summary>
+    /// <param name="slide">The slide from the slide list.</param>
+    /// <param name="stopIfHidden">Whether the scan ends at the root element when the slide is hidden.</param>
+    /// <param name="retain">
+    /// Whether to keep the part. When the scan ends with the start of the part still in the lexer buffer, the part stays open and
+    /// <see cref="TakeRetained"/> gives it to the caller, who reads it again from its start without inflating those bytes twice.
+    /// </param>
     /// <returns>The hidden flag and the title.</returns>
-    /// <exception cref="PptSightException">The slide part passes a limit. A damaged part is not an error: the scan returns what it found before the damage.</exception>
-    public HeadingScan Scan(in SlideEntry slide, bool stopIfHidden)
+    /// <exception cref="PptSightException">The slide part passes a limit.</exception>
+    public HeadingScan Scan(in SlideEntry slide, bool stopIfHidden, bool retain = false)
     {
         _title.Clear();
         InflatedBytes = 0;
         _hidden = false;
+        _retained?.Dispose();
+        _retained = null;
         if (slide.EntryIndex < 0)
         {
             return new HeadingScan(IsHidden: false, HasTitle: false, TitleOrdinal: -1);
@@ -69,14 +77,34 @@ internal sealed class HeadingScanner : IDisposable
 
         try
         {
-            using XmlPart part = _package.OpenEntry(slide.EntryIndex, _limits.MaxSlidePartBytes, _budget);
+            long before = _budget.Remaining;
+            XmlPart part = _package.OpenEntry(slide.EntryIndex, _limits.MaxSlidePartBytes, _budget);
+            long charge = before - _budget.Remaining;
+            bool keep = false;
             try
             {
-                return ScanPart(part, stopIfHidden);
+                if (retain)
+                {
+                    part.RetainForRewind();
+                }
+
+                HeadingScan result = ScanPart(part, stopIfHidden);
+                keep = retain && !(result.IsHidden && stopIfHidden) && part.CanRewind;
+                if (keep)
+                {
+                    _retained = part;
+                    _retainedCharge = charge;
+                }
+
+                return result;
             }
             finally
             {
                 InflatedBytes = part.Source?.BytesRead ?? 0;
+                if (!keep)
+                {
+                    part.Dispose();
+                }
             }
         }
         catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)
@@ -85,6 +113,19 @@ internal sealed class HeadingScanner : IDisposable
             _title.Clear();
             return new HeadingScan(_hidden, HasTitle: false, TitleOrdinal: -1);
         }
+    }
+
+    /// <summary>
+    /// Gives the part that the last <see cref="Scan"/> kept, and the number of bytes that opening it charged to the inflate budget. The caller owns the part.
+    /// </summary>
+    /// <param name="charge">The charge of one open of the part. The caller charges it again when it reads the part again, as a new open would.</param>
+    /// <returns>The part, or <see langword="null"/> when the scan kept none.</returns>
+    public XmlPart? TakeRetained(out long charge)
+    {
+        XmlPart? part = _retained;
+        _retained = null;
+        charge = _retainedCharge;
+        return part;
     }
 
     private HeadingScan ScanPart(XmlPart part, bool stopIfHidden)
@@ -141,7 +182,11 @@ internal sealed class HeadingScanner : IDisposable
         }
     }
 
-    public void Dispose() => _cleaner.Dispose();
+    public void Dispose()
+    {
+        _retained?.Dispose();
+        _cleaner.Dispose();
+    }
 
     // The layout of the slide is read at the first placeholder without a type.
     private PlaceholderType ResolveType(in ShapeHeader header) => (_layout ??= _layouts.Load(_slidePath)).ResolveTypeless(header);

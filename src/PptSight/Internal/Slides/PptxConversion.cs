@@ -195,9 +195,23 @@ internal sealed class PptxConversion : IDisposable
     // Writes one slide: its heading, its shapes and its notes. Returns false when the output limit cut the output.
     private bool ConvertSlide(int number, CancellationToken cancellationToken)
     {
+        SlideEntry slide = _package.Presentation.Slides[number - 1];
+        HeadingScan scan = _scanner.Scan(slide, stopIfHidden: !_options.IncludeHiddenSlides, retain: true);
+        XmlPart? retained = _scanner.TakeRetained(out long retainedCharge);
+        try
+        {
+            return ConvertSlide(slide, number, scan, ref retained, retainedCharge, cancellationToken);
+        }
+        finally
+        {
+            retained?.Dispose();
+        }
+    }
+
+    // Writes one slide after its heading scan. The part that the scan kept goes to the renderer, which owns it from then on.
+    private bool ConvertSlide(in SlideEntry slide, int number, HeadingScan scan, ref XmlPart? retained, long retainedCharge, CancellationToken cancellationToken)
+    {
         PresentationIndex presentation = _package.Presentation;
-        SlideEntry slide = presentation.Slides[number - 1];
-        HeadingScan scan = _scanner.Scan(slide, stopIfHidden: !_options.IncludeHiddenSlides);
         if (scan.IsHidden && !_options.IncludeHiddenSlides)
         {
             return true;
@@ -219,7 +233,9 @@ internal sealed class PptxConversion : IDisposable
         bool damaged = false;
         try
         {
-            _renderer.Render(slide, number, ref sink, cancellationToken);
+            XmlPart? part = retained;
+            retained = null;
+            _renderer.Render(slide, number, ref sink, part, retainedCharge, cancellationToken);
         }
         catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)
         {
