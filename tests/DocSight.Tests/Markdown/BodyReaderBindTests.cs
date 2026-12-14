@@ -20,7 +20,7 @@ public sealed class BodyReaderBindTests
     private static string ReadParts(bool shareReader, params string[] bodies)
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(long.MaxValue);
+        using var gate = new OutputGate(long.MaxValue, DocSightNotice.For(long.MaxValue));
         gate.Attach(sink);
         DocxLimits limits = DocxLimits.Default;
         using var buffer = new InlineBuffer(limits.ParagraphBufferBytes, limits.ParagraphBufferItems);

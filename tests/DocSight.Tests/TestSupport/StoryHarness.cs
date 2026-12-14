@@ -41,7 +41,7 @@ internal static class StoryHarness
     {
         limits ??= DocxLimits.Default;
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(long.MaxValue);
+        using var gate = new OutputGate(long.MaxValue, DocSightNotice.For(long.MaxValue));
         gate.Attach(sink);
         using var buffer = new InlineBuffer(limits.ParagraphBufferBytes, limits.ParagraphBufferItems);
         using var cleaner = new TextCleaner();

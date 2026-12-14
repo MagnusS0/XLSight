@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using DocSight.Internal.Conversion;
 using Sight.Common.Markdown;
 using Xunit;
 using static DocSight.Tests.Markdown.TruncationTests;
@@ -17,7 +18,7 @@ public sealed class OutputGateClosingTests
     private static (string Output, OutputGate Gate) Run(long maxBytes, Action<OutputGate> script, bool closeOpenConstructs = false)
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(maxBytes);
+        using var gate = new OutputGate(maxBytes, DocSightNotice.For(maxBytes));
         gate.Attach(sink);
         script(gate);
         gate.Finish(closeOpenConstructs);
@@ -164,7 +165,7 @@ public sealed class OutputGateClosingTests
     [Fact]
     public void MD_BLK_12_ClosingSequenceLongerThanTheReserveIsRefused()
     {
-        using var gate = new OutputGate(long.MaxValue);
+        using var gate = new OutputGate(long.MaxValue, DocSightNotice.For(long.MaxValue));
 
         Assert.Throws<ArgumentException>(() => gate.SetClosing(new byte[OutputGate.MaxClosingBytes + 1]));
     }

@@ -113,9 +113,14 @@ without the final line end. Truncation and the inflate budget of the conversion 
 
 ## 3. Truncation
 
-<a id="ps-trn-01"></a>**PS-TRN-01 Truncation.** When the output would pass `MaxOutputBytes`, PptSight writes the units that fit, and a notice line.
-The notice is `> **[DocSight: output truncated at N bytes]**`. The wording of the notice is provisional: it names the
-shared writer's product, and it will name the slide in the deck numbers when the slide bodies are written. A unit is never cut. The
+<a id="ps-trn-01"></a>**PS-TRN-01 Truncation.** When the output would pass `MaxOutputBytes`, PptSight writes the units that fit, and a notice line:
+
+```
+> **[PptSight: output truncated at N bytes in slide S of T; continue from slide S]**
+```
+
+`N` is `MaxOutputBytes`, `T` is the number of slides in the presentation, and `S` is the number of the slide of the first unit that PptSight dropped. All three
+are deck numbers ([PS-SLD-04](#ps-sld-04)), so a caller can continue with `Slides = SlideRange.From(S)`. A unit is never cut. The
 output, including the notice, is not longer than the limit. If the notice does not fit, the output is empty. A document that fits
 the limit exactly is not truncated. The result reports `IsTruncated`, the slides written, and the number of the last slide written
 in full. A slide that is only a heading is complete.
@@ -123,7 +128,7 @@ in full. A slide that is only a heading is complete.
 ## 4. Limits
 
 <a id="ps-lim-01"></a>**PS-LIM-01 Limits.** A presentation that passes a limit fails with `PptSightErrorKind.LimitExceeded`. The limits
-are sized for presentations, not for documents. See [the limits table](pptsight-converting.md#limits) for the values.
+are sized for presentations, not for documents. See [the limits table](pptsight-converting.md#limits) for the values. The zip entry limit (4,096) is the practical ceiling for slides: a slide takes about 5.5 entries, so about 650 slides with notes fit. The slide limit (1,000) is separate.
 A limit of the package or of the presentation part (zip entries, central directory, part size, slide count, tag size, nesting) fails the open.
 The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide (part size, nesting, group depth, inflate ratio) and the inflate budget of one conversion fail the conversion, and the output that was
 completed before the failure stays. The limit of sections is not an error: slides in the later sections have no section.

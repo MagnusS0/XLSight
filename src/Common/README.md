@@ -42,8 +42,9 @@ call the matching members. These areas take their inputs through format-neutral 
 - `TableLimits` bounds the memory of a `TableWriter`.
 - `MathNamespace` tells `OmmlLatexWriter` which elements are math.
 
-`OutputGate` still writes a truncation notice that names DocSight. A second consumer must replace
-that text first.
+`OutputGate` takes a `NoticeFormatter` that writes its truncation notice. The gate reserves the
+formatter's maximum length when it tests whether a unit fits, and a unit carries an integer tag
+(`SetUnitTag`) so the notice can name the first unit that a cut dropped. DocSight passes a fixed text.
 
 Rules:
 

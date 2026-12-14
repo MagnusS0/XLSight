@@ -42,7 +42,8 @@ internal sealed class PptxConversion : IDisposable
         _package = package;
         _limits = package.Limits;
         _options = options;
-        _gate = new OutputGate(options.MaxOutputBytes ?? long.MaxValue);
+        long maxOutputBytes = options.MaxOutputBytes ?? long.MaxValue;
+        _gate = new OutputGate(maxOutputBytes, new SlideNotice(package.Presentation.Slides.Length, maxOutputBytes));
         _scanner = new HeadingScanner(package, new InflateBudget(_limits.MaxInflateBytes));
 
         int count = package.Presentation.Slides.Length;
@@ -138,6 +139,7 @@ internal sealed class PptxConversion : IDisposable
             ReadOnlySpan<byte> section = slide.Section >= 0 ? presentation.SectionNames[slide.Section] : default;
             SlideHeadingWriter.Build(_unit, _gate.Position > 0, number, scan.HasTitle ? _scanner.Title : default, scan.IsHidden, section);
             _offered.Add(number);
+            _gate.SetUnitTag(number);
             if (!_gate.Submit(_unit.Written, endsLine: true, startsBlock: true))
             {
                 return _status = ConversionStatus.Truncated;

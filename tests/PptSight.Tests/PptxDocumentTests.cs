@@ -205,7 +205,11 @@ public sealed class PptxDocumentTests
         Assert.True(result.BytesWritten <= firstTwo + 120);
         Assert.Equal(output.Length, result.BytesWritten);
         Assert.StartsWith(full[..firstTwo], markdown, StringComparison.Ordinal);
-        Assert.Contains("output truncated at", markdown, StringComparison.Ordinal);
+        int dropped = result.SlidesWritten + 1;
+        Assert.EndsWith(
+            $"> **[PptSight: output truncated at {firstTwo + 120} bytes in slide {dropped} of 6; continue from slide {dropped}]**\n",
+            markdown,
+            StringComparison.Ordinal);
         Assert.True(result.SlidesWritten >= 2);
         Assert.True(result.SlidesWritten < 6);
         Assert.Equal(result.SlidesWritten, result.LastCompleteSlide);

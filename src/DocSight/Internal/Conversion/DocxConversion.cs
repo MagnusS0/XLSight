@@ -99,7 +99,8 @@ internal sealed class DocxConversion : IDisposable
             _comments = new CommentTable(_limits.MaxNotes);
         }
 
-        _gate = new OutputGate(options.MaxOutputBytes ?? long.MaxValue);
+        long maxOutputBytes = options.MaxOutputBytes ?? long.MaxValue;
+        _gate = new OutputGate(maxOutputBytes, DocSightNotice.For(maxOutputBytes));
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, _limits.ParagraphBufferBytes);
         _drawingParts = new DrawingPartSource(package);

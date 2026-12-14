@@ -24,7 +24,7 @@ public sealed class NoteDefinitionTests
     private static (string Output, OutputGate Gate) Gated(long maxBytes, Action<OutputGate> script)
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(maxBytes);
+        using var gate = new OutputGate(maxBytes, DocSightNotice.For(maxBytes));
         gate.Attach(sink);
         script(gate);
         gate.Finish();
@@ -79,7 +79,7 @@ public sealed class NoteDefinitionTests
     public void MD_DOC_06_GatePositionAndTheLimitCountThePrefix()
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(10_000);
+        using var gate = new OutputGate(10_000, DocSightNotice.For(10_000));
         gate.Attach(sink);
         gate.BeginLinePrefix("[^1]: "u8, indent: 4);
 
@@ -108,7 +108,7 @@ public sealed class NoteDefinitionTests
     public void MD_NOTE_03_DefinitionThatWroteNothingGetsTheBareLine()
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(long.MaxValue);
+        using var gate = new OutputGate(long.MaxValue, DocSightNotice.For(long.MaxValue));
         using var writer = new MarkdownBlockWriter(gate);
         gate.Attach(sink);
         Assert.True(writer.WriteRawParagraph("body"u8));
