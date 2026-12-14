@@ -1,5 +1,5 @@
 using System.Buffers;
-using DocSight.Internal.Xml;
+using Sight.Common.Text;
 
 namespace DocSight.Internal.Markdown;
 

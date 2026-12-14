@@ -1,5 +1,5 @@
 using DocSight.Internal.Markdown;
-using static DocSight.Internal.Xml.Utf8WhiteSpace;
+using static Sight.Common.Text.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Tables;
 

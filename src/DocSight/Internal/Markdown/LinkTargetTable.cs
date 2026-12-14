@@ -1,4 +1,5 @@
 using System.Buffers;
+using Sight.Common.Text;
 
 namespace DocSight.Internal.Markdown;
 

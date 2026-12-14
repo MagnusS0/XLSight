@@ -4,8 +4,9 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using DocSight.Internal.Xml;
+using Sight.Common.Text;
 using static DocSight.Internal.Equations.LatexSymbols;
-using static DocSight.Internal.Xml.Utf8WhiteSpace;
+using static Sight.Common.Text.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Equations;
 

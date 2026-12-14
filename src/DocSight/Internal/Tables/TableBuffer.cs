@@ -1,3 +1,5 @@
+using Sight.Common.Text;
+
 namespace DocSight.Internal.Tables;
 
 /// <summary>

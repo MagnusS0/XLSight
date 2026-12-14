@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace DocSight.Internal.Xml;
+namespace Sight.Common.Text;
 
 /// <summary>Unicode white space tests and trimming on UTF-8 bytes. A byte that is not valid UTF-8 counts as text.</summary>
 internal static class Utf8WhiteSpace

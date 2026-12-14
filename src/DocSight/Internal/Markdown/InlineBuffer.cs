@@ -3,7 +3,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using DocSight.Internal.Styles;
-using static DocSight.Internal.Xml.Utf8WhiteSpace;
+using Sight.Common.Text;
+using static Sight.Common.Text.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Markdown;
 

@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
+using Sight.Common.Text;
 
 namespace DocSight.Internal.Tables;
 
