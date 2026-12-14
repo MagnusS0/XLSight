@@ -9,7 +9,7 @@ namespace Sight.Common.Diagrams;
 /// </summary>
 /// <remarks>
 /// A point is a <c>dgm:pt</c>. Its text is all text under its first <c>dgm:t</c>, and the paragraphs of the text have no separator between them.
-/// A point of white space has no item. A sink that wants the structure also gets every point and every connection with its attributes.
+/// A point of white space has no item. A sink that wants the structure also gets every point and every connection with its attributes, and one space between two paragraphs of the text of a point.
 /// The reader throws no exception of its own. The caller decides what a damaged part is worth, and a part that is damaged after some points keeps them.
 /// </remarks>
 internal static class DiagramReader
@@ -24,6 +24,7 @@ internal static class DiagramReader
         public int Room;
         public bool TextSeen;
         public bool Began;
+        public bool Break;
     }
 
     /// <summary>Reads the part to its end, or until <see cref="IDiagramXml.Read"/> returns <see langword="false"/> or the item limit is reached.</summary>
@@ -46,14 +47,14 @@ internal static class DiagramReader
                     Start(xml, sink, limits, structure, ref state);
                     break;
                 case DiagramEventKind.Text when state.TextDepth >= 0:
-                    if (!Append(xml, sink, limits, ref state))
+                    if (!Append(xml, sink, limits, structure, ref state))
                     {
                         return;
                     }
 
                     break;
                 case DiagramEventKind.End:
-                    End(xml, sink, ref state);
+                    End(xml, sink, structure, ref state);
                     break;
             }
         }
@@ -78,6 +79,7 @@ internal static class DiagramReader
             state.TextDepth = xml.Depth;
             state.TextSeen = true;
             state.Began = false;
+            state.Break = false;
             state.Room = limits.MaxItemBytes;
             xml.ResetText();
         }
@@ -91,7 +93,7 @@ internal static class DiagramReader
         where TXml : IDiagramXml => xml.TryGetAttribute(name, out ReadOnlySpan<byte> value) ? value : default;
 
     // The end of the text finishes the item. A text that the end of the part closed, or that a cap cut, is not a point that was read.
-    private static void End<TXml, TSink>(TXml xml, TSink sink, ref PointState state)
+    private static void End<TXml, TSink>(TXml xml, TSink sink, bool structure, ref PointState state)
         where TXml : IDiagramXml
         where TSink : IDiagramSink
     {
@@ -108,11 +110,16 @@ internal static class DiagramReader
         {
             state.PointDepth = -1;
         }
+        else if (structure && state.TextDepth >= 0 && xml.Depth == state.TextDepth + 1)
+        {
+            // The end of a paragraph of the text.
+            state.Break = true;
+        }
     }
 
     // Appends a chunk of the text of the open point. The first chunk with a word starts the item, so a point of white space writes nothing.
     // Returns false when the point would be the first one over the item limit. The text is cut at the room of the item, at a code point, and the rest is dropped.
-    private static bool Append<TXml, TSink>(TXml xml, TSink sink, DiagramLimits limits, ref PointState state)
+    private static bool Append<TXml, TSink>(TXml xml, TSink sink, DiagramLimits limits, bool structure, ref PointState state)
         where TXml : IDiagramXml
         where TSink : IDiagramSink
     {
@@ -132,7 +139,14 @@ internal static class DiagramReader
             sink.BeginItem();
             state.Began = true;
         }
+        else if (state.Break && Utf8WhiteSpace.HasNonWhiteSpace(cleaned) && state.Room > 0)
+        {
+            // A sink that builds the tree gets one space between two paragraphs of a point; the flat list of DocSight has none.
+            sink.Append(" "u8);
+            state.Room--;
+        }
 
+        state.Break = false;
         int length = Utf8CodePoints.Boundary(cleaned, state.Room);
         if (length > 0)
         {

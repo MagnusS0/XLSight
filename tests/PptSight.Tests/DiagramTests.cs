@@ -162,6 +162,18 @@ public sealed class DiagramTests
     }
 
     [Fact]
+    public void PS_SMA_02_ParagraphsOfOneNodeAreSeparatedByOneSpace()
+    {
+        string model = DataModel(
+            Pt("doc", null, "doc") + "<dgm:pt modelId=\"a\"><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Title</a:t></a:r></a:p><a:p><a:endParaRPr/></a:p><a:p><a:r><a:t>(detail)</a:t></a:r></a:p></dgm:t></dgm:pt>",
+            Cxn("doc", "a", 0));
+
+        string markdown = Convert(Deck(DiagramFrame(), model));
+
+        Assert.Equal("# Slide 1\n\n- Title (detail)\n", markdown);
+    }
+
+    [Fact]
     public void PS_SMA_03_CycleIsCutAtItsFirstNodeInThePartAndNoNodeIsWrittenTwiceOrLost()
     {
         string model = DataModel(
