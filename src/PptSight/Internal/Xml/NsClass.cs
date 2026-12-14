@@ -1,0 +1,38 @@
+namespace PptSight.Internal.Xml;
+
+/// <summary>
+/// The namespace classes that PptSight tells apart. ISO Strict and Transitional URIs of the same
+/// vocabulary map to one class, so code that reads a class cannot tell the two apart.
+/// </summary>
+internal enum NsClass : byte
+{
+    /// <summary>The element or prefix has no namespace in scope.</summary>
+    Unbound,
+
+    /// <summary>A namespace that PptSight does not read.</summary>
+    Other,
+
+    /// <summary>PresentationML.</summary>
+    P,
+
+    /// <summary>DrawingML main.</summary>
+    A,
+
+    /// <summary>Office Open XML relationships.</summary>
+    R,
+
+    /// <summary>Markup Compatibility and Extensibility.</summary>
+    MC,
+
+    /// <summary>PowerPoint 2010 extensions (<c>p14</c>), such as sections.</summary>
+    P14,
+
+    /// <summary>Office 2010 drawing extensions (<c>a14</c>), such as math.</summary>
+    A14,
+
+    /// <summary>Office 2019 decorative drawing extension (<c>adec</c>).</summary>
+    Adec,
+
+    /// <summary>The reserved <c>xml</c> prefix.</summary>
+    Xml,
+}

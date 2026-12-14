@@ -1,26 +1,152 @@
 # PptSight Markdown output contract
 
-> **Status: draft.** PptSight has no converter yet. Every rule on this page is *planned*: it describes
-> the intended output and can change before the first release.
+> **Status: draft.** PptSight writes the slide headings only. The rules for the slide bodies (text, lists, tables,
+> pictures, notes) are planned and are not on this page yet. The rules below are implemented. A rule marked *planned*
+> is not. Every rule can still change before the first release.
 
-This page will define the Markdown that PptSight writes for a `.pptx` file. Each rule has a permanent id
-(`PS-<area>-<nn>`). Tests and links refer to the id, so PptSight never renumbers, renames or drops a rule.
-PptSight ids never reuse an `MD-*` id of [DocSight](docsight-markdown.md), even when a rule matches.
+This page defines the Markdown that PptSight writes for a `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` or `.ppsm`
+file. The variant never changes the output. Each rule has a permanent id (`PS-<area>-<nn>`). Tests and links refer to
+the id, so PptSight never renumbers, renames or drops a rule. PptSight ids never reuse an `MD-*` id of
+[DocSight](docsight-markdown.md), even when a rule matches.
 
 For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
+
+## Terms
+
+- A *slide number* is the 1-based position of a slide in the slide list of the presentation (`p:sldIdLst`). It is not the
+  number that PowerPoint shows ([PS-SLD-04](#ps-sld-04)).
+- A *unit* is the smallest piece of output that PptSight writes as a whole and never truncates inside. In this version
+  a unit is the heading of one slide with its flags comment.
+- A *title placeholder* is a placeholder (`p:ph`) of the type `title` or `ctrTitle`.
 
 ## Id areas
 
 | Area | Content |
 |------|---------|
+| `PS-DOC` | The document as a whole |
+| `PS-SLD` | One slide: heading, flags, numbering, selection |
+| `PS-TRN` | Truncation by `MaxOutputBytes` |
+| `PS-LIM` | Size, depth and count limits |
+| `PS-ERR` | Errors that stop a conversion |
 | `PS-EXC` | Content that PptSight leaves out, changes, or writes only on request |
 
-More areas, such as the slide structure, text, lists, tables, pictures and limits, are added with the
-rules that use them.
+More areas, such as the text, lists, tables, pictures, notes and charts, are added with the rules that use them.
 
-## Exclusions and policies
+## 1. Document level
 
-Nothing is dropped silently: every row names a default. Status of all rows: planned.
+<a id="ps-doc-01"></a>**PS-DOC-01 Document start.** The output starts with the heading of the first written slide. There is no front
+matter and no title for the presentation. A presentation without slides, and a range that selects no slide, give an
+empty output with no newline. A non-empty output ends with exactly one `\n`. The output is UTF-8 without a byte order
+mark. Units are separated by exactly one blank line.
+
+## 2. Slides
+
+<a id="ps-sld-01"></a>**PS-SLD-01 Slide heading.** Each written slide starts with a level-1 heading that has the slide number:
+
+```
+# Slide 5: Quarterly revenue
+```
+
+A slide without a title ([PS-SLD-02](#ps-sld-02)) has the number only: `# Slide 5`. PptSight never invents a title. The
+body of a slide will never write a heading (planned), so every line that starts with `# ` is a slide heading,
+and `^# Slide (\d+)` finds each slide.
+
+<a id="ps-sld-02"></a>**PS-SLD-02 Heading text.** The title is the first title placeholder, in the order of the shape tree, that has
+visible text. The rules:
+
+- A placeholder has its own `type`. A placeholder without a `type` takes the type of the placeholder of its layout that has the
+  same `idx`. A placeholder without an `idx` has `idx` 0. The `idx` value 4294967295 matches nothing. A layout that is missing or
+  damaged leaves such a placeholder without a type, so it is not a title.
+- A title placeholder with no visible text does not count, and the search goes on. A second title placeholder with text
+  is body text, not a second heading.
+- Shapes inside groups count. A hidden shape, a hidden group with its children, and the date, slide-number and footer
+  placeholders never give the heading ([PS-EXC-03](#ps-exc-03), [PS-EXC-04](#ps-exc-04), [PS-EXC-08](#ps-exc-08)).
+- Inside `mc:AlternateContent`, only the first understood `mc:Choice` counts, else the `mc:Fallback`, never both.
+- The text is plain: runs and field results are joined, and each paragraph, line break and field is set off by a
+  space. White space runs collapse to one space, and the ends are trimmed. Emphasis, links and other formatting are not written.
+- The text is cut after 1024 bytes at a code point, and `…` follows the cut.
+- The text is escaped as Markdown text in a heading, so that it cannot start a list, a link, an emphasis span or HTML.
+
+<a id="ps-sld-03"></a>**PS-SLD-03 Flags comment.** A slide that is hidden ([PS-SLD-06](#ps-sld-06)) or in a section
+([PS-SLD-07](#ps-sld-07)) has one comment after its heading, set off by a blank line:
+
+```
+# Slide 5: Quarterly revenue
+
+<!-- slide 5 hidden section="Results" -->
+```
+
+The comment has the word `hidden` when the slide is hidden, and `section="name"` when the slide is in a section that has
+a name. A slide without a flag has no comment. The heading and the comment are one unit.
+
+<a id="ps-sld-04"></a>**PS-SLD-04 Slide numbering.** The number of a slide is its position in the slide list, from 1. Hidden slides and
+slides whose part is missing have a number. No option renumbers the slides: `IncludeHiddenSlides` and `Slides` only choose
+which slides PptSight writes. The `firstSlideNum` of the presentation, which sets the number that PowerPoint shows on the first
+slide, does not change the heading. Orphan slide parts that the slide list does not name are not slides.
+
+<a id="ps-sld-05"></a>**PS-SLD-05 Slide range.** `Slides` selects the slides from `Start` to `End`, both included. A range without an end
+runs to the last slide. An `End` past the last slide is the last slide. A `Start` past the last slide selects no slide. PptSight
+does not read the parts of the slides that the range leaves out. For a deck that converts in full without truncation, the
+output of a range is the bytes of its slides in the full output ([PS-SLD-08](#ps-sld-08)).
+
+<a id="ps-sld-06"></a>**PS-SLD-06 Hidden slides.** A slide is hidden when its root element has `show="0"` (or `false`). By default PptSight writes a hidden
+slide and flags it ([PS-SLD-03](#ps-sld-03)). With `IncludeHiddenSlides = false` it skips the slide: nothing of the slide is written
+and the other slides keep their numbers.
+
+<a id="ps-sld-07"></a>**PS-SLD-07 Sections.** PowerPoint sections give each slide in them a section name. The sections are in the extension of
+the presentation part with the `uri` `{521415D9-36F7-43E2-AB2F-B90AF26B5E84}` (`p14:sectionLst`). A section names the ids of its slides. It does not
+change the order of the slides. A slide that two sections name belongs to the first. A slide that no section names has no section. Every slide of
+a section has the section name in its flags comment, so that a part of the output has the section without the slides before it. The name is
+cleaned for a comment: line ends, tabs, other control characters, `"`, `<` and `>` become a space, a hyphen that follows a hyphen becomes
+a space, the ends are trimmed, and the name is cut after 256 bytes at a code point. A section whose cleaned name is empty gives no
+`section` attribute. PptSight reads at most 1024 sections. The slides of the sections after the limit have no section ([PS-LIM-01](#ps-lim-01)).
+
+<a id="ps-sld-08"></a>**PS-SLD-08 Slide order and missing parts.** The slides come in the order of the slide list, not in the order of the file names or of the
+zip directory. `p14:sldIdLst` inside a section is not the slide list. A slide whose relationship does not name a slide part that the package holds
+is *dangling*. A dangling slide has a number and a heading without a title, and it is not hidden and has no content. This is the only damage to a slide that PptSight
+accepts in this version: a slide part that cannot be read stops the conversion with a typed error ([PS-ERR-01](#ps-err-01)).
+
+*Slice property (planned for the final rule set, true now):* for a deck that converts in full, without truncation and
+without `LimitExceeded`, the output of `Slides = n..n` is the bytes from the heading of slide n up to the byte before the
+next written heading, without the blank line between them. For the last written slide it ends at the end of the output
+without the final line end. Truncation and the inflate budget of the conversion ([PS-LIM-01](#ps-lim-01)) are the exceptions.
+
+## 3. Truncation
+
+<a id="ps-trn-01"></a>**PS-TRN-01 Truncation.** When the output would pass `MaxOutputBytes`, PptSight writes the units that fit, and a notice line.
+The notice is `> **[DocSight: output truncated at N bytes]**`. The wording of the notice is provisional: it names the
+shared writer's product, and it will name the slide in the deck numbers when the slide bodies are written. A unit is never cut. The
+output, including the notice, is not longer than the limit. If the notice does not fit, the output is empty. A document that fits
+the limit exactly is not truncated. The result reports `IsTruncated`, the slides written, and the number of the last slide written
+in full. A slide that is only a heading is complete.
+
+## 4. Limits
+
+<a id="ps-lim-01"></a>**PS-LIM-01 Limits.** A presentation that passes a limit fails with `PptSightErrorKind.LimitExceeded`. The limits
+are sized for presentations, not for documents. See [the limits table](pptsight-converting.md#limits) for the values.
+A limit of the package or of the presentation part (zip entries, central directory, part size, slide count, tag size, nesting) fails the open.
+A limit of a slide (part size, nesting, group depth, inflate ratio) and the inflate budget of one conversion fail the conversion, and the output that was
+completed before the failure stays. The limit of sections is not an error: slides in the later sections have no section.
+
+## 5. Errors
+
+<a id="ps-err-01"></a>**PS-ERR-01 Errors.** PptSight reports a file that it cannot read as a `PptSightException`:
+
+| Kind | Cause |
+|------|-------|
+| `Encrypted` | The input is an Office compound file with an encrypted package. |
+| `InvalidPackage` | The input is not a zip archive; the zip directory is damaged; the package has no presentation part; the root of the presentation part is not `p:presentation` in the PresentationML namespace (Transitional or Strict); the presentation part is damaged; or a slide part is damaged, has another root element, or has a deflate stream that cannot be read. |
+| `LimitExceeded` | [PS-LIM-01](#ps-lim-01). |
+| `InternalError` | A defect in PptSight. |
+
+The presentation part is found through the `officeDocument` relationship of the package, else at `ppt/presentation.xml`. PptSight does not read
+`[Content_Types].xml`. The root element decides, so the six variants open alike. A damaged relationships part leaves the slides dangling
+([PS-SLD-08](#ps-sld-08)); a damaged layout leaves its placeholders without a type ([PS-SLD-02](#ps-sld-02)).
+
+## 6. Exclusions and policies
+
+Nothing is dropped silently: every row names a default. Status: PS-EXC-02 is implemented. PS-EXC-03, PS-EXC-04 and PS-EXC-08 are implemented for the
+choice of the slide heading, and they will apply to the slide bodies when these are written. All other rows are planned.
 
 | Id | Content | Default |
 |----|---------|---------|

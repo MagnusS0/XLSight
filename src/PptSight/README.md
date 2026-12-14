@@ -1,14 +1,15 @@
 # PptSight
 
-PptSight will convert PowerPoint presentations (`.pptx`) to GitHub-flavored Markdown in one streaming
+PptSight converts PowerPoint presentations (`.pptx`) to GitHub-flavored Markdown in one streaming
 pass, for AI agents and other tools that read text. It has no dependencies and targets Native AOT and
 trimming.
 
-**Status: in development.** This package has no converter yet. The public types for options, results
-and errors exist, but no release is published and there is no `PptxDocument` to open a file. Do not
-depend on it.
+**Status: in development.** No release is published. The converter writes the heading of each slide
+with its number, its title and its flags (hidden, section). It reads the slide list, the sections, the
+hidden flag and the title of each slide, honours `Slides`, `IncludeHiddenSlides` and `MaxOutputBytes`, and reports typed
+errors. The slide bodies (text, lists, tables, pictures, notes) are not written yet. Do not depend on it.
 
-## Planned API
+## API
 
 The API follows the handle of [DocSight](https://github.com/MagnusS0/XLSight/blob/master/src/DocSight/README.md):
 open a presentation once, then convert it with per-call options.
@@ -16,7 +17,7 @@ open a presentation once, then convert it with per-call options.
 ```csharp
 using PptSight;
 
-using PptxDocument deck = PptxDocument.Open("deck.pptx");   // not implemented yet
+using PptxDocument deck = PptxDocument.Open("deck.pptx");
 PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptions
 {
     Slides = SlideRange.From(12),
@@ -24,10 +25,10 @@ PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptio
 });
 ```
 
-Each slide becomes a `# Slide N: Title` section. The planned
-[output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-markdown.md) and
+Each slide becomes a `# Slide N: Title` section. The
+[output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-markdown.md) and the
 [API page](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-converting.md) describe the
-design. Both are drafts.
+output, the limits and the errors. Both are drafts.
 
 ## License
 

@@ -8,6 +8,8 @@ public sealed class PptxMarkdownOptions
     private long? _maxOutputBytes;
     private string? _imageBaseUrl;
 
+    internal static PptxMarkdownOptions Default { get; } = new();
+
     /// <summary>
     /// Gets or initializes the most bytes of Markdown that PptSight writes, including the truncation notice. The default, <see langword="null"/>, has no limit.
     /// </summary>

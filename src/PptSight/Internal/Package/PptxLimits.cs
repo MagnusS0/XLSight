@@ -1,0 +1,85 @@
+using Sight.Common.Xml;
+
+namespace PptSight.Internal.Package;
+
+/// <summary>
+/// The limits that bound how much PptSight reads from a package. The defaults are the product
+/// limits, sized for decks (see <c>docs/pptsight-converting.md</c>); tests create smaller values to reach a limit without large inputs.
+/// </summary>
+internal sealed record PptxLimits
+{
+    public static PptxLimits Default { get; } = new();
+
+    /// <summary>
+    /// Gets the most entries that the zip directory of a package may hold. A package with more fails with a limit error
+    /// before the archive reads the directory. <c>ZipArchive</c> keeps about 440 bytes for each entry, and the cap keeps 64
+    /// concurrent archives of the same file inside 64 MB.
+    /// </summary>
+    public int MaxPackageEntries { get; init; } = 2048;
+
+    /// <summary>Gets the most bytes that the zip central directory may span.</summary>
+    public long MaxCentralDirectoryBytes { get; init; } = 512 * 1024;
+
+    /// <summary>
+    /// Gets the most bytes that the asynchronous methods copy into memory from an input stream that cannot seek. A larger input
+    /// fails with a limit error. The limit does not apply to a seekable stream or a file, which are read in place.
+    /// </summary>
+    public long MaxBufferedInputBytes { get; init; } = 64L * 1024 * 1024;
+
+    /// <summary>Gets the most slides that the slide list of a presentation may hold.</summary>
+    public int MaxSlides { get; init; } = 1000;
+
+    /// <summary>Gets the most sections that PptSight reads. Slides in later sections have no section.</summary>
+    public int MaxSections { get; init; } = 1024;
+
+    /// <summary>Gets the most bytes PptSight reads from a slide, layout or master part.</summary>
+    public long MaxSlidePartBytes { get; init; } = 16L * 1024 * 1024;
+
+    /// <summary>Gets the most bytes PptSight reads from the presentation part and from relationships and content-type parts.</summary>
+    public long MaxAuxiliaryPartBytes { get; init; } = 4L * 1024 * 1024;
+
+    /// <summary>Gets the most XML bytes that one operation inflates from all parts together. Media is never inflated.</summary>
+    public long MaxInflateBytes { get; init; } = 128L * 1024 * 1024;
+
+    /// <summary>
+    /// Gets the inflated size above which the ratio check starts. Small parts can have a high
+    /// ratio without harm, for example a part with a long run of spaces.
+    /// </summary>
+    public long RatioCheckThresholdBytes { get; init; } = 8L * 1024 * 1024;
+
+    /// <summary>Gets the most inflated bytes per compressed byte that a part may have after the threshold.</summary>
+    public int MaxInflateRatio { get; init; } = 512;
+
+    /// <summary>Gets the most relationships that a <see cref="RelationshipTable"/> keeps.</summary>
+    public int MaxRelationships { get; init; } = 4096;
+
+    /// <summary>Gets the most bytes that a <see cref="RelationshipTable"/> uses for relationship ids and targets.</summary>
+    public int MaxRelationshipArenaBytes { get; init; } = 256 * 1024;
+
+    /// <summary>Gets the deepest element nesting of a part.</summary>
+    public int MaxElementDepth { get; init; } = 256;
+
+    /// <summary>Gets the deepest nesting of group shapes.</summary>
+    public int MaxGroupDepth { get; init; } = 32;
+
+    /// <summary>Gets the largest start tag, in bytes, whose attributes PptSight reads. The presentation part must not exceed it.</summary>
+    public int MaxTagBytes { get; init; } = XmlLexer.DefaultMaxTagBytes;
+
+    /// <summary>Gets the most layouts whose placeholder table stays in memory. The output does not depend on it.</summary>
+    public int MaxLayoutCacheEntries { get; init; } = 256;
+
+    /// <summary>Gets the most placeholders that the table of one layout keeps.</summary>
+    public int MaxLayoutPlaceholders { get; init; } = 64;
+
+    /// <summary>Gets the most bytes of text in a slide heading. The heading is cut at a code point and ends with an ellipsis.</summary>
+    public int MaxHeadingBytes { get; init; } = 1024;
+
+    /// <summary>Gets the most bytes of a section name in the flags comment.</summary>
+    public int MaxSectionNameBytes { get; init; } = 256;
+
+    /// <summary>Gets the number of bytes requested from a part stream per read. Tests lower it to vary where text chunks split.</summary>
+    public int LexerReadSize { get; init; } = XmlLexer.DefaultReadSize;
+
+    /// <summary>Gets the number of committed output bytes after which one conversion step returns to its caller.</summary>
+    public int OutputFlushBytes { get; init; } = 32 * 1024;
+}

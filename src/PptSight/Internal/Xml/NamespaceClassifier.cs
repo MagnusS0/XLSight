@@ -1,0 +1,71 @@
+using Sight.Common.Xml;
+
+namespace PptSight.Internal.Xml;
+
+/// <summary>Maps namespace URIs to <see cref="NsClass"/> values.</summary>
+internal static class NamespaceClassifier
+{
+    // A Strict URI is the Transitional URI re-rooted under http://purl.oclc.org/ooxml/ with the "2006" segment dropped.
+    private const int MaxUriBytes = 128;
+
+    private static readonly (byte[] Uri, NsClass Class)[] s_known =
+    [
+        ("http://schemas.openxmlformats.org/presentationml/2006/main"u8.ToArray(), NsClass.P),
+        ("http://purl.oclc.org/ooxml/presentationml/main"u8.ToArray(), NsClass.P),
+        ("http://schemas.openxmlformats.org/drawingml/2006/main"u8.ToArray(), NsClass.A),
+        ("http://purl.oclc.org/ooxml/drawingml/main"u8.ToArray(), NsClass.A),
+        ("http://schemas.openxmlformats.org/officeDocument/2006/relationships"u8.ToArray(), NsClass.R),
+        ("http://purl.oclc.org/ooxml/officeDocument/relationships"u8.ToArray(), NsClass.R),
+        ("http://schemas.openxmlformats.org/markup-compatibility/2006"u8.ToArray(), NsClass.MC),
+        ("http://schemas.microsoft.com/office/powerpoint/2010/main"u8.ToArray(), NsClass.P14),
+        ("http://schemas.microsoft.com/office/drawing/2010/main"u8.ToArray(), NsClass.A14),
+        ("http://schemas.microsoft.com/office/drawing/2017/decorative"u8.ToArray(), NsClass.Adec),
+    ];
+
+    /// <summary>Returns the class of a namespace URI. An empty URI undeclares a namespace and gives <see cref="NsClass.Unbound"/>.</summary>
+    public static NsClass FromUri(ReadOnlySpan<byte> uri)
+    {
+        if (uri.IsEmpty)
+        {
+            return NsClass.Unbound;
+        }
+
+        foreach ((byte[] known, NsClass cls) in s_known)
+        {
+            if (known.Length == uri.Length && uri.SequenceEqual(known))
+            {
+                return cls;
+            }
+        }
+
+        return NsClass.Other;
+    }
+
+    /// <summary>
+    /// Returns the class of a namespace URI as it appears in an attribute value. The method decodes entity and
+    /// character references first, because the namespace is the decoded value. A value longer than
+    /// 128 bytes is <see cref="NsClass.Other"/>, because no namespace that PptSight reads is that long.
+    /// </summary>
+    public static NsClass FromRawValue(ReadOnlySpan<byte> rawValue)
+    {
+        if (rawValue.Length > MaxUriBytes)
+        {
+            return NsClass.Other;
+        }
+
+        if (!Utf8XmlText.NeedsDecoding(rawValue))
+        {
+            return FromUri(rawValue);
+        }
+
+        Span<byte> decoded = stackalloc byte[MaxUriBytes];
+        int length = Utf8XmlText.Decode(rawValue, decoded);
+        return FromUri(decoded[..length]);
+    }
+
+    /// <summary>
+    /// Determines whether PptSight understands a namespace for the purpose of <c>mc:Choice Requires</c>.
+    /// The understood namespaces are PresentationML, DrawingML, relationships, and the 2010 extensions <c>a14</c> and <c>p14</c>.
+    /// </summary>
+    public static bool IsUnderstood(NsClass cls) => cls is NsClass.P or NsClass.A or NsClass.R or NsClass.A14 or NsClass.P14 or NsClass.MC;
+}
