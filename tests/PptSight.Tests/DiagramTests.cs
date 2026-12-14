@@ -397,4 +397,16 @@ public sealed class DiagramTests
         Assert.Equal("# Slide 1\n\n## Notes\n\n- Plan\n  - Build\n  - Ship\n- Review\n", Convert(inNotes));
         Assert.Equal(2, Convert(Deck(DiagramFrame() + DiagramFrame())).Split("Plan", StringSplitOptions.None).Length - 1);
     }
+
+    [Fact]
+    public void PS_EXC_24_DrawingPartPointsThatAreNoNodesAndConnectionTextAreNotRead()
+    {
+        string model = DataModel(
+            Pt("doc", null, "doc") + Pt("a", "Plan") + Pt("t1", "TRANSITION TEXT", "parTrans") + Pt("p1", "PRESENTATION TEXT", "pres"),
+            Cxn("doc", "a", 0) + Cxn("a", "p1", 0, "presOf").Replace("/>", " cxnText=\"CONNECTION TEXT\"/>", StringComparison.Ordinal));
+        DeckBuilder deck = Deck(DiagramFrame(), model, Pml.Rel("rId6", "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing", "../diagrams/drawing1.xml"))
+            .Part("ppt/diagrams/drawing1.xml", "<dsp:drawing xmlns:dsp=\"http://schemas.microsoft.com/office/drawing/2008/diagram\" xmlns:a=\"" + Pml.DrawingNamespace + "\"><dsp:spTree><dsp:sp><dsp:txBody><a:p><a:r><a:t>DRAWING TEXT</a:t></a:r></a:p></dsp:txBody></dsp:sp></dsp:spTree></dsp:drawing>");
+
+        Assert.Equal("# Slide 1\n\n- Plan\n", Convert(deck));
+    }
 }

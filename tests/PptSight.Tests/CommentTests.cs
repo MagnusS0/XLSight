@@ -483,4 +483,18 @@ public sealed class CommentTests
             Assert.True(cut.Length == 0 || cut.EndsWith('\n'), "limit " + limit);
         }
     }
+
+    [Fact]
+    public void PS_EXC_26_DateResolvedStateAndAnchorOfACommentAreNotWritten()
+    {
+        string modern = ModernCm("{A}", ["Modern text"])
+            .Replace("created=\"2024-01-01T00:00:00\">", "created=\"2031-12-31T23:59:59\" status=\"resolved\"><ac:deMkLst xmlns:ac=\"urn:anchor\"><ac:txMk>ANCHOR TEXT</ac:txMk></ac:deMkLst>", StringComparison.Ordinal);
+        DeckBuilder legacy = Deck(
+            legacy: LegacyList(Cm(0, 1, "Legacy text").Replace("dt=\"2024-01-01T00:00:00\"", "dt=\"2030-06-15T10:20:30\"", StringComparison.Ordinal)),
+            legacyAuthors: LegacyAuthors("Ann"));
+        DeckBuilder modernDeck = Deck(modern: ModernList(modern), modernAuthors: ModernAuthors(("{A}", "Bo")));
+
+        Assert.Equal("# Slide 1: T\n\n## Comments\n\n- Ann: Legacy text\n", Convert(legacy));
+        Assert.Equal("# Slide 1: T\n\n## Comments\n\n- Bo: Modern text\n", Convert(modernDeck));
+    }
 }

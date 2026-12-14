@@ -358,4 +358,34 @@ public sealed class MathTests
         Assert.Equal("# Slide 1\n\nα $\\alpha+\\beta$\n", markdown);
         Assert.Equal(markdown, Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(markdown)));
     }
+
+    [Fact]
+    public void PS_MTH_03_RunsOfAnEquationAreAllWrittenWithoutTheFormattingOfTheirHostRun()
+    {
+        string equation = Pml.OMath(Pml.MathRun("a"), Pml.MathRun("+"), Pml.MathRun("b"));
+
+        string markdown = OneSlide(Pml.Box(Pml.P(Pml.R("x "), Pml.Equation(equation))));
+
+        Assert.Equal("# Slide 1\n\nx $a+b$\n", markdown);
+    }
+
+    [Fact]
+    public void PS_MTH_03_AlignmentOfTheEquationParagraphIsNotWritten()
+    {
+        string aligned = "<m:oMathPara><m:oMathParaPr><m:jc m:val=\"right\"/></m:oMathParaPr>" + Fraction() + "</m:oMathPara>";
+
+        string markdown = OneSlide(Pml.Box(Pml.P(Pml.Equation(aligned))));
+
+        Assert.Equal("# Slide 1\n\n$$\n\\frac{a}{b}\n$$\n", markdown);
+    }
+
+    [Fact]
+    public void PS_EXC_25_RunAndPictureInTheFallbackOfAnEquationAreNotWritten()
+    {
+        string withPicture = Pml.Equation(Fraction(), fallbackText: "FALLBACK RUN").Replace("</mc:Fallback>", "<p:pic><p:nvPicPr><p:cNvPr id=\"9\" name=\"p\" descr=\"FALLBACK PICTURE\"/></p:nvPicPr></p:pic></mc:Fallback>", StringComparison.Ordinal);
+
+        string markdown = OneSlide(Pml.Box(Pml.P(Pml.R("x "), withPicture)));
+
+        Assert.Equal("# Slide 1\n\nx $\\frac{a}{b}$\n", markdown);
+    }
 }

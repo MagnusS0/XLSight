@@ -161,4 +161,36 @@ public sealed class ExclusionTests
 
         Assert.Equal("# Slide 1: T\n\n## Notes\n\nthe note\n", Convert(deck));
     }
+
+    [Fact]
+    public void PS_EXC_14_AltTextOnAShapeThatIsNoPictureIsAParagraphBeforeTheShape()
+    {
+        string markdown = OneSlide(Pml.Shape(null, Pml.TextBody("Body"), "descr=\"Shape description\""));
+
+        Assert.Equal("# Slide 1\n\nShape description\n\nBody\n", markdown);
+    }
+
+    [Fact]
+    public void PS_EXC_18_ClickLinkIsALineAndMouseOverLinkIsIgnored()
+    {
+        const string Hover = "<a:hlinkMouseOver r:id=\"rId6\"/>";
+        DeckBuilder deck = new DeckBuilder()
+            .Slide(Pml.Shape(null, Pml.TextBody("Click"), cNvPrChildren: "<a:hlinkClick r:id=\"rId5\"/>")
+                + Pml.Shape(null, Pml.TextBody("Hover"), cNvPrChildren: Hover))
+            .Part("ppt/slides/_rels/slide1.xml.rels", Pml.RelationshipsOf(
+                Pml.LayoutRelationship(),
+                Pml.ExternalRelationship("rId5", "https://example.com/click"),
+                Pml.ExternalRelationship("rId6", "https://example.com/hover")));
+
+        Assert.Equal("# Slide 1\n\nClick\n\n[Link](https://example.com/click)\n\nHover\n", Convert(deck));
+    }
+
+    [Fact]
+    public void PS_EXC_27_AltTextThatHoldsDataIsTheMarkerAndTheDataIsNotWritten()
+    {
+        string markdown = OneSlide(Pml.Shape(null, Pml.TextBody("Body"), "descr=\"data:image/png;base64,iVBORw0KGgo=\""));
+
+        Assert.Equal("# Slide 1\n\n\\[embedded data]\n\nBody\n", markdown);
+        Assert.DoesNotContain("iVBOR", markdown, StringComparison.Ordinal);
+    }
 }
