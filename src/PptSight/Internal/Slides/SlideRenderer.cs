@@ -869,7 +869,9 @@ internal sealed class SlideRenderer<TSink> : IDisposable
 
         if (action.IsEmpty)
         {
-            if (relationship.IsExternal && relationship.Target.Length is > 0 and <= InlineBuffer.MaxDestinationBytes)
+            if (relationship.IsExternal
+                && relationship.Target.Length is > 0 and <= InlineBuffer.MaxDestinationBytes
+                && LinkDestination.IsUsable(relationship.Target, isImage: false))
             {
                 relationship.Target.CopyTo(_pending);
                 SetPending(relationship.Target.Length, LinkKind.External);

@@ -118,6 +118,21 @@ public sealed class SlideTextTests
         Assert.Equal("# Slide 1\n\ntext\n", Convert(deck));
     }
 
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("  JavaScript:alert(1)")]
+    [InlineData("vbscript:x")]
+    [InlineData("data:text/html;base64,AAAA")]
+    public void PS_TXT_06_LinkWithAnUnusableSchemeWritesTheTextOnly(string url)
+    {
+        DeckBuilder deck = WithRelationships(
+            new DeckBuilder().Slide(Pml.Box(Pml.P(Pml.R("a "), Pml.Run("click", children: Pml.HlinkClick("rId2")), Pml.R(" b")))),
+            1,
+            Pml.ExternalRelationship("rId2", url));
+
+        Assert.Equal("# Slide 1\n\na click b\n", Convert(deck));
+    }
+
     [Fact]
     public void PS_TXT_06_LinkWithoutVisibleTextWritesNeitherLinkNorDestination()
     {

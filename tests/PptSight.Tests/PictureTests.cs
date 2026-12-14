@@ -185,6 +185,17 @@ public sealed class PictureTests
         Assert.Equal("# Slide 1\n", nothing);
     }
 
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:video/mp4;base64,AAAA")]
+    [InlineData("file:///C:/clip.mp4")]
+    public void PS_IMG_05_ExternalMediaWithAnUnusableSchemeWritesItsAltTextOnly(string url)
+    {
+        string markdown = Slide(Pml.Picture("descr=\"Clip\"", nvPr: "<a:videoFile r:link=\"rId8\"/>"), Pml.Rel("rId8", "video", url, external: true));
+
+        Assert.Equal("# Slide 1\n\nClip\n", markdown);
+    }
+
     [Fact]
     public void PS_IMG_06_ShapeWithAPictureFillWritesTheImageAndThenItsText()
     {
