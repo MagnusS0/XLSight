@@ -10,6 +10,14 @@ public sealed class OpenErrorTests
         Assert.Throws<PptSightException>(() => PptxDocument.Open(new MemoryStream(bytes)));
 
     [Fact]
+    public void PS_ERR_01_MissingFileIsAnIOExceptionNotAPptSightException()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".pptx");
+
+        Assert.IsAssignableFrom<IOException>(Assert.Throws<FileNotFoundException>(() => PptxDocument.Open(path)));
+    }
+
+    [Fact]
     public void PS_ERR_01_EncryptedOfficeFileIsReportedAsEncrypted()
     {
         PptSightException exception = OpenFails(DeckBuilder.EncryptedFile());
