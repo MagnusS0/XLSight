@@ -4,7 +4,7 @@ using System.Text;
 using Sight.Common.Markdown;
 using Xunit;
 
-namespace DocSight.Tests.Markdown;
+namespace Sight.Common.Tests.Markdown;
 
 public sealed class InlineBufferMoveTests
 {

@@ -2,7 +2,7 @@ using System.Text;
 using Sight.Common.Markdown;
 using Xunit;
 
-namespace DocSight.Tests.Markdown;
+namespace Sight.Common.Tests.Markdown;
 
 // The image item and the word state of the paragraph buffer (MD-LNK-05).
 public sealed class InlineBufferImageTests

@@ -2,7 +2,7 @@ using System.Text;
 using Sight.Common.Markdown;
 using Xunit;
 
-namespace DocSight.Tests.Markdown;
+namespace Sight.Common.Tests.Markdown;
 
 // The check of written emphasis markers against the bytes around them (MD-INL-10): flanking under four readings of punctuation, and the pairing of the
 // delimiter runs.
