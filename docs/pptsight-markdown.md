@@ -2,8 +2,8 @@
 
 > **Status: draft.** PptSight writes the slide headings, the text of the shapes (paragraphs, lists, runs, line breaks,
 > fields, links, superscript and subscript), tables, pictures and media files, the alt text of shapes, the click links of shapes, the
-> speaker notes, the title and table of charts, the nodes of SmartArt diagrams as nested lists, equations as LaTeX, and a notice for a slide that it could not read completely. The rules for objects are planned: only the
-> form of the line for objects is fixed here. The rules below are implemented. A rule marked *planned* is not. Every rule can still change before the first release.
+> speaker notes, the title and table of charts, the nodes of SmartArt diagrams as nested lists, equations as LaTeX, one line for each embedded object, the comments of a slide on request, and a notice for a slide that it could not read completely.
+> The rules below are implemented. A rule marked *planned* is not. Every rule can still change before the first release.
 
 This page defines the Markdown that PptSight writes for a `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` or `.ppsm`
 file. The variant never changes the output. Each rule has a permanent id (`PS-<area>-<nn>`). Tests and links refer to
@@ -18,7 +18,7 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
   number that PowerPoint shows ([PS-SLD-04](#ps-sld-04)).
 - A *unit* is the smallest piece of output that PptSight writes as a whole and never truncates inside: the heading of
   one slide with its flags comment, one paragraph (a very long paragraph is written in pieces, and each piece is a unit), one picture
-  line, one table (a table that is larger than the table buffer is written in pieces, and each row is a unit), the `## Notes` heading, or a damage notice.
+  line, one table (a table that is larger than the table buffer is written in pieces, and each row is a unit), the `## Notes` heading, the `## Comments` heading, one comment, or a damage notice.
 - A *title placeholder* is a placeholder (`p:ph`) of the type `title` or `ctrTitle`.
 
 ## Id areas
@@ -40,7 +40,8 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 | `PS-CHT` | Charts: title, table, caps, unreadable charts, extended charts |
 | `PS-SMA` | SmartArt diagrams: nested list, node text, malformed trees, caps, unreadable diagrams, placement |
 | `PS-MTH` | Equations: where they are read, inline and display form, conversion, limits, damage, titles |
-| `PS-OBJ` | Planned: the line for embedded objects |
+| `PS-OBJ` | Embedded objects: the line |
+| `PS-CMT` | Comments: the section, threads, caps, authors, damaged parts |
 | `PS-EXC` | Content that PptSight leaves out, changes, or writes only on request |
 
 More areas are added with the rules that use them.
@@ -316,8 +317,7 @@ The source, the base URL and the decorative mark work as for a picture. Other fi
 A decorative picture, media file or picture fill writes nothing ([PS-EXC-11](#ps-exc-11)). Another decorative shape writes no alt text, and writes its text as any shape does.
 
 <a id="ps-img-08"></a>**PS-IMG-08 Alt text of other shapes.** The alt text of a shape that is not a picture is written as a plain paragraph before the content of the shape ([PS-EXC-14](#ps-exc-14)):
-a text shape before its text, a group before its children, a table before its rows. A graphic frame that holds an object writes only its alt text until
-objects are supported. A chart writes its alt text and then its title and table ([PS-CHT-03](#ps-cht-03)), and a diagram its alt text and then its list ([PS-SMA-06](#ps-sma-06)). A connector and an ink part write nothing ([PS-EXC-12](#ps-exc-12)). A hidden shape writes nothing, and neither does the title shape that the heading wrote ([PS-ORD-01](#ps-ord-01)).
+a text shape before its text, a group before its children, a table before its rows. A graphic frame that holds an embedded object writes its alt text and then its line ([PS-OBJ-01](#ps-obj-01)). A chart writes its alt text and then its title and table ([PS-CHT-03](#ps-cht-03)), and a diagram its alt text and then its list ([PS-SMA-06](#ps-sma-06)). A connector and an ink part write nothing ([PS-EXC-12](#ps-exc-12)). A hidden shape writes nothing, and neither does the title shape that the heading wrote ([PS-ORD-01](#ps-ord-01)).
 
 ## 6. Speaker notes
 
@@ -380,7 +380,7 @@ in full ([PS-RES-01](#ps-res-01)). A slide that is only a heading is complete.
 <a id="ps-lim-01"></a>**PS-LIM-01 Limits.** A presentation that passes a limit fails with `PptSightErrorKind.LimitExceeded`. The limits
 are sized for presentations, not for documents. See [the limits table](pptsight-converting.md#limits) for the values. The zip entry limit (4,096) is the practical ceiling for slides: a slide takes about 5.5 entries, so about 650 slides with notes fit. The slide limit (1,000) is separate.
 A limit of the package or of the presentation part (zip entries, central directory, part size, slide count, tag size, nesting) fails the open.
-The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide, of its notes page, of a chart part or of a diagram part (part size, nesting, group depth, inflate ratio, the rows or cells of one table) and the inflate budget of one conversion fail the conversion, and the output that was
+The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide, of its notes page, of a comments part, of a chart part or of a diagram part (part size, nesting, group depth, inflate ratio, the rows or cells of one table) and the inflate budget of one conversion fail the conversion, and the output that was
 completed before the failure stays. A table with more than 1,000 rows or 4,096 cells fails the conversion with `LimitExceeded`. The cells of a merge count, because PowerPoint writes them. The limits apply to each table. The table buffer is not a limit: a larger table is written row by row ([PS-TBL-01](#ps-tbl-01)).
 The limit of sections is not an error: slides in the later sections have no section. A notes page has the limits of a slide part, and a notes page that many slides name is read for each of them and charged to the inflate budget each time.
 
@@ -411,7 +411,7 @@ The slide then has:
 > **[PptSight: slide 7 could not be read completely]**
 ```
 
-4. the notes of the slide, as for any slide ([PS-NOT-01](#ps-not-01)), because the notes page is another part.
+4. the notes of the slide, as for any slide ([PS-NOT-01](#ps-not-01)), because the notes page is another part, and the comments with `IncludeComments` ([PS-CMT-01](#ps-cmt-01)).
 
 PptSight does not check the CRC-32 of a zip entry, so damaged compressed data does not always give the damage notice. Data that is damaged inside the compressed stream has three outcomes, and the damage decides which:
 
@@ -425,7 +425,7 @@ The notice names the slide in deck numbers. A slide has one notice, also when it
 A hidden slide that `IncludeHiddenSlides = false` skips is not read past its root element, so damage after the root element of a skipped slide is not seen. A limit of a slide ([PS-LIM-01](#ps-lim-01)), an encrypted package and a defect of PptSight are not damage: they stop the conversion.
 A damaged layout, master, notes master or relationships part is not damage of the slide: it has no notice, and it leaves placeholders without a type or bullet and links without a destination.
 
-<a id="ps-err-03"></a>**PS-ERR-03 Damaged notes page.** A notes page is damaged by the same criteria as a slide part ([PS-ERR-02](#ps-err-02)). The slide keeps its content and the notes that PptSight read before the damage, and the damage notice follows them. The `## Notes` heading is written only
+<a id="ps-err-03"></a>**PS-ERR-03 Damaged notes page.** A notes page is damaged by the same criteria as a slide part ([PS-ERR-02](#ps-err-02)). The slide keeps its content and the notes that PptSight read before the damage, and the damage notice follows them. A comments part is damaged by the same criteria, and its notice is [PS-CMT-05](#ps-cmt-05). The `## Notes` heading is written only
 when the notes had content before the damage. A slide whose notes page is damaged, and whose slide part is not, has the notice after the notes; a slide whose slide part is damaged has the notice before the notes. Notes pages are read only with `IncludeNotes = true`, so a damaged page is not seen with `false`.
 
 ## 10. Result
@@ -439,7 +439,7 @@ when the notes had content before the damage. A slide whose notes page is damage
 | `LastCompleteSlide` | The number of the last slide that is complete in the output, with its notes and its damage notice, or 0. A slide that is only a heading is complete. After a truncation, it is the last written slide before the slide that the notice names, and a conversion that continues from that slide follows it. |
 | `DamagedSlideCount` | The slides before the end of the output that carry a damage notice ([PS-ERR-02](#ps-err-02)). A slide that the truncation cut is not counted: it is written again by a conversion that continues from it. |
 | `BytesWritten` | The bytes in the output, including a truncation notice. |
-| `BlockCount` | The blocks written: slide headings with their flags, paragraphs, list items, images, tables, headings of notes and notices. |
+| `BlockCount` | The blocks written: slide headings with their flags, paragraphs, list items, images, tables, headings of notes, headings of comments, comments and notices. |
 | `IsTruncated` | `true` when `MaxOutputBytes` cut the output ([PS-TRN-01](#ps-trn-01)). |
 
 A conversion that fails returns no result. The slide in the truncation notice, `LastCompleteSlide` and `SlidesWritten` agree: the notice names the slide `S` of the first unit that was dropped, and the complete slides are those before `S`.
@@ -447,7 +447,7 @@ The result has no count of the skipped hidden slides: `SlideCount - SlidesWritte
 
 ## 11. Exclusions and policies
 
-Nothing is dropped silently: every row names a default. Status: every row is implemented except PS-EXC-09 (comments) and PS-EXC-23 (embedded objects). Those two are not written: the output has no line for them.
+Nothing is dropped silently: every row names a default. Status: every row is implemented.
 
 | Id | Content | Default |
 |----|---------|---------|
@@ -459,7 +459,7 @@ Nothing is dropped silently: every row names a default. Status: every row is imp
 | <a id="ps-exc-06"></a>PS-EXC-06 | Placeholder prompt text | dropped |
 | <a id="ps-exc-07"></a>PS-EXC-07 | Empty placeholders and shapes | dropped |
 | <a id="ps-exc-08"></a>PS-EXC-08 | Hidden shapes | dropped |
-| <a id="ps-exc-09"></a>PS-EXC-09 | Comments | not written; `IncludeComments` has no effect |
+| <a id="ps-exc-09"></a>PS-EXC-09 | Comments | not written by default; `IncludeComments = true` writes them under `## Comments` ([PS-CMT-01](#ps-cmt-01)) |
 | <a id="ps-exc-10"></a>PS-EXC-10 | Animations, transitions and timing | not written; they have no text |
 | <a id="ps-exc-11"></a>PS-EXC-11 | Decorative pictures | skipped ([PS-IMG-07](#ps-img-07)) |
 | <a id="ps-exc-12"></a>PS-EXC-12 | Ink, and connectors without text | dropped |
@@ -599,14 +599,66 @@ The block is a paragraph of its own. These are inline: an equation in a paragrap
 
 <a id="ps-mth-06"></a>**PS-MTH-06 Title with an equation.** A title placeholder that holds an `a14:m` is not the heading of its slide: the heading is `# Slide N` or the next title that has no equation ([PS-SLD-02](#ps-sld-02)), and the shape is written in its place with the rules above, so that its text and its equation stay together. The heading holds plain text only, and an equation has none.
 
-## 15. Forms of planned lines
+## 15. Embedded objects
 
-Objects are written in a later version. The form of the line for objects is fixed now, so that tools can recognise it. It is PptSight's own statement, written in the form of the damage notice, and it does not repeat text of the file, except the name of an object.
+An embedded or linked object (OLE) is a `p:graphicFrame` whose `a:graphicData` holds a `p:oleObj`, also inside `mc:AlternateContent`. PowerPoint writes the choice of such a frame for the VML namespace, which PptSight does not understand, so the frame comes from the `mc:Fallback`. PptSight never reads the object or the part that its relationship names.
+The line is PptSight's own statement, in the form of the damage notice, and it does not repeat text of the file, except the program identifier.
 
-<a id="ps-obj-01"></a>**PS-OBJ-01 Embedded object line (planned).** An embedded or linked object (OLE) writes its alt text as a paragraph ([PS-EXC-14](#ps-exc-14)), and then one line that names its program identifier, when it has one:
+<a id="ps-obj-01"></a>**PS-OBJ-01 Embedded object line.** An embedded or linked object writes its alt text as a paragraph ([PS-EXC-14](#ps-exc-14)), and then one line that names its program identifier (`progId`), when it has one:
 
 ```
 > **[PptSight: embedded object (Excel.Sheet.12) not read]**
 ```
 
-Without a program identifier, the line is `> **[PptSight: embedded object not read]**`. The identifier is cleaned: control characters, `*`, `[`, `]`, `\` and line ends are removed, and it is cut after 64 bytes at a code point. The payload of the object (an embedded workbook or document) is never read.
+Without a program identifier, the line is `> **[PptSight: embedded object not read]**`. The identifier is cleaned as text ([PS-TXT-01](#ps-txt-01)): a line end becomes a space and control characters are removed. `*`, `[`, `]`, `\`, `<`, `>`, `` ` `` and `&` are removed too, and the identifier is cut after 64 bytes at a code point.
+- The preview picture of the object (`p:pic` inside `p:oleObj`) is not written, not as an image and not as a link: it shows the content that PptSight does not read, and it is usually a metafile that no reader can show. The alt text of the object stands in its place.
+- The payload of the object (an embedded workbook or document) and a linked file are never opened, and an external target is never followed. A relationship that is missing or damaged changes nothing.
+- A hidden frame writes nothing. An object on a notes page writes its line in the notes ([PS-NOT-02](#ps-not-02)). Every object of a slide has its line.
+
+## 16. Comments
+
+A slide names its comments by a relationship of its own: the modern format of PowerPoint (`ppt/comments/modernComment_*.xml`, in the `p188` namespace, with the authors in `ppt/authors.xml`) or the legacy format (`ppt/comments/commentN.xml`, with the authors in `ppt/commentAuthors.xml`). The presentation names the authors parts.
+Comments are read only with `IncludeComments = true`, which is `false` by default ([PS-EXC-09](#ps-exc-09)).
+
+<a id="ps-cmt-01"></a>**PS-CMT-01 Comments section.** After the notes of a slide, PptSight writes its comments under a level-2 heading:
+
+```markdown
+# Slide 5: Quarterly revenue
+
+## Notes
+
+Speaker text.
+
+## Comments
+
+- Ann Lee: Is this the final figure?
+  - Bo Berg: Yes, approved on Monday.
+- Cy: Add the source.
+```
+
+- The heading is a unit of its own, written before the first comment. A slide whose comments have no text, or that has no comments, writes no heading. A slide that is not written (a skipped hidden slide, or one outside `Slides`) writes no comments, and its comments part is not read.
+- A slide that names both a modern and a legacy comments part gets the modern one. PowerPoint keeps the legacy part beside the modern one for older readers, and both hold the same comments; no deck of the corpus has both. The legacy part is not read then.
+- A relationship that is external, of another type, or that names no part writes nothing, and gives no notice. The body of a slide never writes a heading ([PS-SLD-01](#ps-sld-01)), so a line that starts with `## Comments` is the section. Every slide has at most one.
+- The comments belong to their slide: they count in the slice of the slide ([PS-SLD-08](#ps-sld-08)), in the units of the slide ([PS-TRN-01](#ps-trn-01)) and in `LastCompleteSlide` ([PS-RES-01](#ps-res-01)). Each comment is one block, and so is the heading.
+
+<a id="ps-cmt-02"></a>**PS-CMT-02 Items and threads.** A comment is a list item `- Author: text`, and a comment without an author name is `- text`. The name and the text are written as text of a paragraph: Markdown characters are escaped ([PS-TXT-01](#ps-txt-01)) and links are not made.
+- A modern comment holds its replies, in the order of the file. A reply is an item one level down, under its comment. A comment with replies is followed by all of them before the next comment.
+- A legacy reply names its parent by the author and the number of the comment (`p15:parentCm`). A reply goes one level down, under the comment at the end of its chain of parents. A parent that comes after its reply is found as well. A reply to a parent that is not in the part, and a chain that loops (a comment that is its own parent, or two that name each other), give top-level items: nothing is dropped and nothing repeats. The order is that of the file, thread by thread.
+- The paragraphs of a modern comment, and its line breaks, are lines of one item, joined by a line break. A legacy comment is one text, and a line end in it is a space.
+- A comment whose text is empty or white space writes no item, and its replies are written as they are.
+- The order is the order of the file, not the creation time: the date of a comment can be missing, equal or wrong, and the file order is stable.
+
+<a id="ps-cmt-03"></a>**PS-CMT-03 Limits of the comments of a slide.** A slide keeps at most 256 comments, replies included, and 256 KiB of text for all of them; the limits are in [the limits table](pptsight-converting.md#limits). The 45 corpus decks with comments have at most 7 comments on a slide (17 in a deck), a comment of at most 535 bytes, and at most 15 authors. A comment past a limit is not written, and a line after the list counts them:
+
+```
+> **[PptSight: 12 more comments not written]**
+```
+
+The count is the number of comments that were left out, replies included. The text of one comment is cut at 8 KiB at a code point, and `…` follows the cut text. The part is read to its end before the section is written, so the output depends on the file only.
+
+<a id="ps-cmt-04"></a>**PS-CMT-04 Authors.** The author of a comment is found by its `authorId` in the authors part that the presentation names (`commentAuthors` for the legacy format, `authors` for the modern one). The name is cleaned as text, trimmed, and cut at 128 bytes at a code point. PptSight keeps at most 1,024 authors.
+- A comment whose author is not in the part, whose part is missing, external or damaged, or whose author has no name, is written without a name. A damaged authors part keeps the names that were read before the damage, and gives no notice.
+- When authors past the limit were left out, and a comment of the slide names an author that is not in the table, one line follows the list: `> **[PptSight: the authors past the first 1024 have no name]**`.
+
+<a id="ps-cmt-05"></a>**PS-CMT-05 Comments part that cannot be read.** A comments part is damaged by the criteria of [PS-ERR-02](#ps-err-02), and it is damaged also when its root element is not `cmLst` of the namespace of its format. The comments that were read before the damage are written, and the slide has the damage notice after them (the notice of the slide, once; [PS-ERR-03](#ps-err-03)). A comment that the damage cuts is not written.
+A comments part over the size, the inflate ratio or the nesting limits of a slide fails the conversion with `LimitExceeded` ([PS-LIM-01](#ps-lim-01)). Comments parts are read only with `IncludeComments = true`, so a damaged part is not seen with `false`.
