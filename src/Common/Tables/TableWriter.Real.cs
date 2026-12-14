@@ -195,7 +195,7 @@ internal sealed partial class TableWriter
 
     // ---- The overflow ladder (MD-LIM-03) ----
 
-    // Makes room in the table buffer by writing out what DocSight can write. Returns false when the gate refused a unit.
+    // Makes room in the table buffer by writing out what the writer can write. Returns false when the gate refused a unit.
     private bool MakeRoom(int index)
     {
         ref Frame frame = ref _frames[index];
@@ -264,14 +264,14 @@ internal sealed partial class TableWriter
         return true;
     }
 
-    // A single row is larger than the table buffer. DocSight writes what the row holds so far, and then each block of its cells (MD-LIM-03).
+    // A single row is larger than the table buffer. The writer writes what the row holds so far, and then each block of its cells (MD-LIM-03).
     private bool EnterRowStreaming(int index)
     {
         ref Frame frame = ref _frames[index];
         if (frame.State == RealState.Buffering)
         {
             // Nothing is written yet, and the header cannot be decided on a row that is still open. The header is empty, even when
-            // Word marks this row as a header: a cut inside the row would leave a header row without its delimiter row.
+            // The source marks this row as a header: a cut inside the row would leave a header row without its delimiter row.
             frame.Columns = frame.GridColumns > 0
                 ? frame.GridColumns
                 : Math.Clamp(frame.Cursor.Width(frame.TrailingFill), 1, TableHeader.MaxColumns);

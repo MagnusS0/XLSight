@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Sight.Common.Tests.Equations;
 
-// The expected strings of AnydocExpectations.tsv, AnydocFold.tsv and LatexTables.tsv come from anydoc 0.2.5 (MIT, see tests/DocSight.Tests/Golden/NOTICE).
+// The expected strings of AnydocExpectations.tsv, AnydocFold.tsv and LatexTables.tsv come from anydoc 0.2.5 (MIT, see NOTICE in this folder).
 // A row of AnydocExpectations.tsv is: name, OMML, the LaTeX that anydoc writes.
 // One intended divergence: transparent_skipped_del expects "d", where anydoc writes "abd". DocSight also hides m:del and m:moveFrom, because it writes the accepted view (MD-SPC-04, MD-MTH-05).
 public sealed class OmmlLatexWriterTests

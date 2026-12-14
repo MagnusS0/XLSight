@@ -86,7 +86,7 @@ internal static class LinkDestination
     /// </summary>
     /// <param name="destination">The destination as UTF-8.</param>
     /// <param name="isImage">Whether the destination is the source of an image.</param>
-    /// <returns><see langword="false"/> when the destination has a scheme that DocSight does not write.</returns>
+    /// <returns><see langword="false"/> when the destination has a scheme that the writer does not write.</returns>
     public static bool IsUsable(ReadOnlySpan<byte> destination, bool isImage)
     {
         int position = 0;

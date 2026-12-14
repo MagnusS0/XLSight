@@ -18,7 +18,7 @@ namespace Sight.Common.Markdown;
 /// </para>
 /// <para>
 /// The block ordinal (MD-ORD-01) is assigned when the first unit of a block is committed. A table
-/// is one block: the first unit that DocSight writes for a table carries the ordinal of the table, and the
+/// is one block: the first unit that the writer writes for a table carries the ordinal of the table, and the
 /// other units of the table, including the blocks of an unwrapped layout table (MD-TBL-08), carry none.
 /// </para>
 /// </remarks>
@@ -38,7 +38,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     private readonly UnitBuffer _prefix = new();
     private readonly UnitBuffer _markerUnit = new();
 
-    // The open list (MD-LST-05, MD-LST-09). Each depth holds the Word level, the list identity, the delimiter
+    // The open list (MD-LST-05, MD-LST-09). Each depth holds the list level, the list identity, the delimiter
     // parity and the width of the marker of its latest item.
     private readonly int[] _listLevels = new int[ListItemMarker.MaxLevels];
     private readonly int[] _listNumIds = new int[ListItemMarker.MaxLevels];
@@ -256,7 +256,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         return true;
     }
 
-    /// <summary>Marks the start of a table that DocSight renders itself. Blocks inside the table share the table's single block.</summary>
+    /// <summary>Marks the start of a table that the writer renders itself. Blocks inside the table share the table's single block.</summary>
     public void EnterTable()
     {
         _tableDepth++;
@@ -611,7 +611,7 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
         destination.Write(digits[..written]);
     }
 
-    // The literal marker, escaped as text at the start of a line. DocSight strips control characters earlier (MD-LST-04).
+    // The literal marker, escaped as text at the start of a line. The caller strips control characters earlier (MD-LST-04).
     private static void WriteLabel(ListItemMarker marker, InlineContext context, UnitBuffer destination)
     {
         var noAnchors = new AnchorCursor(default, default);

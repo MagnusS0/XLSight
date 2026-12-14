@@ -1,7 +1,7 @@
 using Sight.Common.Tables;
 using Xunit;
 
-namespace Sight.Common.Tests.Markdown;
+namespace Sight.Common.Tests.Tables;
 
 public sealed class RowCursorTests
 {

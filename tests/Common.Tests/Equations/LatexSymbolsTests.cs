@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Sight.Common.Tests.Equations;
 
-// LatexTables.tsv is read from anydoc's tex.rs (MIT, see tests/DocSight.Tests/Golden/NOTICE).
+// LatexTables.tsv is read from anydoc's tex.rs (MIT, see NOTICE in this folder).
 public sealed class LatexSymbolsTests
 {
     private static readonly string[] s_notFunctions = ["Sin", "sinx", "", "si", "PR"];

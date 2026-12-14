@@ -12,14 +12,14 @@ namespace Sight.Common.Tables;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A table is a <em>real</em> table or a <em>flat</em> table. A real table is one that DocSight writes as a pipe table: a table in the
-/// body, and a table in the cell of a layout table that DocSight unwrapped. A flat table lies in the cell of another table. DocSight
+/// A table is a <em>real</em> table or a <em>flat</em> table. A real table is one that the writer writes as a pipe table: a table in the
+/// body, and a table in the cell of a layout table that the caller unwrapped. A flat table lies in the cell of another table. The writer
 /// flattens its rows into lines of the cell, with <c> / </c> between the cells (MD-TBL-05). Open tables form a stack of frames, one for
 /// each level of nesting. All frames of one conversion share one <see cref="TableBuffer"/>: a flat table builds its lines in the
 /// arena of the buffer, behind the text of the cell that holds it.
 /// </para>
 /// <para>
-/// The text of a cell grows by <em>blocks</em>. Each paragraph, heading, list item and row of a nested table is a block. DocSight
+/// The text of a cell grows by <em>blocks</em>. Each paragraph, heading, list item and row of a nested table is a block. The writer
 /// joins the blocks of a cell with <c>&lt;br&gt;</c> and drops empty ones (MD-TBL-05).
 /// </para>
 /// <para>
@@ -167,7 +167,7 @@ internal sealed partial class TableWriter : IDisposable
     /// <summary>Reports <c>w:tblHeader</c> on the current row.</summary>
     public void MarkRowHeader() => Top.RowHeader = true;
 
-    /// <summary>Reports a tracked deletion of the current row. DocSight writes no row (MD-SPC-04).</summary>
+    /// <summary>Reports a tracked deletion of the current row. The writer writes no row (MD-SPC-04).</summary>
     public void MarkRowDeleted() => Top.RowDeleted = true;
 
     public void BeginCell()

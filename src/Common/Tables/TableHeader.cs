@@ -11,18 +11,18 @@ namespace Sight.Common.Tables;
 /// <remarks>
 /// <para>
 /// This is a port of <c>resolve_header_rows</c> in <c>src/shared/header.rs</c> of anydoc
-/// (https://github.com/firecrawl/anydoc, MIT). A first row that Word does not mark as a header is the header when the columns below it have
+/// (https://github.com/firecrawl/anydoc, MIT). A first row that the source does not mark as a header is the header when the columns below it have
 /// one consistent type and the row itself does not: a label sits above a column of numbers, dates or booleans. The checks read
 /// the first row and at most 50 rows after it.
 /// </para>
 /// <para>
 /// The caller stores a summary of the plain text of each cell: its <see cref="PlainKind"/>, a hash of the trimmed lower case text, and the
-/// number of characters. The summaries make the decision independent of the Markdown that DocSight writes for the cell.
+/// number of characters. The summaries make the decision independent of the Markdown that the writer writes for the cell.
 /// </para>
 /// </remarks>
 internal static class TableHeader
 {
-    /// <summary>The widest table that DocSight lays out. Wider rows fold their extra cells into the last column.</summary>
+    /// <summary>The widest table that the writer lays out. Wider rows fold their extra cells into the last column.</summary>
     public const int MaxColumns = 1000;
 
     /// <summary>The number of bytes of plain text that a cell summary reads. A longer text is classified as text.</summary>

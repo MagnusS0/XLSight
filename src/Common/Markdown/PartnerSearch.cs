@@ -220,7 +220,7 @@ internal static class PartnerSearch
     /// <summary>
     /// Returns whether a closing bracket that ends before <paramref name="end"/> can still make link syntax with an opening bracket before it: the text
     /// goes on with <c>(</c> (a link), <c>[</c> or <c>:</c> (a reference or its definition), or it ends and the next item is not known. A bracket that
-    /// something else follows forms nothing, because DocSight writes no reference definitions.
+    /// something else follows forms nothing, because the writer writes no reference definitions.
     /// </summary>
     internal static bool BracketMayContinue(ReadOnlySpan<byte> text, int end) => end >= text.Length || text[end] is (byte)'(' or (byte)'[' or (byte)':';
 

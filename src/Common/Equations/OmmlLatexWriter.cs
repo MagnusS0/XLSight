@@ -292,7 +292,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         PooledArray.Release(ref _arena);
     }
 
-    // Word writes a tracked deletion as w:del or w:moveFrom. DocSight also hides the same names in the math namespace, so the two namespaces give one result (MD-MTH-05).
+    // A tracked deletion is written as w:del or w:moveFrom. The writer also hides the same names in the math namespace, so the two namespaces give one result (MD-MTH-05).
     private static bool IsDeletedRevision(ReadOnlySpan<byte> localName) => localName.SequenceEqual("del"u8) || localName.SequenceEqual("moveFrom"u8);
 
     private bool AllRunsHidden => _hiddenRuns > 0 && _visibleRuns == 0;

@@ -1,0 +1,5 @@
+Third-party notice
+
+The expected strings of AnydocExpectations.tsv, AnydocFold.tsv and LatexTables.tsv come from
+anydoc 0.2.5 (https://github.com/firecrawl/anydoc). anydoc is licensed under the MIT License,
+reproduced in tests/DocSight.Tests/Golden/NOTICE.

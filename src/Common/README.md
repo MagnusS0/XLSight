@@ -1,6 +1,6 @@
 # Common
 
-Internal source shared by the Sight packages (XLSight, DocSight, and the Markdown converters that follow). This folder is **not a project
+Internal source shared by the Sight packages (XLSight, DocSight). This folder is **not a project
 and not a package**: each consuming project compiles these files into its own assembly as
 `internal` types. A consumer links only the areas it uses, so a change in one area does not
 change the other packages:
@@ -31,12 +31,13 @@ XLSight links only `CommonThrow.cs` and `Packaging/*.cs` (the glob is not recurs
 their own folder, and never add to `CommonThrow.cs` or `Packaging/`. A hook that a new area needs goes
 in its own partial class, such as an `OfficeThrow` partial, that the linking products implement.
 
-The Markdown, Tables and Equations areas came from DocSight and keep its Word-derived features as
-generic Markdown facilities: bookmark anchors and link targets, comment blocks, field and internal-link
-flags, and `MD-*` rule citations in comments. A consumer that has no such concept does not call the
-matching members. These areas take their inputs through format-neutral types:
+The Markdown, Tables and Equations areas came from DocSight. They keep the features that its Word
+input needed, as generic Markdown facilities: bookmark anchors and link targets, comment blocks, field
+and internal-link flags, and `MD-*` rule ids in comments. A consumer that has no such concept does not
+call the matching members. These areas take their inputs through format-neutral types:
 
-- `EmphasisStyle` (bold, italic, strike) is the style of a text run. A product casts its own flags to it.
+- `EmphasisStyle` (bold, italic, strike) is the style of a text run. A product casts its own flags
+  to it.
 - `ListItemMarker.MaxLevels` is the number of list levels.
 - `TableLimits` bounds the memory of a `TableWriter`.
 - `MathNamespace` tells `OmmlLatexWriter` which elements are math.
@@ -47,7 +48,8 @@ that text first.
 Rules:
 
 - Namespace `Sight.Common.<Area>`; nothing here is public.
-- No format-specific concepts in the packaging, XML and text areas (workbooks, sheets, documents). The Markdown areas are the exception described above. Throw through `CommonThrow`, which
+- No format-specific concepts (workbooks, sheets, documents) in the packaging, XML, text and office
+  areas. The Markdown areas are the exception described above. Throw through `CommonThrow`, which
   each consumer implements so callers keep their own exception types.
 - Only leaf product assemblies (XLSight, DocSight) link this folder. Satellite packages such as
   XLSight.Layout already see XLSight's copy through `InternalsVisibleTo`; linking again would

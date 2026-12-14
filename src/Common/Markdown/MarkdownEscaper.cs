@@ -16,7 +16,7 @@ namespace Sight.Common.Markdown;
 /// (<see cref="EscapeOptions.Ahead"/>). Where the later text is unknown, the delimiter is escaped as if a partner followed it.
 /// </para>
 /// <para>
-/// DocSight differs from anydoc in the cases that a renderer reads differently from the text alone. An anchor that the renderer
+/// This code differs from anydoc in the cases that a renderer reads differently from the text alone. An anchor that the renderer
 /// writes into the text counts as a non-space neighbour. In a table cell, the blocks of the cell are one inline container, so an
 /// opener that a block leaves unescaped is carried to the later blocks, which escape every character that could close it, and every
 /// backtick of a cell is escaped. A literal <c>*</c> or <c>~</c> directly after an emphasis marker, a <c>|</c> at the start of a line, a
@@ -270,7 +270,7 @@ internal static class MarkdownEscaper
     // other neighbours, and a raw one there could close an opener that the search did not count.
     private static bool RunMateEscaped(in Neighbours around, Rune current) => around.PreviousEscaped && around.Previous.Value == current.Value;
 
-    // Every backtick of a cell is escaped, so the only code spans of a cell are the ones that DocSight writes (MD-ESC-03).
+    // Every backtick of a cell is escaped, so the only code spans of a cell are the ones that the writer writes (MD-ESC-03).
     private static bool EveryBacktickIsEscaped(InlineContext context) => context == InlineContext.Cell;
 
     // An opening bracket that starts syntax whatever follows it: "![" could start an image, "^[" an inline note and "[^" a note reference (MD-ESC-07). At the
