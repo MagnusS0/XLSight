@@ -32,6 +32,9 @@ Open a presentation once, then convert it with per-call options.
 | `ConvertToMarkdown(IBufferWriter<byte> output, options)`, `ConvertToMarkdown(Stream output, options)` | buffer writer, stream |
 | `ConvertToMarkdownAsync(Stream output, options, cancellationToken)` | stream |
 | `ConvertToString(options)` | `string` |
+| `GetImages()` | the image parts of the slides and notes pages, as `PptxImage` ([Extract images](#extract-images)) |
+| `TryGetImage(string path, out PptxImage? image)` | the image that a destination in the Markdown names |
+| `CopyImageTo(image, Stream destination, maxBytes)`, `CopyImageToAsync(image, destination, maxBytes, cancellationToken)` | the bytes of an image, checked against the zip directory |
 | `Dispose()`, `DisposeAsync()` | closes the file that `Open` opened |
 
 Opening reads the zip directory, the presentation part and its relationships: the slide list, the sections and the
@@ -45,6 +48,7 @@ A presentation opened from a path, or from a `FileStream`, allows several conver
 through its own zip archive. A presentation over any other stream converts one call at a time; a second call that
 starts while one runs throws `InvalidOperationException`. A conversion checks the cancellation token before each slide.
 The presentation disposes a stream that it opened and leaves the stream of a caller open.
+`GetImages`, `TryGetImage` and the copies follow the same rule, as operations of the presentation.
 
 ## Options
 
@@ -108,6 +112,59 @@ from the package. The name is the name of the zip entry, so it can hold a space,
 A picture without alt text is `![](ppt/media/image1.png)`, a decorative picture is not written, and a picture that is linked from the web is `![alt](https://example.com/pic.png)` without the base URL.
 Video and audio are written as a link to the media part, such as `[Two mice](ppt/media/media1.mp4)`. The rules are [PS-IMG-01](pptsight-markdown.md#ps-img-01) to [PS-IMG-08](pptsight-markdown.md#ps-img-08).
 The alt text and the part names are content of the file: treat them as untrusted input, as the text of the slides.
+Every part that such a picture link names is an image of `GetImages`, and `TryGetImage` finds it ([Extract images](#extract-images)).
+
+## Extract images
+
+`PptxDocument.GetImages` lists the image parts that the slides of the presentation and their notes pages reference. `TryGetImage` finds an image by the
+destination that the Markdown writes, and `CopyImageTo` or `CopyImageToAsync` copy its bytes to a stream. Convert and extract with one open presentation:
+
+```csharp
+using PptxDocument deck = PptxDocument.Open("deck.pptx");
+string markdown = deck.ConvertToString(new PptxMarkdownOptions { ImageBaseUrl = "https://files.example.com/deck-42/" });
+
+foreach (PptxImage image in deck.GetImages())
+{
+    using FileStream file = File.Create(Path.Combine(outputFolder, $"{Guid.NewGuid():N}.bin"));
+    deck.CopyImageTo(image, file, maxBytes: 8 * 1024 * 1024);
+}
+
+// A tool that returns one picture: path is the destination from the Markdown, without the base URL.
+if (deck.TryGetImage("ppt/media/image1.png", out PptxImage? found))
+{
+    await deck.CopyImageToAsync(found, stream, cancellationToken: cancellationToken);
+}
+```
+
+A `PptxImage` has `PartName` (the zip entry name with `/`, which is the destination that the conversion writes without a base URL) and `ContentType` (from the
+extension, so a claim of the file: check the first bytes before you trust it). An image belongs to the presentation that listed it, and works only with it.
+
+- **What the list holds.** An image is listed when an internal image relationship of a slide, or of its notes page, names a part that the package has, and
+  the part is not an XML or relationships part, has no `:` in its name and fits the destination limit. This is the rule of the destination of a picture
+  ([PS-IMG-03](pptsight-markdown.md#ps-img-03)), so every `![alt](part)` that a conversion writes (a picture, a picture fill, the preview of an object) is in the list.
+  The slides come in presentation order, each followed by its notes page, and a part is listed once, at its first relationship.
+- **More than one output shows.** The list is a superset of any one output: it also has pictures of hidden slides, of slides that `Slides` leaves out,
+  of notes when `IncludeNotes` is off, the poster of a media file, decorative pictures and unused ones. It has no media files (video and audio), no
+  external pictures, and no picture of a slide layout or master, which a conversion never writes.
+- **Lookup rules.** `TryGetImage` accepts the part name, such as `ppt/media/my image.png`, and the destination text that the Markdown writes for it, such as
+  `<ppt/media/my image.png>`. The comparison is ordinal. It does not decode escapes, resolve `..` or remove a leading `/`, and it refuses every name that is
+  not an image of the list, so a path that a model sends cannot reach `ppt/presentation.xml`. A name that two images share, and every name of an image
+  whose part name two zip entries share (such as `ppt/media/x.png` and `ppt\media\x.png`), gives `false`; the image stays in the list. Remove `ImageBaseUrl`
+  from a destination first and pass the rest unchanged.
+- **Copy.** `maxBytes` defaults to 16 MiB and must be positive. An image whose declared size is larger fails with `LimitExceeded` before a byte is written.
+  After the last byte the copy compares the count and the CRC-32 with the zip directory and throws `InvalidPackage` when they differ or the entry is
+  damaged, so a corrupted entry never passes as an image. The bytes before such an error stay in the destination: copy to a staging location first.
+  The copy checks the token before each read and passes it to each read and write.
+- **Threads.** The list is built once, on the first call of `GetImages` or `TryGetImage`, from the relationships parts only, never from the slide text; the
+  built list is read without any lock. A presentation opened from a path or a `FileStream` builds and copies at the same time on any number of threads.
+  A presentation over another stream runs one operation at a time: building the list or a copy that starts while another operation runs throws
+  `InvalidOperationException`.
+- **Errors.** `GetImages` and `TryGetImage` do not throw for a damaged relationships part: a slide or notes page whose relationships part passes a reading limit
+  or the inflate budget is left out of the list. Argument errors, `ObjectDisposedException` and `IOException` (a changed file) keep their own types.
+
+The bytes of an image are untrusted content. Serve SVG with a content-type allowlist and `Content-Disposition: attachment`, check the magic bytes before a
+model gets an image (models take no EMF or WMF), never use `PartName` as a file system path, and authorise the presentation before a tool returns its images.
+[Extract images](docsight-converting.md#extract-images) in the DocSight page has the full checklist; it applies unchanged.
 
 ## Tables
 
@@ -139,9 +196,9 @@ tells the causes apart. The conditions are listed in [PS-ERR-01](pptsight-markdo
 
 | `PptSightErrorKind` | Meaning |
 |---------------------|---------|
-| `InvalidPackage` | The input is not a readable PowerPoint package: it is not a zip archive, the zip directory is damaged, the presentation part is missing, has another root element or is damaged. A damaged slide part or notes page is not a cause. |
+| `InvalidPackage` | The input is not a readable PowerPoint package: it is not a zip archive, the zip directory is damaged, the presentation part is missing, has another root element or is damaged. A damaged slide part or notes page is not a cause. A copy of an image throws it when the entry is damaged or does not match its size or CRC-32. |
 | `Encrypted` | The file is encrypted or protected with a password. |
-| `LimitExceeded` | The file passes a reading limit. |
+| `LimitExceeded` | The file passes a reading limit, or an image is larger than the `maxBytes` of a copy. |
 | `InternalError` | A defect in PptSight. The `InnerException` holds the original. |
 
 Argument errors, I/O errors, cancellation and exceptions of the caller's writer keep their own types. The output that a

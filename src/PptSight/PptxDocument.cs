@@ -58,7 +58,7 @@ namespace PptSight;
 /// its operations end.
 /// </para>
 /// </remarks>
-public sealed class PptxDocument : IDisposable, IAsyncDisposable
+public sealed partial class PptxDocument : IDisposable, IAsyncDisposable
 {
     private const string DisposedDuringOperation = "The PptxDocument was disposed while the operation ran.";
 

@@ -293,6 +293,7 @@ PptSight never uses the name of the shape, which is a label such as `Picture 5`.
 - `PptxMarkdownOptions.ImageBaseUrl` comes before the part name, as it is. With `https://host/deck-42/`, the destination is `https://host/deck-42/ppt/media/image1.png`. PptSight adds no `/` and encodes nothing.
   A host that stores pictures under other names maps the part name and does not only prefix it. The option applies to the parts of pictures and of media files, and not to external targets.
 - A relationship that is missing, or of another type, gives no usable source.
+- Every part name that this rule writes for a picture ([PS-IMG-01](#ps-img-01), [PS-IMG-06](#ps-img-06), [PS-OBJ-02](#ps-obj-02)) names an image of `PptxDocument.GetImages`, and `PptxDocument.TryGetImage` finds it from the destination without the base URL ([Extract images](pptsight-converting.md#extract-images)). A media file of [PS-IMG-05](#ps-img-05) is not an image.
 
 <a id="ps-img-04"></a>**PS-IMG-04 External pictures.** A relationship with `TargetMode="External"` gives `![alt](url)` when its target is usable: not empty, at most 4096 bytes, and a scheme other than `file`, `javascript`, `vbscript` and `data`.
 `https`, `http`, `mailto` and relative targets are kept. The base URL does not apply. An embedded picture wins over an external one that the same `a:blip` names. A target that is not usable gives no source, so the alt text stands for the picture ([PS-IMG-02](#ps-img-02)).

@@ -2,6 +2,8 @@ using System.IO.Compression;
 using Microsoft.Win32.SafeHandles;
 using Sight.Common;
 using Sight.Common.Archives;
+using Sight.Common.Images;
+using Sight.Common.Markdown;
 using Sight.Common.Office;
 using Sight.Common.Packaging;
 
@@ -234,6 +236,36 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     public int IndexOfEntry(string path)
     {
         return _package.Names.IndexOf(_package.Archive, path);
+    }
+
+    /// <summary>
+    /// Finds the zip entry that an internal image relationship names, by the rule with which a conversion writes a picture destination (PS-IMG-03):
+    /// the target resolved against the owner part, the entry found without regard to case, and a name that is not an XML or relationships part,
+    /// has no colon, and fits the destination limit.
+    /// </summary>
+    /// <param name="ownerPartPath">The part name of the owner of the relationship.</param>
+    /// <param name="relationship">The relationship.</param>
+    /// <returns>The position of the entry in the zip directory, or -1 when the relationship names no usable image part.</returns>
+    public int ResolveImagePart(string ownerPartPath, in Relationship relationship)
+    {
+        if (relationship.Kind != RelationshipKind.Image
+            || relationship.IsExternal
+            || PartPath.Resolve(ownerPartPath, System.Text.Encoding.UTF8.GetString(relationship.Target)) is not { } path)
+        {
+            return -1;
+        }
+
+        int index = IndexOfEntry(path);
+        if (index < 0)
+        {
+            return -1;
+        }
+
+        string name = ImagePartNames.Of(Archive.Entries[index]);
+        bool isXmlPart = name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase);
+        return isXmlPart || name.Contains(':', StringComparison.Ordinal) || System.Text.Encoding.UTF8.GetByteCount(name) > InlineBuffer.MaxDestinationBytes
+            ? -1
+            : index;
     }
 
     /// <summary>Reads the relationships of a part.</summary>

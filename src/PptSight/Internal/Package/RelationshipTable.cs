@@ -121,6 +121,15 @@ internal sealed class RelationshipTable
         return false;
     }
 
+    /// <summary>Gets the relationship at a position, in document order.</summary>
+    /// <param name="record">The position, from 0 to <see cref="Count"/> - 1.</param>
+    /// <returns>The relationship. Its target stays valid as long as the table.</returns>
+    public Relationship At(int record)
+    {
+        ref readonly Record entry = ref _records[record];
+        return new Relationship(entry.Kind, entry.IsExternal, _arena.AsSpan(entry.TargetStart, entry.TargetLength));
+    }
+
     /// <summary>Finds the first relationship of a kind.</summary>
     /// <param name="kind">The kind to find.</param>
     /// <param name="internalOnly">Whether to skip external relationships.</param>

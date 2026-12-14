@@ -58,4 +58,11 @@ package.Position = 0;
 using PptxDocument document = PptxDocument.Open(package);
 string markdown = document.ConvertToString(new PptxMarkdownOptions { IncludeComments = true });
 Console.WriteLine(markdown);
-return typesOk && string.Equals(markdown, "# Slide 1: Smoke\n\n> **[PptSight: embedded object (Excel.Sheet.12) not read]**\n\n![preview](ppt/media/preview.png)\n\n|  |  | Share |\n| --- | --- | --- |\n| Q1 | Jan | 9.7% |\n| Q1 | Feb | 50.0% |\n\n| Series | x | y |\n| --- | --- | --- |\n| Plot | 1 | 0.30000000000000004 |\n\n## Comments\n\n- Ann: Hi\n", StringComparison.Ordinal) ? 0 : 1;
+
+// Lists and copies the picture that the markdown names, so that the image catalog, the lookup and the verified copy are analyzed too.
+using var copy = new MemoryStream();
+bool imageOk = document.GetImages().Count == 1
+    && document.TryGetImage("ppt/media/preview.png", out PptxImage? image)
+    && document.CopyImageTo(image, copy) == 8
+    && string.Equals(Encoding.UTF8.GetString(copy.ToArray()), "not read", StringComparison.Ordinal);
+return typesOk && imageOk && string.Equals(markdown, "# Slide 1: Smoke\n\n> **[PptSight: embedded object (Excel.Sheet.12) not read]**\n\n![preview](ppt/media/preview.png)\n\n|  |  | Share |\n| --- | --- | --- |\n| Q1 | Jan | 9.7% |\n| Q1 | Feb | 50.0% |\n\n| Series | x | y |\n| --- | --- | --- |\n| Plot | 1 | 0.30000000000000004 |\n\n## Comments\n\n- Ann: Hi\n", StringComparison.Ordinal) ? 0 : 1;

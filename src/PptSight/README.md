@@ -29,6 +29,20 @@ PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptio
 });
 ```
 
+`GetImages`, `TryGetImage` and `CopyImageToAsync` give the images that the Markdown links to. `TryGetImage` finds an image by its destination, and
+`CopyImageToAsync` copies its bytes with a size cap and checks them against the zip directory:
+
+```csharp
+if (deck.TryGetImage("ppt/media/image1.png", out PptxImage? image))
+{
+    await using FileStream file = File.Create("image1.png");
+    await deck.CopyImageToAsync(image, file);
+}
+```
+
+The image bytes are file content. See
+[Extract images](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-converting.md#extract-images) for the rules and the host checklist.
+
 Each slide becomes a `# Slide N: Title` section, and its notes a `## Notes` section inside it. The
 [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-markdown.md) and the
 [API page](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-converting.md) describe the
