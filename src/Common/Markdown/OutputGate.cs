@@ -288,14 +288,30 @@ internal sealed class OutputGate : IDisposable
         _heldCount = 0;
     }
 
-    // True when the first held unit can be committed. A heading that has to stay with the unit after it needs room for both.
+    // True when the first held unit can be committed. A heading that has to stay with the unit after it needs room for the whole chain of
+    // units that hold the next one (a slide heading, the notes heading, the first paragraph of the notes). While the end of the chain has
+    // not arrived, the first unit waits.
     private bool FirstFits()
     {
-        HeldUnit first = _held[_heldFirst];
-        HeldUnit second = _held[_heldFirst + 1];
-        return first.HoldsNext && second.Tag == first.Tag
-            ? FitsWithNotice(second, first.Length)
-            : FitsWithNotice(first, 0);
+        int end = _heldFirst;
+        int lengthBefore = 0;
+        while (_held[end].HoldsNext)
+        {
+            if (end + 1 == _heldFirst + _heldCount)
+            {
+                return false;
+            }
+
+            if (_held[end + 1].Tag != _held[end].Tag)
+            {
+                break;
+            }
+
+            lengthBefore += _held[end].Length;
+            end++;
+        }
+
+        return FitsWithNotice(_held[end], lengthBefore);
     }
 
     // True when the unit, a blank line and the notice fit after the committed bytes.

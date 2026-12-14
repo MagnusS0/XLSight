@@ -183,6 +183,31 @@ public sealed partial class ResultTests
     }
 
     [Fact]
+    public void PS_TRN_01_HeadingOnlySlideWithCutNotesIsNotWritten()
+    {
+        var deck = new DeckBuilder()
+            .Slide(Pml.Title("One") + Pml.TextBox("first"))
+            .Slide(Pml.Title("Two")).Notes(Pml.NotesBody(new string('n', 400)));
+        (string full, _) = Run(deck);
+        int truncated = 0;
+
+        for (int limit = 0; limit < full.Length; limit++)
+        {
+            (string markdown, PptxMarkdownResult result) = Run(deck, new PptxMarkdownOptions { MaxOutputBytes = limit });
+            if (!result.IsTruncated || markdown.Length == 0)
+            {
+                continue;
+            }
+
+            truncated++;
+            Assert.DoesNotContain("# Slide 2", markdown, StringComparison.Ordinal);
+            Assert.DoesNotContain("## Notes", markdown, StringComparison.Ordinal);
+        }
+
+        Assert.True(truncated > 20);
+    }
+
+    [Fact]
     public void PS_SLD_05_RangeOfOneSlideIsTheSliceOfTheFullOutputWithNotesAndDamage()
     {
         DeckBuilder deck = Deck();
