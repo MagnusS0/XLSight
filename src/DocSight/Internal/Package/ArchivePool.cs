@@ -28,6 +28,7 @@ internal sealed class ArchivePool : IDisposable
     private readonly Stack<DocxPackage> _idle = new();
     private readonly Lock _lock = new();
     private readonly SafeFileHandle? _handle;
+    private readonly long _length;
     private bool _rootIdle = true;
     private bool _disposed;
 
@@ -41,6 +42,26 @@ internal sealed class ArchivePool : IDisposable
         // The handle is taken now, before any operation runs. The getter of a buffered FileStream drops its read buffer, so taking it while
         // the first operation reads through that stream would corrupt the read.
         _handle = IsFileBacked ? root.GetFileHandle() : null;
+        _length = _handle is null ? 0 : RandomAccess.GetLength(_handle);
+    }
+
+    /// <summary>Tests whether the file of a file-backed document no longer has the length that it had when the document opened.</summary>
+    /// <returns><see langword="true"/> when the length changed; <see langword="false"/> for a stream-backed document or a closed handle.</returns>
+    public bool FileChanged()
+    {
+        if (_handle is null || _handle.IsClosed)
+        {
+            return false;
+        }
+
+        try
+        {
+            return RandomAccess.GetLength(_handle) != _length;
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Gets a value indicating whether the pool can open more archives, so that operations can overlap.</summary>
@@ -64,7 +85,7 @@ internal sealed class ArchivePool : IDisposable
             zip = new ZipArchive(view, ZipArchiveMode.Read, leaveOpen: false);
             return new ArchiveLease(this, Adopt(zip));
         }
-        catch (InvalidDataException ex)
+        catch (Exception ex) when (ex is InvalidDataException || (ex is not OperationCanceledException && FileChanged()))
         {
             Discard(view, zip);
             throw Changed(ex);
@@ -93,7 +114,7 @@ internal sealed class ArchivePool : IDisposable
                 .ConfigureAwait(false);
             return new ArchiveLease(this, Adopt(zip));
         }
-        catch (InvalidDataException ex)
+        catch (Exception ex) when (ex is InvalidDataException || (ex is not OperationCanceledException && FileChanged()))
         {
             Discard(view, zip);
             throw Changed(ex);
@@ -152,7 +173,10 @@ internal sealed class ArchivePool : IDisposable
     public static InvalidOperationException Busy() =>
         new("A stream-backed DocxDocument does not support concurrent operations. Open it from a file path, or call it from one thread at a time.");
 
-    private static IOException Changed(Exception? inner = null) => new("The package file changed after the document was opened.", inner);
+    /// <summary>The error for a file that changed after the document opened.</summary>
+    /// <param name="inner">The failure that the change caused, if any.</param>
+    /// <returns>The exception to throw.</returns>
+    public static IOException Changed(Exception? inner = null) => new("The package file changed after the document was opened.", inner);
 
     // An archive disposes its stream. A stream without an archive is disposed on its own.
     private static void Discard(FileHandleStream view, ZipArchive? zip)
@@ -194,6 +218,8 @@ internal sealed class ArchivePool : IDisposable
     }
 
     // A new archive must describe the same entries as the first one, so that a part name and an entry position mean the same entry in both.
+    // The first archive read its directory when the document opened, and in read mode ZipArchive.Entries and the name, size and checksum
+    // getters of an entry then only read fields (checked in the .NET 10 source), so this is safe while another operation reads that archive.
     private DocxPackage Adopt(ZipArchive zip)
     {
         var expected = _root.Archive.Entries;

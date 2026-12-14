@@ -232,6 +232,51 @@ public sealed class DocxDocumentConversionTests
     }
 
     [Fact]
+    public async Task ConvertToMarkdown_AFailedWriteOfThePartialOutputKeepsTheConversionError()
+    {
+        string deep = string.Concat(Enumerable.Repeat("<w:sdt><w:sdtContent>", 130)) + PT("deep") + string.Concat(Enumerable.Repeat("</w:sdtContent></w:sdt>", 130));
+        using var input = new MemoryStream(Docx(PT("before") + deep));
+        using DocxDocument document = DocxDocument.Open(input);
+        using var output = new FailingWriteStream();
+
+        DocSightException sync = Assert.Throws<DocSightException>(() => document.ConvertToMarkdown(output));
+        DocSightException async = await Assert.ThrowsAsync<DocSightException>(
+            async () => await document.ConvertToMarkdownAsync(output, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(DocSightErrorKind.LimitExceeded, sync.Kind);
+        Assert.Equal(DocSightErrorKind.LimitExceeded, async.Kind);
+        Assert.Equal(2, output.Attempts);
+    }
+
+    [Fact]
+    public void ConvertToMarkdown_RefusesOptionsWithLimitsOtherThanThoseOfTheDocument()
+    {
+        using var input = new MemoryStream(Sample());
+        using DocxDocument document = DocxDocument.Open(input);
+
+        Assert.Throws<ArgumentException>(() => document.ConvertToString(new DocxMarkdownOptions { Limits = DocxLimits.Default with { MaxNums = 1 } }));
+    }
+
+    private sealed class FailingWriteStream : MemoryStream
+    {
+        public int Attempts { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Attempts++;
+            throw new IOException("The output failed.");
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Write(buffer.Span);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
     public async Task ConvertToMarkdownAsync_CanceledTokenStopsTheConversionBeforeAnyOutput()
     {
         using var cts = new CancellationTokenSource();

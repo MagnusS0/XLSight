@@ -10,11 +10,12 @@ internal static class Defects
     /// <param name="exception">The exception.</param>
     /// <param name="sinkFailure">The exception of the caller's output, if one failed. It passes through, whatever its type.</param>
     /// <returns>
-    /// <see langword="false"/> for <see cref="DocSightException"/>, <see cref="OperationCanceledException"/>, <see cref="IOException"/>,
+    /// <see langword="false"/> for <see cref="DocSightException"/>, <see cref="OperationCanceledException"/>, <see cref="ObjectDisposedException"/>
+    /// (an archive or stream disposed by <see cref="DocxDocument.Dispose"/> while an operation reads it), <see cref="IOException"/>,
     /// <see cref="OutOfMemoryException"/> and <paramref name="sinkFailure"/>; otherwise <see langword="true"/>.
     /// </returns>
     public static bool IsDefect(Exception exception, Exception? sinkFailure) =>
-        exception is not (DocSightException or OperationCanceledException or IOException or OutOfMemoryException)
+        exception is not (DocSightException or OperationCanceledException or ObjectDisposedException or IOException or OutOfMemoryException)
         && !ReferenceEquals(exception, sinkFailure);
 
     /// <summary>Wraps a defect.</summary>

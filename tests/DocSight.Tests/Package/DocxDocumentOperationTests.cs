@@ -15,10 +15,10 @@ public sealed class DocxDocumentOperationTests
     private const int ImageCount = 8;
 
     // A document with many paragraphs and a picture per image, so that conversions and copies run long enough to overlap.
-    private static (byte[] Docx, Dictionary<string, byte[]> Images) Illustrated()
+    private static (byte[] Docx, Dictionary<string, byte[]> Images) Illustrated(int paragraphs = 1500)
     {
         var body = new StringBuilder();
-        for (int i = 0; i < 1500; i++)
+        for (int i = 0; i < paragraphs; i++)
         {
             body.Append(CultureInfo.InvariantCulture, $"<w:p><w:r><w:t>Paragraph {i} with some words in it.</w:t></w:r></w:p>");
             if (i % 100 == 0)
@@ -78,6 +78,35 @@ public sealed class DocxDocumentOperationTests
         DocxImage[] list = [.. document.GetImages()];
 
         Task<string>[] conversions = [.. Enumerable.Range(0, 8).Select(i => Task.Run(() => ConvertOnce(document, i), TestContext.Current.CancellationToken))];
+        Task<byte[]>[] copies = [.. Enumerable.Range(0, 24).Select(i => Task.Run(() => Copy(document, list[i % list.Length]), TestContext.Current.CancellationToken))];
+        await Task.WhenAll([.. conversions, .. copies]);
+
+        Assert.All(conversions, conversion => Assert.Equal(expected, conversion.Result));
+        for (int i = 0; i < copies.Length; i++)
+        {
+            Assert.Equal(images[list[i % list.Length].PartName], copies[i].Result);
+        }
+    }
+
+    [Theory]
+    [InlineData(4096)]
+    [InlineData(1)]
+    public async Task CallersFileStream_RunsConcurrentConversionsAndCopiesWithTheirOwnBytes(int bufferSize)
+    {
+        (byte[] docx, Dictionary<string, byte[]> images) = Illustrated();
+        using var file = new TempFile(docx);
+        string expected;
+        using (var input = new MemoryStream(docx))
+        using (DocxDocument single = DocxDocument.Open(input))
+        {
+            expected = single.ConvertToString();
+        }
+
+        using var stream = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize);
+        using DocxDocument document = DocxDocument.Open(stream);
+        DocxImage[] list = [.. document.GetImages()];
+
+        Task<string>[] conversions = [.. Enumerable.Range(0, 12).Select(i => Task.Run(() => ConvertOnce(document, i), TestContext.Current.CancellationToken))];
         Task<byte[]>[] copies = [.. Enumerable.Range(0, 24).Select(i => Task.Run(() => Copy(document, list[i % list.Length]), TestContext.Current.CancellationToken))];
         await Task.WhenAll([.. conversions, .. copies]);
 
@@ -344,6 +373,146 @@ public sealed class DocxDocumentOperationTests
         Assert.Same(defect, error.InnerException);
     }
 
+    // ---- Dispose and a changed file while an operation runs ----
+
+    // How a document is opened, for the tests of Dispose: from a path, from a stream that cannot seek (OpenAsync copies it into a stream that
+    // the document owns), and from a caller's seekable stream, which Dispose leaves open.
+    public enum Source
+    {
+        Path,
+        OwnedStream,
+        CallersStream,
+    }
+
+    private static async Task<DocxDocument> OpenFrom(Source source, string path, byte[] docx) => source switch
+    {
+        Source.Path => DocxDocument.Open(path),
+        Source.OwnedStream => await DocxDocument.OpenAsync(new NonSeekableStream(docx), TestContext.Current.CancellationToken),
+        _ => DocxDocument.Open(new MemoryStream(docx)),
+    };
+
+    // Dispose disposes the archives and the streams that the document owns, so an operation that reads them then fails, always with
+    // ObjectDisposedException. A caller's stream stays open, so an operation that already reads it can also complete.
+    private static void AssertDisposedFailure(Source source, Exception? error)
+    {
+        if (source == Source.CallersStream && error is null)
+        {
+            return;
+        }
+
+        Assert.IsType<ObjectDisposedException>(error);
+    }
+
+    [Theory]
+    [InlineData(Source.Path)]
+    [InlineData(Source.OwnedStream)]
+    [InlineData(Source.CallersStream)]
+    public async Task Dispose_DuringAConversionMakesItThrowObjectDisposed(Source source)
+    {
+        (byte[] docx, _) = Illustrated(paragraphs: 30_000);
+        using var file = new TempFile(docx);
+        DocxDocument document = await OpenFrom(source, file.Path, docx);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var output = new BlockingStream(entered, release);
+
+        Task conversion = Task.Run(() => document.ConvertToMarkdown(output), TestContext.Current.CancellationToken);
+        entered.Wait(TestContext.Current.CancellationToken);
+        document.Dispose();
+        release.Set();
+
+        AssertDisposedFailure(source, await Record.ExceptionAsync(() => conversion));
+    }
+
+    [Theory]
+    [InlineData(Source.Path)]
+    [InlineData(Source.OwnedStream)]
+    [InlineData(Source.CallersStream)]
+    public async Task Dispose_DuringACopyMakesItThrowObjectDisposed(Source source)
+    {
+        (byte[] docx, _) = Illustrated();
+        using var file = new TempFile(docx);
+        DocxDocument document = await OpenFrom(source, file.Path, docx);
+        DocxImage image = document.GetImages()[1];
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var output = new BlockingStream(entered, release);
+
+        Task copy = Task.Run(() => document.CopyImageToAsync(image, output, cancellationToken: TestContext.Current.CancellationToken).AsTask(), TestContext.Current.CancellationToken);
+        entered.Wait(TestContext.Current.CancellationToken);
+        document.Dispose();
+        release.Set();
+
+        AssertDisposedFailure(source, await Record.ExceptionAsync(() => copy));
+    }
+
+    [Fact]
+    public async Task Dispose_DuringConcurrentOperationsOnAFileBackedDocumentGivesOnlyObjectDisposed()
+    {
+        (byte[] docx, _) = Illustrated(paragraphs: 10_000);
+        using var file = new TempFile(docx);
+        for (int round = 0; round < 5; round++)
+        {
+            DocxDocument document = DocxDocument.Open(file.Path);
+            DocxImage[] list = [.. document.GetImages()];
+            Task[] operations =
+            [
+                .. Enumerable.Range(0, 12).Select(i => Task.Run(
+                    async () =>
+                    {
+                        if (i % 2 == 0)
+                        {
+                            document.ConvertToString();
+                        }
+                        else
+                        {
+                            await document.CopyImageToAsync(list[i % list.Length], new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
+                        }
+                    },
+                    TestContext.Current.CancellationToken)),
+            ];
+            Thread.Sleep(round);
+            document.Dispose();
+
+            foreach (Task operation in operations)
+            {
+                Exception? error = await Record.ExceptionAsync(() => operation);
+                Assert.True(error is null or ObjectDisposedException, $"Round {round}: {error}");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task FileCutShortAfterOpen_MakesAnOperationOnANewArchiveThrowIOException()
+    {
+        // Windows refuses to write a file that a FileShare.Read handle holds, so the file cannot change there.
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The open document blocks writers on Windows.");
+        (byte[] docx, _) = Illustrated();
+        using var file = new TempFile(docx);
+        using DocxDocument document = DocxDocument.Open(file.Path);
+        DocxImage image = document.GetImages()[1];
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var output = new BlockingStream(entered, release);
+
+        // The copy holds the first archive, so the next operation opens a new one over the cut file.
+        Task copy = Task.Run(() => document.CopyImageTo(image, output), TestContext.Current.CancellationToken);
+        entered.Wait(TestContext.Current.CancellationToken);
+        foreach (long length in new long[] { 10, 1000, docx.Length / 2 })
+        {
+            using (var writer = new FileStream(file.Path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+            {
+                writer.SetLength(length);
+            }
+
+            IOException error = Assert.Throws<IOException>(() => document.ConvertToString());
+            Assert.Contains("changed after the document was opened", error.Message, StringComparison.Ordinal);
+        }
+
+        release.Set();
+        await Assert.ThrowsAsync<IOException>(() => copy);
+    }
+
     // ---- Helpers ----
 
     private sealed class TempFile : IDisposable
@@ -415,6 +584,11 @@ public sealed class DocxDocumentOperationTests
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
             Armed ? throw exception : base.ReadAsync(buffer, cancellationToken);
+    }
+
+    private sealed class NonSeekableStream(byte[] data) : MemoryStream(data)
+    {
+        public override bool CanSeek => false;
     }
 
     private sealed class ThrowingStream(Exception exception) : MemoryStream

@@ -29,10 +29,11 @@ namespace DocSight;
 /// <para>
 /// Errors: a document that DocSight cannot read throws <see cref="DocSightException"/>. A defect in DocSight is also reported as a
 /// <see cref="DocSightException"/>, with the kind <see cref="DocSightErrorKind.InternalError"/> and the original exception as the inner
-/// exception, by every conversion, list and copy member. Argument errors, misuse (<see cref="ObjectDisposedException"/> and
+/// exception, by every conversion, list and copy member; the open members are the exception, as their failures come from the file or the
+/// stream before DocSight reads a part. Argument errors, misuse (<see cref="ObjectDisposedException"/> and
 /// <see cref="InvalidOperationException"/>), I/O errors, exceptions of the caller's stream or writer, and cancellation keep their own types.
 /// Output that a conversion completed before an error is valid Markdown that ends at a block boundary. The members that write to a stream or
-/// a buffer writer keep it: they write it before they rethrow. <see cref="ConvertToString"/> throws and returns no partial output.
+/// a buffer writer keep it: they write it before they rethrow, and a failure of that last write leaves the original error. <see cref="ConvertToString"/> throws and returns no partial output.
 /// </para>
 /// <para>
 /// Concurrency depends on the stream behind the document. A document is file-backed when it reads a seekable stream whose type is exactly
@@ -46,15 +47,17 @@ namespace DocSight;
 /// </para>
 /// <para>
 /// Lifetime: a document opened from a path holds one file handle, opened with <see cref="FileShare.Read"/>. On Windows that blocks writers
-/// and deletes of the file until the document is disposed. On Linux a replace by rename leaves the document reading the old file, and a
-/// rewrite in place makes a later operation fail with <see cref="IOException"/> or <see cref="DocSightException"/>. A document opened with
+/// and deletes of the file until the document is disposed. On Linux a replace by rename leaves the document reading the old file. A rewrite in
+/// place that changes the length of the file makes a later operation fail with <see cref="IOException"/>; one that keeps the length can make it
+/// fail with <see cref="DocSightException"/>. A document opened with
 /// <see cref="OpenAsync(Stream, CancellationToken)"/> from a stream that cannot seek holds a copy of up to 64 MiB until it is disposed. Open a
 /// document per request, or per batch of tool calls on one document, rather than keeping one open for each idle user.
 /// </para>
 /// <para>
 /// The document disposes a stream that it opened itself and leaves a caller's stream open. Keep a caller's stream open until the document is
-/// disposed. <see cref="Dispose"/> does not wait for operations that run on other threads, and those operations then fail. Dispose the
-/// document after its operations end.
+/// disposed. <see cref="Dispose"/> does not wait for operations that run on other threads. Those operations then fail with
+/// <see cref="ObjectDisposedException"/>, or complete when they read a caller's stream that is still open. Dispose the document after its
+/// operations end.
 /// </para>
 /// </remarks>
 public sealed class DocxDocument : IDisposable, IAsyncDisposable
@@ -146,18 +149,25 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
     /// <exception cref="IOException">The package cannot be read, or the file of a file-backed document changed after it was opened.</exception>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another operation on it is running.</exception>
-    /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
+    /// <exception cref="ObjectDisposedException">The document is disposed, or was disposed while the operation ran.</exception>
     public DocxMarkdownResult ConvertToMarkdown(IBufferWriter<byte> output, DocxMarkdownOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(output);
-        options ??= DocxMarkdownOptions.Default;
-        using ArchiveLease lease = Rent();
-        using DocxConversion conversion = DocxConversion.Open(lease.Package, options);
-        while (conversion.Pump(output) == ConversionStatus.MoreOutput)
+        options = Resolve(options);
+        try
         {
-        }
+            using ArchiveLease lease = Rent();
+            using DocxConversion conversion = DocxConversion.Open(lease.Package, options);
+            while (conversion.Pump(output) == ConversionStatus.MoreOutput)
+            {
+            }
 
-        return conversion.Result;
+            return conversion.Result;
+        }
+        catch (Exception ex) when (IsTranslated(ex))
+        {
+            throw Translate(ex);
+        }
     }
 
     /// <summary>Converts the document and writes the Markdown to a stream.</summary>
@@ -171,11 +181,23 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// The package cannot be read, <paramref name="output"/> cannot be written, or the file of a file-backed document changed after it was opened.
     /// </exception>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another operation on it is running.</exception>
-    /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
+    /// <exception cref="ObjectDisposedException">The document is disposed, or was disposed while the operation ran.</exception>
     public DocxMarkdownResult ConvertToMarkdown(Stream output, DocxMarkdownOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(output);
-        options ??= DocxMarkdownOptions.Default;
+        options = Resolve(options);
+        try
+        {
+            return ConvertCore(output, options);
+        }
+        catch (Exception ex) when (IsTranslated(ex))
+        {
+            throw Translate(ex);
+        }
+    }
+
+    private DocxMarkdownResult ConvertCore(Stream output, DocxMarkdownOptions options)
+    {
         using ArchiveLease lease = Rent();
         using DocxConversion conversion = DocxConversion.Open(lease.Package, options);
         using var buffer = new PooledByteBufferWriter();
@@ -188,8 +210,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
             }
             catch
             {
-                // The units that the conversion completed before the error are valid Markdown, so the caller keeps them.
-                output.Write(buffer.WrittenSpan);
+                WritePartial(output, buffer.WrittenSpan);
                 throw;
             }
 
@@ -221,7 +242,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// The package cannot be read, <paramref name="output"/> cannot be written, or the file of a file-backed document changed after it was opened.
     /// </exception>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another operation on it is running.</exception>
-    /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
+    /// <exception cref="ObjectDisposedException">The document is disposed, or was disposed while the operation ran.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public async ValueTask<DocxMarkdownResult> ConvertToMarkdownAsync(
         Stream output,
@@ -229,8 +250,20 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(output);
-        options ??= DocxMarkdownOptions.Default;
+        options = Resolve(options);
         cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return await ConvertCoreAsync(output, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (IsTranslated(ex))
+        {
+            throw Translate(ex);
+        }
+    }
+
+    private async ValueTask<DocxMarkdownResult> ConvertCoreAsync(Stream output, DocxMarkdownOptions options, CancellationToken cancellationToken)
+    {
         using ArchiveLease lease = await RentAsync(cancellationToken).ConfigureAwait(false);
         using DocxConversion conversion = DocxConversion.Open(lease.Package, options);
         using var buffer = new PooledByteBufferWriter();
@@ -244,8 +277,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
             }
             catch
             {
-                // The units that the conversion completed before the error are valid Markdown, so the caller keeps them.
-                await output.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
+                await WritePartialAsync(output, buffer.WrittenMemory).ConfigureAwait(false);
                 throw;
             }
 
@@ -266,7 +298,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// <exception cref="DocSightException">The document cannot be read. See <see cref="DocSightException.Kind"/>.</exception>
     /// <exception cref="IOException">The package cannot be read, or the file of a file-backed document changed after it was opened.</exception>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another operation on it is running.</exception>
-    /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
+    /// <exception cref="ObjectDisposedException">The document is disposed, or was disposed while the operation ran.</exception>
     public string ConvertToString(DocxMarkdownOptions? options = null)
     {
         using var buffer = new PooledByteBufferWriter();
@@ -309,7 +341,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// </exception>
     /// <exception cref="IOException">The package cannot be read, or the file of a file-backed document changed after it was opened.</exception>
     /// <exception cref="InvalidOperationException">The list is not built yet, the document is stream-backed, and another operation on it is running.</exception>
-    /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
+    /// <exception cref="ObjectDisposedException">The document is disposed, or was disposed while the operation ran.</exception>
     public IReadOnlyList<DocxImage> GetImages() => Catalog().Images;
 
     /// <summary>Finds the image that a destination in the Markdown names.</summary>
@@ -333,7 +365,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// <exception cref="DocSightException">The first read of the relationships passes a reading limit, as for <see cref="GetImages"/>.</exception>
     /// <exception cref="IOException">The package cannot be read, or the file of a file-backed document changed after it was opened.</exception>
     /// <exception cref="InvalidOperationException">The list is not built yet, the document is stream-backed, and another operation on it is running.</exception>
-    /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
+    /// <exception cref="ObjectDisposedException">The document is disposed, or was disposed while the operation ran.</exception>
     public bool TryGetImage(string path, [NotNullWhen(true)] out DocxImage? image)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -369,13 +401,20 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// The package or <paramref name="destination"/> cannot be read or written, or the file of a file-backed document changed after it was opened.
     /// </exception>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another operation on it is running.</exception>
-    /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
+    /// <exception cref="ObjectDisposedException">The document is disposed, or was disposed while the operation ran.</exception>
     public long CopyImageTo(DocxImage image, Stream destination, long maxBytes = DefaultMaxImageBytes)
     {
         ValidateCopy(image, destination, maxBytes);
-        using ArchiveLease lease = Rent();
-        using Stream source = OpenImage(lease.Package, image);
-        return ImageCopy.Copy(source, destination, maxBytes, image.Length, image.Crc32);
+        try
+        {
+            using ArchiveLease lease = Rent();
+            using Stream source = OpenImage(lease.Package, image);
+            return ImageCopy.Copy(source, destination, maxBytes, image.Length, image.Crc32);
+        }
+        catch (Exception ex) when (IsTranslated(ex))
+        {
+            throw Translate(ex);
+        }
     }
 
     /// <summary>Copies the bytes of an image part to a stream, asynchronously.</summary>
@@ -402,12 +441,24 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// The package or <paramref name="destination"/> cannot be read or written, or the file of a file-backed document changed after it was opened.
     /// </exception>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another operation on it is running.</exception>
-    /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
+    /// <exception cref="ObjectDisposedException">The document is disposed, or was disposed while the operation ran.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public async ValueTask<long> CopyImageToAsync(DocxImage image, Stream destination, long maxBytes = DefaultMaxImageBytes, CancellationToken cancellationToken = default)
     {
         ValidateCopy(image, destination, maxBytes);
         cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return await CopyCoreAsync(image, destination, maxBytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (IsTranslated(ex))
+        {
+            throw Translate(ex);
+        }
+    }
+
+    private async ValueTask<long> CopyCoreAsync(DocxImage image, Stream destination, long maxBytes, CancellationToken cancellationToken)
+    {
         using ArchiveLease lease = await RentAsync(cancellationToken).ConfigureAwait(false);
         Stream source = await OpenImageAsync(lease.Package, image, cancellationToken).ConfigureAwait(false);
         await using (source.ConfigureAwait(false))
@@ -417,7 +468,10 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Closes the document. It disposes the stream that it opened for a path, and leaves a caller's stream open.</summary>
-    /// <remarks>A second call does nothing. The method does not wait for operations that run on other threads, and they then fail.</remarks>
+    /// <remarks>
+    /// A second call does nothing. The method does not wait for operations that run on other threads. They then fail with
+    /// <see cref="ObjectDisposedException"/>, or complete when they read a caller's stream that is still open.
+    /// </remarks>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -431,7 +485,10 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
 
     /// <summary>Closes the document asynchronously. It disposes the stream that it opened for a path, and leaves a caller's stream open.</summary>
     /// <returns>A task that completes when the document is closed.</returns>
-    /// <remarks>A second call does nothing. The method does not wait for operations that run on other threads, and they then fail.</remarks>
+    /// <remarks>
+    /// A second call does nothing. The method does not wait for operations that run on other threads. They then fail with
+    /// <see cref="ObjectDisposedException"/>, or complete when they read a caller's stream that is still open.
+    /// </remarks>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -467,18 +524,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         {
             if (_catalog is null)
             {
-                using ArchiveLease lease = Rent();
-                ImageCatalog built;
-                try
-                {
-                    built = ImageCatalog.Build(_imageOwner, lease.Package);
-                }
-                catch (Exception ex) when (Defects.IsDefect(ex, null))
-                {
-                    throw Defects.Wrap(ex, "listed the images");
-                }
-
-                Volatile.Write(ref _catalog, built);
+                Volatile.Write(ref _catalog, BuildCatalog());
             }
 
             return _catalog;
@@ -486,6 +532,77 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         finally
         {
             _catalogLock.Exit();
+        }
+    }
+
+    private ImageCatalog BuildCatalog()
+    {
+        try
+        {
+            using ArchiveLease lease = Rent();
+            try
+            {
+                return ImageCatalog.Build(_imageOwner, lease.Package);
+            }
+            catch (Exception ex) when (Defects.IsDefect(ex, null))
+            {
+                throw Defects.Wrap(ex, "listed the images");
+            }
+        }
+        catch (Exception ex) when (IsTranslated(ex))
+        {
+            throw Translate(ex);
+        }
+    }
+
+    // The limits of a document are set when it opens. Options that carry other limits would be ignored, so they are refused.
+    private DocxMarkdownOptions Resolve(DocxMarkdownOptions? options)
+    {
+        options ??= DocxMarkdownOptions.Default;
+        if (options.Limits is { } limits && !ReferenceEquals(limits, _package.Limits))
+        {
+            throw new ArgumentException("The limits of a DocxDocument are set when it opens, not per conversion.", nameof(options));
+        }
+
+        return options;
+    }
+
+    // An operation that fails after Dispose failed because of it: the archive or the stream it read was disposed under it. Such a failure is
+    // reported as ObjectDisposedException, whatever form it took. On a file-backed document whose file changed length after it opened, a
+    // DocSightException comes from the changed bytes, so it is reported as the IOException of a changed file. Cancellation passes through.
+    private bool IsTranslated(Exception exception) =>
+        exception is not OperationCanceledException
+        && (IsDisposed ? exception is not ObjectDisposedException : exception is DocSightException && _archives.FileChanged());
+
+    private Exception Translate(Exception exception) =>
+        IsDisposed
+            ? new ObjectDisposedException("The DocxDocument was disposed while the operation ran.", exception)
+            : ArchivePool.Changed(exception);
+
+    // The units that the conversion completed before an error are valid Markdown, so the caller keeps them. A failed write must not hide the
+    // error of the conversion, so it is ignored.
+    private static void WritePartial(Stream output, ReadOnlySpan<byte> completed)
+    {
+        try
+        {
+            output.Write(completed);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Best effort: the caller gets the original error.
+        }
+    }
+
+    private static async ValueTask WritePartialAsync(Stream output, ReadOnlyMemory<byte> completed)
+    {
+        try
+        {
+            // The token may be the one that canceled the conversion, so the completed output is written without it.
+            await output.WriteAsync(completed, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Best effort: the caller gets the original error.
         }
     }
 
