@@ -3,12 +3,11 @@ using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using DocSight.Internal.Xml;
 using Sight.Common.Text;
-using static DocSight.Internal.Equations.LatexSymbols;
+using static Sight.Common.Equations.LatexSymbols;
 using static Sight.Common.Text.Utf8WhiteSpace;
 
-namespace DocSight.Internal.Equations;
+namespace Sight.Common.Equations;
 
 /// <summary>
 /// Converts one <c>m:oMath</c> to LaTeX from its element events, in a bounded arena (MD-MTH-03, MD-MTH-06). There is no tree. An argument of a
@@ -88,7 +87,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         _fallbackRunHidden = _fallbackVanishSeen = false;
     }
 
-    public void StartElement(NsClass ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
+    public void StartElement(MathNamespace ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
     {
         if (_overflowed)
         {
@@ -125,7 +124,7 @@ internal sealed class OmmlLatexWriter : IDisposable
     }
 
     // The kind of a child element, from the kind of its parent. An element that anydoc does not visit stays skipped.
-    private void ClassifyChild(ref Frame parent, ref Frame child, NsClass ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
+    private void ClassifyChild(ref Frame parent, ref Frame child, MathNamespace ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
     {
         switch (parent.Kind)
         {
@@ -134,7 +133,7 @@ internal sealed class OmmlLatexWriter : IDisposable
                 {
                     child.Kind = OmmlKind.Skipped;
                 }
-                else if (ns != NsClass.M)
+                else if (ns != MathNamespace.Math)
                 {
                     child.Kind = Chars(localName, stackalloc char[16]) is "rPr" or "pPr" ? OmmlKind.Skipped : OmmlKind.Walk;
                 }
@@ -145,13 +144,13 @@ internal sealed class OmmlLatexWriter : IDisposable
 
                 break;
             case OmmlKind.Run:
-                if (ns == NsClass.M && localName.SequenceEqual("t"u8))
+                if (ns == MathNamespace.Math && localName.SequenceEqual("t"u8))
                 {
                     child.Kind = OmmlKind.RunText;
                 }
-                else if (localName.SequenceEqual("rPr"u8) && (ns == NsClass.W || (ns == NsClass.M && !parent.PrSeen)))
+                else if (localName.SequenceEqual("rPr"u8) && (ns == MathNamespace.HostProperties || (ns == MathNamespace.Math && !parent.PrSeen)))
                 {
-                    parent.PrSeen |= ns == NsClass.M;
+                    parent.PrSeen |= ns == MathNamespace.Math;
                     child.Kind = OmmlKind.Properties;
                 }
 
@@ -412,7 +411,7 @@ internal sealed class OmmlLatexWriter : IDisposable
     // The elements that the conversion would classify as skipped, a property element, a run or a text are tracked by their depth. Everything else is walked.
     // The fallback has no frames for the elements after the overflow, so it cannot repeat the argument rules of ClassifyArgument: it writes the visible text of
     // an argument that the structure does not take, and of a second copy of an argument, which the conversion drops (MD-MTH-06).
-    private void TrackFallbackStart(NsClass ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
+    private void TrackFallbackStart(MathNamespace ns, ReadOnlySpan<byte> localName, ReadOnlySpan<byte> value)
     {
         int depth = ++_fallbackDepth;
         if (_fallbackSkipAt != 0) { return; }
@@ -428,7 +427,7 @@ internal sealed class OmmlLatexWriter : IDisposable
             return;
         }
 
-        bool isM = ns == NsClass.M;
+        bool isM = ns == MathNamespace.Math;
         if (_fallbackRunAt == 0 && IsDeletedRevision(localName))
         {
             _fallbackSkipAt = depth;
@@ -479,9 +478,9 @@ internal sealed class OmmlLatexWriter : IDisposable
     }
 
     // The children of a list or of a structure: only the property element and the arguments that anydoc visits.
-    private void Classify(ref Frame parent, ref Frame child, NsClass ns, ReadOnlySpan<byte> name)
+    private void Classify(ref Frame parent, ref Frame child, MathNamespace ns, ReadOnlySpan<byte> name)
     {
-        bool isM = ns == NsClass.M;
+        bool isM = ns == MathNamespace.Math;
         bool isE = isM && name.SequenceEqual("e"u8);
         switch (parent.Kind)
         {
@@ -508,9 +507,9 @@ internal sealed class OmmlLatexWriter : IDisposable
     }
 
     // Only the first property element counts, and only the one named for the structure (m:fPr for m:f). Of an argument name only the first counts.
-    private static void ClassifyArgument(ref Frame parent, ref Frame child, NsClass ns, ReadOnlySpan<byte> name)
+    private static void ClassifyArgument(ref Frame parent, ref Frame child, MathNamespace ns, ReadOnlySpan<byte> name)
     {
-        if (ns != NsClass.M)
+        if (ns != MathNamespace.Math)
         {
             return;
         }

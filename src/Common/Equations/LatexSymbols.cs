@@ -2,7 +2,7 @@
 using System.Buffers;
 using System.Text;
 
-namespace DocSight.Internal.Equations;
+namespace Sight.Common.Equations;
 
 /// <summary>
 /// The Unicode to LaTeX tables of anydoc's <c>tex.rs</c>, as switch expressions over the code point. The strings are UTF-8 literals,

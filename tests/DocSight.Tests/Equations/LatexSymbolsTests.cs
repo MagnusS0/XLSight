@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using DocSight.Internal.Equations;
+using Sight.Common.Equations;
 using Xunit;
 
 namespace DocSight.Tests.Equations;

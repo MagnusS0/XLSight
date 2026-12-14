@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml;
-using DocSight.Internal.Equations;
-using DocSight.Internal.Xml;
+using Sight.Common.Equations;
 using Xunit;
 
 namespace DocSight.Tests.Equations;
@@ -17,7 +16,7 @@ public sealed class OmmlLatexWriterTests
 
     private static readonly int[] s_chunks = [int.MaxValue, 1, 5];
 
-    private readonly record struct Ev(char Kind, NsClass Ns, byte[] Bytes, byte[] Value);
+    private readonly record struct Ev(char Kind, MathNamespace Ns, byte[] Bytes, byte[] Value);
 
     internal static IEnumerable<string[]> Rows(string file) =>
         File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Equations", file)).Select(static line => line.Split('\t'));
@@ -42,7 +41,7 @@ public sealed class OmmlLatexWriterTests
     {
         var events = new List<Ev>();
         using var reader = XmlReader.Create(new StringReader($"<m:oMath xmlns:m=\"{MathNs}\" xmlns:w=\"{WordNs}\">{body}</m:oMath>"));
-        var end = new Ev('>', NsClass.Unbound, [], []);
+        var end = new Ev('>', MathNamespace.Other, [], []);
         int depth = 0;
         while (reader.Read())
         {
@@ -52,7 +51,7 @@ public sealed class OmmlLatexWriterTests
                     bool empty = reader.IsEmptyElement;
                     if (++depth > 1)
                     {
-                        NsClass ns = reader.NamespaceURI switch { MathNs => NsClass.M, WordNs => NsClass.W, _ => NsClass.Other };
+                        MathNamespace ns = reader.NamespaceURI switch { MathNs => MathNamespace.Math, WordNs => MathNamespace.HostProperties, _ => MathNamespace.Other };
                         events.Add(new Ev('<', ns, Encoding.UTF8.GetBytes(reader.LocalName), Encoding.UTF8.GetBytes(reader.GetAttribute("val", reader.NamespaceURI) ?? string.Empty)));
                         if (empty)
                         {
@@ -74,7 +73,7 @@ public sealed class OmmlLatexWriterTests
 
                     break;
                 case XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA:
-                    events.Add(new Ev('t', NsClass.Unbound, Encoding.UTF8.GetBytes(reader.Value), []));
+                    events.Add(new Ev('t', MathNamespace.Other, Encoding.UTF8.GetBytes(reader.Value), []));
                     break;
             }
         }
