@@ -300,11 +300,17 @@ using DocSight;
 await using DocxDocument document = await DocxDocument.OpenAsync("report.docx", cancellationToken);
 foreach (DocxImage image in document.GetImages())
 {
-    // Store the bytes under the part name, which is the destination that the Markdown writes.
-    await using Stream blob = await store.CreateAsync(documentId, image.PartName, image.ContentType, cancellationToken);
+    // The part name is text from the document. Store the bytes under a key of your own, inside the folder of the document.
+    string key = $"{documentId}/{Guid.NewGuid():N}";
+    await using Stream blob = await store.CreateAsync(key, image.ContentType, cancellationToken);
     await document.CopyImageToAsync(image, blob, cancellationToken: cancellationToken);
+    keys[image.PartName] = key;
 }
 ```
+
+The Markdown can write a destination that differs from the part name, such as `<word/media/my image.png>` or
+`word/media/a%3Cb.png`. To find the key of a destination, look it up with `TryGetImage`, which accepts both
+forms and gives the image with its `PartName`.
 
 Or give an agent a tool that returns one image when it asks for it:
 
@@ -328,17 +334,23 @@ async Task<ImageBlock?> ViewImageAsync(string documentId, string path, Cancellat
 `TryGetImage` accepts the part name, such as `word/media/my image.png`, and the destination text that
 the Markdown writes for it, such as `<word/media/my image.png>`. It does not decode escapes or resolve
 `..`, and it refuses every name that is not an image part, so a path that a model sends cannot reach
-`word/document.xml` or another part. A name that matches two images is refused.
+`word/document.xml` or another part. A name that matches two images, or the name of an image that two
+zip entries share, is refused.
 
 Each copy has its own cap, `maxBytes`, with a default of 16 MiB. A copy throws `DocSightException` with
-`LimitExceeded` when the image is larger, and with `InvalidPackage` when its zip entry is damaged.
+`LimitExceeded` when the image is larger, and with `InvalidPackage` when its zip entry is damaged. After
+the last byte, a copy checks the byte count and the CRC-32 against the zip directory, and throws
+`InvalidPackage` when either differs. That check fails after the bytes are written.
 `ContentType` comes from the extension of the part name. DocSight does not read the bytes of an image
-or check its format.
+or check its format. Unlike `DocxMarkdown`, `DocxDocument` does not wrap unexpected errors in an
+`InternalError`.
 
-A `DocxDocument` opened from a file path allows concurrent calls. Each copy reads from its own view
-of the file. A `DocxDocument` opened from a stream allows one call at a time and throws
-`InvalidOperationException` for a second concurrent call. Dispose the document when the work is done.
-It disposes a file that it opened, and leaves a stream that you passed open.
+A `DocxDocument` opened from a file path, or from a seekable `FileStream`, allows concurrent calls.
+Each copy reads the file through its own zip archive with positional reads. It never opens the file
+again by its path, so a `FileStream` opened with `FileShare.None` works. Any other `DocxDocument`
+allows one call at a time and throws `InvalidOperationException` for a second concurrent call. Dispose
+the document when its calls end: `Dispose` does not wait for a running copy. It disposes a file that
+it opened, and leaves a stream that you passed open.
 
 Check these points before you serve images from a document to a browser or a model:
 
@@ -352,6 +364,10 @@ Check these points before you serve images from a document to a browser or a mod
   `TryGetImage` limits the path to image parts of that document.
 - **Pass the path unchanged.** When you set `ImageBaseUrl`, strip that prefix from the URL and pass
   the rest to `TryGetImage` as it is. Do not decode or normalise it.
+- **Do not use the part name as a path.** `PartName` is text from the document. Never use it as a
+  file system path. In a blob or file store, use it only under a prefix of its own document, or map it
+  to a key that you generate. Two part names can differ only in case, which a store that ignores case
+  takes for one name.
 - **Expect more images than the Markdown shows.** `GetImages` lists every image that a relationship
   names, including images in headers, footers and comments that the conversion left out, and images
   that the body does not use. `TryGetImage` can return them too.
