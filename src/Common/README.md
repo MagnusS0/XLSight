@@ -26,7 +26,7 @@ Areas:
 | `Markdown/` | `Sight.Common.Markdown` | The inline buffer and renderer, escaping, block writer, output gate | DocSight |
 | `Tables/` | `Sight.Common.Tables` | Table buffer, header promotion, table writer | DocSight |
 | `Equations/` | `Sight.Common.Equations` | OMML to LaTeX writer | DocSight |
-| `Charts/` | `Sight.Common.Charts` | Chart part reader: title, series names, categories and values into a buffer | DocSight |
+| `Charts/` | `Sight.Common.Charts` | Chart part reader: title, series names, categories and values into a buffer | DocSight, PptSight |
 
 XLSight links only `CommonThrow.cs` and `Packaging/*.cs` (the glob is not recursive). Put new areas in
 their own folder, and never add to `CommonThrow.cs` or `Packaging/`. A hook that a new area needs goes

@@ -77,6 +77,10 @@ A slide part or a notes page that is damaged does not stop the conversion. The s
 
 PptSight does not check the CRC-32 of a zip entry. A slide whose compressed data is damaged therefore has one of three outcomes: the notice above, text that is wrong with no notice (the damage is not visible in the output or in the result), or a failure with `LimitExceeded` when the damaged bytes exceed a limit. If you need to know that a file is intact, check it before you convert it, for example with a checksum.
 
+## Charts
+
+A chart is written as its title in bold and a table of the values that the chart part caches: a column for each series, a row for each category, and the category axis title and the series names in the header row. Values are placed by the `idx` of the point, so a gap leaves a row empty and never moves a value. PptSight does not read the workbook behind a chart. Series and rows past the limits are counted in a line, and a chart part that is damaged writes nothing and gives the slide the damage notice. Charts of the extended types (waterfall, funnel and others) and scatter charts are not written as tables: an extended chart has one line that says so, and a scatter chart has its title only. The rules are [PS-CHT-01](pptsight-markdown.md#ps-cht-01) to [PS-CHT-06](pptsight-markdown.md#ps-cht-06).
+
 ## Pictures
 
 A picture is written as `![alt](ppt/media/image1.png)`: the alt text of the shape, and the name of the picture in the zip archive of the file. PptSight never reads a picture, so pictures do not change the memory of a conversion.
@@ -140,7 +144,7 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Presentation part, relationships parts | 4 MiB each | the open |
 | Relationships of the presentation part | 4,096 and 256 KiB of ids and targets | the open fails |
 | Start tag with readable attributes | 64 KiB | the presentation part fails the open; a larger tag in a slide has no attributes |
-| Slide, layout, notes page, master part | 32 MiB each | a conversion |
+| Slide, layout, notes page, master and chart part | 32 MiB each | a conversion |
 | XML inflated by one conversion, all parts together | 128 MiB | a conversion. Media is never inflated. |
 | Inflate ratio | 512 times the compressed size, checked above 8 MiB | each XML part |
 | Element nesting | 256 levels | each XML part |
@@ -153,6 +157,10 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Rows of one table | 1,000 | a conversion fails with `LimitExceeded` |
 | Cells of one table, covered cells included | 4,096 | a conversion fails with `LimitExceeded` |
 | Table buffer | 256 rows or 256 KiB | not an error. A larger table is written row by row, and the header is decided on the rows in the buffer. |
+| Chart parts of one conversion, all together | 64 MiB, and at least 4 KiB for each frame | not an error. A chart that does not fit in what is left writes nothing, and the slide has the damage notice ([PS-CHT-05](pptsight-markdown.md#ps-cht-05)). |
+| Series of one chart | 64 | later series are not columns, and a line counts them ([PS-CHT-01](pptsight-markdown.md#ps-cht-01)) |
+| Rows of one chart table | 512 | later rows are not written, and a line counts them ([PS-CHT-02](pptsight-markdown.md#ps-cht-02)) |
+| Text of the cells of one chart | 256 KiB, and 256 bytes for each cell | the text is cut at a code point |
 | Alt text | 4,096 bytes for the description and 4,096 for the title | the text is cut at a code point |
 | Paragraph buffer | 64 KiB of text, 4,096 items | not an error. A longer paragraph is written in pieces that form one block. |
 | Heading text | 1 KiB | the text is cut and `…` follows |

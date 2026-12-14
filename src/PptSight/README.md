@@ -8,10 +8,10 @@ trimming.
 with its number, its title and its flags (hidden, section), then its shapes in z-order (not a visual reading order):
 paragraphs, bulleted and numbered lists (with the bullets that layouts and masters give), line breaks, fields, links, slide jumps,
 bold, italic, strike, superscript and subscript; tables as pipe tables, with the header row and merged cells; pictures and media files as
-`![alt](ppt/media/image1.png)` and `[alt](ppt/media/media1.mp4)` (the part name, with `ImageBaseUrl` before it when you set it); and the
-alt text of other shapes. It honours `Slides`, `IncludeHiddenSlides` and `MaxOutputBytes` (the truncation notice names the slide where the
+`![alt](ppt/media/image1.png)` and `[alt](ppt/media/media1.mp4)` (the part name, with `ImageBaseUrl` before it when you set it); the
+alt text of other shapes, and charts (a title in bold and a table of the cached values). It honours `Slides`, `IncludeHiddenSlides` and `MaxOutputBytes` (the truncation notice names the slide where the
 output ends), and reports typed errors. It also writes the click links of shapes as link lines and the speaker notes of each slide under `## Notes` (`IncludeNotes`, on by default). A slide part
-or a notes page that is damaged does not stop the conversion: the slide has its heading, the text that could be read, and a notice, and `DamagedSlideCount` counts it. Charts, diagrams and objects are not written yet. Do not depend on it.
+or a notes page that is damaged does not stop the conversion: the slide has its heading, the text that could be read, and a notice, and `DamagedSlideCount` counts it. Diagrams and objects are not written yet. Do not depend on it.
 
 ## API
 
