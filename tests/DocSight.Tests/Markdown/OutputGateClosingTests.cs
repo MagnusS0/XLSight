@@ -1,6 +1,6 @@
 using System.Buffers;
 using System.Text;
-using DocSight.Internal.Markdown;
+using Sight.Common.Markdown;
 using Xunit;
 using static DocSight.Tests.Markdown.TruncationTests;
 

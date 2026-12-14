@@ -1,5 +1,5 @@
 using System.Text;
-using DocSight.Internal.Markdown;
+using Sight.Common.Markdown;
 using Xunit;
 
 namespace DocSight.Tests.Markdown;

@@ -1,5 +1,5 @@
-using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
+using Sight.Common.Markdown;
 
 namespace DocSight;
 

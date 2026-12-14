@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
 using DocSight.Internal.Xml;
+using Sight.Common.Markdown;
 using static Sight.Common.Text.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;

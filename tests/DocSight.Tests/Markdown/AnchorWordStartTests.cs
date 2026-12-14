@@ -1,5 +1,5 @@
-using DocSight.Internal.Markdown;
 using DocSight.Tests.TestSupport;
+using Sight.Common.Markdown;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
 

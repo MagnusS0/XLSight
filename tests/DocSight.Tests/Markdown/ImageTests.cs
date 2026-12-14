@@ -1,6 +1,7 @@
 using System.Text;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
+using Sight.Common.Markdown;
 using Xunit;
 using static DocSight.Tests.TestSupport.ImageXml;
 using static DocSight.Tests.TestSupport.Md;
@@ -490,11 +491,11 @@ public sealed class ImageTests
     {
         if (!isImage && destination.StartsWith("file", StringComparison.OrdinalIgnoreCase))
         {
-            Assert.True(DocSight.Internal.Markdown.LinkDestination.IsUsable(Encoding.UTF8.GetBytes(destination), isImage: false));
+            Assert.True(LinkDestination.IsUsable(Encoding.UTF8.GetBytes(destination), isImage: false));
             return;
         }
 
-        Assert.Equal(usable, DocSight.Internal.Markdown.LinkDestination.IsUsable(Encoding.UTF8.GetBytes(destination), isImage));
+        Assert.Equal(usable, LinkDestination.IsUsable(Encoding.UTF8.GetBytes(destination), isImage));
     }
 
     // ---- Invariance and limits ----

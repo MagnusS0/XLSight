@@ -1,7 +1,7 @@
 using System.Text;
-using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
+using Sight.Common.Markdown;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
 using static DocSight.Tests.TestSupport.NotesXml;

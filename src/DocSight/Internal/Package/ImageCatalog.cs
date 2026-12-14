@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO.Compression;
 using System.Text;
-using DocSight.Internal.Markdown;
+using Sight.Common.Markdown;
 
 namespace DocSight.Internal.Package;
 

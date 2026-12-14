@@ -1,5 +1,6 @@
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Styles;
+using Sight.Common.Markdown;
 
 namespace DocSight.Internal.Package;
 
@@ -96,7 +97,7 @@ internal sealed record DocxLimits
     /// Gets the most bookmark names that the link target table holds (MD-LNK-04): 8,192 names in at most 16,384 slots (144 KiB). Past the limit a new name is
     /// not recorded, so a link to it gets no anchor and a bookmark with that name gets none. The conversion counts the refusals (MD-LIM-01).
     /// </summary>
-    public int MaxLinkTargets { get; init; } = Markdown.LinkTargetTable.DefaultMaxNames;
+    public int MaxLinkTargets { get; init; } = LinkTargetTable.DefaultMaxNames;
 
     /// <summary>Gets the number of bytes requested from a part stream per read. Tests lower it to vary where text chunks split.</summary>
     public int LexerReadSize { get; init; } = Sight.Common.Xml.XmlLexer.DefaultReadSize;
@@ -105,7 +106,7 @@ internal sealed record DocxLimits
     public int ParagraphBufferBytes { get; init; } = 64 * 1024;
 
     /// <summary>Gets the most items (text, breaks, link marks, check boxes) that the paragraph buffer holds before it writes the paragraph in pieces (MD-LIM-02).</summary>
-    public int ParagraphBufferItems { get; init; } = Markdown.InlineBuffer.MaxItems;
+    public int ParagraphBufferItems { get; init; } = InlineBuffer.MaxItems;
 
     /// <summary>
     /// Gets the most rows that the table buffer holds before a table is written row by row (MD-LIM-03). Header detection

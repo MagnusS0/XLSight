@@ -1,4 +1,4 @@
-using DocSight.Internal.Markdown;
+using Sight.Common.Markdown;
 
 namespace DocSight.Internal.Tables;
 

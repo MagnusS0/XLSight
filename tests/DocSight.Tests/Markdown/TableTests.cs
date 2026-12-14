@@ -1,5 +1,6 @@
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
+using Sight.Common.Markdown;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
 using static DocSight.Tests.TestSupport.Tbl;
@@ -315,9 +316,9 @@ public sealed class TableTests
     [InlineData("two\nlines", "`two lines`")]
     public void MD_TBL_07_CodeSpanInACellEscapesPipesAndPicksTheShortestSafeDelimiter(string code, string expected)
     {
-        using var unit = new DocSight.Internal.Markdown.UnitBuffer();
+        using var unit = new UnitBuffer();
 
-        DocSight.Internal.Tables.CellCodeSpan.Write(System.Text.Encoding.UTF8.GetBytes(code), unit);
+        CellCodeSpan.Write(System.Text.Encoding.UTF8.GetBytes(code), unit);
 
         Assert.Equal(expected, System.Text.Encoding.UTF8.GetString(unit.Written));
     }

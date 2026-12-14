@@ -1,4 +1,3 @@
-using DocSight.Internal.Markdown;
 using DocSight.Internal.Styles;
 using Sight.Common.Markdown;
 

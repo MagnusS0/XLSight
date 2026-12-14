@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using DocSight.Internal.Markdown;
+using Sight.Common.Markdown;
 
 namespace DocSight.Internal.Conversion;
 
