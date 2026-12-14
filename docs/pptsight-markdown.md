@@ -37,10 +37,10 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 | `PS-RES` | The result of a conversion |
 | `PS-LIM` | Size, depth and count limits |
 | `PS-ERR` | Errors that stop a conversion, and damage that does not |
-| `PS-CHT` | Charts: title, table, caps, unreadable charts, extended charts |
+| `PS-CHT` | Charts: title, tables, scatter and bubble series, category levels, number formats, caps, unreadable charts, extended charts |
 | `PS-SMA` | SmartArt diagrams: nested list, node text, malformed trees, caps, unreadable diagrams, placement |
 | `PS-MTH` | Equations: where they are read, inline and display form, conversion, limits, damage, titles |
-| `PS-OBJ` | Embedded objects: the line |
+| `PS-OBJ` | Embedded objects: the line and the preview picture |
 | `PS-CMT` | Comments: the section, threads, caps, authors, damaged parts |
 | `PS-EXC` | Content that PptSight leaves out, changes, or writes only on request |
 
@@ -381,8 +381,8 @@ in full ([PS-RES-01](#ps-res-01)). A slide that is only a heading is complete.
 are sized for presentations, not for documents. See [the limits table](pptsight-converting.md#limits) for the values. The zip entry limit (4,096) is the practical ceiling for slides: a slide takes about 5.5 entries, so about 650 slides with notes fit. The slide limit (1,000) is separate.
 A limit of the package or of the presentation part (zip entries, central directory, part size, slide count, tag size, nesting) fails the open.
 The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide, of its notes page, of a comments part, of a chart part or of a diagram part (part size, nesting, group depth, inflate ratio, the rows or cells of one table) and the inflate budget of one conversion fail the conversion, and the output that was
-completed before the failure stays. A table with more than 1,000 rows or 4,096 cells fails the conversion with `LimitExceeded`. The cells of a merge count, because PowerPoint writes them. The limits apply to each table. The table buffer is not a limit: a larger table is written row by row ([PS-TBL-01](#ps-tbl-01)).
-The limit of sections is not an error: slides in the later sections have no section. A notes page has the limits of a slide part, and a notes page that many slides name is read for each of them and charged to the inflate budget each time.
+completed before the failure stays: a slide that fails can leave its heading and its first blocks. A table with more than 1,000 rows or 4,096 cells fails the conversion with `LimitExceeded`. The cells of a merge count, because PowerPoint writes them. The limits apply to each table. The table buffer is not a limit: a larger table is written row by row ([PS-TBL-01](#ps-tbl-01)).
+The limit of sections is not an error: slides in the later sections have no section. A slide whose placeholder comes after the first 64 KiB of its part is inflated three times (the search for a placeholder, the scan of the shape tree and the conversion), and all three are charged to the inflate budget. A conversion that ends at `MaxOutputBytes` can open a part once more, uncharged, to check its limits. A notes page has the limits of a slide part, and a notes page that many slides name is read for each of them and charged to the inflate budget each time.
 
 ## 9. Errors
 
@@ -470,7 +470,7 @@ Nothing is dropped silently: every row names a default. Status: every row is imp
 | <a id="ps-exc-17"></a>PS-EXC-17 | Shapes outside the slide area | written, with no marker |
 | <a id="ps-exc-18"></a>PS-EXC-18 | Shape-level hyperlinks | a click link is written as a link line ([PS-TXT-11](#ps-txt-11)); a mouse-over link is ignored |
 | <a id="ps-exc-19"></a>PS-EXC-19 | Superscript and subscript | `<sup>` and `<sub>` |
-| <a id="ps-exc-20"></a>PS-EXC-20 | Chart axis titles, data labels, extra series and user shapes | the title of the first category axis is the first header cell ([PS-CHT-03](#ps-cht-03)); data labels not written; series and rows past the caps reported in a line ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02)); the text of user shapes is not written |
+| <a id="ps-exc-20"></a>PS-EXC-20 | Chart axis titles beyond the first category axis, data labels, extra series and user shapes | the title of the first category axis is the header of the innermost category column ([PS-CHT-03](#ps-cht-03), [PS-CHT-08](#ps-cht-08)); data labels not written; series, rows and levels past the caps reported in a line ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02), [PS-CHT-08](#ps-cht-08)); the text of user shapes is not written |
 | <a id="ps-exc-21"></a>PS-EXC-21 | Empty sections | not written |
 | <a id="ps-exc-22"></a>PS-EXC-22 | Static text of the notes master | dropped; the header, footer, date, slide number and slide image placeholders of a notes page are not written either ([PS-NOT-02](#ps-not-02)) |
 | <a id="ps-exc-23"></a>PS-EXC-23 | OLE payloads such as embedded workbooks and documents | not read; a line names the object ([PS-OBJ-01](#ps-obj-01)) |
@@ -480,7 +480,7 @@ Nothing is dropped silently: every row names a default. Status: every row is imp
 ## 12. Charts
 
 A chart is a `p:graphicFrame` whose `a:graphicData` has the chart `uri` (`http://schemas.openxmlformats.org/drawingml/2006/chart`, or the Strict form). Its `c:chart` element names the chart part by a relationship id, and
-PptSight reads the values that the part caches (`c:pt` in `c:strCache`, `c:numCache` and `c:multiLvlStrCache`). It never reads the workbook that the chart links or embeds, and it never recomputes a value.
+PptSight reads the values that the part caches (`c:pt` in `c:strCache`, `c:numCache` and `c:multiLvlStrCache`), the series of scatter and bubble charts (`c:xVal`, `c:yVal`, `c:bubbleSize`) and the inline data of extended charts. It never reads the workbook that the chart links or embeds, and it never recomputes a value.
 The chart part is read in full before PptSight writes any of it.
 
 <a id="ps-cht-03"></a>**PS-CHT-03 Title and table.** After the alt text of the frame ([PS-IMG-08](#ps-img-08)), PptSight writes the title of the chart as a paragraph in bold, and then a table:
@@ -494,13 +494,13 @@ The chart part is read in full before PptSight writes any of it.
 | South | 2 | 4 |
 ```
 
-- The title is the first `c:title` of the part: its paragraphs with text, joined by a space. A title that only has a formula (`c:f`) writes its cached text. A chart without a title writes no title paragraph.
-- The first row is the header row. Its first cell is the title of the first category axis (`c:catAx`), and the other cells are the names of the series.
+- The title is the `c:title` that is a child of `c:chart`: its paragraphs with text, joined by a space. A title that only has a formula (`c:f`) writes its cached text. A chart without a title writes no title paragraph. The title of an axis is never the title of the chart.
+- The first row is the header row. Its first cell is the title of the first category axis (`c:catAx`), and the other cells are the names of the series. With several category levels ([PS-CHT-08](#ps-cht-08)) the axis title heads the innermost level.
 - Each series has a column, in the order of the part and across all plots of the chart. The first column holds the categories.
 - Each other row is a category. Rows are written in index order ([PS-CHT-04](#ps-cht-04)). A row without any text is not written.
 - A cell is cut after 256 bytes, at a code point. All cells of a chart share 256 KiB of text: a cell that does not fit is cut, and the cells after it are empty. Text is cleaned and escaped as in any table cell ([PS-TBL-04](#ps-tbl-04)).
 - A chart with a title and no table writes the title only. A chart with neither writes nothing, and its alt text is written as for any other frame.
-- Series of a scatter or bubble chart have no categories (`c:xVal` and `c:yVal` are not read). Such a chart writes its title only. A category axis that has several levels (`c:multiLvlStrRef`) gives its innermost level.
+- Scatter and bubble series are written as a table of their own ([PS-CHT-07](#ps-cht-07)), and a category axis with several levels gives a column for each level ([PS-CHT-08](#ps-cht-08)). Numbers are written by their format code ([PS-CHT-09](#ps-cht-09)).
 - Several frames that name one chart part write it once for each frame. Charts in a group and charts on a notes page are written as the frame is: the frame is read where the group or the notes page has it.
 
 <a id="ps-cht-04"></a>**PS-CHT-04 Cached values by index.** A point belongs to the row that its `idx` names, so a gap in the indexes leaves a row empty and never moves a later value up. The rules:
@@ -508,6 +508,7 @@ The chart part is read in full before PptSight writes any of it.
 - Only the first series that has category points gives the categories, and its points give the rows. The rows are the highest category index plus one.
 - A point without an `idx` takes its place in its list. A second point with the same `idx` is ignored.
 - A value whose index is past the last row that the categories name is not written. A row without any text is not written.
+- A chart whose series have values but no categories gets its rows from the values ([PS-CHT-10](#ps-cht-10)).
 
 <a id="ps-cht-01"></a>**PS-CHT-01 Chart series past the cap.** A chart whose cached data has more series than PptSight writes ([PS-LIM-01](#ps-lim-01)) is followed by one line that says how many were left out. The count is the number of series that the table does not show:
 
@@ -517,22 +518,73 @@ The chart part is read in full before PptSight writes any of it.
 
 The line is a block of its own, set off by blank lines, as the damage notice is. The limit is 64 series. A chart at the limit has no line.
 
-<a id="ps-cht-02"></a>**PS-CHT-02 Chart rows past the cap.** A chart whose categories name more rows than PptSight writes is followed by one line that says how many rows were left out, in the form of [PS-CHT-01](#ps-cht-01). The count is the highest category index plus one, less 512. When both lines apply, the series line comes first:
+<a id="ps-cht-02"></a>**PS-CHT-02 Chart rows past the cap.** A chart whose categories name more rows than PptSight writes is followed by one line that says how many rows were left out, in the form of [PS-CHT-01](#ps-cht-01). The count is the number of category points whose index names a row past the 512th, so a point at a huge index counts once, not by its distance. The points of scatter series count the same way ([PS-CHT-07](#ps-cht-07)), and so do the values of a chart without categories ([PS-CHT-10](#ps-cht-10)). When both lines apply, the series line comes first:
 
 ```
 > **[PptSight: 2507 more chart rows not written]**
 ```
 
+<a id="ps-cht-07"></a>**PS-CHT-07 Scatter and bubble series.** A series that has `c:xVal` and `c:yVal` (and for a bubble chart `c:bubbleSize`) is written in a table of its own, after the category table of the chart when it has one:
+
+```markdown
+| Series | x | y |
+| --- | --- | --- |
+| Plot A | 1.5 | 10 |
+| Plot A | 2 | 20 |
+| Plot B | 3 | 30 |
+```
+
+- The header cells are the English words `Series`, `x`, `y` and, when a series has size points, `size`. They are not text of the file.
+- Each point is a row. The first cell is the name of its series (empty when the series has none). The points of x, y and size that have the same `idx` in a series are one row, and a point that is missing leaves its cell empty: nothing moves to another row.
+- The series come in the order of the part, and the rows of a series come after the rows of the series before it. A row without any text is not written.
+- The series cap, the row cap, their count lines and the cell text limits are those of the category table ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02)). The rows of the series count together, and the count line counts the points of the first of x and y that a series has.
+- A series that also has categories or values stays a category series, and its scatter parts are not read. A name that comes after the scatter parts is kept. A scatter series that follows a full set of category series has no name.
+- Numbers are written as in [PS-CHT-09](#ps-cht-09).
+
+<a id="ps-cht-08"></a>**PS-CHT-08 Category levels.** A category axis that has several levels (`c:multiLvlStrRef` with a `c:lvl` for each level) gives one leading column for each level, the outermost first. The first `c:lvl` of the part is the innermost level:
+
+```markdown
+|  | Month | Sales |
+| --- | --- | --- |
+| Q1 | Jan | 1 |
+| Q1 | Feb | 2 |
+| Q2 | Apr | 4 |
+```
+
+- An outer value is written on each row from its `idx` up to the row before the next outer point of that level.
+- The header cell of the innermost level is the title of the category axis, as in [PS-CHT-03](#ps-cht-03). The header cells of the outer levels are empty.
+- A row is written when the innermost level or a series has text in it. A row that only has an outer value is not.
+- PptSight writes at most 8 levels. The levels past them are not written, and one line says how many, after the tables and the other count lines: `> **[PptSight: 1 more chart category levels not written]**`.
+- Only the series that gives the categories ([PS-CHT-04](#ps-cht-04)) gives the levels.
+
+<a id="ps-cht-09"></a>**PS-CHT-09 Number formats.** A number of a cache (`c:numCache`, `c:numLit`) is written by its format code. This holds for the values, and also for categories, x, y and size that are numbers. A cache of text (`c:strCache`, `c:multiLvlStrCache`) is never changed.
+- The code is the `c:formatCode` of the cache. A `formatCode` attribute on a `c:pt` wins for that point. A cache without a code has the code `General`.
+- `General` is the shortest text that reads back as the same double. An exponent from -10 to 20 is written out in digits (`6.98914497899174E-05` is `0.0000698914497899174`), and any other exponent stays as it is.
+- Other codes that are applied: `0` and `0.0` with any number of zeros after the point (up to 15), `#,##0` and `#,##0.00` with any number of decimals, each with a `%` after the number, and each with quoted text before or after (`"$"#,##0.00`, `0.0" kg"`, `0%" of total"`). The code is at most 128 bytes, and quoted text has no control character.
+- A value is rounded to 15 significant digits, and then half away from zero to the decimals. A percent format multiplies by 100 first. The minus sign comes first, before quoted text before the number. A value that rounds to zero has no sign. Groups have a comma and the point is a full stop, whatever the culture of the machine.
+- Any other code (dates, exponents, sections, conditions, colours, `_` and `\` forms, a code in another language), a text that is no number, and a number past the range of the format keep the text of the file.
+
+<a id="ps-cht-10"></a>**PS-CHT-10 Series without categories.** A chart whose series have values but no category point has a row for each value index: the rows are the highest value index plus one, and the first column is empty. The first column is empty because PowerPoint's own numbering of such rows is not in the part. Values past the row cap are counted in the rows line ([PS-CHT-02](#ps-cht-02)) as the largest count of one series.
+
 <a id="ps-cht-05"></a>**PS-CHT-05 Chart that cannot be read.** A chart part that is damaged (it is not XML, it ends inside an element, it has a DOCTYPE declaration, or its zip entry cannot be inflated) writes no title and no table, because its cached values can be partial. The rest of the slide is complete, and the slide has the damage notice ([PS-ERR-02](#ps-err-02)). The chart parts and the diagram parts of one conversion share a budget of 64 MiB, charged by the size that the zip directory declares and at least 4 KiB for each frame. A chart that does not fit in what is left of the budget writes nothing, and the slide has the damage notice.
 A relationship that is missing, external, not of the chart type, or that names no part writes nothing and gives no notice: the alt text of the frame stands, as for a picture whose part is missing. A chart part over the size, the inflate ratio or the nesting limits of a slide fails the conversion with `LimitExceeded` ([PS-LIM-01](#ps-lim-01)).
 
-<a id="ps-cht-06"></a>**PS-CHT-06 Extended charts.** A chart of the extended types (the namespaces that end in `/chartex`: waterfall, funnel, box and whisker, histogram, sunburst, treemap and the like) is not read. The frame writes its alt text and then one line:
+<a id="ps-cht-06"></a>**PS-CHT-06 Extended charts.** A chart of the extended types (the namespaces that end in `/chartex`: waterfall, funnel, box and whisker, histogram, sunburst, treemap and the like) is read as far as [PS-CHT-12](#ps-cht-12) says. When its data does not map onto the table, the frame writes its alt text and then one line:
 
 ```
 > **[PptSight: extended chart not read]**
 ```
 
+The line is written when the relationship is missing, external or of another kind, when the part is missing, when the part has no category or value data inline (the data is in the workbook), and when the part is damaged. A damaged part also gives the slide the damage notice ([PS-CHT-05](#ps-cht-05)).
+
 PowerPoint stores such a chart in an `mc:AlternateContent` whose `mc:Fallback` holds a picture or a text such as "This chart isn't available". PptSight takes the `mc:Choice`, so the text of the fallback is never written, and it writes the picture of the fallback neither.
+
+<a id="ps-cht-12"></a>**PS-CHT-12 Extended chart data.** An extended chart whose part has data inline (`cx:data` with `cx:strDim` and `cx:numDim`) writes its alt text, its title in bold and a table, as a chart does ([PS-CHT-03](#ps-cht-03)). No line is written.
+- The title is the text of `cx:title/cx:tx`: `cx:txData/cx:v`, or the `a:t` of `cx:rich` with its paragraphs joined by a space. The sample text in `cx:txPr` is not the title.
+- The first `cx:strDim` of the type `cat` gives the categories, one column for each `cx:lvl`, the outermost first. The first `cx:lvl` is the innermost. A `cx:pt` goes to the row of its `idx`.
+- Each `cx:numDim` of the type `val` or `size` is a series and a column. Its name is the `cx:tx/cx:txData/cx:v` of the first `cx:series` whose `cx:dataId` names the data of the dimension. Dimensions of other types are not written.
+- The `formatCode` of a `cx:lvl` of numbers applies as in [PS-CHT-09](#ps-cht-09). The header cells of the category columns are empty, because the part has no axis title for them.
+- The caps, the count lines and the cell limits are those of a chart ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02), [PS-CHT-08](#ps-cht-08)). A chart with a title and no data writes the line of [PS-CHT-06](#ps-cht-06).
 
 ## 13. SmartArt diagrams
 
@@ -601,7 +653,7 @@ The block is a paragraph of its own. These are inline: an equation in a paragrap
 
 ## 15. Embedded objects
 
-An embedded or linked object (OLE) is a `p:graphicFrame` whose `a:graphicData` holds a `p:oleObj`, also inside `mc:AlternateContent`. PowerPoint writes the choice of such a frame for the VML namespace, which PptSight does not understand, so the frame comes from the `mc:Fallback`. PptSight never reads the object or the part that its relationship names.
+An embedded or linked object (OLE) is a `p:graphicFrame` whose `a:graphicData` holds a `p:oleObj`, also inside `mc:AlternateContent`. PowerPoint writes the choice of such a frame for the VML namespace, which PptSight does not understand, so the frame comes from the `mc:Fallback`. PptSight never reads the object or the part that its relationship names, and it writes the preview picture of the object ([PS-OBJ-02](#ps-obj-02)).
 The line is PptSight's own statement, in the form of the damage notice, and it does not repeat text of the file, except the program identifier.
 
 <a id="ps-obj-01"></a>**PS-OBJ-01 Embedded object line.** An embedded or linked object writes its alt text as a paragraph ([PS-EXC-14](#ps-exc-14)), and then one line that names its program identifier (`progId`), when it has one:
@@ -611,9 +663,21 @@ The line is PptSight's own statement, in the form of the damage notice, and it d
 ```
 
 Without a program identifier, the line is `> **[PptSight: embedded object not read]**`. The identifier is cleaned as text ([PS-TXT-01](#ps-txt-01)): a line end becomes a space and control characters are removed. `*`, `[`, `]`, `\`, `<`, `>`, `` ` `` and `&` are removed too, and the identifier is cut after 64 bytes at a code point.
-- The preview picture of the object (`p:pic` inside `p:oleObj`) is not written, not as an image and not as a link: it shows the content that PptSight does not read, and it is usually a metafile that no reader can show. The alt text of the object stands in its place.
 - The payload of the object (an embedded workbook or document) and a linked file are never opened, and an external target is never followed. A relationship that is missing or damaged changes nothing.
 - A hidden frame writes nothing. An object on a notes page writes its line in the notes ([PS-NOT-02](#ps-not-02)). Every object of a slide has its line.
+
+<a id="ps-obj-02"></a>**PS-OBJ-02 Preview picture.** The `p:pic` that is a child of `p:oleObj` is written as an image after the line, by the rules of a picture ([PS-IMG-01](#ps-img-01)):
+
+```markdown
+> **[PptSight: embedded object (Origin.Graph) not read]**
+
+![Graph of dose and response](ppt/media/image3.png)
+```
+
+- Only the first picture of the object is written. The source is the `r:embed` of its `a:blip`, else its `r:link`, with the base URL and the limits of [PS-IMG-03](#ps-img-03) and [PS-IMG-04](#ps-img-04).
+- The alt text is that of the preview picture itself ([PS-IMG-02](#ps-img-02)), not the alt text of the frame, which is written before the line. A picture without alt text is `![](part)`.
+- A hidden or decorative preview picture ([PS-IMG-07](#ps-img-07)), and one without a usable source, writes nothing.
+- The picture is a link: PptSight does not open it, whatever its format (a metafile too).
 
 ## 16. Comments
 

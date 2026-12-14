@@ -77,7 +77,7 @@ The rules are [PS-CMT-01](pptsight-markdown.md#ps-cmt-01) to [PS-CMT-05](pptsigh
 
 ## Embedded objects
 
-An embedded or linked object (OLE), such as a worksheet or a document that PowerPoint shows as a picture, is written as its alt text and one line that names its program identifier: `> **[PptSight: embedded object (Excel.Sheet.12) not read]**`. PptSight never reads the object, and it does not write the preview picture.
+An embedded or linked object (OLE), such as a worksheet or a document that PowerPoint shows as a picture, is written as its alt text and one line that names its program identifier: `> **[PptSight: embedded object (Excel.Sheet.12) not read]**`. PptSight never reads the object. The preview picture of the object is written as an image link after the line, as any picture is ([PS-OBJ-02](pptsight-markdown.md#ps-obj-02)).
 The rule is [PS-OBJ-01](pptsight-markdown.md#ps-obj-01).
 
 ## Damaged slides
@@ -90,7 +90,7 @@ PptSight does not check the CRC-32 of a zip entry. A slide whose compressed data
 
 ## Charts
 
-A chart is written as its title in bold and a table of the values that the chart part caches: a column for each series, a row for each category, and the category axis title and the series names in the header row. Values are placed by the `idx` of the point, so a gap leaves a row empty and never moves a value. PptSight does not read the workbook behind a chart. Series and rows past the limits are counted in a line, and a chart part that is damaged writes nothing and gives the slide the damage notice. Charts of the extended types (waterfall, funnel and others) and scatter charts are not written as tables: an extended chart has one line that says so, and a scatter chart has its title only. The rules are [PS-CHT-01](pptsight-markdown.md#ps-cht-01) to [PS-CHT-06](pptsight-markdown.md#ps-cht-06).
+A chart is written as its title in bold and a table of the values that the chart part caches: a column for each series, a row for each category, and the category axis title and the series names in the header row. Values are placed by the `idx` of the point, so a gap leaves a row empty and never moves a value. PptSight does not read the workbook behind a chart. Numbers are written by their format code for the common codes (`General`, fixed decimals, thousands, percent, quoted text), and as stored for any other. A category axis with several levels has a column for each level, the outermost first. A chart whose series have values but no categories has an empty first column. The series of a scatter or bubble chart are a second table, `Series | x | y` and `size`, with a row for each point. Charts of the extended types (waterfall, funnel, treemap and others) are written the same way when their part holds the data inline; otherwise they have one line that says they are not read. Series, rows and category levels past the limits are counted in a line, and a chart part that is damaged writes nothing and gives the slide the damage notice. The rules are [PS-CHT-01](pptsight-markdown.md#ps-cht-01) to [PS-CHT-12](pptsight-markdown.md#ps-cht-12).
 
 ## SmartArt diagrams
 
@@ -164,7 +164,7 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Relationships of the presentation part | 4,096 and 256 KiB of ids and targets | the open fails |
 | Start tag with readable attributes | 64 KiB | the presentation part fails the open; a larger tag in a slide has no attributes |
 | Slide, layout, notes page, master, chart part, diagram part and comments part | 32 MiB each | a conversion |
-| XML inflated by one conversion, all parts together | 128 MiB | a conversion. Media is never inflated. |
+| XML inflated by one conversion, all parts together | 128 MiB | a conversion. Media is never inflated. A slide whose placeholder comes after the first 64 KiB is inflated three times, and all three are charged ([PS-LIM-01](pptsight-markdown.md#ps-lim-01)). |
 | Inflate ratio | 512 times the compressed size, checked above 8 MiB | each XML part |
 | Element nesting | 256 levels | each XML part |
 | Group nesting | 32 levels | each slide |
@@ -177,9 +177,11 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Cells of one table, covered cells included | 4,096 | a conversion fails with `LimitExceeded` |
 | Table buffer | 256 rows or 256 KiB | not an error. A larger table is written row by row, and the header is decided on the rows in the buffer. |
 | Chart and diagram parts of one conversion, all together | 64 MiB, and at least 4 KiB for each frame | not an error. A chart or diagram that does not fit in what is left writes nothing, and the slide has the damage notice ([PS-CHT-05](pptsight-markdown.md#ps-cht-05), [PS-SMA-05](pptsight-markdown.md#ps-sma-05)). |
-| Series of one chart | 64 | later series are not columns, and a line counts them ([PS-CHT-01](pptsight-markdown.md#ps-cht-01)) |
-| Rows of one chart table | 512 | later rows are not written, and a line counts them ([PS-CHT-02](pptsight-markdown.md#ps-cht-02)) |
+| Series of one chart (category and scatter series, each kind counted for itself) | 64 | later series are not columns, and a line counts them ([PS-CHT-01](pptsight-markdown.md#ps-cht-01)) |
+| Rows of one chart table | 512 | later rows are not written, and a line counts the points left out ([PS-CHT-02](pptsight-markdown.md#ps-cht-02)) |
 | Text of the cells of one chart | 256 KiB, and 256 bytes for each cell | the text is cut at a code point |
+| Category levels of one chart | 8, not configurable | later levels are not columns, and a line counts them ([PS-CHT-08](pptsight-markdown.md#ps-cht-08)) |
+| Format code of a chart number | 128 bytes, not configurable | a longer code is not applied, and the stored text stays ([PS-CHT-09](pptsight-markdown.md#ps-cht-09)) |
 | Nodes of one SmartArt diagram | 1,024 | later nodes are not written, and a line counts them ([PS-SMA-04](pptsight-markdown.md#ps-sma-04)) |
 | Text of one SmartArt node | 1 KiB | the text is cut at a code point; an equation that the cut would split is not written |
 | One equation | 16 KiB of conversion buffer, 64 nested levels, 8 KiB of LaTeX | not an error. The equation is written as the text of its runs ([PS-MTH-04](pptsight-markdown.md#ps-mth-04)). |

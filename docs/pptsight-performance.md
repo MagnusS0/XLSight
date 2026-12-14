@@ -168,8 +168,8 @@ walks the shape tree, the scan searches the inflated bytes for `<` or `:`, then 
 name is untitled, and the scan does not tokenize it. On the real-world sample, about 7 of every 32 slides have no placeholder at all,
 and they carry 65% of the time that the scan took. A match that is not an element, such as a comment, a CDATA section
 or an attribute value, only sends the slide to the full scan. A part larger than the lexer buffer is searched as it
-inflates; when the name comes after the first 64 KiB, the part opens again for the full scan, without a second charge
-to the inflate budget, because the render pass opens it once more as before.
+inflates; when the name comes after the first 64 KiB, the part opens again for the full scan, and that open is charged
+to the inflate budget like the others: such a slide is inflated three times. A conversion that ends at an output cap opens a part once more, uncharged, to check its limits.
 
 The search changes no output, result field or error kind. Damage in a slide without a placeholder gives the slide
 an untitled heading in the scan as before, and the render pass reports it. The scan used to hit a nesting, namespace or group limit

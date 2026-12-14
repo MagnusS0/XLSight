@@ -26,7 +26,7 @@ Areas:
 | `Markdown/` | `Sight.Common.Markdown` | The inline buffer and renderer, escaping, block writer, output gate | DocSight |
 | `Tables/` | `Sight.Common.Tables` | Table buffer, header promotion, table writer | DocSight |
 | `Equations/` | `Sight.Common.Equations` | OMML to LaTeX writer | DocSight, PptSight |
-| `Charts/` | `Sight.Common.Charts` | Chart part reader: title, series names, categories and values into a buffer | DocSight, PptSight |
+| `Charts/` | `Sight.Common.Charts` | Chart part reader: title, series names, categories, values, scatter points, category levels and number formats into a buffer | DocSight, PptSight |
 | `Diagrams/` | `Sight.Common.Diagrams` | SmartArt data part reader: the text of each point, and optionally its id, type and connections, into a sink | DocSight, PptSight |
 
 XLSight links only `CommonThrow.cs` and `Packaging/*.cs` (the glob is not recursive). Put new areas in
@@ -44,7 +44,7 @@ call the matching members. These areas take their inputs through format-neutral 
 - `TableLimits` bounds the memory of a `TableWriter`. `TableWriter` writes a table with one cell as a layout container unless the product
   passes `unwrapLayoutTables: false` (PptSight does).
 - `MathNamespace` tells `OmmlLatexWriter` which elements are math.
-- `ChartLimits` (rows, series, cell text bytes) bounds a `ChartBuffer`, and `IChartXml` is the seam for `ChartReader`: a product wraps its own XML reader, with its namespace classes and its text cleaning, in a struct that implements it. The reader fills the buffer and writes nothing; the product writes the title and the table.
+- `ChartLimits` (rows, series, cell text bytes, and `ChartOptions`) bounds a `ChartBuffer`. `ChartOptions` switch on scatter tables, category levels, number formats (`ChartNumberFormat`), rows by value index and chart-title-only; the default is `None`, which keeps the reader as DocSight uses it. PptSight turns all of them on. and `IChartXml` is the seam for `ChartReader`: a product wraps its own XML reader, with its namespace classes and its text cleaning, in a struct that implements it. The reader fills the buffer and writes nothing; the product writes the title and the table.
 - `DiagramLimits` (items, bytes of one item) and `IDiagramXml` are the seam for `DiagramReader`, like the chart seam. The reader streams the text of each point to an `IDiagramSink`. A sink that returns `WantsStructure` also gets every point with its `modelId` and `type`, and every connection, so that it can build the tree. DocSight does not ask for the structure and writes a flat list.
 
 `OutputGate` takes a `NoticeFormatter` that writes its truncation notice. The gate reserves the
