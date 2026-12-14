@@ -149,7 +149,7 @@ internal static class DiagramReader
         }
         else if (state.Break && Utf8WhiteSpace.HasNonWhiteSpace(cleaned) && state.Room > 0)
         {
-            // A sink that builds the tree gets one space between two paragraphs of a point and for a line break; the flat list of DocSight has none.
+            // A sink that builds the tree gets one space between two paragraphs of a point and for a line break; a sink that writes a flat list gets none.
             // A line break adds no space where the text on either side of it has one.
             if (!(state.LineBreak && (state.LastSpace || cleaned[0] == (byte)' ')))
             {

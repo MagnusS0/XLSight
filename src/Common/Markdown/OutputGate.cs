@@ -126,7 +126,7 @@ internal sealed class OutputGate : IDisposable
     public int LastCommittedTag { get; private set; } = -1;
 
     /// <summary>Sets the tag that the units from now on carry. The notice names the tag of the first unit that a cut drops. The default is 0.</summary>
-    /// <param name="tag">The tag, such as the number of the slide that the units belong to.</param>
+    /// <param name="tag">The tag, such as the number of the page or section that the units belong to.</param>
     public void SetUnitTag(int tag) => _unitTag = tag;
 
     /// <summary>
@@ -289,7 +289,7 @@ internal sealed class OutputGate : IDisposable
     }
 
     // True when the first held unit can be committed. A heading that has to stay with the unit after it needs room for the whole chain of
-    // units that hold the next one (a slide heading, the notes heading, the first paragraph of the notes). While the end of the chain has
+    // units that hold the next one (a section heading, a sub-heading, the first paragraph under it). While the end of the chain has
     // not arrived, the first unit waits.
     private bool FirstFits()
     {
