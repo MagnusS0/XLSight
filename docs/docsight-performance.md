@@ -2,9 +2,9 @@
 
 Measured on an Intel Core i9-14900K (32 logical cores, 64 GB) running Linux, using Release builds
 with .NET 10.0.15 (SDK 10.0.115) and BenchmarkDotNet 0.15.8. Each section names the date of its
-measurements. Peak RSS (resident set size) is the most physical memory the process
-held at one time. The other benchmarks in the repository measure XLSight; see
-[Performance](performance.md) for that methodology.
+measurements. Memory sizes use MiB. The sizes of documents and their XML are rounded and written as MB.
+Peak RSS (resident set size) is the most physical memory the process held at one time. The other
+benchmarks in the repository measure XLSight; see [Performance](performance.md) for that methodology.
 
 The real documents are five large Word documents, not in the repository: three questionnaires (70,
 55 and 22 MB of XML in the main part), a 24 MB thesis with little redundancy, and 9 MB of collated
@@ -27,7 +27,9 @@ cache, and the median of three timed passes for each file. Peak RSS is for the w
 | anydoc | 3.44 ms | 0.82 ms | 40.8 ms | 1,255 MiB | 1,624 | 2,412 MiB |
 
 On the 3,904 files that all three converted, office_oxide took 2.0 times and anydoc 3.1 times the
-total time of DocSight with Native AOT. Read the numbers with these limits:
+total time of DocSight with Native AOT. Native AOT is listed first because it is the baseline for these
+ratios and has the lower peak RSS. JIT has the better mean and p99 here, so the ratios against JIT would be
+about 30 percent larger. The page does not investigate why. Read the numbers with these limits:
 
 - About half the files are test files of open-source projects, such as LibreOffice and Apache POI.
   The other half are public documents from US government websites, GOV.UK and Zenodo. Two thirds of
@@ -36,6 +38,9 @@ total time of DocSight with Native AOT. Read the numbers with these limits:
   which DocSight writes only when you ask for them
   ([MD-DOC-05](docsight-markdown.md#md-doc-05)), so it does more work on some files.
 - anydoc and office_oxide read the whole file into memory. DocSight streams from the file.
+- The benchmark measures speed and memory only. It does not compare the quality of the output, and it does not
+  break down which files each library failed to convert. The 414 files that are not in the 3,904 are files that
+  at least one library did not convert.
 
 For the full benchmark, see
 [the benchmark gist](https://gist.github.com/MagnusS0/3b9c645fe234a955f0aefe95d6903166).
@@ -54,9 +59,11 @@ mean time.
 | Thesis (24 MB) | 64.5 ms | 368 |
 | Minutes (9 MB) | 22.4 ms | 422 |
 
-Conversion runs at 420 to 590 MB/s of XML. On typical documents it takes about three times as long
-as inflating the part alone. The thesis XML compresses only 1.5 to 1, so inflating it takes almost
-all the time. A conversion allocates 0.1 to 0.5 MB, whatever the size of the document.
+Conversion runs at 368 to 592 MB/s of XML, and at 422 to 592 MB/s on every document except the thesis. On
+typical documents it takes about three times as long as inflating the part alone. The thesis XML compresses
+only 1.5 to 1, so inflating it takes almost all the time, and that is the slow row. Each iteration opens the
+document and converts it. It allocates 0.1 to 0.5 MB for these real documents, and the next section shows that
+the size of the body does not change the allocation.
 
 ## Allocation per warm conversion
 
@@ -73,7 +80,8 @@ converts from a `MemoryStream` into a discarding writer after three warmup itera
 | 500 k paragraphs | 470 ms | 36.15 KB |
 
 Allocated is the same to the hundredth of a kilobyte. Buffers come from the pool, and nothing
-scales with the body. The 36 KB is the fixed cost of opening the package.
+scales with the body. The 36 KB is the cost of one `Open` plus one conversion of this synthetic document.
+The real documents above are more varied, and they allocate 0.1 to 0.5 MB for the same two calls.
 
 ## Peak RSS under 64 concurrent conversions
 
@@ -83,39 +91,40 @@ convert large files from disk with `DocxDocument.Open(path)` and `ConvertToMarkd
 sampler thread records `VmRSS` every 20 ms, and the report prints `VmHWM` from
 `/proc/self/status`, which is the kernel's peak RSS.
 
-The runs happened inside a cgroup scope with a hard limit of 256 MB and no swap, so exceeding the
+The runs happened inside a cgroup scope with a hard limit of 256 MiB and no swap, so exceeding the
 limit would have killed the process. [Reproduce](#reproduce) has the command.
 
 | Set | Peak RSS (median of 3) | Range | Conversions | Unexpected failures |
 |---|---:|---|---:|---:|
-| 5 real documents | 135 MB | 133 to 138 MB | 640 | 0 |
-| 4 documents with equations (46, 18, 18 and 0.5 MB) | 118 MB | 117 to 118 MB | 640 | 0 |
-| 5 documents with charts or SmartArt (24, 2.3, 2.1, 1.0 and 0.7 MB) | 146 MB | 144 to 164 MB | 640 | 0 |
-| 3 abuse documents[^1] | 116 MB | 114 to 118 MB | 640 | 0 |
-| real and abuse documents mixed[^1] | 139 MB | 137 to 140 MB | 640 | 0 |
+| 5 real documents | 135 MiB | 133 to 138 MiB | 640 | 0 |
+| 4 documents with equations (46, 18, 18 and 0.5 MB) | 118 MiB | 117 to 118 MiB | 640 | 0 |
+| 5 documents with charts or SmartArt (24, 2.3, 2.1, 1.0 and 0.7 MB) | 146 MiB | 144 to 164 MiB | 640 | 0 |
+| 3 abuse documents[^1] | 116 MiB | 114 to 118 MiB | 640 | 0 |
+| real and abuse documents mixed[^1] | 139 MiB | 137 to 140 MiB | 640 | 0 |
 
-[^1]: These runs used a `GCHeapHardLimit` of 256 MB in addition to the cgroup limit.
+[^1]: These runs used a `GCHeapHardLimit` of 256 MiB in addition to the cgroup limit.
 
 Measured on 2026-12-09, three runs for each set. The chart set is the least
-stable: one run peaked at 164 MB, and the other two at 144 and 146 MB. Throughput is not measured
+stable: one run peaked at 164 MiB, and the other two at 144 and 146 MiB. Throughput is not measured
 in this table.
 
 The abuse documents are `imagebomb` (a 192 MB PNG in `word/media`), `zipbomb` (a 201 MB main part
 that compresses 1000 to 1) and `deepxml` (280 KB of deeply nested elements). `zipbomb` and
 `deepxml` fail with a `DocSightException` of kind `LimitExceeded` (426 of 640 conversions in the
 abuse run). `imagebomb` converts without error, because DocSight never inflates a media part, and
-it adds no memory. Every set stays below the 256 MB limit.
+it adds no memory. Every set stays below the 256 MiB limit.
 
 ## Input stream kind
 
-Measured on 2026-12-07 with 64 concurrent conversions of one real document. `Convert` and
-`ConvertAsync`, from a `MemoryStream`, a `FileStream` or a path, all took between 466 and 662 ms for
-64 conversions. The differences are inside the noise of a shared machine.
+Measured on 2026-12-07 with 64 concurrent conversions of one real document. `ConvertToMarkdown` and
+`ConvertToMarkdownAsync`, on a document opened from a `MemoryStream`, a `FileStream` or a path, all took between
+466 and 662 ms for 64 conversions. The differences are inside the noise of a shared machine.
 
 - A `FileStream` costs the same as a `MemoryStream` when the file is in the page cache, and it
   does not hold the package in memory. Use it, or the path overloads, for large files.
-- `ConvertAsync` gives no throughput gain because it reads its input synchronously. It frees the
-  calling thread only while it opens the package and while the output stream is slow.
+- `ConvertToMarkdownAsync` gives no throughput gain because it reads its input synchronously. It frees the
+  calling thread only while the output stream is slow. `OpenAsync` awaits only the end record of the zip
+  directory and, for a stream that cannot seek, the copy of the stream.
 
 ## How DocSight keeps memory flat
 
@@ -139,6 +148,8 @@ depend on the number of tables, paragraphs or images. Use `MaxOutputBytes` to bo
 as well ([Converting Word documents](docsight-converting.md#options)).
 
 ## Reproduce
+
+The commands run from a clone of the repository.
 
 ```bash
 dotnet build benchmarks/DocSight.Benchmarks -c Release

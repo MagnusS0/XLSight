@@ -5,7 +5,9 @@ permanent id (`MD-<area>-<nn>`). Tests and links refer to the id, so DocSight ne
 The output is GitHub-flavored Markdown (GFM). It also uses two syntaxes that GitHub renders and the GFM
 specification does not define: `[^n]` footnotes and `$` / `$$` math.
 
-For the API, see [Converting Word documents](docsight-converting.md).
+You do not need this page to use DocSight. The [Summary](#summary) table is the overview of what DocSight writes for
+each Word feature. The rule ids are for tests and bug reports: a test name carries the id of the rule it covers, and
+a report can name the rule it disputes. For the API, see [Converting Word documents](docsight-converting.md).
 
 ## Terms
 
@@ -2089,7 +2091,8 @@ text of such an element, which the conversion before the limit would have droppe
 
 <a id="md-ord-01"></a>**MD-ORD-01 Definition.** The *block ordinal* of an output block is its 0-based position in the
 sequence of top-level output blocks, in the order that DocSight writes them. The first block has ordinal 0, and
-`BlockCount` is the number of blocks written. Callers use ordinals as stable addresses in one document.
+`BlockCount` is the number of blocks written. The ordinals identify blocks within one conversion of one document, for example when a caller counts the blocks of
+its own output. No DocSight method accepts an ordinal.
 
 <a id="md-ord-02"></a>**MD-ORD-02 What counts.** Each of these counts as one block:
 - a paragraph, a heading, a block quote, and a code block (after the merges in [MD-BLK-11](#md-blk-11) and
@@ -2103,7 +2106,7 @@ sequence of top-level output blocks, in the order that DocSight writes them. The
   ([MD-SPC-09](#md-spc-09)), when DocSight writes it at the top level. A text box is not a block itself. When a text box
   splits its anchor paragraph, each part that writes a block counts. The blocks in a cell, in an unwrapped layout table,
   and in a note definition do not count;
-- a footnote definition ([MD-NOTE-03](#md-note-03)), in output order after all body blocks;
+- a footnote or endnote definition ([MD-NOTE-03](#md-note-03)), in output order after all body blocks;
 - with `IncludeHeadersAndFooters`, a block in a header or footer, counted as in the body ([MD-DOC-10](#md-doc-10));
 - with `IncludeComments`, a comment item, also a reply ([MD-NOTE-05](#md-note-05)).
 
@@ -2248,7 +2251,7 @@ markers ([MD-NOTE-04](#md-note-04)).
   has fewer than 200 entries, so these limits do not affect a normal file.
 - The check reads only the end record of the archive. The memory that a package needs therefore does not depend on its
   number of entries.
-- `ConvertAsync` rejects a stream that cannot seek and is larger than 64 MiB.
+- `DocxDocument.OpenAsync(Stream)` rejects a stream that cannot seek and is larger than 64 MiB.
 
 **Notes parts.** A `LimitExceeded` error in a notes part (size, ratio or nesting) does not reject the document at the
 start. DocSight first writes the body and the notes before the failing note, and then the error follows
