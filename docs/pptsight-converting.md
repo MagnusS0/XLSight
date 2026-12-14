@@ -1,7 +1,8 @@
 # Converting PowerPoint presentations with PptSight
 
 > **Status: in development.** PptSight writes a heading for each slide, with its number, its title and its flags, and
-> then its shapes in z-order (not a visual reading order): text, lists, tables, pictures and media links, and the alt text of shapes. Notes, charts, diagrams and objects are not written yet.
+> then its shapes in z-order (not a visual reading order): text, lists, tables, pictures and media links, the alt text and the click links of shapes, and the speaker notes. A slide that it cannot read completely
+> has a notice and does not stop the conversion. Charts, diagrams and objects are not written yet.
 > Nothing here is released.
 
 PptSight converts a `.pptx` file to Markdown in one streaming pass. The API mirrors [DocSight](docsight-converting.md):
@@ -35,7 +36,7 @@ Open a presentation once, then convert it with per-call options.
 
 Opening reads the zip directory, the presentation part and its relationships: the slide list, the sections and the
 number of the first slide. The slide parts are read by the conversions. A conversion reads only the slides that
-`Slides` selects, and it reads each of them once, to its end: a damaged slide fails the same way wherever its title is.
+`Slides` selects, and it reads each of them to its end: a damaged slide has its notice wherever its title is.
 
 `OpenAsync` copies a stream that cannot seek into memory, up to 64 MiB. Pass a file path or a seekable stream for a
 larger file. The synchronous `Open(Stream)` throws `InvalidOperationException` for a stream that cannot seek.
@@ -53,7 +54,7 @@ The presentation disposes a stream that it opened and leaves the stream of a cal
 |----------|---------|---------|
 | `MaxOutputBytes` | `null` (no limit) | The most bytes of Markdown, including the truncation notice. A value must not be negative. |
 | `ImageBaseUrl` | `null` | Text that is written before the part name of each picture and each media file, such as `https://host/deck-42/`. End it with `/`: PptSight adds nothing and encodes nothing. External pictures and links do not use it. A value with the scheme `javascript`, `vbscript` or `data` throws `ArgumentException`. See [Pictures](#pictures). |
-| `IncludeNotes` | `true` | Write the speaker notes of each slide. Notes are not written yet. |
+| `IncludeNotes` | `true` | Write the speaker notes of each slide under `## Notes`, after its shapes. `false` does not read the notes pages. See [Notes](#notes). |
 | `IncludeHiddenSlides` | `true` | Write hidden slides and flag them. `false` skips them without renumbering the other slides. |
 | `IncludeComments` | `false` | Write the comments of each slide. Comments are not written yet. |
 | `Slides` | `null` (every slide) | A `SlideRange` of slides to convert. |
@@ -62,6 +63,17 @@ The presentation disposes a stream that it opened and leaves the stream of a cal
 slides 3 to 5, and `SlideRange.From(12)` selects slide 12 and every slide after it. A start below 1,
 or an end before the start, throws `ArgumentOutOfRangeException`. A range that starts after the last
 slide selects no slides.
+
+## Notes
+
+The speaker notes of a slide follow its shapes under a `## Notes` heading. They are written as the text of the slide is: paragraphs, lists (with the bullets of the notes master), links, tables and pictures. The slide image, the slide number, the header, the footer and the
+date of the notes page are not written, and notes without text write no heading. The rules are [PS-NOT-01](pptsight-markdown.md#ps-not-01) to [PS-NOT-04](pptsight-markdown.md#ps-not-04). Notes belong to their slide: a range of slides, the truncation notice and `LastCompleteSlide` treat a slide with its notes as one piece.
+
+## Damaged slides
+
+A slide part or a notes page that is damaged does not stop the conversion. The slide has its heading, the text that PptSight read before the damage, and the notice `> **[PptSight: slide 7 could not be read completely]**`, and the conversion goes on with the next slide.
+`DamagedSlideCount` counts these slides. Damage is a truncated or malformed part, a part with a DOCTYPE declaration, a part with another root element, and a zip entry that cannot be inflated. A limit, an encrypted file and a defect of PptSight still stop the conversion. The rules are
+[PS-ERR-02](pptsight-markdown.md#ps-err-02) and [PS-ERR-03](pptsight-markdown.md#ps-err-03).
 
 ## Pictures
 
@@ -77,6 +89,8 @@ The alt text and the part names are content of the file: treat them as untrusted
 A table is written as a GFM pipe table, with the header row of its `firstRow` flag, merged cells that write their text once and leave the covered cells empty, and a cell that is one line (paragraphs joined with `<br>`).
 The rules are [PS-TBL-01](pptsight-markdown.md#ps-tbl-01) to [PS-TBL-04](pptsight-markdown.md#ps-tbl-04). A table with more than 1,000 rows or 4,096 cells fails the conversion ([Limits](#limits)).
 
+A shape with a click link (`a:hlinkClick` on the shape, such as a button or a linked picture) is followed by a line `[Link](https://example.com/)` ([PS-TXT-11](pptsight-markdown.md#ps-txt-11)).
+
 ## Result
 
 `PptxMarkdownResult` has these properties:
@@ -84,21 +98,23 @@ The rules are [PS-TBL-01](pptsight-markdown.md#ps-tbl-01) to [PS-TBL-04](pptsigh
 | Property | Meaning |
 |----------|---------|
 | `SlideCount` | The slides in the presentation. It does not depend on `Slides` or on `IncludeHiddenSlides`. |
-| `SlidesWritten` | The slides whose heading was written. |
-| `LastCompleteSlide` | The number of the last slide written in full. 0 if no slide was. A slide that is only a heading is complete. A cut in the body of a slide leaves that slide incomplete. |
-| `DamagedSlideCount` | The written slides that PptSight could not read completely. It is 0 for now: a damaged slide part stops the conversion with an error. |
+| `SlidesWritten` | The slides whose heading was written. A skipped hidden slide is not written. |
+| `LastCompleteSlide` | The number of the last slide written in full, with its notes. 0 if no slide was. A slide that is only a heading is complete, and so is a damaged slide with its notice. A cut leaves the slide that the truncation notice names incomplete. |
+| `DamagedSlideCount` | The written slides that carry the damage notice ([Damaged slides](#damaged-slides)). After a truncation, the slide that the cut names is not counted. |
 | `BytesWritten` | The bytes written, including a truncation notice. |
-| `BlockCount` | The blocks written. Each slide heading, paragraph, picture line and table is one block. |
+| `BlockCount` | The blocks written. Each slide heading, paragraph, picture line, link line, notes heading, notice and table is one block. |
 | `IsTruncated` | `true` when `MaxOutputBytes` stopped the output. |
+
+After a truncation, continue with `Slides = SlideRange.From(S)`, where `S` is the slide that the truncation notice names. The rules are [PS-RES-01](pptsight-markdown.md#ps-res-01).
 
 ## Errors
 
 PptSight reports a presentation that it cannot read as a `PptSightException`. Its `Kind` property
-tells the causes apart. The conditions are listed in [PS-ERR-01](pptsight-markdown.md#ps-err-01).
+tells the causes apart. The conditions are listed in [PS-ERR-01](pptsight-markdown.md#ps-err-01). A damaged slide part is not an error ([Damaged slides](#damaged-slides)).
 
 | `PptSightErrorKind` | Meaning |
 |---------------------|---------|
-| `InvalidPackage` | The input is not a readable PowerPoint package: it is not a zip archive, the presentation part is missing or has another root element, or a part is damaged. |
+| `InvalidPackage` | The input is not a readable PowerPoint package: it is not a zip archive, the zip directory is damaged, the presentation part is missing, has another root element or is damaged. A damaged slide part or notes page is not a cause. |
 | `Encrypted` | The file is encrypted or protected with a password. |
 | `LimitExceeded` | The file passes a reading limit. |
 | `InternalError` | A defect in PptSight. The `InnerException` holds the original. |
@@ -107,8 +123,7 @@ Argument errors, I/O errors, cancellation and exceptions of the caller's writer 
 conversion wrote before an error is valid Markdown that ends at a block boundary, and the members that write to a stream or a
 buffer writer keep it. `ConvertToString` returns nothing after an error.
 
-A slide whose relationship names no part is not an error: the slide has its number and a heading without a title. A slide
-part that is damaged is an error in this version, wherever the damage is in the part. Writing a notice in that slide and going on is planned.
+A slide whose relationship names no part is not an error: the slide has its number and a heading without a title, and no notice.
 
 ## Limits
 
@@ -123,7 +138,7 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Presentation part, relationships parts | 4 MiB each | the open |
 | Relationships of the presentation part | 4,096 and 256 KiB of ids and targets | the open fails |
 | Start tag with readable attributes | 64 KiB | the presentation part fails the open; a larger tag in a slide has no attributes |
-| Slide, layout part | 32 MiB each | a conversion |
+| Slide, layout, notes page, master part | 32 MiB each | a conversion |
 | XML inflated by one conversion, all parts together | 128 MiB | a conversion. Media is never inflated. |
 | Inflate ratio | 512 times the compressed size, checked above 8 MiB | each XML part |
 | Element nesting | 256 levels | each XML part |

@@ -1,9 +1,9 @@
 # PptSight Markdown output contract
 
 > **Status: draft.** PptSight writes the slide headings, the text of the shapes (paragraphs, lists, runs, line breaks,
-> fields, links, superscript and subscript), tables, pictures and media files, and the alt text of shapes. The rules for
-> notes, charts, diagrams and objects are planned and are not on this page yet. The rules below are implemented. A rule marked
-> *planned* is not. Every rule can still change before the first release.
+> fields, links, superscript and subscript), tables, pictures and media files, the alt text of shapes, the click links of shapes, the
+> speaker notes, and a notice for a slide that it could not read completely. The rules for charts, diagrams and objects are planned: only the
+> forms of their lines are fixed here. The rules below are implemented. A rule marked *planned* is not. Every rule can still change before the first release.
 
 This page defines the Markdown that PptSight writes for a `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` or `.ppsm`
 file. The variant never changes the output. Each rule has a permanent id (`PS-<area>-<nn>`). Tests and links refer to
@@ -18,7 +18,7 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
   number that PowerPoint shows ([PS-SLD-04](#ps-sld-04)).
 - A *unit* is the smallest piece of output that PptSight writes as a whole and never truncates inside: the heading of
   one slide with its flags comment, one paragraph (a very long paragraph is written in pieces, and each piece is a unit), one picture
-  line, or one table (a table that is larger than the table buffer is written in pieces, and each row is a unit).
+  line, one table (a table that is larger than the table buffer is written in pieces, and each row is a unit), the `## Notes` heading, or a damage notice.
 - A *title placeholder* is a placeholder (`p:ph`) of the type `title` or `ctrTitle`.
 
 ## Id areas
@@ -32,12 +32,15 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 | `PS-LST` | Lists: bullets, numbers, levels |
 | `PS-TBL` | Tables: rows, header, merged cells, cell text |
 | `PS-IMG` | Pictures, picture fills, media files, alt text, decorative shapes |
+| `PS-NOT` | Speaker notes |
 | `PS-TRN` | Truncation by `MaxOutputBytes` |
+| `PS-RES` | The result of a conversion |
 | `PS-LIM` | Size, depth and count limits |
-| `PS-ERR` | Errors that stop a conversion |
+| `PS-ERR` | Errors that stop a conversion, and damage that does not |
+| `PS-CHT`, `PS-OBJ` | Planned: the lines for charts and for embedded objects |
 | `PS-EXC` | Content that PptSight leaves out, changes, or writes only on request |
 
-More areas, such as notes and charts, are added with the rules that use them.
+More areas, such as charts and diagrams, are added with the rules that use them.
 
 ## 1. Document level
 
@@ -110,13 +113,13 @@ a space, the ends are trimmed, and the name is cut after 256 bytes at a code poi
 
 <a id="ps-sld-08"></a>**PS-SLD-08 Slide order and missing parts.** The slides come in the order of the slide list, not in the order of the file names or of the
 zip directory. `p14:sldIdLst` inside a section is not the slide list. A slide whose relationship does not name a slide part that the package holds
-is *dangling*. A dangling slide has a number and a heading without a title, and it is not hidden and has no content. This is the only damage to a slide that PptSight
-accepts in this version: a slide part that cannot be read stops the conversion with a typed error ([PS-ERR-01](#ps-err-01)).
+is *dangling*. A dangling slide has a number and a heading without a title, and it is not hidden and has no content, and it has no notice: its part does not exist, so there is nothing to
+damage. A slide part that exists but cannot be read is not dangling: it has a damage notice ([PS-ERR-02](#ps-err-02)).
 
-*Slice property (planned for the final rule set, true now):* for a deck that converts in full, without truncation and
+*Slice property:* for a deck that converts in full, without truncation and
 without `LimitExceeded`, the output of `Slides = n..n` is the bytes from the heading of slide n up to the byte before the
 next written heading, without the blank line between them. For the last written slide it ends at the end of the output
-without the final line end. Truncation and the inflate budget of the conversion ([PS-LIM-01](#ps-lim-01)) are the exceptions.
+without the final line end. The notes and the damage notice of a slide belong to the slide. Truncation and the inflate budget of the conversion ([PS-LIM-01](#ps-lim-01)) are the exceptions.
 
 ## 3. Order and text
 
@@ -129,7 +132,7 @@ writes positions is planned for agents that need a visual order.
 <a id="ps-txt-01"></a>**PS-TXT-01 Paragraphs and runs.** The text of a shape (`p:txBody`) is written paragraph by paragraph. The runs of a paragraph are
 joined without a separator, and each paragraph is a Markdown paragraph, set off by a blank line. A paragraph with no text, and a shape with no
 paragraph that has text, write nothing ([PS-EXC-07](#ps-exc-07)). Text in the shapes of a group is written where the group stands, at any depth up to the
-group limit ([PS-LIM-01](#ps-lim-01)). A paragraph that does not fit the paragraph buffer is written in pieces that form one block.
+group limit ([PS-LIM-01](#ps-lim-01)). A paragraph that does not fit the paragraph buffer is written in pieces that form one block. Every paragraph is its own block ([PS-TXT-10](#ps-txt-10)).
 
 <a id="ps-txt-02"></a>**PS-TXT-02 Escaping.** Text is escaped so that Markdown shows it as it is: it cannot start a heading, a list, a quote, a link, an emphasis
 span, a code span or HTML. The rules are those of [MD-ESC-*](docsight-markdown.md), because both products use the same writer.
@@ -149,7 +152,7 @@ PowerPoint shows, which is the position of the slide plus `firstSlideNum` minus 
 <a id="ps-txt-06"></a>**PS-TXT-06 Links.** A run with a click link (`a:hlinkClick` in its run properties) that has an external relationship is written as `[text](url)`.
 Runs in a row with the same link are one link. A link whose text is empty or only white space is not written, and neither is its destination. A link without a relationship, a link whose `r:id` is empty, a link with an unusable scheme (`javascript:`, `vbscript:`,
 `data:`), and a link with any `ppaction` other than a slide jump write the text only. The destination is escaped as in [MD-LNK-02](docsight-markdown.md). The mouse-over
-link (`a:hlinkMouseOver`) is ignored. Links on shapes are planned ([PS-EXC-18](#ps-exc-18)).
+link (`a:hlinkMouseOver`) is ignored. The click link of a shape is [PS-TXT-11](#ps-txt-11).
 
 <a id="ps-txt-07"></a>**PS-TXT-07 Slide jumps.** A link with `action="ppaction://hlinksldjump"` whose relationship names a slide of the slide list is written as `[text](#slide-N)`, with the
 slide number of [PS-SLD-04](#ps-sld-04). The output has no anchors: the link is a reference to a slide that a reader finds with `# Slide N`. A jump to a part that is no slide of the
@@ -160,6 +163,24 @@ same baseline share one pair of tags. A tag never crosses a line break, a link b
 
 <a id="ps-txt-09"></a>**PS-TXT-09 Alternate content.** Inside `mc:AlternateContent`, PptSight reads the first `mc:Choice` whose `Requires` names only namespaces that it understands
 (PresentationML, DrawingML, relationships, `a14`, `p14`), else the `mc:Fallback`, never both.
+
+<a id="ps-txt-10"></a>**PS-TXT-10 Blocks.** Every paragraph of a shape is one Markdown block. Every line that a line break (`a:br`) starts is a line of that block, written after a hard break
+([PS-TXT-03](#ps-txt-03)). PptSight never joins two paragraphs into one, never joins the text on the two sides of a line break into one word, and never splits a word. A reader that cuts the output at its blocks and at its
+hard breaks gets the paragraphs and the lines of the slide as the author typed them. A table cell is one line, and its paragraphs are joined with `<br>` ([PS-TBL-04](#ps-tbl-04)). The alt text of a shape, a picture line, a media line and a link line are blocks of their own.
+
+<a id="ps-txt-11"></a>**PS-TXT-11 Click link of a shape.** A shape (`p:sp`, `p:pic` or a graphic frame) can have a click link in `a:hlinkClick` of its `p:cNvPr`, so that a click on the whole shape follows it ([PS-EXC-18](#ps-exc-18)).
+PptSight writes it as a link line, a paragraph of its own after everything that the shape wrote, with the fixed link text `Link`:
+
+```markdown
+Button text
+
+[Link](https://example.com/a)
+```
+
+- The destination follows the rules of a link in a run ([PS-TXT-06](#ps-txt-06), [PS-TXT-07](#ps-txt-07)): an external relationship gives its URL, and `action="ppaction://hlinksldjump"` with a relationship to a slide of the slide list gives `#slide-N`.
+- The link text is not the text or the alt text of the shape, so that the line repeats nothing that the shape wrote. The text is the same for every link line, so a reader can find them.
+- The shape writes no link line when the relationship is missing or has no usable target, when the scheme is `javascript`, `vbscript` or `data`, when the `r:id` is empty (the play action of media has an empty `r:id`), when the action is not a slide jump, when it is hidden or decorative, and when its text is the heading of the slide ([PS-ORD-01](#ps-ord-01)).
+- The mouse-over link (`a:hlinkMouseOver`) is ignored. A link on a group is ignored. A shape in a notes page has its link line in the notes ([PS-NOT-02](#ps-not-02)).
 
 <a id="ps-lst-01"></a>**PS-LST-01 List items.** A paragraph is a list item when its effective bullet is a character (`a:buChar`), a picture (`a:buBlip`) or an automatic number
 (`a:buAutoNum`). A bullet is written as `- `, a number as `1.`. A paragraph whose bullet is `a:buNone`, and a paragraph that no tier of the cascade gives a bullet, is a
@@ -249,7 +270,8 @@ PptSight never opens a picture or a media file. It writes the name of the part t
 - A hidden picture is dropped ([PS-EXC-08](#ps-exc-08)). A decorative picture is not written ([PS-IMG-07](#ps-img-07)).
 - A picture that plays media is a media line, and its poster is not written ([PS-IMG-05](#ps-img-05)).
 
-<a id="ps-img-02"></a>**PS-IMG-02 Alt text.** The alt text of a shape is the `descr` attribute of its `p:cNvPr`, followed by a space and its `title` attribute when the title is not empty and differs from the description ([PS-EXC-16](#ps-exc-16)).
+<a id="ps-img-02"></a>**PS-IMG-02 Alt text.** The alt text of a shape is the `descr` attribute of its `p:cNvPr`, followed by one space (U+0020) and its `title` attribute when the title is not empty and differs from the description ([PS-EXC-16](#ps-exc-16)).
+The two attributes are one text and one block, `descr title`, never two blocks, and the separator is the only text that PptSight adds. A shape with only a title has the title as its alt text, and a title that equals the description is written once.
 PptSight never uses the name of the shape, which is a label such as `Picture 5`.
 - The text is cleaned as text ([PS-TXT-02](#ps-txt-02)): a line end is a space and the ends are trimmed. The description and the title are each cut after 4096 bytes at a code point.
 - In `![alt](...)` the alt text is escaped as in [MD-ESC-05](docsight-markdown.md). Alt text that is written as a paragraph is escaped as text.
@@ -290,7 +312,49 @@ A decorative picture, media file or picture fill writes nothing ([PS-EXC-11](#ps
 a text shape before its text, a group before its children, a table before its rows. A graphic frame that holds a chart, a diagram or an object writes only its alt text until
 those are supported. A connector and an ink part write nothing ([PS-EXC-12](#ps-exc-12)). A hidden shape writes nothing, and neither does the title shape that the heading wrote ([PS-ORD-01](#ps-ord-01)).
 
-## 6. Truncation
+## 6. Speaker notes
+
+A slide can have a notes page: a part that the slide names with a relationship of the type `notesSlide`. The page has the same kinds of shapes as a slide, and a notes master gives it its styles.
+
+<a id="ps-not-01"></a>**PS-NOT-01 Notes section.** After the shapes of a slide, PptSight writes the notes of the slide under a level-2 heading:
+
+```markdown
+# Slide 5: Quarterly revenue
+
+First point
+
+## Notes
+
+Speaker text, with its own lists.
+```
+
+- `IncludeNotes` is `true` by default. With `false`, PptSight does not read the notes pages.
+- The heading `## Notes` is a unit of its own. PptSight writes it before the first paragraph, picture, media line or table of the notes that has content. Notes without content write nothing, not even the heading: this is the case for a slide without a notes page,
+  a relationship that names no part of the package, a page that has only the placeholders that [PS-NOT-02](#ps-not-02) leaves out, and a page whose paragraphs have no text.
+- The body of a slide never writes a heading ([PS-SLD-01](#ps-sld-01)), so a line that starts with `## Notes` is the section. Every slide has at most one.
+- The notes of a hidden slide are written with the slide. A hidden slide that `IncludeHiddenSlides = false` skips has no notes in the output.
+
+<a id="ps-not-02"></a>**PS-NOT-02 Shapes of a notes page.** PptSight reads the notes page in the order of its shape tree and writes its shapes by the rules of a slide: text ([PS-TXT-01](#ps-txt-01) to [PS-TXT-11](#ps-txt-11)), lists, tables, pictures and alt text.
+- The placeholders of the types `sldImg` (the picture of the slide), `sldNum`, `hdr`, `ftr` and `dt` are not written, and neither is a hidden shape ([PS-EXC-22](#ps-exc-22)).
+- Every other shape is written: the body placeholder, and a text box that the author added to the page. A placeholder of the type `title` is not a heading here: its text is a paragraph.
+- A field of the type `slidenum` writes the number of the slide that the notes belong to ([PS-TXT-05](#ps-txt-05)).
+- The static text of the notes master is not written ([PS-EXC-22](#ps-exc-22)).
+
+<a id="ps-not-03"></a>**PS-NOT-03 Lists in notes.** The bullet of a notes paragraph comes from the first of these tiers that sets one for its level:
+
+1. the `a:pPr` of the paragraph;
+2. the `a:lstStyle` of the shape;
+3. the `a:lstStyle` of the placeholder of the notes master that the shape matches, by `idx` and then by class, as in [PS-LST-02](#ps-lst-02);
+4. `p:notesStyle` of the notes master.
+
+The text styles of the slide master and `p:defaultTextStyle` of the presentation do not apply to notes. A text box that is no placeholder uses the tiers 1 and 2 only. The notes master is found through the `notesMaster` relationship of the notes page. A notes master that is missing or damaged gives no inherited bullet and stops nothing.
+Numbers, levels and the writer are those of [PS-LST-03](#ps-lst-03) to [PS-LST-05](#ps-lst-05).
+
+<a id="ps-not-04"></a>**PS-NOT-04 When notes are read.** PptSight reads the notes page of a slide after the slide part, and only for a slide that it writes, so the memory of a conversion does not hold the notes of other slides. The notes master is read when the first notes paragraph needs it, and
+kept for later pages ([PS-LIM-01](#ps-lim-01)). The notes page belongs to its slide: it counts in the slice of the slide ([PS-SLD-08](#ps-sld-08)), in the units of the slide ([PS-TRN-01](#ps-trn-01)) and in `LastCompleteSlide` ([PS-RES-01](#ps-res-01)).
+A damaged notes page is [PS-ERR-03](#ps-err-03).
+
+## 7. Truncation
 
 <a id="ps-trn-01"></a>**PS-TRN-01 Truncation.** When the output would pass `MaxOutputBytes`, PptSight writes the units that fit, and a notice line:
 
@@ -299,28 +363,28 @@ those are supported. A connector and an ink part write nothing ([PS-EXC-12](#ps-
 ```
 
 `N` is `MaxOutputBytes`, `T` is the number of slides in the presentation, and `S` is the number of the slide of the first unit that PptSight dropped. All three
-are deck numbers ([PS-SLD-04](#ps-sld-04)), so a caller can continue with `Slides = SlideRange.From(S)`. A unit is never cut. The
+are deck numbers ([PS-SLD-04](#ps-sld-04)), so a caller can continue with `Slides = SlideRange.From(S)`. A unit is never cut: the heading of a slide, the `## Notes` heading, each paragraph of the notes and a damage notice are units of the slide that they belong to, so a cut in the notes of slide 12 names slide 12, and a conversion that continues from slide 12 writes its heading and its notes again. The
 output, including the notice, is not longer than the limit. If the notice does not fit, the output is empty. A document that fits
 the limit exactly is not truncated. The result reports `IsTruncated`, the slides written, and the number of the last slide written
-in full. A slide that is only a heading is complete.
+in full ([PS-RES-01](#ps-res-01)). A slide that is only a heading is complete.
 
-## 7. Limits
+## 8. Limits
 
 <a id="ps-lim-01"></a>**PS-LIM-01 Limits.** A presentation that passes a limit fails with `PptSightErrorKind.LimitExceeded`. The limits
 are sized for presentations, not for documents. See [the limits table](pptsight-converting.md#limits) for the values. The zip entry limit (4,096) is the practical ceiling for slides: a slide takes about 5.5 entries, so about 650 slides with notes fit. The slide limit (1,000) is separate.
 A limit of the package or of the presentation part (zip entries, central directory, part size, slide count, tag size, nesting) fails the open.
-The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide (part size, nesting, group depth, inflate ratio, the rows or cells of one table) and the inflate budget of one conversion fail the conversion, and the output that was
+The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide or of its notes page (part size, nesting, group depth, inflate ratio, the rows or cells of one table) and the inflate budget of one conversion fail the conversion, and the output that was
 completed before the failure stays. A table with more than 1,000 rows or 4,096 cells fails the conversion with `LimitExceeded`. The cells of a merge count, because PowerPoint writes them. The limits apply to each table. The table buffer is not a limit: a larger table is written row by row ([PS-TBL-01](#ps-tbl-01)).
-The limit of sections is not an error: slides in the later sections have no section.
+The limit of sections is not an error: slides in the later sections have no section. A notes page has the limits of a slide part, and a notes page that many slides name is read for each of them and charged to the inflate budget each time.
 
-## 8. Errors
+## 9. Errors
 
 <a id="ps-err-01"></a>**PS-ERR-01 Errors.** PptSight reports a file that it cannot read as a `PptSightException`:
 
 | Kind | Cause |
 |------|-------|
 | `Encrypted` | The input is an Office compound file with an encrypted package. |
-| `InvalidPackage` | The input is not a zip archive; the zip directory is damaged; the package has no presentation part; the root of the presentation part is not `p:presentation` in the PresentationML namespace (Transitional or Strict); the presentation part is damaged; or a slide part is damaged, has another root element, ends inside markup or with elements still open, has a DOCTYPE declaration, or has a deflate stream that cannot be read. PptSight reads a slide part to its end, so the error does not depend on where the title is. A hidden slide that `IncludeHiddenSlides = false` skips is not read past its root element. The heading search stops at the title, and the pass that writes the body reads the part to its end, so a part that is damaged after its title also stops the conversion. |
+| `InvalidPackage` | The input is not a zip archive; the zip directory is damaged; the package has no presentation part; the root of the presentation part is not `p:presentation` in the PresentationML namespace (Transitional or Strict); or the presentation part is damaged. A damaged slide part or notes part is not a cause: see [PS-ERR-02](#ps-err-02). |
 | `LimitExceeded` | [PS-LIM-01](#ps-lim-01). |
 | `InternalError` | A defect in PptSight. |
 
@@ -328,13 +392,51 @@ The relationships of the presentation part must fit the relationship limits, els
 `[Content_Types].xml`. The root element decides, so the six variants open alike. A damaged relationships part leaves the slides dangling
 ([PS-SLD-08](#ps-sld-08)); a damaged layout leaves its placeholders without a type ([PS-SLD-02](#ps-sld-02)).
 
-## 9. Exclusions and policies
+<a id="ps-err-02"></a>**PS-ERR-02 Damaged slide.** A slide part that is damaged does not stop the conversion. The part is damaged when its zip entry cannot be inflated (a deflate or CRC error), when its root element is not a PresentationML `sld`, when it has a DOCTYPE declaration,
+when its XML declaration names another encoding than UTF-8 or UTF-16 or is longer than PptSight reads, or when it ends inside markup or with elements still open. Damage is a property of the file, so it does not depend on how PptSight reads the part.
+The slide then has:
 
-Nothing is dropped silently: every row names a default. Status: PS-EXC-02, PS-EXC-03, PS-EXC-04, PS-EXC-07 (for text shapes), PS-EXC-08, PS-EXC-11, PS-EXC-12 (connectors), PS-EXC-14, PS-EXC-15, PS-EXC-16 and PS-EXC-19 are implemented. All other rows are planned.
+1. its heading ([PS-SLD-01](#ps-sld-01)). The title, the hidden flag and the section are those that PptSight found before the damage: a part that is damaged before its title has `# Slide N`, and a part whose root element is read keeps its hidden flag;
+2. the content that PptSight read before the damage point, complete: a paragraph that the damage cuts is written with the runs that were read, a table writes its complete rows and the cells that it read of the row that was cut, and every other construct that was open is closed. The content after the damage point is lost;
+3. the damage notice, a unit of the slide, set off by a blank line:
+
+```
+> **[PptSight: slide 7 could not be read completely]**
+```
+
+4. the notes of the slide, as for any slide ([PS-NOT-01](#ps-not-01)), because the notes page is another part.
+
+The notice names the slide in deck numbers. A slide has one notice, also when its notes page is damaged too ([PS-ERR-03](#ps-err-03)). The conversion goes on with the next slide, and the result counts the slide ([PS-RES-01](#ps-res-01)).
+A hidden slide that `IncludeHiddenSlides = false` skips is not read past its root element, so damage after the root element of a skipped slide is not seen. A limit of a slide ([PS-LIM-01](#ps-lim-01)), an encrypted package and a defect of PptSight are not damage: they stop the conversion.
+A damaged layout, master, notes master or relationships part is not damage of the slide: it has no notice, and it leaves placeholders without a type or bullet and links without a destination.
+
+<a id="ps-err-03"></a>**PS-ERR-03 Damaged notes page.** A notes page is damaged by the same criteria as a slide part ([PS-ERR-02](#ps-err-02)). The slide keeps its content and the notes that PptSight read before the damage, and the damage notice follows them. The `## Notes` heading is written only
+when the notes had content before the damage. A slide whose notes page is damaged, and whose slide part is not, has the notice after the notes; a slide whose slide part is damaged has the notice before the notes. Notes pages are read only with `IncludeNotes = true`, so a damaged page is not seen with `false`.
+
+## 10. Result
+
+<a id="ps-res-01"></a>**PS-RES-01 Result.** `PptxMarkdownResult` describes the output of one conversion. The numbers are deck numbers ([PS-SLD-04](#ps-sld-04)).
+
+| Field | Value |
+|-------|-------|
+| `SlideCount` | The number of slides in the slide list. It does not depend on `Slides` or `IncludeHiddenSlides`. |
+| `SlidesWritten` | The slides whose heading is in the output. A hidden slide that is skipped is not written. |
+| `LastCompleteSlide` | The number of the last slide that is complete in the output, with its notes and its damage notice, or 0. A slide that is only a heading is complete. After a truncation, it is the last written slide before the slide that the notice names, and a conversion that continues from that slide follows it. |
+| `DamagedSlideCount` | The slides before the end of the output that carry a damage notice ([PS-ERR-02](#ps-err-02)). A slide that the truncation cut is not counted: it is written again by a conversion that continues from it. |
+| `BytesWritten` | The bytes in the output, including a truncation notice. |
+| `BlockCount` | The blocks written: slide headings with their flags, paragraphs, list items, images, tables, headings of notes and notices. |
+| `IsTruncated` | `true` when `MaxOutputBytes` cut the output ([PS-TRN-01](#ps-trn-01)). |
+
+A conversion that fails returns no result. The slide in the truncation notice, `LastCompleteSlide` and `SlidesWritten` agree: the notice names the slide `S` of the first unit that was dropped, and the complete slides are those before `S`.
+The result has no count of the skipped hidden slides: `SlideCount - SlidesWritten` is that count for a conversion without `Slides` and without truncation.
+
+## 11. Exclusions and policies
+
+Nothing is dropped silently: every row names a default. Status: PS-EXC-01 to PS-EXC-04, PS-EXC-07 (for text shapes), PS-EXC-08, PS-EXC-11, PS-EXC-12 (connectors), PS-EXC-14 to PS-EXC-16, PS-EXC-18, PS-EXC-19 and PS-EXC-22 are implemented. All other rows are planned.
 
 | Id | Content | Default |
 |----|---------|---------|
-| <a id="ps-exc-01"></a>PS-EXC-01 | Speaker notes | written by default; `IncludeNotes = false` drops them |
+| <a id="ps-exc-01"></a>PS-EXC-01 | Speaker notes | written by default under `## Notes` ([PS-NOT-01](#ps-not-01)); `IncludeNotes = false` drops them |
 | <a id="ps-exc-02"></a>PS-EXC-02 | Hidden slides | written and flagged; `IncludeHiddenSlides = false` skips them without renumbering |
 | <a id="ps-exc-03"></a>PS-EXC-03 | Date and slide-number placeholders | dropped; the slide heading has the number |
 | <a id="ps-exc-04"></a>PS-EXC-04 | Footer placeholder text | dropped |
@@ -351,9 +453,27 @@ Nothing is dropped silently: every row names a default. Status: PS-EXC-02, PS-EX
 | <a id="ps-exc-15"></a>PS-EXC-15 | Pictures without alt text | written as `![](part)` ([PS-IMG-01](#ps-img-01)) |
 | <a id="ps-exc-16"></a>PS-EXC-16 | The title attribute of a shape | appended to the alt text when it differs ([PS-IMG-02](#ps-img-02)) |
 | <a id="ps-exc-17"></a>PS-EXC-17 | Shapes outside the slide area | written, with no marker |
-| <a id="ps-exc-18"></a>PS-EXC-18 | Shape-level hyperlinks | a click link is written as a link line; a mouse-over link is ignored |
+| <a id="ps-exc-18"></a>PS-EXC-18 | Shape-level hyperlinks | a click link is written as a link line ([PS-TXT-11](#ps-txt-11)); a mouse-over link is ignored |
 | <a id="ps-exc-19"></a>PS-EXC-19 | Superscript and subscript | `<sup>` and `<sub>` |
-| <a id="ps-exc-20"></a>PS-EXC-20 | Chart axis titles, data labels, extra series and user shapes | axis titles written; data labels not written; series past the cap reported in a line; user shape text written |
+| <a id="ps-exc-20"></a>PS-EXC-20 | Chart axis titles, data labels, extra series and user shapes | axis titles written; data labels not written; series past the cap reported in a line ([PS-CHT-01](#ps-cht-01)); user shape text written |
 | <a id="ps-exc-21"></a>PS-EXC-21 | Empty sections | not written |
-| <a id="ps-exc-22"></a>PS-EXC-22 | Static text of the notes master | dropped; only the notes placeholders are written |
-| <a id="ps-exc-23"></a>PS-EXC-23 | OLE payloads such as embedded workbooks and documents | not read; a line names the object |
+| <a id="ps-exc-22"></a>PS-EXC-22 | Static text of the notes master | dropped; the header, footer, date, slide number and slide image placeholders of a notes page are not written either ([PS-NOT-02](#ps-not-02)) |
+| <a id="ps-exc-23"></a>PS-EXC-23 | OLE payloads such as embedded workbooks and documents | not read; a line names the object ([PS-OBJ-01](#ps-obj-01)) |
+
+## 12. Forms of planned lines
+
+Charts, diagrams and objects are written in a later version. The forms of two lines are fixed now, so that tools can recognise them. Both are PptSight's own statements, written in the form of the damage notice, and neither repeats text of the file, except the name of an object.
+
+<a id="ps-cht-01"></a>**PS-CHT-01 Chart series past the cap (planned).** A chart whose cached data has more series than PptSight writes ([PS-LIM-01](#ps-lim-01)) is followed by one line that says how many were left out. The count is the number of series that the table does not show:
+
+```
+> **[PptSight: 16 more chart series not written]**
+```
+
+<a id="ps-obj-01"></a>**PS-OBJ-01 Embedded object line (planned).** An embedded or linked object (OLE) writes its alt text as a paragraph ([PS-EXC-14](#ps-exc-14)), and then one line that names its program identifier, when it has one:
+
+```
+> **[PptSight: embedded object (Excel.Sheet.12) not read]**
+```
+
+Without a program identifier, the line is `> **[PptSight: embedded object not read]**`. The identifier is cleaned: control characters, `*`, `[`, `]`, `\` and line ends are removed, and it is cut after 64 bytes at a code point. The payload of the object (an embedded workbook or document) is never read.
