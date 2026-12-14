@@ -2,7 +2,7 @@
 
 > **Status: draft.** PptSight writes the slide headings, the text of the shapes (paragraphs, lists, runs, line breaks,
 > fields, links, superscript and subscript), tables, pictures and media files, the alt text of shapes, the click links of shapes, the
-> speaker notes, the title and table of charts, and a notice for a slide that it could not read completely. The rules for diagrams and objects are planned: only the
+> speaker notes, the title and table of charts, the nodes of SmartArt diagrams as nested lists, and a notice for a slide that it could not read completely. The rules for objects are planned: only the
 > form of the line for objects is fixed here. The rules below are implemented. A rule marked *planned* is not. Every rule can still change before the first release.
 
 This page defines the Markdown that PptSight writes for a `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` or `.ppsm`
@@ -38,10 +38,11 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 | `PS-LIM` | Size, depth and count limits |
 | `PS-ERR` | Errors that stop a conversion, and damage that does not |
 | `PS-CHT` | Charts: title, table, caps, unreadable charts, extended charts |
+| `PS-SMA` | SmartArt diagrams: nested list, node text, malformed trees, caps, unreadable diagrams, placement |
 | `PS-OBJ` | Planned: the line for embedded objects |
 | `PS-EXC` | Content that PptSight leaves out, changes, or writes only on request |
 
-More areas, such as diagrams, are added with the rules that use them.
+More areas are added with the rules that use them.
 
 ## 1. Document level
 
@@ -314,8 +315,8 @@ The source, the base URL and the decorative mark work as for a picture. Other fi
 A decorative picture, media file or picture fill writes nothing ([PS-EXC-11](#ps-exc-11)). Another decorative shape writes no alt text, and writes its text as any shape does.
 
 <a id="ps-img-08"></a>**PS-IMG-08 Alt text of other shapes.** The alt text of a shape that is not a picture is written as a plain paragraph before the content of the shape ([PS-EXC-14](#ps-exc-14)):
-a text shape before its text, a group before its children, a table before its rows. A graphic frame that holds a diagram or an object writes only its alt text until
-those are supported. A chart writes its alt text and then its title and table ([PS-CHT-03](#ps-cht-03)). A connector and an ink part write nothing ([PS-EXC-12](#ps-exc-12)). A hidden shape writes nothing, and neither does the title shape that the heading wrote ([PS-ORD-01](#ps-ord-01)).
+a text shape before its text, a group before its children, a table before its rows. A graphic frame that holds an object writes only its alt text until
+objects are supported. A chart writes its alt text and then its title and table ([PS-CHT-03](#ps-cht-03)), and a diagram its alt text and then its list ([PS-SMA-06](#ps-sma-06)). A connector and an ink part write nothing ([PS-EXC-12](#ps-exc-12)). A hidden shape writes nothing, and neither does the title shape that the heading wrote ([PS-ORD-01](#ps-ord-01)).
 
 ## 6. Speaker notes
 
@@ -378,7 +379,7 @@ in full ([PS-RES-01](#ps-res-01)). A slide that is only a heading is complete.
 <a id="ps-lim-01"></a>**PS-LIM-01 Limits.** A presentation that passes a limit fails with `PptSightErrorKind.LimitExceeded`. The limits
 are sized for presentations, not for documents. See [the limits table](pptsight-converting.md#limits) for the values. The zip entry limit (4,096) is the practical ceiling for slides: a slide takes about 5.5 entries, so about 650 slides with notes fit. The slide limit (1,000) is separate.
 A limit of the package or of the presentation part (zip entries, central directory, part size, slide count, tag size, nesting) fails the open.
-The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide, of its notes page or of a chart part (part size, nesting, group depth, inflate ratio, the rows or cells of one table) and the inflate budget of one conversion fail the conversion, and the output that was
+The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide, of its notes page, of a chart part or of a diagram part (part size, nesting, group depth, inflate ratio, the rows or cells of one table) and the inflate budget of one conversion fail the conversion, and the output that was
 completed before the failure stays. A table with more than 1,000 rows or 4,096 cells fails the conversion with `LimitExceeded`. The cells of a merge count, because PowerPoint writes them. The limits apply to each table. The table buffer is not a limit: a larger table is written row by row ([PS-TBL-01](#ps-tbl-01)).
 The limit of sections is not an error: slides in the later sections have no section. A notes page has the limits of a slide part, and a notes page that many slides name is read for each of them and charged to the inflate budget each time.
 
@@ -472,6 +473,7 @@ Nothing is dropped silently: every row names a default. Status: every row is imp
 | <a id="ps-exc-21"></a>PS-EXC-21 | Empty sections | not written |
 | <a id="ps-exc-22"></a>PS-EXC-22 | Static text of the notes master | dropped; the header, footer, date, slide number and slide image placeholders of a notes page are not written either ([PS-NOT-02](#ps-not-02)) |
 | <a id="ps-exc-23"></a>PS-EXC-23 | OLE payloads such as embedded workbooks and documents | not read; a line names the object ([PS-OBJ-01](#ps-obj-01)) |
+| <a id="ps-exc-24"></a>PS-EXC-24 | SmartArt drawing, layout, style and colour parts, the points that are not nodes, and the text of connections | not read. The text of the nodes of the data model is written ([PS-SMA-01](#ps-sma-01)); nodes past 1,024 are counted in a line ([PS-SMA-04](#ps-sma-04)) |
 
 ## 12. Charts
 
@@ -519,7 +521,7 @@ The line is a block of its own, set off by blank lines, as the damage notice is.
 > **[PptSight: 2507 more chart rows not written]**
 ```
 
-<a id="ps-cht-05"></a>**PS-CHT-05 Chart that cannot be read.** A chart part that is damaged (it is not XML, it ends inside an element, it has a DOCTYPE declaration, or its zip entry cannot be inflated) writes no title and no table, because its cached values can be partial. The rest of the slide is complete, and the slide has the damage notice ([PS-ERR-02](#ps-err-02)). The chart parts of one conversion share a budget of 64 MiB, charged by the size that the zip directory declares and at least 4 KiB for each frame. A chart that does not fit in what is left of the budget writes nothing, and the slide has the damage notice.
+<a id="ps-cht-05"></a>**PS-CHT-05 Chart that cannot be read.** A chart part that is damaged (it is not XML, it ends inside an element, it has a DOCTYPE declaration, or its zip entry cannot be inflated) writes no title and no table, because its cached values can be partial. The rest of the slide is complete, and the slide has the damage notice ([PS-ERR-02](#ps-err-02)). The chart parts and the diagram parts of one conversion share a budget of 64 MiB, charged by the size that the zip directory declares and at least 4 KiB for each frame. A chart that does not fit in what is left of the budget writes nothing, and the slide has the damage notice.
 A relationship that is missing, external, not of the chart type, or that names no part writes nothing and gives no notice: the alt text of the frame stands, as for a picture whose part is missing. A chart part over the size, the inflate ratio or the nesting limits of a slide fails the conversion with `LimitExceeded` ([PS-LIM-01](#ps-lim-01)).
 
 <a id="ps-cht-06"></a>**PS-CHT-06 Extended charts.** A chart of the extended types (the namespaces that end in `/chartex`: waterfall, funnel, box and whisker, histogram, sunburst, treemap and the like) is not read. The frame writes its alt text and then one line:
@@ -530,9 +532,50 @@ A relationship that is missing, external, not of the chart type, or that names n
 
 PowerPoint stores such a chart in an `mc:AlternateContent` whose `mc:Fallback` holds a picture or a text such as "This chart isn't available". PptSight takes the `mc:Choice`, so the text of the fallback is never written, and it writes the picture of the fallback neither.
 
-## 13. Forms of planned lines
+## 13. SmartArt diagrams
 
-Diagrams and objects are written in a later version. The form of the line for objects is fixed now, so that tools can recognise it. It is PptSight's own statement, written in the form of the damage notice, and it does not repeat text of the file, except the name of an object.
+A SmartArt diagram is a `p:graphicFrame` whose `a:graphicData` has the diagram `uri` (`http://schemas.openxmlformats.org/drawingml/2006/diagram`, or the Strict form). Its `dgm:relIds` element names the data part of the diagram by the relationship id `r:dm`.
+PptSight reads only that part, the data model. The part that PowerPoint draws from it (`dsp`), and the layout, style and colour parts, are never read ([PS-EXC-24](#ps-exc-24)): the data model holds the text of every node, and the drawing holds no text that the model lacks.
+The data part is read in full before PptSight writes any of it.
+
+<a id="ps-sma-01"></a>**PS-SMA-01 Nested list.** After the alt text of the frame ([PS-IMG-08](#ps-img-08)), PptSight writes the nodes of the diagram as a bullet list, one item for each node with text, in the order of the data model:
+
+```markdown
+- Plan
+  - Build
+  - Ship
+- Review
+```
+
+- A node is a point (`dgm:pt`) without a `type` or with the type `node` or `asst` (assistant). The point of the type `doc` is the root of the tree and is not written. The points of the types `pres`, `parTrans` and `sibTrans` are not nodes and are not written, and neither is their text.
+- A connection (`dgm:cxn`) without a `type`, or of the type `parOf`, makes its source (`srcId`) the parent of its destination (`destId`). Other connection types are ignored.
+- A node comes before its children. The children of a node follow the `srcOrd` of their connections, lowest first; nodes with the same `srcOrd` follow the order of their points in the part. The roots are the children of the root point, ordered in the same way, and then the nodes that no connection places.
+- The list level of a node is the number of written nodes above it. A node without text is not written, and its children stay at its level ([PS-SMA-02](#ps-sma-02)). The list is a list of its own: it is not joined to the list of another shape.
+
+<a id="ps-sma-02"></a>**PS-SMA-02 Text of a node.** The text of a node is all text under the first `dgm:t` of its point. The text is cleaned and escaped as any other text ([PS-TXT-01](#ps-txt-01)) and has no formatting. The paragraphs of the text are joined by one space. The text is cut after 1,024 bytes, at a code point. A node whose text is empty or only white space is not written, and when no node has text the frame writes nothing but its alt text. An equation in the text of a node is not written yet.
+
+<a id="ps-sma-03"></a>**PS-SMA-03 Malformed trees.** The data part comes from an untrusted file, and PptSight writes every node with text exactly once, whatever the connections say:
+
+- A node keeps the first parent that a connection names. A later connection to the same node is ignored.
+- A connection from a node to itself is ignored. A connection whose source is not a node (the root point, a point of another type, an id that no point has) makes its destination a root. A connection whose destination is not a node is ignored.
+- A node of a cycle, which no root reaches, starts a tree of its own at its first node in the part, and the cycle is cut there.
+- Several points with one `modelId` are all nodes. A connection names the first of them. A point without a `modelId`, or with one longer than 64 bytes, is a node that no connection names.
+
+<a id="ps-sma-04"></a>**PS-SMA-04 Caps.** A diagram keeps its first 1,024 nodes (the points that can be nodes, in the order of the part, with or without text). The list is followed by one line that says how many nodes were left out, as a block of its own, in the form of [PS-CHT-01](#ps-cht-01):
+
+```
+> **[PptSight: 16 more SmartArt nodes not written]**
+```
+
+A diagram at the limit has no line. The list has nine levels ([PS-LST-04](#ps-lst-04)): a node that is deeper is written at the last level, so that no node is lost.
+
+<a id="ps-sma-05"></a>**PS-SMA-05 Diagram that cannot be read.** A data part that is damaged (it is not XML, it ends inside an element, it has a DOCTYPE declaration, or its zip entry cannot be inflated) writes no list, because its connections can be partial. The rest of the slide is complete, and the slide has the damage notice ([PS-ERR-02](#ps-err-02)). The chart parts and the diagram parts of one conversion share one budget of 64 MiB, charged by the size that the zip directory declares and at least 4 KiB for each frame ([PS-CHT-05](#ps-cht-05)). A diagram that does not fit in what is left of the budget writes nothing, and the slide has the damage notice. A data part over the size, the inflate ratio or the nesting limits of a slide fails the conversion with `LimitExceeded` ([PS-LIM-01](#ps-lim-01)).
+
+<a id="ps-sma-06"></a>**PS-SMA-06 Relationship and place.** A relationship that is missing, external, not of the type `diagramData`, or that names no part writes nothing and gives no notice: the alt text of the frame stands. Several frames that name one data part write it once for each frame. A diagram in a group, and one on a notes page, is written as the frame is. The alt text of the frame comes first, as a paragraph, and then the list.
+
+## 14. Forms of planned lines
+
+Objects are written in a later version. The form of the line for objects is fixed now, so that tools can recognise it. It is PptSight's own statement, written in the form of the damage notice, and it does not repeat text of the file, except the name of an object.
 
 <a id="ps-obj-01"></a>**PS-OBJ-01 Embedded object line (planned).** An embedded or linked object (OLE) writes its alt text as a paragraph ([PS-EXC-14](#ps-exc-14)), and then one line that names its program identifier, when it has one:
 
