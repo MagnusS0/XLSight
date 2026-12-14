@@ -7,21 +7,6 @@ the image class `DocxImage`; and the error types `DocSightException` and `DocSig
 The Markdown follows the [output contract](docsight-markdown.md), which has a summary table of what
 DocSight writes for each Word feature.
 
-## Breaking change in 0.2.0
-
-DocSight 0.1.0 converted through the static class `DocxMarkdown`. Version 0.2.0 removes it: open a
-`DocxDocument`, then convert it. The options, the result and the errors are the same.
-
-| 0.1.0 | 0.2.0 |
-|-------|-------|
-| `DocxMarkdown.Convert(path, output, options)` | `using var document = DocxDocument.Open(path);` then `document.ConvertToMarkdown(output, options)` |
-| `DocxMarkdown.Convert(stream, output, options)` | `using var document = DocxDocument.Open(stream);` then `document.ConvertToMarkdown(output, options)` |
-| `DocxMarkdown.ConvertToString(path, options)` | `using var document = DocxDocument.Open(path);` then `document.ConvertToString(options)` |
-| `await DocxMarkdown.ConvertAsync(input, output, options, cancellationToken)` | `await using var document = await DocxDocument.OpenAsync(input, cancellationToken);` then `await document.ConvertToMarkdownAsync(output, options, cancellationToken)` |
-
-`ConvertToMarkdownAsync` returns a `ValueTask<DocxMarkdownResult>`. Opening reads only the zip
-directory, so an error in the styles, numbering or notes parts now comes from the conversion call.
-
 ## Convert a file
 
 ```csharp
