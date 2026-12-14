@@ -15,26 +15,26 @@ internal sealed partial class SlideRenderer<TSink>
 {
     private static ReadOnlySpan<byte> ExtendedChartLine => "> **[PptSight: extended chart not read]**"u8;
 
-    // The chart parts: the reader of the part, the cleaner of its text, the buffer of its cells and what is left of the chart budget. They are created at the first chart.
-    private OoxmlReader? _chartReader;
-    private TextCleaner? _chartCleaner;
+    // The chart and diagram parts: the reader of the part, the cleaner of its text and what is left of the budget of the parts, and the buffer of the cells of a chart. They are created at the first part.
+    private OoxmlReader? _partReader;
+    private TextCleaner? _partCleaner;
     private ChartBuffer? _chartBuffer;
-    private long _chartRemaining;
-    private bool _chartIncomplete;
+    private long _partRemaining;
+    private bool _partIncomplete;
 
-    // The kind of the graphic data of the frame that is read (the class of its uri), and whether its chart was written.
+    // The kind of the graphic data of the frame that is read (the class of its uri), and whether its chart or diagram part was read.
     private NsClass _frameData;
-    private bool _chartDone;
+    private bool _framePartDone;
 
     /// <summary>
-    /// Tests whether a chart of the slide or notes page that was read last could not be read, and starts the test again. The chart writes nothing, and the
-    /// caller gives the slide the damage notice (PS-CHT-05).
+    /// Tests whether a chart or diagram of the slide or notes page that was read last could not be read, and starts the test again. The drawing writes nothing, and the
+    /// caller gives the slide the damage notice (PS-CHT-05, PS-SMA-05).
     /// </summary>
-    /// <returns><see langword="true"/> when a chart part was damaged or the chart budget was spent.</returns>
-    public bool TakeChartIncomplete()
+    /// <returns><see langword="true"/> when a chart or diagram part was damaged or the budget of the parts was spent.</returns>
+    public bool TakeDrawingPartIncomplete()
     {
-        bool incomplete = _chartIncomplete;
-        _chartIncomplete = false;
+        bool incomplete = _partIncomplete;
+        _partIncomplete = false;
         return incomplete;
     }
 
@@ -42,7 +42,7 @@ internal sealed partial class SlideRenderer<TSink>
     private void BeginFrameData(ref TSink sink)
     {
         _frameData = NsClass.Unbound;
-        _chartDone = false;
+        _framePartDone = false;
         if (_reader.TryGetAttribute(NsClass.Unbound, "uri"u8, out ReadOnlySpan<byte> uri))
         {
             _frameData = NamespaceClassifier.FromRawValue(uri);
@@ -58,9 +58,9 @@ internal sealed partial class SlideRenderer<TSink>
     // c:chart in the graphic data of a chart frame. Another element of the chart namespaces carries nothing that the slide writes.
     private void OnChartElementStart(ref TSink sink)
     {
-        if (_kind == ShapeKind.GraphicFrame && _frameData == NsClass.Chart && !_chartDone && _reader.Namespace == NsClass.Chart && _reader.LocalName.SequenceEqual("chart"u8))
+        if (_kind == ShapeKind.GraphicFrame && _frameData == NsClass.Chart && !_framePartDone && _reader.Namespace == NsClass.Chart && _reader.LocalName.SequenceEqual("chart"u8))
         {
-            _chartDone = true;
+            _framePartDone = true;
             if (_reader.TryGetAttribute(NsClass.R, "id"u8, out ReadOnlySpan<byte> id))
             {
                 WriteChartPart(id, ref sink);
@@ -70,41 +70,16 @@ internal sealed partial class SlideRenderer<TSink>
         _reader.SkipChildren();
     }
 
-    // Opens the part that the relationship names and writes the chart. A relationship that is not internal, is not of the chart kind or names no part writes nothing,
+    // Writes the chart that the relationship names. A relationship that is not internal, is not of the chart kind or names no part writes nothing,
     // as a picture without a part does. A part that is damaged, or that the budget cannot take, writes nothing and marks the slide incomplete.
     private void WriteChartPart(ReadOnlySpan<byte> rawId, ref TSink sink)
     {
-        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
-        if (sink.Stopped
-            || !relationships.TryGet(OoxmlValues.Decoded(rawId), out Relationship relationship)
-            || relationship.IsExternal
-            || relationship.Kind != RelationshipKind.Chart
-            || PartPath.Resolve(_slidePath, Encoding.UTF8.GetString(relationship.Target)) is not { } path)
+        if (!TryReservePart(rawId, RelationshipKind.Chart, ref sink, out int index))
         {
             return;
         }
 
-        int index = _package.IndexOfEntry(path);
-        if (index < 0)
-        {
-            return;
-        }
-
-        // The charge is the declared size, as for every part, so that the result does not depend on how far the part is read.
-        long charge = Math.Max(_package.Archive.Entries[index].Length, _limits.MinimumChartCharge);
-        if (_chartBuffer is null)
-        {
-            _chartRemaining = _limits.MaxChartInflateBytes;
-            _chartBuffer = new ChartBuffer(new ChartLimits(_limits.MaxChartRows, _limits.MaxChartSeries, _limits.MaxChartTextBytes));
-        }
-
-        if (charge > _chartRemaining)
-        {
-            _chartIncomplete = true;
-            return;
-        }
-
-        _chartRemaining -= charge;
+        _chartBuffer ??= new ChartBuffer(new ChartLimits(_limits.MaxChartRows, _limits.MaxChartSeries, _limits.MaxChartTextBytes));
         _chartBuffer.Reset();
         if (ReadChartPart(index, _chartBuffer))
         {
@@ -112,8 +87,41 @@ internal sealed partial class SlideRenderer<TSink>
         }
         else
         {
-            _chartIncomplete = true;
+            _partIncomplete = true;
         }
+    }
+
+    // Finds the part that a relationship id of the slide names and charges its size to the budget of the drawing parts. Returns false when there is nothing to read: the relationship
+    // is missing, external or of another kind, or the part is not in the package. Returns false and marks the slide incomplete when the budget cannot take the part.
+    private bool TryReservePart(ReadOnlySpan<byte> rawId, RelationshipKind kind, ref TSink sink, out int index)
+    {
+        index = -1;
+        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
+        if (sink.Stopped
+            || !relationships.TryGet(OoxmlValues.Decoded(rawId), out Relationship relationship)
+            || relationship.IsExternal
+            || relationship.Kind != kind
+            || PartPath.Resolve(_slidePath, Encoding.UTF8.GetString(relationship.Target)) is not { } path)
+        {
+            return false;
+        }
+
+        index = _package.IndexOfEntry(path);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        // The charge is the declared size, as for every part, so that the result does not depend on how far the part is read.
+        long charge = Math.Max(_package.Archive.Entries[index].Length, _limits.MinimumDrawingPartCharge);
+        if (charge > _partRemaining)
+        {
+            _partIncomplete = true;
+            return false;
+        }
+
+        _partRemaining -= charge;
+        return true;
     }
 
     // Reads the part to its end. A part that is damaged, or that ends inside an element, has cached values that can be partial: it is not a chart.
@@ -122,9 +130,9 @@ internal sealed partial class SlideRenderer<TSink>
         try
         {
             using XmlPart part = _package.OpenEntry(entryIndex, _limits.MaxSlidePartBytes, _budget);
-            OoxmlReader reader = _chartReader ??= new OoxmlReader(_limits.MaxElementDepth);
+            OoxmlReader reader = _partReader ??= new OoxmlReader(_limits.MaxElementDepth);
             reader.Rebind(part);
-            ChartReader.Read(new ChartXml(reader, _chartCleaner ??= new TextCleaner()), chart);
+            ChartReader.Read(new ChartXml(reader, _partCleaner ??= new TextCleaner()), chart);
             return !reader.IsTruncated && reader.UnclosedAtEndCount == 0 && !reader.HasDocumentTypeDeclaration;
         }
         catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)

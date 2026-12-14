@@ -266,7 +266,7 @@ public sealed class ChartTests
     [Fact]
     public void PS_CHT_05_ChartThatTheChartBudgetCannotTakeWritesNothingAndTheSlideHasTheNotice()
     {
-        string markdown = Convert(Deck(ChartFrame() + ChartFrame()), new PptxLimits { MaxChartInflateBytes = 6 * 1024 });
+        string markdown = Convert(Deck(ChartFrame() + ChartFrame()), new PptxLimits { MaxDrawingPartInflateBytes = 6 * 1024 });
 
         Assert.Equal(1, markdown.Split("**Sales**", StringSplitOptions.None).Length - 1);
         Assert.EndsWith(Notice + "\n", markdown, StringComparison.Ordinal);

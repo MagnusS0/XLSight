@@ -37,13 +37,13 @@ internal sealed record PptxLimits
     public long MaxSlidePartBytes { get; init; } = 32L * 1024 * 1024;
 
     /// <summary>
-    /// Gets the most bytes that the chart parts of one conversion are charged together. A chart is charged the size that the zip directory declares, and
-    /// at least <see cref="MinimumChartCharge"/>, each time a frame opens it. A chart that does not fit in what is left writes nothing, and the slide has the damage notice.
+    /// Gets the most bytes that the chart and diagram parts of one conversion are charged together. A part is charged the size that the zip directory declares, and
+    /// at least <see cref="MinimumDrawingPartCharge"/>, each time a frame opens it. A part that does not fit in what is left writes nothing, and the slide has the damage notice.
     /// </summary>
-    public long MaxChartInflateBytes { get; init; } = 64L * 1024 * 1024;
+    public long MaxDrawingPartInflateBytes { get; init; } = 64L * 1024 * 1024;
 
-    /// <summary>Gets the least that a chart is charged, so that many frames of one small chart cannot make the conversion read the part without end.</summary>
-    public long MinimumChartCharge { get; init; } = 4 * 1024;
+    /// <summary>Gets the least that a chart or diagram part is charged, so that many frames of one small part cannot make the conversion read the part without end.</summary>
+    public long MinimumDrawingPartCharge { get; init; } = 4 * 1024;
 
     /// <summary>Gets the most series of a chart that become columns of its table. The chart line says how many series were left out (PS-CHT-01).</summary>
     public int MaxChartSeries { get; init; } = 64;
@@ -53,6 +53,12 @@ internal sealed record PptxLimits
 
     /// <summary>Gets the bytes of text that all cells of a chart table share. A cell is also cut at 256 bytes.</summary>
     public int MaxChartTextBytes { get; init; } = 256 * 1024;
+
+    /// <summary>Gets the most nodes of a SmartArt diagram that PptSight keeps. The diagram line says how many nodes were left out (PS-SMA-04).</summary>
+    public int MaxDiagramNodes { get; init; } = 1024;
+
+    /// <summary>Gets the most bytes of text of one SmartArt node. The text is cut at a code point.</summary>
+    public int MaxDiagramNodeBytes { get; init; } = 1024;
 
     /// <summary>Gets the most bytes PptSight reads from the presentation part and from relationships and content-type parts.</summary>
     public long MaxAuxiliaryPartBytes { get; init; } = 4L * 1024 * 1024;

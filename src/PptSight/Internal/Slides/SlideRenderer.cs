@@ -115,6 +115,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         _budget = budget;
         _layouts = layouts;
         _imageBaseUrl = imageBaseUrl;
+        _partRemaining = _limits.MaxDrawingPartInflateBytes;
         _reader = new OoxmlReader(_limits.MaxElementDepth);
         _resolver = ResolveType;
         _description = new ShapeDescription(_cleaner, _limits.MaxAltTextBytes);
@@ -534,8 +535,9 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     public void Dispose()
     {
         _cleaner.Dispose();
-        _chartCleaner?.Dispose();
+        _partCleaner?.Dispose();
         _chartBuffer?.Dispose();
+        _diagramTree?.Dispose();
     }
 
     private void ReadContent(ref TSink sink)
@@ -575,9 +577,9 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
             return;
         }
 
-        if (_reader.Namespace is NsClass.Chart or NsClass.Cx)
+        if (_reader.Namespace is NsClass.Chart or NsClass.Cx or NsClass.Dgm)
         {
-            OnChartElementStart(ref sink);
+            OnDrawingPartElementStart(ref sink);
             return;
         }
 

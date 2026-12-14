@@ -245,7 +245,7 @@ internal sealed class PptxConversion : IDisposable
         }
 
         // A chart that could not be read wrote nothing, and the rest of the slide is complete (PS-CHT-05).
-        damaged |= _renderer.TakeChartIncomplete();
+        damaged |= _renderer.TakeDrawingPartIncomplete();
         if (sink.Stopped || (damaged && !WriteDamageNotice(number)))
         {
             return false;
@@ -288,7 +288,7 @@ internal sealed class PptxConversion : IDisposable
             }
         }
 
-        if (_renderer.TakeChartIncomplete() && !damaged && !sink.Stopped)
+        if (_renderer.TakeDrawingPartIncomplete() && !damaged && !sink.Stopped)
         {
             damaged = true;
             if (!WriteDamageNotice(number))

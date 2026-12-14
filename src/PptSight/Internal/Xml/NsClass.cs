@@ -41,4 +41,7 @@ internal enum NsClass : byte
 
     /// <summary>Office extended charts (<c>cx:</c>), such as waterfall and funnel charts.</summary>
     Cx,
+
+    /// <summary>DrawingML diagram (<c>dgm:</c>), the namespace of SmartArt.</summary>
+    Dgm,
 }
