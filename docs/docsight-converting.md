@@ -2,9 +2,10 @@
 
 DocSight converts a `.docx`, `.docm` or `.dotx` file to Markdown in one streaming pass. The public API
 is the static class `DocxMarkdown`, the options class `DocxMarkdownOptions`, the result class
-`DocxMarkdownResult`, and the error types `DocSightException` and `DocSightErrorKind`. The Markdown
-follows the [output contract](docsight-markdown.md), which has a summary table of what DocSight
-writes for each Word feature.
+`DocxMarkdownResult`, and the error types `DocSightException` and `DocSightErrorKind`. The class
+`DocxDocument` lists and copies the images that the Markdown links to ([Extract images](#extract-images)).
+The Markdown follows the [output contract](docsight-markdown.md), which has a summary table of what
+DocSight writes for each Word feature.
 
 ## Convert a file
 
@@ -104,9 +105,9 @@ Markdown and never exceeds the limit:
 ### Image destinations
 
 An embedded image is written as `![alt](word/media/image1.png)`. The destination is the name of the
-image part in the .docx package, which is also the name of its zip entry. DocSight never opens the
-image. To show or fetch it, read that entry from the package that you converted, or store the images
-and set `ImageBaseUrl` to their location:
+image part in the .docx package, which is also the name of its zip entry. The conversion never opens
+the image. To show or fetch it, get its bytes with `DocxDocument` ([Extract images](#extract-images)),
+or store the images and set `ImageBaseUrl` to their location:
 
 ```csharp
 var options = new DocxMarkdownOptions { ImageBaseUrl = "https://files.example.com/doc-42/" };
@@ -277,11 +278,92 @@ static string ReportBug(DocSightException ex)
 - Catch `DocSightException` and switch on `Kind`. Do not show an `InternalError` as a problem with
   the document: log the inner exception and report it as a DocSight bug.
 - Image destinations are part names in the package, such as `word/media/image1.png`. The host can
-  fetch an image from the package by that name when the agent asks for it, or map the name to a URL
-  with `ImageBaseUrl`.
+  give the agent the image when it asks, with `DocxDocument.TryGetImage` and `CopyImageToAsync`
+  ([Extract images](#extract-images)), or map the name to a URL with `ImageBaseUrl`.
 - Treat the Markdown as untrusted content. A document can contain text that tries to give the model
   instructions (prompt injection). Such text can be in alt text, in image part names, in link text, or in text that
   Word shows in white or very small type. Keep the Markdown apart from your own instructions.
+
+## Extract images
+
+`DocxDocument` opens a package for its images. It opens and fails as a conversion does, with the same
+`DocSightException` kinds. `GetImages` lists the image parts that the document, its headers and footers,
+its footnotes and endnotes, and its comments refer to. It reads only relationships, never the body.
+`TryGetImage` finds an image by the destination that the Markdown writes, and `CopyImageTo` or
+`CopyImageToAsync` copy its bytes to a stream.
+
+Store every image next to the Markdown when you import a document:
+
+```csharp
+using DocSight;
+
+await using DocxDocument document = await DocxDocument.OpenAsync("report.docx", cancellationToken);
+foreach (DocxImage image in document.GetImages())
+{
+    // Store the bytes under the part name, which is the destination that the Markdown writes.
+    await using Stream blob = await store.CreateAsync(documentId, image.PartName, image.ContentType, cancellationToken);
+    await document.CopyImageToAsync(image, blob, cancellationToken: cancellationToken);
+}
+```
+
+Or give an agent a tool that returns one image when it asks for it:
+
+```csharp
+// view_image(document_id, path): the path is the image destination from the Markdown.
+async Task<ImageBlock?> ViewImageAsync(string documentId, string path, CancellationToken cancellationToken)
+{
+    string file = await documents.AuthorizeAndGetPathAsync(user, documentId, cancellationToken);
+    await using DocxDocument document = await DocxDocument.OpenAsync(file, cancellationToken);
+    if (!document.TryGetImage(path, out DocxImage? image) || !IsModelImageType(image.ContentType))
+    {
+        return null;
+    }
+
+    using var bytes = new MemoryStream();
+    await document.CopyImageToAsync(image, bytes, maxBytes: 5 * 1024 * 1024, cancellationToken);
+    return ImageBlock.FromBytes(bytes.ToArray()); // Checks the magic bytes, see below.
+}
+```
+
+`TryGetImage` accepts the part name, such as `word/media/my image.png`, and the destination text that
+the Markdown writes for it, such as `<word/media/my image.png>`. It does not decode escapes or resolve
+`..`, and it refuses every name that is not an image part, so a path that a model sends cannot reach
+`word/document.xml` or another part. A name that matches two images is refused.
+
+Each copy has its own cap, `maxBytes`, with a default of 16 MiB. A copy throws `DocSightException` with
+`LimitExceeded` when the image is larger, and with `InvalidPackage` when its zip entry is damaged.
+`ContentType` comes from the extension of the part name. DocSight does not read the bytes of an image
+or check its format.
+
+A `DocxDocument` opened from a file path allows concurrent calls. Each copy reads from its own view
+of the file. A `DocxDocument` opened from a stream allows one call at a time and throws
+`InvalidOperationException` for a second concurrent call. Dispose the document when the work is done.
+It disposes a file that it opened, and leaves a stream that you passed open.
+
+Check these points before you serve images from a document to a browser or a model:
+
+- **Serve SVG with care.** An SVG image can contain script. Send `Content-Type` from an allowlist,
+  `X-Content-Type-Options: nosniff`, and `Content-Disposition: attachment` for SVG, or serve images
+  from a separate origin.
+- **Check the bytes.** `ContentType` is a claim from the file name. Check the magic bytes of an image
+  before you send it to a model or a client that trusts the type.
+- **Authorise the document.** A tool such as `view_image(document_id, path)` gets its arguments from
+  a model, which can follow instructions in the document. Check that the user can read `document_id`.
+  `TryGetImage` limits the path to image parts of that document.
+- **Pass the path unchanged.** When you set `ImageBaseUrl`, strip that prefix from the URL and pass
+  the rest to `TryGetImage` as it is. Do not decode or normalise it.
+- **Expect more images than the Markdown shows.** `GetImages` lists every image that a relationship
+  names, including images in headers, footers and comments that the conversion left out, and images
+  that the body does not use. `TryGetImage` can return them too.
+- **Delete partial writes.** A copy that throws has written some bytes to the destination. Delete
+  the partial file or blob.
+- **Skip EMF and WMF for models.** Models do not accept `image/emf` or `image/wmf`. Convert them or
+  leave them out.
+- **Cap each document.** `maxBytes` caps one copy. Cap the total bytes that you copy from one
+  document as well.
+- **Keep the document short-lived.** Open a `DocxDocument` for one unit of work, such as an import or
+  one tool call, and dispose it. Do not keep it in a cache, and do not share a stream-backed document
+  between requests or parallel tool calls.
 
 ## See also
 

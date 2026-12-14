@@ -50,6 +50,21 @@ asynchronous conversion copies an input stream that cannot seek into memory firs
 To feed documents to an AI agent, see
 [Convert documents for an AI agent](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#convert-documents-for-an-ai-agent).
 
+`DocxDocument` gets the images that the Markdown links to. `TryGetImage` finds an image by its
+destination, and `CopyImageToAsync` copies its bytes with a size cap:
+
+```csharp
+await using DocxDocument document = await DocxDocument.OpenAsync("report.docx");
+if (document.TryGetImage("word/media/image1.png", out DocxImage? image))
+{
+    await using FileStream file = File.Create("image1.png");
+    await document.CopyImageToAsync(image, file);
+}
+```
+
+See [Extract images](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#extract-images)
+for the host checklist.
+
 ## What it writes
 
 | Word content | Markdown |
@@ -74,7 +89,7 @@ The [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsi
 - DocSight drops hidden text. By default it also drops headers, footers and comments:
   `IncludeHeadersAndFooters` and `IncludeComments` add them, between HTML comment lines. It writes
   no destination for unsafe schemes such as `javascript:` and `data:`.
-- DocSight never opens a picture. It writes the alt text of an image and the name of its part in the
+- A conversion never opens a picture. It writes the alt text of an image and the name of its part in the
   package, such as `word/media/image1.png`. `ImageBaseUrl` puts a URL before that name. Alt text and
   part names are untrusted document content. An image that Word marks as decorative writes nothing.
 - `MaxOutputBytes` truncates the output after the last complete unit that fits and ends it with a

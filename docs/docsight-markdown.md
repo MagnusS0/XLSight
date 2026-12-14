@@ -866,6 +866,8 @@ The image source and the alt text decide the output:
 - A part whose zip entry name ends in `.xml` or `.rels`, without regard to case, is not usable. This refuses
   `word/document.xml`, `[Content_Types].xml` and every other XML part that a package labels as an image. Word never stores
   an image under such a name.
+- `DocxDocument.TryGetImage` finds the image part behind every part destination that DocSight writes, with the
+  same rule ([Extract images](docsight-converting.md#extract-images)).
 - An external target is usable when it is not empty, is not longer than 4096 bytes, and its scheme is not `file`,
   `javascript`, `vbscript` or `data` ([MD-LNK-03](#md-lnk-03)). DocSight drops `file:` targets because they are paths
   on the author's computer, and some viewers fetch them when they show the page. DocSight keeps `http`, `https`,
