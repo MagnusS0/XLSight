@@ -9,9 +9,10 @@ namespace PptSight.Tests;
 public sealed class ObjectTests
 {
     private const string OleUri = "http://schemas.openxmlformats.org/presentationml/2006/ole";
-    private const string Preview = """<p:pic><p:nvPicPr><p:cNvPr id="9" name="preview"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill><p:spPr/></p:pic>""";
+    private static string PreviewOf(string cNvPr = "", string cNvPrChildren = "", string blip = "r:embed=\"rId2\"") =>
+        $"""<p:pic><p:nvPicPr><p:cNvPr id="9" name="preview" {cNvPr}>{cNvPrChildren}</p:cNvPr><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip {blip}/></p:blipFill><p:spPr/></p:pic>""";
 
-    private static string Ole(string attributes, string kind = "<p:embed/>", string cNvPr = "", string preview = Preview) =>
+    private static string Ole(string attributes, string kind = "<p:embed/>", string cNvPr = "", string? preview = null) =>
         Pml.Frame($"<p:oleObj name=\"Object\" r:id=\"rId3\" imgW=\"100\" imgH=\"100\" {attributes}>{kind}{preview}</p:oleObj>", OleUri, cNvPr);
 
     private static DeckBuilder Deck(string shapes) =>
@@ -48,15 +49,6 @@ public sealed class ObjectTests
     public void PS_OBJ_01_ALinkedObjectWritesTheSameLine()
     {
         Assert.Equal("# Slide 1: T\n\n> **[PptSight: embedded object (Excel.Sheet.12) not read]**\n", Convert(Deck(Ole("progId=\"Excel.Sheet.12\"", kind: "<p:link updateAutomatic=\"1\"/>"))));
-    }
-
-    [Fact]
-    public void PS_OBJ_01_ThePreviewPictureOfAnObjectIsNotWritten()
-    {
-        string markdown = Convert(Deck(Ole("progId=\"Excel.Sheet.12\"")), new PptxMarkdownOptions { ImageBaseUrl = "https://example.com/" });
-
-        Assert.DoesNotContain("image1", markdown, StringComparison.Ordinal);
-        Assert.DoesNotContain("![", markdown, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -133,5 +125,50 @@ public sealed class ObjectTests
         string markdown = Convert(Deck(Pml.Group(Ole("progId=\"Excel.Sheet.12\""))));
 
         Assert.Equal("# Slide 1: T\n\n> **[PptSight: embedded object (Excel.Sheet.12) not read]**\n", markdown);
+    }
+
+    [Fact]
+    public void PS_OBJ_02_ThePreviewPictureIsWrittenAsAnImageAfterTheLine()
+    {
+        string markdown = Convert(Deck(Ole("progId=\"Excel.Sheet.12\"", cNvPr: "descr=\"Revenue by region\"", preview: PreviewOf("descr=\"Table as picture\""))));
+
+        Assert.Equal("# Slide 1: T\n\nRevenue by region\n\n> **[PptSight: embedded object (Excel.Sheet.12) not read]**\n\n![Table as picture](ppt/media/image1.emf)\n", markdown);
+    }
+
+    [Fact]
+    public void PS_OBJ_02_ThePictureWithoutAltTextHasEmptyAltTextAndTheBaseUrlApplies()
+    {
+        DeckBuilder deck = Deck(Ole("progId=\"Origin.Graph\"", preview: PreviewOf()));
+
+        Assert.Equal("# Slide 1: T\n\n> **[PptSight: embedded object (Origin.Graph) not read]**\n\n![](ppt/media/image1.emf)\n", Convert(deck));
+        Assert.Equal("# Slide 1: T\n\n> **[PptSight: embedded object (Origin.Graph) not read]**\n\n![](https://example.com/ppt/media/image1.emf)\n", Convert(deck, new PptxMarkdownOptions { ImageBaseUrl = "https://example.com/" }));
+    }
+
+    [Fact]
+    public void PS_OBJ_02_AHiddenOrDecorativePreviewAndOneWithoutAUsableSourceWriteNothing()
+    {
+        string line = "# Slide 1: T\n\n> **[PptSight: embedded object (X) not read]**\n";
+
+        Assert.Equal(line, Convert(Deck(Ole("progId=\"X\"", preview: PreviewOf("hidden=\"1\"")))));
+        Assert.Equal(line, Convert(Deck(Ole("progId=\"X\"", preview: PreviewOf(cNvPrChildren: Pml.Decorative("1"))))));
+        Assert.Equal(line, Convert(Deck(Ole("progId=\"X\"", preview: PreviewOf(blip: "r:embed=\"rId99\"")))));
+        Assert.Equal(line, Convert(Deck(Ole("progId=\"X\"", preview: PreviewOf(blip: "")))));
+    }
+
+    [Fact]
+    public void PS_OBJ_02_AnExternalPreviewIsALinkAndOnlyTheFirstPictureOfTheObjectIsWritten()
+    {
+        DeckBuilder deck = Deck(Ole("progId=\"X\"", preview: PreviewOf(blip: "r:link=\"rId5\"") + PreviewOf("descr=\"second\"")))
+            .Part("ppt/slides/_rels/slide1.xml.rels", Pml.RelationshipsOf(Pml.LayoutRelationship(), Pml.Rel("rId2", "image", "../media/image1.emf"), $"""<Relationship Id="rId5" Type="{Pml.RelationshipNamespace}/image" Target="https://example.com/p.png" TargetMode="External"/>"""));
+
+        Assert.Equal("# Slide 1: T\n\n> **[PptSight: embedded object (X) not read]**\n\n![](https://example.com/p.png)\n", Convert(deck));
+    }
+
+    [Fact]
+    public void PS_OBJ_02_ThePreviewOfAnObjectInAGroupIsWritten()
+    {
+        string ole = Ole("progId=\"X\"", preview: PreviewOf("descr=\"p\""));
+
+        Assert.Equal("# Slide 1: T\n\n> **[PptSight: embedded object (X) not read]**\n\n![p](ppt/media/image1.emf)\n", Convert(Deck(Pml.Group(ole))));
     }
 }
