@@ -28,7 +28,10 @@ Each library takes a file path and returns the whole Markdown. The method follow
 [the DocSight comparison](docsight-performance.md#comparison-with-other-converters): one process for each library and set, one thread,
 one untimed pass that records the status of each file, then timed passes, and the median of the passes for each file. A file that runs for
 more than 30 s ends the run. "Files/s" and "MB/s" divide the number of files and the size of the files by the total time. Peak RSS is for
-the whole process, with the runtime and the file list. The Rust libraries use their own release profiles.
+the whole process, with the runtime and the file list, and it covers many conversions: for .NET it includes the heap that the garbage
+collector keeps between conversions, and a Rust process returns memory as it drops it. The column is therefore not the memory of one
+conversion and not like for like between PptSight and the Rust libraries; [One deck per process](#one-deck-per-process-all-four-converters)
+measures that. The Rust libraries use their own release profiles.
 
 - PptSight with Native AOT (speed, `linux-x64`), pptxboss, office_oxide and anydoc run pinned to one core (`taskset -c 4`) with 5 timed
   passes (3 for office_oxide and anydoc).
@@ -93,7 +96,9 @@ Read the numbers with these limits:
   does not read the layouts and masters that PptSight reads to resolve placeholders and bullets. PptSight pays a cost for each part that it
   opens with `ZipArchive` and the BCL inflater, for several parts of each slide. On the real-world sample the mean also carries the large
   slides that the heading scan inflates twice ([Heading scan](#heading-scan)). pptxboss uses more memory than PptSight on the real-world
-  sample (40 against 28 MiB) and less on the small files and on the large stratum (6 against 24 MiB).
+  sample (40 against 28 MiB) and less on the small files and on the large stratum (6 against 24 MiB). With one deck per process, pptxboss
+  is lower than PptSight on nearly every deck (4.1 against 5.3 MiB on the large stratum), and higher only on decks with several MB of
+  slide XML ([one deck per process](#one-deck-per-process-all-four-converters)).
 - PptSight is faster than office_oxide (2.4 to 7.4 times in total time) and anydoc (3.3 to 12.8 times), and its peak RSS is a fraction of
   theirs on the real-world sample and the large stratum.
 - The libraries do not write the same output. pptxboss does not resolve placeholders from layouts and masters and does not write sections.
@@ -147,6 +152,94 @@ Each deck of the large stratum was converted by itself from its path, with Nativ
 
 Peak RSS follows the slide XML (correlation 0.88 with the number of slides and with the size of the slide XML) and not the size of the file
 (0.22). A deck 4 times as large, because of its media, adds no memory. PptSight does not read a media part.
+
+### One deck per process, all four converters
+
+The comparison tables report the peak RSS of one process that converts a whole set, several times. That figure holds the runtime, the
+file list, and for .NET the heap that the garbage collector keeps after many conversions, while a Rust process returns memory to the
+allocator as it drops it. It is not the memory that one conversion needs, and it is not like for like between a .NET and a Rust process. This
+section measures the same thing for each library: a minimal single-file driver per library opens one deck from its path, converts it,
+discards the Markdown and exits. `/usr/bin/time -v` (`Maximum resident set size`) gives the peak, three runs for each deck, the
+median of the three is shown, and the driver ran pinned to one core (`taskset -c 4`). The drivers make the calls of the comparison:
+
+- PptSight, Native AOT (`linux-x64`, speed, self-contained): `PptxDocument.Open(path)` and `ConvertToMarkdown(Stream.Null)`.
+- pptxboss 2.4.0 (`c22230cb`): `Document::open(path)`, `with_threads(1)`, `markdown()` with notes on.
+- office_oxide 0.1.17: `Document::open(path)` and `to_markdown()`, default features.
+- anydoc 0.2.5: `to_markdown(path)`.
+
+The Rust drivers use the release profile of each library. "Floor" is the same binary started without an input, so it shows the fixed cost
+of the runtime. The real-world rows are the 20 decks of the real-world sample with the most slide XML (0.8 to 34.4 MB, 75 MB in all),
+not a random draw. An asterisk marks a deck that anydoc rejected (its limit on total bytes), so its peak is for a failed conversion. All
+decks converted with the other three libraries. Peak RSS in MiB.
+
+| | PptSight, Native AOT | pptxboss | office_oxide | anydoc |
+|---|---:|---:|---:|---:|
+| Floor (no input) | 4.0 | 2.0 | 2.0 | 3.1 |
+| Large stratum, median of 10 decks | 5.3 | 4.1 | 118 | 202 |
+| Large stratum, range | 4.8 to 6.1 | 2.7 to 5.5 | 6.9 to 256 | 92 to 495 |
+| Real-world 20, median of 20 decks | 5.5 | 4.7 | 18.0 | 43.5 |
+| Real-world 20, range | 4.7 to 9.0 | 4.0 to 36.2 | 6.8 to 363 | 10.8 to 309 |
+
+**Large stratum**
+
+| File | Slides | Slide XML | PptSight | pptxboss | office_oxide | anydoc |
+|---:|---:|---:|---:|---:|---:|---:|
+| 55 MB | 58 | 0.48 MB | 5.4 | 3.4 | 62.1 | 167.4 |
+| 64 MB | 89 | 1.76 MB | 5.9 | 5.0 | 71.6 | 191.7 |
+| 69 MB | 36 | 1.43 MB | 5.2 | 4.2 | 91.5 | 211.2 |
+| 86 MB | 20 | 0.73 MB | 5.0 | 3.7 | 6.9 | 91.8 |
+| 138 MB | 55 | 0.80 MB | 5.2 | 4.0 | 145.5 | 169.5 |
+| 143 MB | 23 | 0.19 MB | 4.8 | 3.0 | 21.1 | 167.6 |
+| 202 MB | 88 | 1.96 MB | 5.7 | 5.5 | 204.5 | 285.5 |
+| 223 MB | 70 | 1.48 MB | 6.1 | 5.0 | 221.6 | 309.3 |
+| 226 MB | 5 | 0.12 MB | 4.8 | 2.7 | 255.7 | 495.0* |
+| 239 MB | 38 | 1.32 MB | 5.5 | 4.4 | 168.3 | 493.6* |
+
+**Real-world sample, the 20 decks with the most slide XML**
+
+| File | Slides | Slide XML | PptSight | pptxboss | office_oxide | anydoc |
+|---:|---:|---:|---:|---:|---:|---:|
+| 31 MB | 28 | 34.44 MB | 5.2 | 36.2 | 65.6 | 243.2 |
+| 3 MB | 9 | 12.39 MB | 4.8 | 14.5 | 16.8 | 46.5 |
+| 4 MB | 41 | 3.90 MB | 5.7 | 6.7 | 12.9 | 31.4 |
+| 11 MB | 60 | 3.16 MB | 5.5 | 6.0 | 19.4 | 70.6 |
+| 6 MB | 58 | 1.94 MB | 5.4 | 4.7 | 11.4 | 21.3 |
+| 35 MB | 38 | 1.76 MB | 5.1 | 4.5 | 43.6 | 110.5 |
+| 1 MB | 18 | 1.58 MB | 4.7 | 4.2 | 6.8 | 16.3 |
+| 17 MB | 36 | 1.56 MB | 5.3 | 4.5 | 27.1 | 61.3 |
+| 5 MB | 39 | 1.51 MB | 5.3 | 4.5 | 11.1 | 26.1 |
+| 40 MB | 87 | 1.41 MB | 5.9 | 4.7 | 362.9 | 308.6* |
+| 1 MB | 720 | 1.33 MB | 9.0 | 7.0 | 9.4 | 10.8 |
+| 35 MB | 110 | 1.30 MB | 5.7 | 5.0 | 41.5 | 106.6 |
+| 1 MB | 691 | 1.29 MB | 8.8 | 7.0 | 9.3 | 10.5 |
+| 5 MB | 91 | 1.28 MB | 5.6 | 4.8 | 11.4 | 27.4 |
+| 17 MB | 95 | 1.23 MB | 5.9 | 4.8 | 23.3 | 56.1 |
+| 5 MB | 59 | 1.14 MB | 5.2 | 4.5 | 11.3 | 22.1 |
+| 12 MB | 61 | 0.90 MB | 5.2 | 4.0 | 18.6 | 42.3 |
+| 11 MB | 78 | 0.88 MB | 5.6 | 4.0 | 17.3 | 38.8 |
+| 14 MB | 40 | 0.84 MB | 5.7 | 4.2 | 19.8 | 44.8 |
+| 17 MB | 41 | 0.80 MB | 5.8 | 4.0 | 18.7 | 73.5 |
+
+What the one-deck-per-process figures show:
+
+- **pptxboss needs less memory than PptSight on every large deck and on 16 of the 20 real-world decks**, by 0.2 to 2.1 MiB, and 2 MiB
+  of that is the lower floor (2.0 against 4.0 MiB). Above the floor the two are close: PptSight adds 0.8 to 2.1 MiB on the large
+  stratum, pptxboss 0.7 to 3.5 MiB.
+- pptxboss is higher on two decks with a lot of slide XML: 36.2 against 5.2 MiB on the deck with 34 MB of slide XML, and 14.5 against 4.8 MiB on
+  the deck with 12 MB. It reads each part whole, so its memory follows the largest part. PptSight reads a part through a buffer and stays near 5 MiB.
+  The two other decks where pptxboss is higher (6.7 against 5.7 and 6.0 against 5.5 MiB) have 3 to 4 MB of slide XML.
+- PptSight peaks at 4.7 to 9.0 MiB on all 30 decks. The two highest are decks with 691 and 720 slides, so the peak follows the number of slides, as in
+  the section above, and not the size of a slide or of the file.
+- office_oxide and anydoc vary widely with the deck: 6.8 to 363 MiB and 10.8 to 495 MiB. On the large stratum office_oxide peaks at 1.4 to 53
+  times and anydoc at 18 to 103 times the memory of PptSight. On the two decks with about 700 slides, office_oxide is within 0.6 MiB of
+  PptSight (9.4 against 9.0 and 9.3 against 8.8 MiB) and anydoc within 2 MiB.
+- The PptSight figures here are 0.6 to 2.2 MiB lower than the large-stratum table above, which came from a different driver. The floor is
+  part of every PptSight figure: 4.0 of about 5.5 MiB.
+- Against the comparison tables: the large stratum, whole process, was 24 MiB for PptSight and 6 MiB for pptxboss, and one conversion per process
+  is 5.3 and 4.1 MiB. The 24 MiB includes the heap that the .NET garbage collector keeps after 10 decks and 5 passes, with the runtime
+  and the file list. The real-world sample, whole process, was 28 MiB for PptSight and 40 MiB for pptxboss, and one conversion per process
+  is 5.5 and 4.7 MiB, except for the few decks above where pptxboss goes higher. So the whole-process column compares the memory behavior of
+  a .NET and a Rust process as much as the converters. For the memory that a conversion needs, read this section.
 
 ### Scaling with media, slide XML held
 
@@ -271,6 +364,11 @@ dotnet publish benchmarks/PptSight.Harness -c Release -o build/jit              
 `--mode string` times `ConvertToString` instead of a counting stream. The harness for the other libraries is the Rust code of the gist,
 which keeps the same protocol, with one binary for each library. The pptxboss binary calls `Document::open(path)`, `with_threads(1)` and
 `markdown(&MarkdownOptions { notes: true, ..Default::default() })` and drops the result inside the timed call.
+
+The one-deck-per-process run uses a driver of a few lines for each library (the calls listed in
+[One deck per process](#one-deck-per-process-all-four-converters)), started once for each deck with
+`/usr/bin/time -v taskset -c 4 driver path.pptx`, three times, and once without a path for the floor. The Rust drivers are release builds with
+the profile of each library. The 20 real-world decks are the 20 with the most slide XML in the real-world sample.
 
 The scaling run rewrites one deck with `zipfile` in Python (every `ppt/media/` entry replaced by random bytes of 1, 10, 100 and 400 times
 its size, stored), keeps all other entries, and converts each result in its own process.
