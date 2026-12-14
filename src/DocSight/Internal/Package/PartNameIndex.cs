@@ -4,8 +4,8 @@ using System.IO.Compression;
 namespace DocSight.Internal.Package;
 
 /// <summary>
-/// The case-insensitive part names of a zip directory, built once on the first lookup that has no exact match. It replaces a scan of the
-/// directory per miss, which costs up to entries × relationships comparisons in a hostile package.
+/// The case-insensitive part names of a zip directory, built once on the first lookup that has no exact match, so a
+/// miss costs one hash lookup instead of a scan of the directory, which would cost up to entries × relationships comparisons in a hostile package.
 /// </summary>
 /// <remarks>
 /// The keys are the entry names with <c>\</c> written as <c>/</c>, compared with <see cref="StringComparer.OrdinalIgnoreCase"/>. The first
