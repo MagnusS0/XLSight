@@ -197,6 +197,7 @@ internal sealed class RelationshipTable
         _ when name.SequenceEqual("officeDocument"u8) => RelationshipKind.OfficeDocument,
         _ when name.SequenceEqual("slide"u8) => RelationshipKind.Slide,
         _ when name.SequenceEqual("slideLayout"u8) => RelationshipKind.SlideLayout,
+        _ when name.SequenceEqual("slideMaster"u8) => RelationshipKind.SlideMaster,
         _ => RelationshipKind.Other,
     };
 

@@ -12,15 +12,13 @@ internal readonly struct MarkdownSink(SlideTextWriter writer, int titleOrdinal) 
 
     public bool BeginShape(in ShapeHeader header) => header.Ordinal != titleOrdinal;
 
-    public void EndShape()
-    {
-    }
+    public void EndShape() => writer.EndShape();
 
     public void Skipped(SkipReason reason, in ShapeHeader header)
     {
     }
 
-    public void BeginParagraph() => writer.BeginParagraph();
+    public void BeginParagraph(in ParagraphList list) => writer.BeginParagraph(in list);
 
     public void EndParagraph() => writer.EndParagraph();
 

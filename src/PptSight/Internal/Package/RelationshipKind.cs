@@ -14,4 +14,7 @@ internal enum RelationshipKind : byte
 
     /// <summary>The layout of a slide (<c>slideLayout</c>).</summary>
     SlideLayout,
+
+    /// <summary>The master of a layout (<c>slideMaster</c>).</summary>
+    SlideMaster,
 }

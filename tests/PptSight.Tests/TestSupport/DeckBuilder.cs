@@ -12,6 +12,9 @@ internal sealed class DeckBuilder
 
     private readonly List<SlideSpec> _slides = [];
     private readonly Dictionary<int, string> _layouts = [];
+    private readonly Dictionary<int, int> _layoutMasters = [];
+    private readonly Dictionary<int, string> _masters = [];
+    private string _defaultTextStyle = "<a:lvl1pPr/>";
     private readonly List<(string Name, int[] Slides)> _sections = [];
     private readonly Dictionary<string, byte[]> _extraParts = new(StringComparer.Ordinal);
     private readonly HashSet<string> _removedParts = new(StringComparer.Ordinal);
@@ -24,6 +27,7 @@ internal sealed class DeckBuilder
     {
         // Layout 1 has a title and a body placeholder, as the layouts of PowerPoint do.
         _layouts[1] = Pml.Part("sldLayout", Pml.Title("Click to edit Master title style") + Pml.Body("Click to edit text"));
+        _layoutMasters[1] = 1;
     }
 
     /// <summary>Adds a slide. <paramref name="shapes"/> is the XML inside the shape tree.</summary>
@@ -40,9 +44,27 @@ internal sealed class DeckBuilder
         return this;
     }
 
-    public DeckBuilder Layout(int number, string shapes)
+    public DeckBuilder Layout(int number, string shapes, int master = 1)
     {
         _layouts[number] = Pml.Part("sldLayout", shapes);
+        _layoutMasters[number] = master;
+        return this;
+    }
+
+    /// <summary>Adds a slide master. Every layout names master 1 unless it says otherwise. A deck without a master has layouts without a relationship to one.</summary>
+    /// <param name="number">The number of the master.</param>
+    /// <param name="shapes">The XML inside the shape tree of the master.</param>
+    /// <param name="textStyles">The XML inside <c>p:txStyles</c>, or <see langword="null"/> for a master without it.</param>
+    public DeckBuilder Master(int number, string shapes, string? textStyles = null)
+    {
+        _masters[number] = Pml.Master(shapes, textStyles);
+        return this;
+    }
+
+    /// <summary>Sets the XML inside <c>p:defaultTextStyle</c> of the presentation.</summary>
+    public DeckBuilder DefaultTextStyle(string levels)
+    {
+        _defaultTextStyle = levels;
         return this;
     }
 
@@ -108,6 +130,22 @@ internal sealed class DeckBuilder
         foreach (KeyValuePair<int, string> layout in _layouts)
         {
             parts.Add(($"ppt/slideLayouts/slideLayout{layout.Key.ToString(CultureInfo.InvariantCulture)}.xml", Encoding.UTF8.GetBytes(layout.Value)));
+        }
+
+        foreach (KeyValuePair<int, string> master in _masters)
+        {
+            parts.Add(($"ppt/slideMasters/slideMaster{master.Key.ToString(CultureInfo.InvariantCulture)}.xml", Encoding.UTF8.GetBytes(master.Value)));
+        }
+
+        if (_masters.Count > 0)
+        {
+            foreach (KeyValuePair<int, int> layout in _layoutMasters.Where(pair => _layouts.ContainsKey(pair.Key)))
+            {
+                string target = $"../slideMasters/slideMaster{layout.Value.ToString(CultureInfo.InvariantCulture)}.xml";
+                parts.Add((
+                    $"ppt/slideLayouts/_rels/slideLayout{layout.Key.ToString(CultureInfo.InvariantCulture)}.xml.rels",
+                    Encoding.UTF8.GetBytes(Pml.Relationships(("rId1", "slideMaster", target)))));
+            }
         }
 
         for (int i = 0; i < _slides.Count; i++)
@@ -235,7 +273,9 @@ internal sealed class DeckBuilder
             xml.Append("</p:sldIdLst>");
         }
 
-        xml.Append("""<p:sldSz cx="9144000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle><a:lvl1pPr/></p:defaultTextStyle>""");
+        xml.Append("""<p:sldSz cx="9144000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle>""");
+        xml.Append(_defaultTextStyle);
+        xml.Append("</p:defaultTextStyle>");
         if (_sections.Count > 0)
         {
             xml.Append(CultureInfo.InvariantCulture, $"""<p:extLst><p:ext uri="{Pml.SectionExtensionUri}"><p14:sectionLst>""");

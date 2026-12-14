@@ -22,7 +22,8 @@ internal interface IContentSink
     public void Skipped(SkipReason reason, in ShapeHeader header);
 
     /// <summary>A paragraph starts.</summary>
-    public void BeginParagraph();
+    /// <param name="list">The list properties of the paragraph after the cascade, and its number when it has one.</param>
+    public void BeginParagraph(in ParagraphList list);
 
     /// <summary>The paragraph ends.</summary>
     public void EndParagraph();

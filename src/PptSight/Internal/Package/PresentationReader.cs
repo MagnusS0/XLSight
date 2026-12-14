@@ -7,7 +7,7 @@ namespace PptSight.Internal.Package;
 
 /// <summary>
 /// The pre-pass of the presentation part. One pass over <c>presentation.xml</c> reads the slide list, the section lists and
-/// <c>firstSlideNum</c>; the relationships of the part give each slide its zip entry.
+/// <c>firstSlideNum</c> and the bullets of <c>defaultTextStyle</c>; the relationships of the part give each slide its zip entry.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -104,13 +104,15 @@ internal static class PresentationReader
         private Level1 _level1 = Level1.Other;
         private bool _sawSlideList;
         private int _firstSlideNumber = 1;
+        private readonly ListLevel[] _defaultStyle = new ListLevel[ListLevel.Count];
+        private bool _sawDefaultStyle;
         private int _section = -1;
 
         public bool SawRoot { get; private set; }
 
         public void Dispose() => _cleaner.Dispose();
 
-        public PresentationIndex ToIndex() => new([.. _slides], [.. _sectionNames], _firstSlideNumber, _numbers);
+        public PresentationIndex ToIndex() => new([.. _slides], [.. _sectionNames], _firstSlideNumber, _defaultStyle, _numbers);
 
         // Handles a start event. Every element that is not on the way to a slide or a section is skipped with its children, so the chain
         // of matches is the only way to reach a deeper level.
@@ -119,6 +121,14 @@ internal static class PresentationReader
             if (reader.Depth == 0)
             {
                 VisitRoot(reader);
+                return;
+            }
+
+            if (reader.Depth == 1 && !_sawDefaultStyle && IsP(reader, "defaultTextStyle"u8))
+            {
+                // The style is read to its end, so the reader goes on with the next element.
+                _sawDefaultStyle = true;
+                ListStyleReader.ReadListStyle(reader, _defaultStyle);
                 return;
             }
 

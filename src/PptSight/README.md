@@ -6,9 +6,9 @@ trimming.
 
 **Status: in development.** No release is published. The converter writes the heading of each slide
 with its number, its title and its flags (hidden, section), then the text of its shapes in z-order (not a visual reading order):
-paragraphs, line breaks, fields, links, slide jumps, bold, italic, strike, superscript and subscript. It honours `Slides`,
+paragraphs, bulleted and numbered lists (with the bullets that layouts and masters give), line breaks, fields, links, slide jumps, bold, italic, strike, superscript and subscript. It honours `Slides`,
 `IncludeHiddenSlides` and `MaxOutputBytes` (the truncation notice names the slide where the output ends), and reports typed
-errors. Lists, tables, pictures and notes are not written yet. Do not depend on it.
+errors. Tables, pictures and notes are not written yet. Do not depend on it.
 
 ## API
 

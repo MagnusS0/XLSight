@@ -69,6 +69,9 @@ internal sealed record PptxLimits
     /// <summary>Gets the most layouts whose placeholder table stays in memory. The output does not depend on it.</summary>
     public int MaxLayoutCacheEntries { get; init; } = 256;
 
+    /// <summary>Gets the most masters whose text styles stay in memory. The output does not depend on it.</summary>
+    public int MaxMasterCacheEntries { get; init; } = 128;
+
     /// <summary>Gets the most placeholders that the table of one layout keeps.</summary>
     public int MaxLayoutPlaceholders { get; init; } = 64;
 

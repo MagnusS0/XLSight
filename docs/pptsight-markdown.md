@@ -1,7 +1,7 @@
 # PptSight Markdown output contract
 
-> **Status: draft.** PptSight writes the slide headings and the text of the shapes: paragraphs, runs, line breaks,
-> fields, links, superscript and subscript. The rules for lists, tables, pictures and notes are planned and are not on this
+> **Status: draft.** PptSight writes the slide headings and the text of the shapes: paragraphs, lists, runs, line breaks,
+> fields, links, superscript and subscript. The rules for tables, pictures and notes are planned and are not on this
 > page yet. The rules below are implemented. A rule marked *planned* is not. Every rule can still change before the first release.
 
 This page defines the Markdown that PptSight writes for a `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` or `.ppsm`
@@ -27,12 +27,13 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 | `PS-SLD` | One slide: heading, flags, numbering, selection |
 | `PS-ORD` | The order of the shapes of a slide |
 | `PS-TXT` | The text of shapes: paragraphs, runs, breaks, fields, links, scripts |
+| `PS-LST` | Lists: bullets, numbers, levels |
 | `PS-TRN` | Truncation by `MaxOutputBytes` |
 | `PS-LIM` | Size, depth and count limits |
 | `PS-ERR` | Errors that stop a conversion |
 | `PS-EXC` | Content that PptSight leaves out, changes, or writes only on request |
 
-More areas, such as lists, tables, pictures, notes and charts, are added with the rules that use them.
+More areas, such as tables, pictures, notes and charts, are added with the rules that use them.
 
 ## 1. Document level
 
@@ -135,7 +136,7 @@ space, and bytes that are not valid UTF-8 become U+FFFD.
 end of a paragraph writes nothing.
 
 <a id="ps-txt-04"></a>**PS-TXT-04 Emphasis.** The direct properties of a run give the emphasis: `b` gives `**bold**`, `i` gives `*italic*`, and a `strike` that is not `noStrike`
-gives `~~strike~~`. Only the properties that the run states count. Emphasis that comes from the layout, the master or the presentation defaults is planned.
+gives `~~strike~~`. Only the properties that the run states count. Emphasis that comes from the layout, the master or the presentation defaults is planned (it would change about 0.5% of the runs of body placeholders).
 White space at the edge of an emphasised run stays outside the markers.
 
 <a id="ps-txt-05"></a>**PS-TXT-05 Fields.** A field (`a:fld`) writes its cached text. The exception is a slide-number field (`type="slidenum"`): it writes the number that
@@ -155,6 +156,36 @@ same baseline share one pair of tags. A tag never crosses a line break, a link b
 
 <a id="ps-txt-09"></a>**PS-TXT-09 Alternate content.** Inside `mc:AlternateContent`, PptSight reads the first `mc:Choice` whose `Requires` names only namespaces that it understands
 (PresentationML, DrawingML, relationships, `a14`, `p14`), else the `mc:Fallback`, never both.
+
+<a id="ps-lst-01"></a>**PS-LST-01 List items.** A paragraph is a list item when its effective bullet is a character (`a:buChar`), a picture (`a:buBlip`) or an automatic number
+(`a:buAutoNum`). A bullet is written as `- `, a number as `1.`. A paragraph whose bullet is `a:buNone`, and a paragraph that no tier of the cascade gives a bullet, is a
+plain paragraph. The bullet character, its font, colour and size, and the indent are not written. A list item with no text writes nothing, and a list item has the emphasis, links and
+line breaks of any paragraph (a line break continues the item on an indented line).
+
+<a id="ps-lst-02"></a>**PS-LST-02 Where the bullet comes from.** For the level of the paragraph, the first of these tiers that sets a bullet decides, and a tier that sets one replaces the bullet of every tier below it:
+
+1. the `a:pPr` of the paragraph;
+2. the `a:lstStyle` of the shape;
+3. the `a:lstStyle` of the layout placeholder that the shape matches;
+4. the `a:lstStyle` of the master placeholder of the same class as the layout placeholder;
+5. the text style of the master for the class (`p:titleStyle`, `p:bodyStyle` or `p:otherStyle`);
+6. the `p:defaultTextStyle` of the presentation.
+
+A shape that is no placeholder (a text box or an autoshape) uses the tiers 1, 2, `p:otherStyle` and 6. The *class* of a placeholder type is title (`title`, `ctrTitle`), other (`dt`, `ftr`, `sldNum`, `hdr`)
+or body (every other type, so `body`, `subTitle` and `obj` are alike). A slide placeholder matches the layout placeholder with the same `idx`, whatever the type; with no such `idx`, it matches the first layout placeholder of its class.
+The `idx` value 4294967295 matches nothing. A placeholder that matches no layout placeholder uses the master tiers of its class (tiers 4 to 6). A placeholder without a `type` has the type of the layout placeholder with its `idx` ([PS-SLD-02](#ps-sld-02)).
+The tiers 3 to 6 are read once for each layout, and the layout is read only when a paragraph needs it, so a paragraph that states its own bullet needs no layout. A layout, a master or a relationship that is missing or damaged gives no inherited bullet and stops nothing.
+`a:defPPr` is not read. Master and layout text on the layout itself is not written ([PS-EXC-05](#ps-exc-05)).
+
+<a id="ps-lst-03"></a>**PS-LST-03 Numbers.** Every automatic number is written as a decimal number and a period, whatever its scheme (`arabicParenR`, `romanLcPeriod`, `alphaUcPeriod` and the others). The numbers are counted for each text body and level.
+A run of numbered paragraphs at one level has one scheme and one `startAt`. Its first number is `startAt` (1 when absent), and each later paragraph has the number after the one before. A run ends at the same level when a paragraph has no number
+(a bullet, `a:buNone` or no bullet), or has another scheme or `startAt`; a paragraph at a shallower level ends the runs of all deeper levels. A paragraph at a deeper level does not end the run. A paragraph with no text is not counted and does not end a run.
+The output writes the number of each item, so a reader sees the number that the deck shows, even where Markdown would renumber the list.
+
+<a id="ps-lst-04"></a>**PS-LST-04 Levels.** The level (`lvl` of `a:pPr`, 0 to 8) nests the item under the item before it with a lower level, as in DocSight ([MD-LST-05](docsight-markdown.md)). A level above 8 is level 8, so the output nests nine levels at most. A `lvl` that is not a non-negative integer is level 0.
+
+<a id="ps-lst-05"></a>**PS-LST-05 One list for each text body.** The items of one shape are one list. The lists of two shapes are two lists, and PptSight writes the second with the other marker (`*` or `)`) when no other block is between them, so that Markdown does not join them. A list does not continue into the next slide, because the slide heading comes between. The
+output of a slide does not depend on the slides before it, so a range of one slide is the same bytes as the slide in the full conversion. Shapes of a group are lists in place, in z-order ([PS-TXT-01](#ps-txt-01)).
 
 ## 4. Truncation
 

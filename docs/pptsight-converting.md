@@ -1,7 +1,7 @@
 # Converting PowerPoint presentations with PptSight
 
 > **Status: in development.** PptSight writes a heading for each slide, with its number, its title and its flags, and
-> then the text of its shapes in z-order (not a visual reading order). Lists, tables, pictures and notes are not written yet.
+> then the text of its shapes in z-order (not a visual reading order). Lists are written as Markdown lists. Tables, pictures and notes are not written yet.
 > Nothing here is released.
 
 PptSight converts a `.pptx` file to Markdown in one streaming pass. The API mirrors [DocSight](docsight-converting.md):
@@ -117,6 +117,7 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Relationships kept per slide part | 4,096 and 256 KiB of ids and targets | later ones are dropped |
 | Sections read | 1,024 | later sections give no section |
 | Layouts in the placeholder cache | 256 | not an error. The cache is cleared when it is full, and a layout is read again when a slide needs it. The output does not depend on the size. |
+| Masters in the text style cache | 128 | not an error. The same rule as for layouts, for the masters that the layouts name. |
 | Placeholders read per layout | 64 | later ones are ignored |
 | Paragraph buffer | 64 KiB of text, 4,096 items | not an error. A longer paragraph is written in pieces that form one block. |
 | Heading text | 1 KiB | the text is cut and `…` follows |

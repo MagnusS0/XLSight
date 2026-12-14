@@ -171,6 +171,7 @@ internal sealed class PptxConversion : IDisposable
                 return _status = ConversionStatus.Truncated;
             }
 
+            _text.BeginSlide();
             var sink = new MarkdownSink(_text, scan.HasTitle ? scan.TitleOrdinal : -1);
             _renderer.Render(slide, number, ref sink, cancellationToken);
             if (sink.Stopped)

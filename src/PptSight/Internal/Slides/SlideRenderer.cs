@@ -21,6 +21,12 @@ namespace PptSight.Internal.Slides;
 /// its direct properties only (bold, italic, strike, baseline). A field writes its cached text, except the slide number, which the
 /// renderer computes from the position of the slide and <c>firstSlideNum</c> (PS-TXT-05).
 /// </para>
+/// <para>
+/// A paragraph is a list item when its bullet says so (PS-LST-01). The bullet comes from the first tier of the cascade that sets it, for the level of
+/// the paragraph: <c>a:pPr</c>, the <c>a:lstStyle</c> of the shape, then the table of the layout, which has the layout placeholder, the master placeholder,
+/// the text style of the master and the defaults of the presentation already resolved (PS-LST-02). The layout is read when a paragraph needs it. The numbers
+/// of automatic numbering are counted for each text body (PS-LST-03). Notes can use the same code with their own table of inherited levels.
+/// </para>
 /// <para>The renderer holds one reader and is not thread safe.</para>
 /// </remarks>
 /// <typeparam name="TSink">The sink type.</typeparam>
@@ -55,6 +61,17 @@ internal sealed class SlideRenderer<TSink> : IDisposable
     private bool _inText;
     private bool _inSlideNumberField;
     private RunFlags _flags;
+
+    // The list cascade. The shape holds the lstStyle of the shape that is read and its header, the paragraph holds its own bullet and level.
+    private readonly ListLevel[] _shapeStyle = new ListLevel[ListLevel.Count];
+    private readonly ListCounters _counters = new();
+    private ShapeHeader _shape;
+    private int _listId;
+    private bool _paragraphStarted;
+    private int _level;
+    private ListLevel _own;
+    private ParagraphList _list;
+    private bool _paragraphHasText;
 
     public SlideRenderer(PptxPackage package, InflateBudget budget, LayoutCache layouts)
     {
@@ -101,7 +118,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         _slideNumber = number;
         _layout = null;
         _relationships = null;
-        _inParagraph = _inRunProperties = _inText = _inSlideNumberField = _hasPending = _linkOpen = false;
+        _inParagraph = _inRunProperties = _inText = _inSlideNumberField = _hasPending = _linkOpen = _paragraphStarted = false;
     }
 
     private void WalkShapes(string partPath, ref TSink sink, CancellationToken cancellationToken)
@@ -144,7 +161,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
     }
 
     // Returns true when the sink takes the text of the shape. A group has no text, and a shape that the sink declines is skipped.
-    private static bool StartShape(ShapeTreeWalker walker, ref TSink sink)
+    private bool StartShape(ShapeTreeWalker walker, ref TSink sink)
     {
         ShapeHeader header = walker.Header;
         if (header.Kind == ShapeKind.Group)
@@ -154,6 +171,10 @@ internal sealed class SlideRenderer<TSink> : IDisposable
 
         if (header.Kind == ShapeKind.Shape && sink.BeginShape(header))
         {
+            _shape = header;
+            _listId++;
+            Array.Clear(_shapeStyle);
+            _counters.Reset();
             return true;
         }
 
@@ -175,6 +196,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
                 break;
             case OoxmlEventKind.Text when _inText && !_inSlideNumberField:
                 ReadOnlySpan<byte> text = _cleaner.Clean(_reader.Text, _reader.IsCData);
+                _paragraphHasText |= Utf8WhiteSpace.HasNonWhiteSpace(text);
                 SyncLink(text, ref sink);
                 sink.Text(text, _flags);
                 break;
@@ -211,14 +233,25 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         }
         else if (name.SequenceEqual("p"u8))
         {
+            // The paragraph reaches the sink at its first child that is not a:pPr, because its list properties come from a:pPr.
             _inParagraph = true;
             _hasPending = false;
-            sink.BeginParagraph();
+            _paragraphStarted = false;
+            _paragraphHasText = false;
+            _level = 0;
+            _own = default;
         }
         else if (!_inParagraph)
         {
-            // bodyPr, lstStyle and anything else outside a paragraph.
-            _reader.SkipChildren();
+            // bodyPr and anything else outside a paragraph. The list style of the shape is read here.
+            if (name.SequenceEqual("lstStyle"u8))
+            {
+                ListStyleReader.ReadListStyle(_reader, _shapeStyle);
+            }
+            else
+            {
+                _reader.SkipChildren();
+            }
         }
         else
         {
@@ -228,6 +261,17 @@ internal sealed class SlideRenderer<TSink> : IDisposable
 
     private void OnParagraphContentStart(ReadOnlySpan<byte> name, ref TSink sink)
     {
+        if (!_paragraphStarted)
+        {
+            if (name.SequenceEqual("pPr"u8))
+            {
+                ReadParagraphProperties();
+                return;
+            }
+
+            StartParagraph(ref sink);
+        }
+
         if (name.SequenceEqual("r"u8) || name.SequenceEqual("fld"u8))
         {
             _flags = RunFlags.None;
@@ -279,15 +323,62 @@ internal sealed class SlideRenderer<TSink> : IDisposable
             _inSlideNumberField = false;
             Span<byte> digits = stackalloc byte[24];
             Utf8Formatter.TryFormat((long)_package.Presentation.FirstSlideNumber + _slideNumber - 1, digits, out int written);
+            _paragraphHasText = true;
             SyncLink(digits[..written], ref sink);
             sink.Text(digits[..written], _flags);
         }
         else if (name.SequenceEqual("p"u8) && _inParagraph)
         {
+            if (!_paragraphStarted)
+            {
+                StartParagraph(ref sink);
+            }
+
             _inParagraph = false;
             CloseLink(ref sink);
             sink.EndParagraph();
+            if (_paragraphHasText)
+            {
+                // A paragraph that writes nothing does not break a run of numbers.
+                _counters.Commit(_level, _list.Style, _list.Number);
+            }
         }
+    }
+
+    // a:pPr: the level of the paragraph and its own bullet. The attributes and the children are read together, so the reader leaves the element.
+    private void ReadParagraphProperties()
+    {
+        if (_reader.TryGetAttribute(NsClass.Unbound, "lvl"u8, out ReadOnlySpan<byte> raw) && OoxmlValues.TryParseUInt32(raw, out uint level))
+        {
+            _level = (int)Math.Min(level, ListLevel.Count - 1);
+        }
+
+        _own = ListStyleReader.ReadLevel(_reader);
+    }
+
+    private void StartParagraph(ref TSink sink)
+    {
+        _paragraphStarted = true;
+        ListLevel style = ResolveStyle(_level);
+        _list = new ParagraphList(style, _level, _listId, style.Kind == BulletKind.Number ? _counters.Next(_level, style) : 0);
+        sink.BeginParagraph(in _list);
+    }
+
+    // The first tier that sets the bullet of the level wins. The layout is read only when no tier above it decides.
+    private ListLevel ResolveStyle(int level)
+    {
+        if (_own.Kind != BulletKind.Inherit)
+        {
+            return _own;
+        }
+
+        if (_shapeStyle[level].Kind != BulletKind.Inherit)
+        {
+            return _shapeStyle[level];
+        }
+
+        ReadOnlySpan<ListLevel> inherited = (_layout ??= _layouts.Load(_slidePath)).StyleOf(_shape);
+        return level < inherited.Length ? inherited[level] : default;
     }
 
     // The attributes of a:rPr. Only the properties that the Markdown output expresses are read, and only as the run states them.

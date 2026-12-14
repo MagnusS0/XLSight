@@ -163,6 +163,7 @@ public sealed class LimitTests
         Assert.Equal(32, limits.MaxGroupDepth);
         Assert.Equal(64 * 1024, limits.MaxTagBytes);
         Assert.Equal(256, limits.MaxLayoutCacheEntries);
+        Assert.Equal(128, limits.MaxMasterCacheEntries);
         Assert.Equal(1024, limits.MaxHeadingBytes);
         Assert.Equal(256, limits.MaxSectionNameBytes);
         Assert.Equal(64L * 1024 * 1024, limits.MaxBufferedInputBytes);

@@ -69,6 +69,31 @@ internal static class Pml
     public static string Part(string root, string shapes, string rootAttributes = "") =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:{root} {Namespaces} {rootAttributes}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld></p:{root}>""";
 
+    /// <summary>The XML of a slide master: the shape tree and, when given, <c>p:txStyles</c>.</summary>
+    public static string Master(string shapes, string? textStyles) =>
+        Part("sldMaster", shapes).Replace("</p:cSld>", "</p:cSld>" + (textStyles is null ? string.Empty : $"<p:txStyles>{textStyles}</p:txStyles>"), StringComparison.Ordinal);
+
+    /// <summary>A text style of a master: the XML of its levels, such as <c>&lt;a:lvl1pPr&gt;...</c>.</summary>
+    public static string Style(string name, string levels) => $"<p:{name}>{levels}</p:{name}>";
+
+    /// <summary>A level of a text style, with the bullet XML inside.</summary>
+    public static string Level(int level, string bullet = "", string attributes = "") =>
+        $"<a:lvl{level}pPr {attributes}>{bullet}</a:lvl{level}pPr>";
+
+    /// <summary>A paragraph with the properties <paramref name="properties"/> (attributes of <c>a:pPr</c>) and <paramref name="bullet"/> inside it.</summary>
+    public static string Para(string text, string bullet = "", string properties = "") =>
+        $"<a:p><a:pPr {properties}>{bullet}</a:pPr>{R(text)}</a:p>";
+
+    /// <summary>A text body with the given <c>a:lstStyle</c> content and paragraphs.</summary>
+    public static string BodyOf(string lstStyle, params string[] paragraphs) =>
+        $"<p:txBody><a:bodyPr/><a:lstStyle>{lstStyle}</a:lstStyle>{string.Concat(paragraphs)}</p:txBody>";
+
+    public const string BulletChar = "<a:buChar char=\"•\"/>";
+    public const string NoBullet = "<a:buNone/>";
+
+    public static string AutoNum(string type = "arabicPeriod", int? startAt = null) =>
+        startAt is null ? $"<a:buAutoNum type=\"{type}\"/>" : $"<a:buAutoNum type=\"{type}\" startAt=\"{startAt}\"/>";
+
     public static string Slide(string shapes, bool hidden = false) => Part("sld", shapes, hidden ? "show=\"0\"" : string.Empty);
 
     /// <summary>A relationships part from the XML of its relationships.</summary>
