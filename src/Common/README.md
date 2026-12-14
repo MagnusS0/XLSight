@@ -39,7 +39,8 @@ call the matching members. These areas take their inputs through format-neutral 
 - `EmphasisStyle` (bold, italic, strike) is the style of a text run. A product casts its own flags
   to it.
 - `ListItemMarker.MaxLevels` is the number of list levels.
-- `TableLimits` bounds the memory of a `TableWriter`.
+- `TableLimits` bounds the memory of a `TableWriter`. `TableWriter` writes a table with one cell as a layout container unless the product
+  passes `unwrapLayoutTables: false` (PptSight does).
 - `MathNamespace` tells `OmmlLatexWriter` which elements are math.
 
 `OutputGate` takes a `NoticeFormatter` that writes its truncation notice. The gate reserves the
