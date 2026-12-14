@@ -50,10 +50,10 @@ internal static partial class DeckProperties
     }
 
     /// <summary>Asserts that the output is the same for every read size of the lexer.</summary>
-    public static void AssertReadSizeDoesNotChangeTheOutput(byte[] deck)
+    public static void AssertReadSizeDoesNotChangeTheOutput(byte[] deck, bool includeOneByteReads = true)
     {
         string expected = Convert(deck);
-        foreach (int readSize in s_readSizes)
+        foreach (int readSize in s_readSizes.Where(size => includeOneByteReads || size > 1))
         {
             Assert.Equal(expected, Convert(deck, new PptxLimits { LexerReadSize = readSize }));
         }
