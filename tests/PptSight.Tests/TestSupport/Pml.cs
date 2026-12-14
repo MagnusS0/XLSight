@@ -32,11 +32,11 @@ internal static class Pml
         $"<p:txBody><a:bodyPr/><a:lstStyle/>{string.Concat(paragraphs.Select(static text => P(R(text))))}</p:txBody>";
 
     /// <summary>A shape with a placeholder element. <paramref name="placeholder"/> is the attribute text of <c>p:ph</c>, or <see langword="null"/> for none.</summary>
-    public static string Shape(string? placeholder, string textBody, string cNvPrAttributes = "")
+    public static string Shape(string? placeholder, string textBody, string cNvPrAttributes = "", string cNvPrChildren = "")
     {
         int id = Interlocked.Increment(ref s_shapeId);
         string ph = placeholder is null ? string.Empty : $"<p:ph {placeholder}/>";
-        return $"""<p:sp><p:nvSpPr><p:cNvPr id="{id.ToString(CultureInfo.InvariantCulture)}" name="Shape {id.ToString(CultureInfo.InvariantCulture)}" {cNvPrAttributes}/><p:cNvSpPr/><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr>{textBody}</p:sp>""";
+        return $"""<p:sp><p:nvSpPr><p:cNvPr id="{id.ToString(CultureInfo.InvariantCulture)}" name="Shape {id.ToString(CultureInfo.InvariantCulture)}" {cNvPrAttributes}>{cNvPrChildren}</p:cNvPr><p:cNvSpPr/><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr>{textBody}</p:sp>""";
     }
 
     /// <summary>A run with direct properties. <paramref name="properties"/> is the attribute text of <c>a:rPr</c>, <paramref name="children"/> its content.</summary>
@@ -108,6 +108,49 @@ internal static class Pml
 
     public static string SlideRelationship(string id, string target) =>
         $"""<Relationship Id="{id}" Type="{RelationshipNamespace}/slide" Target="{target}"/>""";
+
+    /// <summary>One relationship of any type. <paramref name="type"/> is the last segment of the type URI.</summary>
+    public static string Rel(string id, string type, string target, bool external = false) =>
+        $"""<Relationship Id="{id}" Type="{RelationshipNamespace}/{type}" Target="{Xml(target).Replace("\"", "&quot;", StringComparison.Ordinal)}"{(external ? " TargetMode=\"External\"" : string.Empty)}/>""";
+
+    /// <summary>A picture. <paramref name="blip"/> is the attribute text of <c>a:blip</c>; <paramref name="cNvPr"/> the attribute text of <c>p:cNvPr</c>.</summary>
+    public static string Picture(string cNvPr = "", string blip = "r:embed=\"rId2\"", string cNvPrChildren = "", string nvPr = "", string? placeholder = null)
+    {
+        int id = Interlocked.Increment(ref s_shapeId);
+        string ph = placeholder is null ? string.Empty : $"<p:ph {placeholder}/>";
+        return $"""<p:pic><p:nvPicPr><p:cNvPr id="{id.ToString(CultureInfo.InvariantCulture)}" name="Picture {id.ToString(CultureInfo.InvariantCulture)}" {cNvPr}>{cNvPrChildren}</p:cNvPr><p:cNvPicPr/><p:nvPr>{ph}{nvPr}</p:nvPr></p:nvPicPr><p:blipFill><a:blip {blip}/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr/></p:pic>""";
+    }
+
+    /// <summary>The extension list of <c>p:cNvPr</c> that marks a shape as decorative.</summary>
+    public static string Decorative(string value = "1") =>
+        "<a:extLst><a:ext uri=\"{C183D7F6-B498-43B3-948B-1728B52AA6E4}\"><adec:decorative xmlns:adec=\"http://schemas.microsoft.com/office/drawing/2017/decorative\" val=\"" + value + "\"/></a:ext></a:extLst>";
+
+    /// <summary>A shape with a picture fill and a text body.</summary>
+    public static string PictureFilledShape(string textBody, string cNvPr = "", string cNvPrChildren = "", string blip = "r:embed=\"rId2\"")
+    {
+        int id = Interlocked.Increment(ref s_shapeId);
+        return $"""<p:sp><p:nvSpPr><p:cNvPr id="{id.ToString(CultureInfo.InvariantCulture)}" name="Shape {id.ToString(CultureInfo.InvariantCulture)}" {cNvPr}>{cNvPrChildren}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:blipFill><a:blip {blip}/><a:stretch><a:fillRect/></a:stretch></a:blipFill></p:spPr>{textBody}</p:sp>""";
+    }
+
+    /// <summary>A graphic frame around <paramref name="graphicData"/>, the XML inside <c>a:graphicData</c>.</summary>
+    public static string Frame(string graphicData, string uri = "http://schemas.openxmlformats.org/drawingml/2006/table", string cNvPr = "", string cNvPrChildren = "")
+    {
+        int id = Interlocked.Increment(ref s_shapeId);
+        return $"""<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{id.ToString(CultureInfo.InvariantCulture)}" name="Frame {id.ToString(CultureInfo.InvariantCulture)}" {cNvPr}>{cNvPrChildren}</p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></p:xfrm><a:graphic><a:graphicData uri="{uri}">{graphicData}</a:graphicData></a:graphic></p:graphicFrame>""";
+    }
+
+    /// <summary>A table frame: <paramref name="properties"/> is the attribute text of <c>a:tblPr</c>, <paramref name="columns"/> the number of grid columns.</summary>
+    public static string Table(string properties, int columns, params string[] rows) =>
+        Frame($"<a:tbl><a:tblPr {properties}/><a:tblGrid>{string.Concat(Enumerable.Repeat("<a:gridCol w=\"100\"/>", columns))}</a:tblGrid>{string.Concat(rows)}</a:tbl>");
+
+    public static string Tr(params string[] cells) => $"<a:tr h=\"100\">{string.Concat(cells)}</a:tr>";
+
+    /// <summary>A cell with one plain paragraph. <paramref name="attributes"/> are the attributes of <c>a:tc</c>.</summary>
+    public static string Tc(string text, string attributes = "") => TcOf(attributes, P(R(text)));
+
+    /// <summary>A cell with the given paragraphs as XML.</summary>
+    public static string TcOf(string attributes, params string[] paragraphs) =>
+        $"<a:tc {attributes}><a:txBody><a:bodyPr/><a:lstStyle/>{string.Concat(paragraphs)}</a:txBody><a:tcPr/></a:tc>";
 
     public static string Relationships(params (string Id, string Type, string Target)[] relationships) =>
         $"""<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{PackageRelationshipsNamespace}">"""

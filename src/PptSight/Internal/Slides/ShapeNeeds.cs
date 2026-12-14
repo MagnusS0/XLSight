@@ -10,7 +10,7 @@ internal enum ShapeNeeds : byte
 {
     None = 0,
 
-    /// <summary>The alt text, the title attribute and the decorative flag of the shape. The Markdown writer needs them for pictures. Not implemented yet.</summary>
+    /// <summary>The alt text, the title attribute and the decorative flag of the shape. The Markdown writer needs them for every shape that it can describe.</summary>
     AltText = 1,
 
     /// <summary>The position and size of the shape (<c>a:xfrm</c>). A layout consumer needs them. Not implemented yet.</summary>
@@ -18,4 +18,7 @@ internal enum ShapeNeeds : byte
 
     /// <summary>The shape style: fill, line and the <c>p:style</c> references. A layout consumer needs them. Not implemented yet.</summary>
     Style = 4,
+
+    /// <summary>The media element of a picture (<c>a:videoFile</c>, <c>a:audioFile</c>, <c>p14:media</c>) with its relationship ids. The Markdown writer needs it to write a media line.</summary>
+    Media = 8,
 }

@@ -17,4 +17,16 @@ internal enum RelationshipKind : byte
 
     /// <summary>The master of a layout (<c>slideMaster</c>).</summary>
     SlideMaster,
+
+    /// <summary>A picture (<c>image</c>).</summary>
+    Image,
+
+    /// <summary>A video file (<c>video</c>).</summary>
+    Video,
+
+    /// <summary>An audio file (<c>audio</c>).</summary>
+    Audio,
+
+    /// <summary>A media file of the 2007 extension (<c>media</c>), the relationship of <c>p14:media</c>.</summary>
+    Media,
 }

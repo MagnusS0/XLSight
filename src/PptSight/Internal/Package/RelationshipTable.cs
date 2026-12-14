@@ -198,6 +198,10 @@ internal sealed class RelationshipTable
         _ when name.SequenceEqual("slide"u8) => RelationshipKind.Slide,
         _ when name.SequenceEqual("slideLayout"u8) => RelationshipKind.SlideLayout,
         _ when name.SequenceEqual("slideMaster"u8) => RelationshipKind.SlideMaster,
+        _ when name.SequenceEqual("image"u8) => RelationshipKind.Image,
+        _ when name.SequenceEqual("video"u8) => RelationshipKind.Video,
+        _ when name.SequenceEqual("audio"u8) => RelationshipKind.Audio,
+        _ when name.SequenceEqual("media"u8) => RelationshipKind.Media,
         _ => RelationshipKind.Other,
     };
 

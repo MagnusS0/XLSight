@@ -1,6 +1,8 @@
 using System.Buffers;
 using PptSight.Internal.Package;
+using System.Text;
 using Sight.Common.Markdown;
+using Sight.Common.Tables;
 
 namespace PptSight.Internal.Slides;
 
@@ -16,7 +18,7 @@ namespace PptSight.Internal.Slides;
 /// input stays synchronous.
 /// </para>
 /// <para>
-/// A slide writes its heading unit (heading and flags comment), then the paragraphs of its text shapes in z-order, each as a unit. The conversion checks
+/// A slide writes its heading unit (heading and flags comment), then its shapes in z-order: the paragraphs of the text shapes, tables, pictures and media lines, each as a unit. The conversion checks
 /// the cancellation token before each slide and each shape. It is not thread safe, and it borrows the package it was given.
 /// </para>
 /// </remarks>
@@ -29,6 +31,7 @@ internal sealed class PptxConversion : IDisposable
     private readonly HeadingScanner _scanner;
     private readonly SlideRenderer<MarkdownSink> _renderer;
     private readonly MarkdownBlockWriter _blockWriter;
+    private readonly TableWriter _tables;
     private readonly SlideTextWriter _text;
     private readonly UnitBuffer _unit = new();
 
@@ -52,9 +55,17 @@ internal sealed class PptxConversion : IDisposable
         var budget = new InflateBudget(_limits.MaxInflateBytes);
         var layouts = new LayoutCache(package, budget);
         _scanner = new HeadingScanner(package, budget, layouts);
-        _renderer = new SlideRenderer<MarkdownSink>(package, budget, layouts);
+        _renderer = new SlideRenderer<MarkdownSink>(
+            package,
+            budget,
+            layouts,
+            options.ImageBaseUrl is { Length: > 0 } baseUrl ? Encoding.UTF8.GetBytes(baseUrl) : null);
         _blockWriter = new MarkdownBlockWriter(_gate, _limits.ParagraphBufferBytes);
-        _text = new SlideTextWriter(_blockWriter, _limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
+        _tables = new TableWriter(
+            _blockWriter,
+            new TableLimits(_limits.TableBufferRows, _limits.TableBufferBytes, _limits.ParagraphBufferBytes),
+            unwrapLayoutTables: false);
+        _text = new SlideTextWriter(_blockWriter, _tables, _limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
 
         int count = package.Presentation.Slides.Length;
         SlideRange? range = options.Slides;
@@ -141,6 +152,7 @@ internal sealed class PptxConversion : IDisposable
     {
         _renderer.Dispose();
         _text.Dispose();
+        _tables.Dispose();
         _blockWriter.Dispose();
         _scanner.Dispose();
         _unit.Dispose();

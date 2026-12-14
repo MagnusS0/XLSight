@@ -27,6 +27,11 @@ namespace PptSight.Internal.Slides;
 /// the text style of the master and the defaults of the presentation already resolved (PS-LST-02). The layout is read when a paragraph needs it. The numbers
 /// of automatic numbering are counted for each text body (PS-LST-03). Notes can use the same code with their own table of inherited levels.
 /// </para>
+/// <para>
+/// A picture, a picture fill and a media file name a part of the package. The renderer writes the destination of that part and never opens it
+/// (PS-IMG-01 to PS-IMG-06). Every other shape that has alt text writes it as a paragraph before its content (PS-EXC-14). A table streams its rows
+/// and cells to the sink, which gives the paragraphs of a cell to the table writer (PS-TBL-01 to PS-TBL-05).
+/// </para>
 /// <para>The renderer holds one reader and is not thread safe.</para>
 /// </remarks>
 /// <typeparam name="TSink">The sink type.</typeparam>
@@ -51,6 +56,23 @@ internal sealed class SlideRenderer<TSink> : IDisposable
     private LinkKind _openKind;
     private bool _linkOpen;
 
+    // The destination of the picture or media file that the shape names: the base URL and the part name, or an external target.
+    private readonly byte[] _destination = new byte[InlineBuffer.MaxDestinationBytes];
+    private readonly byte[]? _imageBaseUrl;
+    private readonly ShapeDescription _description;
+
+    // The shape whose content is read. The alt text of the shape waits until its first content shows whether a picture replaces it.
+    private ShapeKind _kind;
+    private bool _altPending;
+    private bool _imageDone;
+
+    // The table that is read. A table has no tables inside it.
+    private bool _inTable;
+    private bool _firstRowIsHeader;
+    private int _gridColumns;
+    private int _rows;
+    private int _cells;
+
     private string _slidePath = string.Empty;
     private int _slideNumber;
     private LayoutPlaceholders? _layout;
@@ -73,14 +95,20 @@ internal sealed class SlideRenderer<TSink> : IDisposable
     private ParagraphList _list;
     private bool _paragraphHasText;
 
-    public SlideRenderer(PptxPackage package, InflateBudget budget, LayoutCache layouts)
+    /// <param name="package">The open package.</param>
+    /// <param name="budget">The inflate budget of the conversion.</param>
+    /// <param name="layouts">The layout cache of the conversion.</param>
+    /// <param name="imageBaseUrl">The text that goes before the part name of a picture or media file, as UTF-8, or <see langword="null"/>.</param>
+    public SlideRenderer(PptxPackage package, InflateBudget budget, LayoutCache layouts, byte[]? imageBaseUrl = null)
     {
         _package = package;
         _limits = package.Limits;
         _budget = budget;
         _layouts = layouts;
+        _imageBaseUrl = imageBaseUrl;
         _reader = new OoxmlReader(_limits.MaxElementDepth);
         _resolver = ResolveType;
+        _description = new ShapeDescription(_cleaner, _limits.MaxAltTextBytes);
     }
 
     /// <summary>Reads a slide and gives its content to the sink.</summary>
@@ -119,11 +147,12 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         _layout = null;
         _relationships = null;
         _inParagraph = _inRunProperties = _inText = _inSlideNumberField = _hasPending = _linkOpen = _paragraphStarted = false;
+        _inTable = _altPending = false;
     }
 
     private void WalkShapes(string partPath, ref TSink sink, CancellationToken cancellationToken)
     {
-        var walker = new ShapeTreeWalker(_reader, ShapePolicy.Markdown, ShapeNeeds.None, _limits.MaxGroupDepth, _resolver);
+        var walker = new ShapeTreeWalker(_reader, ShapePolicy.Markdown, ShapeNeeds.AltText | ShapeNeeds.Media, _limits.MaxGroupDepth, _resolver, _description);
         bool inShape = false;
         while (true)
         {
@@ -141,6 +170,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
                     break;
                 case WalkEvent.ShapeEnd when inShape:
                     inShape = false;
+                    FlushAltText(ref sink);
                     sink.EndShape();
                     if (sink.Stopped)
                     {
@@ -160,26 +190,172 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         }
     }
 
-    // Returns true when the sink takes the text of the shape. A group has no text, and a shape that the sink declines is skipped.
+    // Returns true when the shape has content to read, so that the sink gets its end. A group has no content of its own, and a shape that the sink
+    // declines, a connector, an ink part and a decorative picture are skipped.
     private bool StartShape(ShapeTreeWalker walker, ref TSink sink)
     {
         ShapeHeader header = walker.Header;
+        ReadOnlySpan<byte> alt = header.IsDecorative ? default : _description.Alt;
         if (header.Kind == ShapeKind.Group)
+        {
+            if (!alt.IsEmpty)
+            {
+                sink.AltText(alt);
+            }
+
+            return false;
+        }
+
+        bool isPicture = header.Kind == ShapeKind.Picture;
+        if (header.Kind is ShapeKind.Connector or ShapeKind.ContentPart || (isPicture && header.IsDecorative) || !sink.BeginShape(header))
+        {
+            walker.SkipContent();
+            return false;
+        }
+
+        _kind = header.Kind;
+        _shape = header;
+        _shape.IsPlaceholder &= header.Kind == ShapeKind.Shape;
+        _imageDone = header.IsDecorative;
+        _inTable = false;
+        _altPending = isPicture || !alt.IsEmpty;
+        _listId++;
+        Array.Clear(_shapeStyle);
+        _counters.Reset();
+        if (header.Media != MediaKind.None)
+        {
+            WriteMedia(header.Media, ref sink);
+            walker.SkipContent();
+        }
+
+        return true;
+    }
+
+    // The alt text of the shape goes out as a paragraph when no picture has taken its place.
+    private void FlushAltText(ref TSink sink)
+    {
+        if (_altPending)
+        {
+            _altPending = false;
+            ReadOnlySpan<byte> alt = _description.Alt;
+            if (!alt.IsEmpty)
+            {
+                sink.AltText(alt);
+            }
+        }
+    }
+
+    // A picture that plays media writes a link to the media file, never its poster. Without a usable target it writes its alt text (PS-IMG-05).
+    private void WriteMedia(MediaKind kind, ref TSink sink)
+    {
+        _altPending = false;
+        RelationshipTable relationships = _relationships ??= _package.ReadRelationships(_slidePath, _budget);
+        int length = 0;
+        ReadOnlySpan<byte> embed = _description.EmbedId;
+        ReadOnlySpan<byte> link = _description.LinkId;
+        bool found = !embed.IsEmpty && TryBuildDestination(relationships, embed, isMedia: true, out length);
+        found = found || (!link.IsEmpty && TryBuildDestination(relationships, link, isMedia: true, out length));
+        ReadOnlySpan<byte> alt = _description.Alt;
+        if (!found)
+        {
+            sink.AltText(alt);
+        }
+        else if (!alt.IsEmpty)
+        {
+            sink.MediaLink(alt, _destination.AsSpan(0, length));
+        }
+        else
+        {
+            ReadOnlySpan<byte> label = kind switch
+            {
+                MediaKind.Video => "Video"u8,
+                MediaKind.Audio => "Audio"u8,
+                _ => "Media"u8,
+            };
+            sink.MediaLink(label, _destination.AsSpan(0, length));
+        }
+    }
+
+    // a:blip of a picture, or of the picture fill of a shape: r:embed names the picture part, else r:link names an external picture. A target that the
+    // output cannot write leaves the alt text to stand for the picture (PS-IMG-02).
+    private void ReadPicture(ref TSink sink)
+    {
+        if (_imageDone)
+        {
+            return;
+        }
+
+        _imageDone = true;
+        if (!_reader.TryGetAttribute(NsClass.R, "embed"u8, out ReadOnlySpan<byte> id) && !_reader.TryGetAttribute(NsClass.R, "link"u8, out id))
+        {
+            return;
+        }
+
+        RelationshipTable relationships = _relationships ??= _package.ReadRelationships(_slidePath, _budget);
+        if (TryBuildDestination(relationships, id, isMedia: false, out int length))
+        {
+            _altPending = false;
+            sink.Image(_description.Alt, _destination.AsSpan(0, length));
+        }
+    }
+
+    // The destination of the part or the external target that a relationship names, in the destination buffer (PS-IMG-03, PS-IMG-04).
+    private bool TryBuildDestination(RelationshipTable relationships, ReadOnlySpan<byte> rawId, bool isMedia, out int length)
+    {
+        length = 0;
+        if (!relationships.TryGet(OoxmlValues.Decoded(rawId), out Relationship relationship))
         {
             return false;
         }
 
-        if (header.Kind == ShapeKind.Shape && sink.BeginShape(header))
+        if (relationship.IsExternal)
         {
-            _shape = header;
-            _listId++;
-            Array.Clear(_shapeStyle);
-            _counters.Reset();
+            ReadOnlySpan<byte> target = relationship.Target;
+            if (target.Length is 0 or > InlineBuffer.MaxDestinationBytes || !LinkDestination.IsUsable(target, isImage: true))
+            {
+                return false;
+            }
+
+            target.CopyTo(_destination);
+            length = target.Length;
             return true;
         }
 
-        walker.SkipContent();
-        return false;
+        bool kindMatches = isMedia
+            ? relationship.Kind is RelationshipKind.Video or RelationshipKind.Audio or RelationshipKind.Media
+            : relationship.Kind == RelationshipKind.Image;
+        return kindMatches && TryBuildPartDestination(relationship.Target, out length);
+    }
+
+    // The base URL and the name of the zip entry, as the zip directory spells it. The part is not opened. A target that leaves the package or names no
+    // part, an XML part, a name with a colon, and a destination over the size limit give none.
+    private bool TryBuildPartDestination(ReadOnlySpan<byte> target, out int length)
+    {
+        length = 0;
+        if (PartPath.Resolve(_slidePath, Encoding.UTF8.GetString(target)) is not { } path)
+        {
+            return false;
+        }
+
+        int index = _package.IndexOfEntry(path);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        string name = _package.Archive.Entries[index].FullName.Replace('\\', '/');
+        bool isXmlPart = name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase);
+        ReadOnlySpan<byte> prefix = _imageBaseUrl;
+        if (isXmlPart || name.Contains(':', StringComparison.Ordinal) || prefix.Length + Encoding.UTF8.GetByteCount(name) > _destination.Length)
+        {
+            return false;
+        }
+
+        prefix.CopyTo(_destination);
+        length = prefix.Length + Encoding.UTF8.GetBytes(name, _destination.AsSpan(prefix.Length));
+
+        // The base URL was checked when it was set, so only a bare part name can bring a scheme.
+        return LinkDestination.IsUsable(_destination.AsSpan(0, length), isImage: prefix.IsEmpty);
     }
 
     public void Dispose() => _cleaner.Dispose();
@@ -208,8 +384,12 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         ReadOnlySpan<byte> name = _reader.LocalName;
         if (_reader.Namespace == NsClass.P)
         {
-            // The shape children other than the text body carry no text.
-            if (!name.SequenceEqual("txBody"u8))
+            // The shape children other than the text body, and the places of a picture fill, carry no text.
+            if (name.SequenceEqual("txBody"u8))
+            {
+                FlushAltText(ref sink);
+            }
+            else if (!((_kind == ShapeKind.Picture && name.SequenceEqual("blipFill"u8)) || (_kind == ShapeKind.Shape && name.SequenceEqual("spPr"u8))))
             {
                 _reader.SkipChildren();
             }
@@ -243,20 +423,111 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         }
         else if (!_inParagraph)
         {
-            // bodyPr and anything else outside a paragraph. The list style of the shape is read here.
-            if (name.SequenceEqual("lstStyle"u8))
-            {
-                ListStyleReader.ReadListStyle(_reader, _shapeStyle);
-            }
-            else
-            {
-                _reader.SkipChildren();
-            }
+            OnStructureStart(name, ref sink);
         }
         else
         {
             OnParagraphContentStart(name, ref sink);
         }
+    }
+
+    // An element of the DrawingML that is not in a paragraph: the list style of the shape, the picture fill, and the table of a frame. Anything else
+    // (bodyPr and the other properties) carries no text.
+    private void OnStructureStart(ReadOnlySpan<byte> name, ref TSink sink)
+    {
+        if (name.SequenceEqual("lstStyle"u8))
+        {
+            ListStyleReader.ReadListStyle(_reader, _shapeStyle);
+        }
+        else if (name.SequenceEqual("blipFill"u8) && _kind == ShapeKind.Shape)
+        {
+            // The picture fill of a shape: the a:blip inside it comes next.
+        }
+        else if (name.SequenceEqual("blip"u8) && _kind is ShapeKind.Shape or ShapeKind.Picture)
+        {
+            ReadPicture(ref sink);
+            _reader.SkipChildren();
+        }
+        else if (_kind == ShapeKind.GraphicFrame)
+        {
+            OnFrameStart(name, ref sink);
+        }
+        else
+        {
+            _reader.SkipChildren();
+        }
+    }
+
+    // The elements of a graphic frame down to the table: a:graphic, a:graphicData, a:tbl with its properties, grid, rows and cells. Tables have no
+    // tables inside, and the text body of a cell is a:txBody. A frame without a table (a chart, a diagram, an object) has no text here.
+    private void OnFrameStart(ReadOnlySpan<byte> name, ref TSink sink)
+    {
+        if (name.SequenceEqual("graphic"u8) || name.SequenceEqual("graphicData"u8) || (_inTable && (name.SequenceEqual("tblGrid"u8) || name.SequenceEqual("txBody"u8))))
+        {
+            if (name.SequenceEqual("tblGrid"u8))
+            {
+                _gridColumns = 0;
+            }
+
+            return;
+        }
+
+        if (name.SequenceEqual("tbl"u8) && !_inTable)
+        {
+            FlushAltText(ref sink);
+            _inTable = true;
+            _firstRowIsHeader = false;
+            _gridColumns = _rows = _cells = 0;
+            sink.BeginTable();
+            return;
+        }
+
+        if (_inTable && name.SequenceEqual("tblPr"u8))
+        {
+            _firstRowIsHeader = _reader.TryGetAttribute(NsClass.Unbound, "firstRow"u8, out ReadOnlySpan<byte> firstRow) && OoxmlValues.IsOn(firstRow);
+        }
+        else if (_inTable && name.SequenceEqual("gridCol"u8))
+        {
+            _gridColumns++;
+        }
+        else if (_inTable && name.SequenceEqual("tr"u8))
+        {
+            if (++_rows > _limits.MaxTableRows)
+            {
+                throw new PptSightException(PptSightErrorKind.LimitExceeded, $"The part '{_reader.PartPath}' has a table with more than {_limits.MaxTableRows} rows.");
+            }
+
+            sink.BeginRow(_firstRowIsHeader && _rows == 1);
+            return;
+        }
+        else if (_inTable && name.SequenceEqual("tc"u8))
+        {
+            StartCell(ref sink);
+            return;
+        }
+
+        _reader.SkipChildren();
+    }
+
+    // A cell. The merge flags are attributes. A cell that a merge covers has no content (PS-TBL-03), and the paragraphs of the others are lists of their own.
+    private void StartCell(ref TSink sink)
+    {
+        if (++_cells > _limits.MaxTableCells)
+        {
+            throw new PptSightException(PptSightErrorKind.LimitExceeded, $"The part '{_reader.PartPath}' has a table with more than {_limits.MaxTableCells} cells.");
+        }
+
+        bool right = _reader.TryGetAttribute(NsClass.Unbound, "hMerge"u8, out ReadOnlySpan<byte> h) && OoxmlValues.IsOn(h);
+        bool down = _reader.TryGetAttribute(NsClass.Unbound, "vMerge"u8, out ReadOnlySpan<byte> v) && OoxmlValues.IsOn(v);
+        if (sink.BeginCell(right, down) || right)
+        {
+            _reader.SkipChildren();
+            return;
+        }
+
+        _listId++;
+        Array.Clear(_shapeStyle);
+        _counters.Reset();
     }
 
     private void OnParagraphContentStart(ReadOnlySpan<byte> name, ref TSink sink)
@@ -310,6 +581,11 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         }
 
         ReadOnlySpan<byte> name = _reader.LocalName;
+        if (_inTable && !_inParagraph && OnTableEnd(name, ref sink))
+        {
+            return;
+        }
+
         if (name.SequenceEqual("rPr"u8))
         {
             _inRunProperties = false;
@@ -343,6 +619,34 @@ internal sealed class SlideRenderer<TSink> : IDisposable
                 _counters.Commit(_level, _list.Style, _list.Number);
             }
         }
+    }
+
+    // The end of a table element. Returns true when the element was one.
+    private bool OnTableEnd(ReadOnlySpan<byte> name, ref TSink sink)
+    {
+        if (name.SequenceEqual("tc"u8))
+        {
+            sink.EndCell();
+        }
+        else if (name.SequenceEqual("tr"u8))
+        {
+            sink.EndRow();
+        }
+        else if (name.SequenceEqual("tblGrid"u8))
+        {
+            sink.SetGrid(_gridColumns);
+        }
+        else if (name.SequenceEqual("tbl"u8))
+        {
+            _inTable = false;
+            sink.EndTable();
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
     }
 
     // a:pPr: the level of the paragraph and its own bullet. The attributes and the children are read together, so the reader leaves the element.

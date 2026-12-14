@@ -13,12 +13,14 @@ internal static class ShapeHeaderReader
     /// <param name="reader">The reader, on the start event of the shape.</param>
     /// <param name="needs">What the consumer needs beyond the hidden flag and the placeholder.</param>
     /// <param name="header">The header to fill.</param>
+    /// <param name="description">Receives the alt text and the media relationship ids when <paramref name="needs"/> asks for them. It is cleared first.</param>
     /// <returns>
     /// <see langword="true"/> when the shape has no <c>nvXxPr</c> child first, so the reader now stands on the first event of its content.
     /// <see langword="false"/> when the reader stands on the end of <c>nvXxPr</c>, or on the end of the input.
     /// </returns>
-    public static bool Read(OoxmlReader reader, ShapeNeeds needs, ref ShapeHeader header)
+    public static bool Read(OoxmlReader reader, ShapeNeeds needs, ref ShapeHeader header, ShapeDescription? description = null)
     {
+        description?.Clear();
         int shapeDepth = reader.Depth;
         if (reader.IsEmptyElement)
         {
@@ -37,7 +39,7 @@ internal static class ShapeHeaderReader
 
         if (reader.Kind == OoxmlEventKind.Start && reader.Depth == shapeDepth + 1 && IsNonVisualElement(reader))
         {
-            ReadNonVisual(reader, shapeDepth + 1, needs, ref header);
+            ReadNonVisual(reader, shapeDepth + 1, needs, ref header, description);
             return false;
         }
 
@@ -56,7 +58,7 @@ internal static class ShapeHeaderReader
         return name.StartsWith("nv"u8) && name.EndsWith("Pr"u8);
     }
 
-    private static void ReadNonVisual(OoxmlReader reader, int depth, ShapeNeeds needs, ref ShapeHeader header)
+    private static void ReadNonVisual(OoxmlReader reader, int depth, ShapeNeeds needs, ref ShapeHeader header, ShapeDescription? description)
     {
         while (reader.Read())
         {
@@ -78,12 +80,14 @@ internal static class ShapeHeaderReader
             if (reader.Depth == depth + 1 && reader.Namespace == NsClass.P && reader.LocalName.SequenceEqual("cNvPr"u8))
             {
                 header.IsHidden = reader.TryGetAttribute(NsClass.Unbound, "hidden"u8, out ReadOnlySpan<byte> hidden) && OoxmlValues.IsOn(hidden);
-                if (needs.HasFlag(ShapeNeeds.AltText))
+                if (needs.HasFlag(ShapeNeeds.AltText) && description is not null)
                 {
-                    ReadAltText(reader, ref header);
+                    ReadAltText(reader, depth + 1, ref header, description);
                 }
-
-                reader.SkipChildren();
+                else
+                {
+                    reader.SkipChildren();
+                }
             }
             else if (reader.Depth == depth + 1 && reader.Namespace == NsClass.P && reader.LocalName.SequenceEqual("nvPr"u8))
             {
@@ -94,6 +98,10 @@ internal static class ShapeHeaderReader
                 ReadPlaceholder(reader, ref header);
                 reader.SkipChildren();
             }
+            else if (needs.HasFlag(ShapeNeeds.Media) && description is not null && TryReadMedia(reader, depth, ref header, description))
+            {
+                // Read.
+            }
             else
             {
                 reader.SkipChildren();
@@ -101,9 +109,74 @@ internal static class ShapeHeaderReader
         }
     }
 
-    // Gated by ShapeNeeds.AltText. The Markdown writer reads descr, title and the decorative extension here when it writes pictures. Not implemented yet.
-    private static void ReadAltText(OoxmlReader reader, ref ShapeHeader header)
+    // a:videoFile and a:audioFile of nvPr name the media by r:link. The extension list of nvPr holds p14:media, which names it by r:embed.
+    // The method returns false for any other element. It leaves p:extLst and p:ext open, so that the next events are their children.
+    private static bool TryReadMedia(OoxmlReader reader, int depth, ref ShapeHeader header, ShapeDescription description)
     {
+        ReadOnlySpan<byte> name = reader.LocalName;
+        if (reader.Depth == depth + 2 && reader.Namespace == NsClass.A && (name.SequenceEqual("videoFile"u8) || name.SequenceEqual("audioFile"u8)))
+        {
+            header.Media = name.SequenceEqual("videoFile"u8) ? MediaKind.Video : MediaKind.Audio;
+            if (reader.TryGetAttribute(NsClass.R, "link"u8, out ReadOnlySpan<byte> link))
+            {
+                description.SetLinkId(OoxmlValues.Decoded(link));
+            }
+
+            reader.SkipChildren();
+            return true;
+        }
+
+        if (reader.Namespace == NsClass.P && ((reader.Depth == depth + 2 && name.SequenceEqual("extLst"u8)) || (reader.Depth == depth + 3 && name.SequenceEqual("ext"u8))))
+        {
+            return true;
+        }
+
+        if (reader.Depth == depth + 4 && reader.Namespace == NsClass.P14 && name.SequenceEqual("media"u8))
+        {
+            if (header.Media == MediaKind.None)
+            {
+                header.Media = MediaKind.Other;
+            }
+
+            if (reader.TryGetAttribute(NsClass.R, "embed"u8, out ReadOnlySpan<byte> embed))
+            {
+                description.SetEmbedId(OoxmlValues.Decoded(embed));
+            }
+
+            reader.SkipChildren();
+            return true;
+        }
+
+        return false;
+    }
+
+    // The description, the title and the decorative flag of cNvPr. The decorative mark is a child in the extension list, so the element is read to its end.
+    private static void ReadAltText(OoxmlReader reader, int depth, ref ShapeHeader header, ShapeDescription description)
+    {
+        reader.TryGetAttribute(NsClass.Unbound, "descr"u8, out ReadOnlySpan<byte> descr);
+        reader.TryGetAttribute(NsClass.Unbound, "title"u8, out ReadOnlySpan<byte> title);
+        description.SetAlt(descr, title);
+        if (reader.IsEmptyElement)
+        {
+            return;
+        }
+
+        while (reader.Read())
+        {
+            if (reader.Kind == OoxmlEventKind.End && reader.Depth == depth)
+            {
+                return;
+            }
+
+            if (reader.Kind == OoxmlEventKind.Start
+                && reader.Namespace == NsClass.Adec
+                && reader.LocalName.SequenceEqual("decorative"u8)
+                && reader.TryGetAttribute(NsClass.Unbound, "val"u8, out ReadOnlySpan<byte> value)
+                && OoxmlValues.IsOn(value))
+            {
+                header.IsDecorative = true;
+            }
+        }
     }
 
     private static void ReadPlaceholder(OoxmlReader reader, ref ShapeHeader header)

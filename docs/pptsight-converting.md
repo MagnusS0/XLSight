@@ -1,7 +1,7 @@
 # Converting PowerPoint presentations with PptSight
 
 > **Status: in development.** PptSight writes a heading for each slide, with its number, its title and its flags, and
-> then the text of its shapes in z-order (not a visual reading order). Lists are written as Markdown lists. Tables, pictures and notes are not written yet.
+> then its shapes in z-order (not a visual reading order): text, lists, tables, pictures and media links, and the alt text of shapes. Notes, charts, diagrams and objects are not written yet.
 > Nothing here is released.
 
 PptSight converts a `.pptx` file to Markdown in one streaming pass. The API mirrors [DocSight](docsight-converting.md):
@@ -52,7 +52,7 @@ The presentation disposes a stream that it opened and leaves the stream of a cal
 | Property | Default | Meaning |
 |----------|---------|---------|
 | `MaxOutputBytes` | `null` (no limit) | The most bytes of Markdown, including the truncation notice. A value must not be negative. |
-| `ImageBaseUrl` | `null` | Text that is written before the part name of each picture. End it with `/`. A value with the scheme `javascript`, `vbscript` or `data` throws `ArgumentException`. Pictures are not written yet. |
+| `ImageBaseUrl` | `null` | Text that is written before the part name of each picture and each media file, such as `https://host/deck-42/`. End it with `/`: PptSight adds nothing and encodes nothing. External pictures and links do not use it. A value with the scheme `javascript`, `vbscript` or `data` throws `ArgumentException`. See [Pictures](#pictures). |
 | `IncludeNotes` | `true` | Write the speaker notes of each slide. Notes are not written yet. |
 | `IncludeHiddenSlides` | `true` | Write hidden slides and flag them. `false` skips them without renumbering the other slides. |
 | `IncludeComments` | `false` | Write the comments of each slide. Comments are not written yet. |
@@ -62,6 +62,20 @@ The presentation disposes a stream that it opened and leaves the stream of a cal
 slides 3 to 5, and `SlideRange.From(12)` selects slide 12 and every slide after it. A start below 1,
 or an end before the start, throws `ArgumentOutOfRangeException`. A range that starts after the last
 slide selects no slides.
+
+## Pictures
+
+A picture is written as `![alt](ppt/media/image1.png)`: the alt text of the shape, and the name of the picture in the zip archive of the file. PptSight never reads a picture, so pictures do not change the memory of a conversion.
+`ImageBaseUrl` puts text before the name, so `https://host/deck-42/` gives `![alt](https://host/deck-42/ppt/media/image1.png)`. A host that serves the pictures of the file under that address fetches them
+from the package. The name is the name of the zip entry, so it can hold a space, `#` or `%` that a URL does not allow after a plain prefix, and a host that stores the pictures under other names maps the name instead of prefixing it.
+A picture without alt text is `![](ppt/media/image1.png)`, a decorative picture is not written, and a picture that is linked from the web is `![alt](https://example.com/pic.png)` without the base URL.
+Video and audio are written as a link to the media part, such as `[Two mice](ppt/media/media1.mp4)`. The rules are [PS-IMG-01](pptsight-markdown.md#ps-img-01) to [PS-IMG-08](pptsight-markdown.md#ps-img-08).
+The alt text and the part names are content of the file: treat them as untrusted input, as the text of the slides.
+
+## Tables
+
+A table is written as a GFM pipe table, with the header row of its `firstRow` flag, merged cells that write their text once and leave the covered cells empty, and a cell that is one line (paragraphs joined with `<br>`).
+The rules are [PS-TBL-01](pptsight-markdown.md#ps-tbl-01) to [PS-TBL-04](pptsight-markdown.md#ps-tbl-04). A table with more than 1,000 rows or 4,096 cells fails the conversion ([Limits](#limits)).
 
 ## Result
 
@@ -74,7 +88,7 @@ slide selects no slides.
 | `LastCompleteSlide` | The number of the last slide written in full. 0 if no slide was. A slide that is only a heading is complete. A cut in the body of a slide leaves that slide incomplete. |
 | `DamagedSlideCount` | The written slides that PptSight could not read completely. It is 0 for now: a damaged slide part stops the conversion with an error. |
 | `BytesWritten` | The bytes written, including a truncation notice. |
-| `BlockCount` | The blocks written. Each slide heading and each paragraph is one block. |
+| `BlockCount` | The blocks written. Each slide heading, paragraph, picture line and table is one block. |
 | `IsTruncated` | `true` when `MaxOutputBytes` stopped the output. |
 
 ## Errors
@@ -119,6 +133,10 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Layouts in the placeholder cache | 256 | not an error. The cache is cleared when it is full, and a layout is read again when a slide needs it. The output does not depend on the size. |
 | Masters in the text style cache | 128 | not an error. The same rule as for layouts, for the masters that the layouts name. |
 | Placeholders read per layout | 64 | later ones are ignored |
+| Rows of one table | 1,000 | a conversion fails with `LimitExceeded` |
+| Cells of one table, covered cells included | 4,096 | a conversion fails with `LimitExceeded` |
+| Table buffer | 256 rows or 256 KiB | not an error. A larger table is written row by row, and the header is decided on the rows in the buffer. |
+| Alt text | 4,096 bytes for the description and 4,096 for the title | the text is cut at a code point |
 | Paragraph buffer | 64 KiB of text, 4,096 items | not an error. A longer paragraph is written in pieces that form one block. |
 | Heading text | 1 KiB | the text is cut and `…` follows |
 | Section name | 256 bytes | the name is cut |

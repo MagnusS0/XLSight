@@ -1,8 +1,9 @@
 # PptSight Markdown output contract
 
-> **Status: draft.** PptSight writes the slide headings and the text of the shapes: paragraphs, lists, runs, line breaks,
-> fields, links, superscript and subscript. The rules for tables, pictures and notes are planned and are not on this
-> page yet. The rules below are implemented. A rule marked *planned* is not. Every rule can still change before the first release.
+> **Status: draft.** PptSight writes the slide headings, the text of the shapes (paragraphs, lists, runs, line breaks,
+> fields, links, superscript and subscript), tables, pictures and media files, and the alt text of shapes. The rules for
+> notes, charts, diagrams and objects are planned and are not on this page yet. The rules below are implemented. A rule marked
+> *planned* is not. Every rule can still change before the first release.
 
 This page defines the Markdown that PptSight writes for a `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` or `.ppsm`
 file. The variant never changes the output. Each rule has a permanent id (`PS-<area>-<nn>`). Tests and links refer to
@@ -16,7 +17,8 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 - A *slide number* is the 1-based position of a slide in the slide list of the presentation (`p:sldIdLst`). It is not the
   number that PowerPoint shows ([PS-SLD-04](#ps-sld-04)).
 - A *unit* is the smallest piece of output that PptSight writes as a whole and never truncates inside: the heading of
-  one slide with its flags comment, or one paragraph (a very long paragraph is written in pieces, and each piece is a unit).
+  one slide with its flags comment, one paragraph (a very long paragraph is written in pieces, and each piece is a unit), one picture
+  line, or one table (a table that is larger than the table buffer is written in pieces, and each row is a unit).
 - A *title placeholder* is a placeholder (`p:ph`) of the type `title` or `ctrTitle`.
 
 ## Id areas
@@ -28,12 +30,14 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 | `PS-ORD` | The order of the shapes of a slide |
 | `PS-TXT` | The text of shapes: paragraphs, runs, breaks, fields, links, scripts |
 | `PS-LST` | Lists: bullets, numbers, levels |
+| `PS-TBL` | Tables: rows, header, merged cells, cell text |
+| `PS-IMG` | Pictures, picture fills, media files, alt text, decorative shapes |
 | `PS-TRN` | Truncation by `MaxOutputBytes` |
 | `PS-LIM` | Size, depth and count limits |
 | `PS-ERR` | Errors that stop a conversion |
 | `PS-EXC` | Content that PptSight leaves out, changes, or writes only on request |
 
-More areas, such as tables, pictures, notes and charts, are added with the rules that use them.
+More areas, such as notes and charts, are added with the rules that use them.
 
 ## 1. Document level
 
@@ -187,7 +191,106 @@ The output writes the number of each item, so a reader sees the number that the 
 <a id="ps-lst-05"></a>**PS-LST-05 One list for each text body.** The items of one shape are one list. The lists of two shapes are two lists, and PptSight writes the second with the other marker (`*` or `)`) when no other block is between them, so that Markdown does not join them. A list does not continue into the next slide, because the slide heading comes between. The
 output of a slide does not depend on the slides before it, so a range of one slide is the same bytes as the slide in the full conversion. Shapes of a group are lists in place, in z-order ([PS-TXT-01](#ps-txt-01)).
 
-## 4. Truncation
+## 4. Tables
+
+A table is a graphic frame whose data is `a:tbl`. PptSight writes it with the table writer that DocSight uses, so a table follows
+[MD-TBL-01](docsight-markdown.md) to [MD-TBL-07](docsight-markdown.md) except where a rule below says otherwise.
+
+<a id="ps-tbl-01"></a>**PS-TBL-01 Tables.** A table is written as a GFM pipe table at its place in the order of the shapes ([PS-ORD-01](#ps-ord-01)), also when it is in a group or in a table placeholder:
+
+```markdown
+| Name | Qty |
+| --- | --- |
+| Bolt | 4 |
+```
+
+- Each row is `| cell | cell |`, with one space on each side of the cell text. A row that is shorter than the table has empty cells at the end.
+- A hidden table is dropped ([PS-EXC-08](#ps-exc-08)). The alt text of a table is a paragraph before it ([PS-EXC-14](#ps-exc-14)).
+- A table is never a layout container. [MD-TBL-08](docsight-markdown.md) does not apply, so a table with one cell is a table.
+- Trailing rows and columns that are blank are removed, and a table that has no content after that writes nothing ([MD-TBL-04](docsight-markdown.md)).
+- A table that is larger than the table buffer (256 rows or 256 KiB) is written row by row, and the header is decided on the rows in the buffer ([MD-LIM-03](docsight-markdown.md)).
+  Every other part of the output does not depend on the size of the buffer.
+
+<a id="ps-tbl-02"></a>**PS-TBL-02 Header row.** The first row is the header when `a:tblPr` has `firstRow="1"` (or `true`). PowerPoint sets this flag for the *Header Row* check box.
+Without the flag, the first row is promoted by the rules of [MD-TBL-02](docsight-markdown.md) (typed columns under text labels, at least two rows, no span in the first row). Otherwise the table has an
+empty header row, `|  |  |`, followed by `| --- | --- |`, so that the rows stay data. Only the first row can be a header.
+
+<a id="ps-tbl-03"></a>**PS-TBL-03 Merged cells.** A merged cell writes its text once, in its first column and row. The cells that it covers are empty cells.
+- A cell with `gridSpan` or `rowSpan` is the first cell of a merge. The cells that it covers carry the merge: `hMerge="1"` covers a cell to the right, and `vMerge="1"` covers a cell below.
+  PptSight reads these two flags and not the `gridSpan` and `rowSpan` attributes, because PowerPoint always writes the covered cells.
+- A covered cell has no content: PptSight drops its paragraphs. A `vMerge` cell that no cell above reaches (a cell in the first row, or below a shorter row) is not covered, and keeps its content.
+- A table whose first row has a merged cell is not promoted to a header by the rules of [MD-TBL-02](docsight-markdown.md).
+
+```markdown
+| Wide |  | End |
+| --- | --- | --- |
+| a | b | c |
+```
+
+<a id="ps-tbl-04"></a>**PS-TBL-04 Cell text.** The paragraphs of a cell follow the text rules ([PS-TXT-01](#ps-txt-01) to [PS-TXT-08](#ps-txt-08)): emphasis, links, superscript and subscript are written.
+The rules of [MD-TBL-05](docsight-markdown.md) to [MD-TBL-07](docsight-markdown.md) decide how a cell is flattened to one line:
+- The paragraphs of a cell are joined with `<br>`, and a paragraph that has no text writes nothing.
+- A line break (`a:br`) in a cell is `<br>`.
+- A list item in a cell is `• text` for a bullet and `3. text` for a number, with no nesting. The numbers of a cell are counted for the cell.
+- `|` is written as `\|`. A cell has no line start, so a `#`, `-` or `1.` at the start of a paragraph is not escaped; the other escapes of [PS-TXT-02](#ps-txt-02) apply.
+
+## 5. Pictures and media
+
+PptSight never opens a picture or a media file. It writes the name of the part that holds it, so the size of the media does not change the memory of a conversion.
+
+<a id="ps-img-01"></a>**PS-IMG-01 Pictures.** A picture (`p:pic`) is written as an image at its place in the order of the shapes, as a paragraph of its own, also when it is in a group or in a picture placeholder:
+
+```markdown
+![A red dot](ppt/media/image1.png)
+```
+
+- The part is the part name of the picture: the name of its zip entry, with no leading slash.
+- A picture without alt text is `![](ppt/media/image1.png)` ([PS-EXC-15](#ps-exc-15)).
+- A hidden picture is dropped ([PS-EXC-08](#ps-exc-08)). A decorative picture is not written ([PS-IMG-07](#ps-img-07)).
+- A picture that plays media is a media line, and its poster is not written ([PS-IMG-05](#ps-img-05)).
+
+<a id="ps-img-02"></a>**PS-IMG-02 Alt text.** The alt text of a shape is the `descr` attribute of its `p:cNvPr`, followed by a space and its `title` attribute when the title is not empty and differs from the description ([PS-EXC-16](#ps-exc-16)).
+PptSight never uses the name of the shape, which is a label such as `Picture 5`.
+- The text is cleaned as text ([PS-TXT-02](#ps-txt-02)): a line end is a space and the ends are trimmed. The description and the title are each cut after 4096 bytes at a code point.
+- In `![alt](...)` the alt text is escaped as in [MD-ESC-05](docsight-markdown.md). Alt text that is written as a paragraph is escaped as text.
+- A picture that has no usable source ([PS-IMG-03](#ps-img-03)) writes its alt text as a paragraph. Without alt text it writes nothing.
+
+<a id="ps-img-03"></a>**PS-IMG-03 Source and base URL.** The source is the `r:embed` of the first `a:blip` of the picture, else its `r:link`.
+- An internal relationship of the type `image` names a part. PptSight resolves the target against the folder of the slide part, decodes percent escapes, and removes `.` and `..` segments. A target that starts with `/` is relative to the package root.
+- The part is usable when the target stays inside the package and the package holds the part. PptSight finds the zip entry without regard to case, and writes the name as the zip directory spells it.
+- A part is not usable when its name ends in `.xml` or `.rels`, or contains `:`, or when the destination is longer than 4096 bytes, or has a scheme that [MD-LNK-03](docsight-markdown.md) refuses.
+- The destination is written as in [MD-LNK-02](docsight-markdown.md): a part name with white space or parentheses is wrapped, `![](<ppt/media/my image (1).png>)`.
+- `PptxMarkdownOptions.ImageBaseUrl` comes before the part name, as it is. With `https://host/deck-42/`, the destination is `https://host/deck-42/ppt/media/image1.png`. PptSight adds no `/` and encodes nothing.
+  A host that stores pictures under other names maps the part name and does not only prefix it. The option applies to the parts of pictures and of media files, and not to external targets.
+- A relationship that is missing, or of another type, gives no usable source.
+
+<a id="ps-img-04"></a>**PS-IMG-04 External pictures.** A relationship with `TargetMode="External"` gives `![alt](url)` when its target is usable: not empty, at most 4096 bytes, and a scheme other than `file`, `javascript`, `vbscript` and `data`.
+`https`, `http`, `mailto` and relative targets are kept. The base URL does not apply. An embedded picture wins over an external one that the same `a:blip` names. A target that is not usable gives no source, so the alt text stands for the picture ([PS-IMG-02](#ps-img-02)).
+
+<a id="ps-img-05"></a>**PS-IMG-05 Media.** A picture whose `p:nvPr` has `a:videoFile`, `a:audioFile` or `p14:media` plays media. It is written as a link line instead of an image:
+
+```markdown
+[Two mice](ppt/media/media1.mp4)
+```
+
+- The link text is the alt text. Without alt text it is `Video` for `a:videoFile`, `Audio` for `a:audioFile`, and `Media` when only `p14:media` names the file.
+- The target is the `r:embed` of `p14:media`, else the `r:link` of `a:videoFile` or `a:audioFile`. An internal relationship of the type `video`, `audio` or `media` gives a part, written as in [PS-IMG-03](#ps-img-03), with the base URL.
+  An external relationship gives its URL as in [PS-IMG-04](#ps-img-04), so a video of the web is a link to the web.
+- Without a usable target the line is the alt text as a paragraph, or nothing.
+- The poster picture of the media is not written. The play action of the shape (`ppaction://media` with an empty `r:id`) is not a link.
+
+<a id="ps-img-06"></a>**PS-IMG-06 Picture fills.** A shape (`p:sp`) whose `p:spPr` has a picture fill (`a:blipFill`) writes the image line of [PS-IMG-01](#ps-img-01) with its own alt text, and then its text.
+The source, the base URL and the decorative mark work as for a picture. Other fills are not written: the background of a slide, a bullet picture, the fill of a line, and the fill of a table cell.
+
+<a id="ps-img-07"></a>**PS-IMG-07 Decorative shapes.** PowerPoint marks a shape as decorative with `adec:decorative` in the extension list of its `p:cNvPr`
+(`adec` is `http://schemas.microsoft.com/office/drawing/2017/decorative`). A `val` of `1` or `true` marks the shape.
+A decorative picture, media file or picture fill writes nothing ([PS-EXC-11](#ps-exc-11)). Another decorative shape writes no alt text, and writes its text as any shape does.
+
+<a id="ps-img-08"></a>**PS-IMG-08 Alt text of other shapes.** The alt text of a shape that is not a picture is written as a plain paragraph before the content of the shape ([PS-EXC-14](#ps-exc-14)):
+a text shape before its text, a group before its children, a table before its rows. A graphic frame that holds a chart, a diagram or an object writes only its alt text until
+those are supported. A connector and an ink part write nothing ([PS-EXC-12](#ps-exc-12)). A hidden shape writes nothing, and neither does the title shape that the heading wrote ([PS-ORD-01](#ps-ord-01)).
+
+## 6. Truncation
 
 <a id="ps-trn-01"></a>**PS-TRN-01 Truncation.** When the output would pass `MaxOutputBytes`, PptSight writes the units that fit, and a notice line:
 
@@ -201,15 +304,16 @@ output, including the notice, is not longer than the limit. If the notice does n
 the limit exactly is not truncated. The result reports `IsTruncated`, the slides written, and the number of the last slide written
 in full. A slide that is only a heading is complete.
 
-## 5. Limits
+## 7. Limits
 
 <a id="ps-lim-01"></a>**PS-LIM-01 Limits.** A presentation that passes a limit fails with `PptSightErrorKind.LimitExceeded`. The limits
 are sized for presentations, not for documents. See [the limits table](pptsight-converting.md#limits) for the values. The zip entry limit (4,096) is the practical ceiling for slides: a slide takes about 5.5 entries, so about 650 slides with notes fit. The slide limit (1,000) is separate.
 A limit of the package or of the presentation part (zip entries, central directory, part size, slide count, tag size, nesting) fails the open.
-The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide (part size, nesting, group depth, inflate ratio) and the inflate budget of one conversion fail the conversion, and the output that was
-completed before the failure stays. The limit of sections is not an error: slides in the later sections have no section.
+The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide (part size, nesting, group depth, inflate ratio, the rows or cells of one table) and the inflate budget of one conversion fail the conversion, and the output that was
+completed before the failure stays. A table with more than 1,000 rows or 4,096 cells fails the conversion with `LimitExceeded`. The cells of a merge count, because PowerPoint writes them. The limits apply to each table. The table buffer is not a limit: a larger table is written row by row ([PS-TBL-01](#ps-tbl-01)).
+The limit of sections is not an error: slides in the later sections have no section.
 
-## 6. Errors
+## 8. Errors
 
 <a id="ps-err-01"></a>**PS-ERR-01 Errors.** PptSight reports a file that it cannot read as a `PptSightException`:
 
@@ -224,9 +328,9 @@ The relationships of the presentation part must fit the relationship limits, els
 `[Content_Types].xml`. The root element decides, so the six variants open alike. A damaged relationships part leaves the slides dangling
 ([PS-SLD-08](#ps-sld-08)); a damaged layout leaves its placeholders without a type ([PS-SLD-02](#ps-sld-02)).
 
-## 7. Exclusions and policies
+## 9. Exclusions and policies
 
-Nothing is dropped silently: every row names a default. Status: PS-EXC-02, PS-EXC-03, PS-EXC-04, PS-EXC-07 (for text shapes), PS-EXC-08 and PS-EXC-19 are implemented, for the heading and for the text of the body. All other rows are planned.
+Nothing is dropped silently: every row names a default. Status: PS-EXC-02, PS-EXC-03, PS-EXC-04, PS-EXC-07 (for text shapes), PS-EXC-08, PS-EXC-11, PS-EXC-12 (connectors), PS-EXC-14, PS-EXC-15, PS-EXC-16 and PS-EXC-19 are implemented. All other rows are planned.
 
 | Id | Content | Default |
 |----|---------|---------|
@@ -240,12 +344,12 @@ Nothing is dropped silently: every row names a default. Status: PS-EXC-02, PS-EX
 | <a id="ps-exc-08"></a>PS-EXC-08 | Hidden shapes | dropped |
 | <a id="ps-exc-09"></a>PS-EXC-09 | Comments | excluded by default; `IncludeComments = true` writes them |
 | <a id="ps-exc-10"></a>PS-EXC-10 | Animations, transitions and timing | not written; they have no text |
-| <a id="ps-exc-11"></a>PS-EXC-11 | Decorative pictures | skipped |
+| <a id="ps-exc-11"></a>PS-EXC-11 | Decorative pictures | skipped ([PS-IMG-07](#ps-img-07)) |
 | <a id="ps-exc-12"></a>PS-EXC-12 | Ink, and connectors without text | dropped |
 | <a id="ps-exc-13"></a>PS-EXC-13 | Document properties such as title and author | not written |
-| <a id="ps-exc-14"></a>PS-EXC-14 | Alt text on shapes that are not pictures | written as a paragraph before the shape |
-| <a id="ps-exc-15"></a>PS-EXC-15 | Pictures without alt text | written as `![](part)` |
-| <a id="ps-exc-16"></a>PS-EXC-16 | The title attribute of a shape | appended to the alt text when it differs |
+| <a id="ps-exc-14"></a>PS-EXC-14 | Alt text on shapes that are not pictures | written as a paragraph before the shape ([PS-IMG-08](#ps-img-08)) |
+| <a id="ps-exc-15"></a>PS-EXC-15 | Pictures without alt text | written as `![](part)` ([PS-IMG-01](#ps-img-01)) |
+| <a id="ps-exc-16"></a>PS-EXC-16 | The title attribute of a shape | appended to the alt text when it differs ([PS-IMG-02](#ps-img-02)) |
 | <a id="ps-exc-17"></a>PS-EXC-17 | Shapes outside the slide area | written, with no marker |
 | <a id="ps-exc-18"></a>PS-EXC-18 | Shape-level hyperlinks | a click link is written as a link line; a mouse-over link is ignored |
 | <a id="ps-exc-19"></a>PS-EXC-19 | Superscript and subscript | `<sup>` and `<sub>` |

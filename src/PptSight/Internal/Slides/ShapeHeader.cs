@@ -21,6 +21,12 @@ internal struct ShapeHeader
     /// <summary>Gets or sets a value indicating whether the author hid the shape (<c>cNvPr hidden</c>).</summary>
     public bool IsHidden { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the author marked the shape as decorative. Only a header read with <see cref="ShapeNeeds.AltText"/> sets it.</summary>
+    public bool IsDecorative { get; set; }
+
+    /// <summary>Gets or sets the kind of media that the picture plays. Only a header read with <see cref="ShapeNeeds.Media"/> sets it.</summary>
+    public MediaKind Media { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the shape is a placeholder (<c>p:ph</c>).</summary>
     public bool IsPlaceholder { get; set; }
 

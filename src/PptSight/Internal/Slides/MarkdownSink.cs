@@ -29,4 +29,24 @@ internal readonly struct MarkdownSink(SlideTextWriter writer, int titleOrdinal) 
     public void BeginLink(ReadOnlySpan<byte> destination, LinkKind kind) => writer.BeginLink(destination, kind);
 
     public void EndLink() => writer.EndLink();
+
+    public void AltText(ReadOnlySpan<byte> text) => writer.WritePlain(text);
+
+    public void Image(ReadOnlySpan<byte> alt, ReadOnlySpan<byte> destination) => writer.WriteImage(alt, destination);
+
+    public void MediaLink(ReadOnlySpan<byte> text, ReadOnlySpan<byte> destination) => writer.WriteMediaLink(text, destination);
+
+    public void BeginTable() => writer.BeginTable();
+
+    public void SetGrid(int columns) => writer.SetGrid(columns);
+
+    public void BeginRow(bool isHeader) => writer.BeginRow(isHeader);
+
+    public bool BeginCell(bool continuesRight, bool continuesDown) => writer.BeginCell(continuesRight, continuesDown);
+
+    public void EndCell() => writer.EndCell();
+
+    public void EndRow() => writer.EndRow();
+
+    public void EndTable() => writer.EndTable();
 }

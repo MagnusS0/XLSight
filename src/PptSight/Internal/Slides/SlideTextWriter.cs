@@ -1,11 +1,13 @@
 using Sight.Common.Markdown;
+using Sight.Common.Tables;
 using Sight.Common.Text;
 
 namespace PptSight.Internal.Slides;
 
 /// <summary>
-/// Collects the runs of one paragraph in the paragraph buffer and gives the paragraph to the block writer (PS-TXT-01 to PS-TXT-07). It owns the buffer,
-/// not the block writer or the output gate.
+/// Collects the runs of one paragraph in the paragraph buffer and gives the paragraph to the block writer, or to the table writer while a table cell
+/// is open (PS-TXT-01 to PS-TXT-07, PS-TBL-01). It also writes the lines that have no runs: the alt text of a shape, an image and a media link.
+/// It owns the buffer, not the block writer, the table writer or the output gate.
 /// </summary>
 /// <remarks>
 /// A paragraph that fills the buffer leaves it in pieces that the block writer joins into one block, so the output does not depend
@@ -19,19 +21,26 @@ internal sealed class SlideTextWriter : IDisposable
     private static readonly ParagraphInfo s_plain = new(HeadingLevel: 0);
 
     private readonly MarkdownBlockWriter _writer;
+    private readonly TableWriter _tables;
     private readonly InlineBuffer _buffer;
     private readonly ListItemMarker _marker = new();
     private ParagraphInfo _paragraph = s_plain;
     private RunFlags _script;
     private bool _hasText;
+    private bool _stopped;
 
-    public SlideTextWriter(MarkdownBlockWriter writer, int bufferBytes, int bufferItems)
+    public SlideTextWriter(MarkdownBlockWriter writer, TableWriter tables, int bufferBytes, int bufferItems)
     {
         _writer = writer;
+        _tables = tables;
         _buffer = new InlineBuffer(bufferBytes, bufferItems);
     }
 
-    public bool Stopped { get; private set; }
+    public bool Stopped
+    {
+        get => _stopped || _tables.Stopped;
+        private set => _stopped = value;
+    }
 
     /// <summary>Starts a slide: a list of the slide before does not continue, because the heading comes between.</summary>
     public void BeginSlide() => _writer.BreakList();
@@ -67,11 +76,100 @@ internal sealed class SlideTextWriter : IDisposable
         }
 
         CloseScript();
-        if (!_writer.WriteParagraphEnd(_buffer, _paragraph))
+        bool written = _tables.RoutesToCell ? _tables.WriteParagraphEnd(_buffer, _paragraph) : _writer.WriteParagraphEnd(_buffer, _paragraph);
+        if (!written)
         {
             Stopped = true;
         }
     }
+
+    /// <summary>Writes text that has no runs as a paragraph of its own: the alt text of a shape (PS-EXC-14).</summary>
+    public void WritePlain(ReadOnlySpan<byte> text)
+    {
+        if (Stopped || text.IsEmpty)
+        {
+            return;
+        }
+
+        StartPlain();
+        Text(text, RunFlags.None);
+        EndParagraph();
+    }
+
+    /// <summary>Writes a picture as a paragraph of its own (PS-IMG-01).</summary>
+    public void WriteImage(ReadOnlySpan<byte> alt, ReadOnlySpan<byte> destination)
+    {
+        if (Stopped)
+        {
+            return;
+        }
+
+        StartPlain();
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            if (_buffer.AppendImage(alt, destination))
+            {
+                _hasText = true;
+                EndParagraph();
+                return;
+            }
+
+            if (!Overflow(itemCapReached: true))
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>Writes a link to a media file as a paragraph of its own (PS-IMG-05).</summary>
+    public void WriteMediaLink(ReadOnlySpan<byte> text, ReadOnlySpan<byte> destination)
+    {
+        if (Stopped || text.IsEmpty)
+        {
+            return;
+        }
+
+        StartPlain();
+        BeginLink(destination, LinkKind.External);
+        Text(text, RunFlags.None);
+        EndLink();
+        EndParagraph();
+    }
+
+    public void BeginTable() => _tables.BeginTable();
+
+    public void SetGrid(int columns) => _tables.SetGrid(columns);
+
+    public void BeginRow(bool isHeader)
+    {
+        _tables.BeginRow();
+        if (isHeader)
+        {
+            _tables.MarkRowHeader();
+        }
+    }
+
+    public bool BeginCell(bool continuesRight, bool continuesDown)
+    {
+        _tables.BeginCell();
+        if (continuesRight)
+        {
+            _tables.SetCellHorizontalMerge(restart: false);
+        }
+
+        if (continuesDown)
+        {
+            _tables.SetCellVerticalMerge(restart: false);
+        }
+
+        return _tables.BeginCellContent();
+    }
+
+    public void EndCell() => _tables.EndCell();
+
+    public void EndRow() => _tables.EndRow();
+
+    public void EndTable() => _tables.EndTable();
 
     // The tags of a script are written around the text of the runs that have it, so that adjacent runs with the same baseline share one pair.
     // A run that carries a script and no text writes no tag, because the tag opens with the first text.
@@ -150,6 +248,14 @@ internal sealed class SlideTextWriter : IDisposable
 
     public void Dispose() => _buffer.Dispose();
 
+    private void StartPlain()
+    {
+        _buffer.Clear();
+        _script = RunFlags.None;
+        _hasText = false;
+        _paragraph = s_plain;
+    }
+
     // Every automatic number is a Markdown number, whatever its scheme (PS-LST-03).
     private ListItemMarker FillMarker(in ParagraphList list)
     {
@@ -197,7 +303,10 @@ internal sealed class SlideTextWriter : IDisposable
     // Writes the part of the paragraph that is complete and makes room in the buffer.
     private bool Overflow(bool itemCapReached)
     {
-        if (_writer.WriteOverflowPiece(_buffer, _paragraph, itemCapReached))
+        bool written = _tables.RoutesToCell
+            ? _tables.WriteOverflowPiece(_buffer, _paragraph, itemCapReached, endsBlock: false)
+            : _writer.WriteOverflowPiece(_buffer, _paragraph, itemCapReached);
+        if (written)
         {
             return true;
         }

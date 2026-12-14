@@ -81,6 +81,21 @@ internal sealed record PptxLimits
     /// <summary>Gets the most items (runs, breaks, links, tags) that the paragraph buffer holds. A paragraph with more is written in pieces.</summary>
     public int ParagraphBufferItems { get; init; } = InlineBuffer.MaxItems;
 
+    /// <summary>Gets the most rows that one table may have. A table with more fails the conversion with a limit error.</summary>
+    public int MaxTableRows { get; init; } = 1000;
+
+    /// <summary>Gets the most cells that one table may have, covered cells included. A table with more fails the conversion with a limit error.</summary>
+    public int MaxTableCells { get; init; } = 4096;
+
+    /// <summary>Gets the most rows that the table writer holds before it writes a table row by row. The output does not depend on it.</summary>
+    public int TableBufferRows { get; init; } = 256;
+
+    /// <summary>Gets the most bytes that the table writer holds before it writes a table row by row. The output does not depend on it.</summary>
+    public int TableBufferBytes { get; init; } = 256 * 1024;
+
+    /// <summary>Gets the most bytes of alt text that PptSight keeps for a shape: the description and the title are each cut here.</summary>
+    public int MaxAltTextBytes { get; init; } = 4096;
+
     /// <summary>Gets the most bytes of text in a slide heading. The heading is cut at a code point and ends with an ellipsis.</summary>
     public int MaxHeadingBytes { get; init; } = 1024;
 

@@ -5,10 +5,12 @@ pass, for AI agents and other tools that read text. It has no dependencies and t
 trimming.
 
 **Status: in development.** No release is published. The converter writes the heading of each slide
-with its number, its title and its flags (hidden, section), then the text of its shapes in z-order (not a visual reading order):
-paragraphs, bulleted and numbered lists (with the bullets that layouts and masters give), line breaks, fields, links, slide jumps, bold, italic, strike, superscript and subscript. It honours `Slides`,
-`IncludeHiddenSlides` and `MaxOutputBytes` (the truncation notice names the slide where the output ends), and reports typed
-errors. Tables, pictures and notes are not written yet. Do not depend on it.
+with its number, its title and its flags (hidden, section), then its shapes in z-order (not a visual reading order):
+paragraphs, bulleted and numbered lists (with the bullets that layouts and masters give), line breaks, fields, links, slide jumps,
+bold, italic, strike, superscript and subscript; tables as pipe tables, with the header row and merged cells; pictures and media files as
+`![alt](ppt/media/image1.png)` and `[alt](ppt/media/media1.mp4)` (the part name, with `ImageBaseUrl` before it when you set it); and the
+alt text of other shapes. It honours `Slides`, `IncludeHiddenSlides` and `MaxOutputBytes` (the truncation notice names the slide where the
+output ends), and reports typed errors. Notes, charts, diagrams and objects are not written yet. Do not depend on it.
 
 ## API
 

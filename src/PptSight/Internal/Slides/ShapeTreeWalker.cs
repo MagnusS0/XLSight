@@ -30,6 +30,7 @@ internal sealed class ShapeTreeWalker
     private readonly ShapeNeeds _needs;
     private readonly int _maxGroupDepth;
     private readonly PlaceholderTypeResolver? _resolver;
+    private readonly ShapeDescription? _description;
 
     private int _treeDepth = -1;
     private int _openGroups;
@@ -44,9 +45,17 @@ internal sealed class ShapeTreeWalker
     /// <param name="needs">What the consumer needs from shape headers.</param>
     /// <param name="maxGroupDepth">The deepest nesting of kept groups.</param>
     /// <param name="resolver">Gives the type of a placeholder without a <c>type</c>, or <see langword="null"/> to leave it <see cref="PlaceholderType.Obj"/>.</param>
-    public ShapeTreeWalker(OoxmlReader reader, ShapePolicy policy, ShapeNeeds needs, int maxGroupDepth, PlaceholderTypeResolver? resolver = null)
+    /// <param name="description">Receives the alt text and the media relationship ids of each header that <paramref name="needs"/> asks for.</param>
+    public ShapeTreeWalker(
+        OoxmlReader reader,
+        ShapePolicy policy,
+        ShapeNeeds needs,
+        int maxGroupDepth,
+        PlaceholderTypeResolver? resolver = null,
+        ShapeDescription? description = null)
     {
         _resolver = resolver;
+        _description = description;
         _reader = reader;
         _policy = policy;
         _needs = needs;
@@ -181,7 +190,7 @@ internal sealed class ShapeTreeWalker
 
         var header = new ShapeHeader { Kind = kind, Ordinal = _ordinal++ };
         int level = ShapeLevel;
-        bool pending = ShapeHeaderReader.Read(_reader, _needs, ref header);
+        bool pending = ShapeHeaderReader.Read(_reader, _needs, ref header, _description);
         if (_resolver is not null && header.IsPlaceholder && !header.HasType)
         {
             header.Type = _resolver(header);

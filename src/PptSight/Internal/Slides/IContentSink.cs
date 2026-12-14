@@ -39,4 +39,39 @@ internal interface IContentSink
 
     /// <summary>The link text ends.</summary>
     public void EndLink();
+
+    /// <summary>The description of a shape that has no picture to show, as a paragraph of plain text. It comes before the content of the shape (PS-EXC-14).</summary>
+    public void AltText(ReadOnlySpan<byte> text);
+
+    /// <summary>A picture. The destination is the part name with the base URL, or an external target. The alt text can be empty (PS-IMG-01).</summary>
+    public void Image(ReadOnlySpan<byte> alt, ReadOnlySpan<byte> destination);
+
+    /// <summary>A video or audio file, as a link line (PS-IMG-05).</summary>
+    public void MediaLink(ReadOnlySpan<byte> text, ReadOnlySpan<byte> destination);
+
+    /// <summary>A table starts. Its grid, rows and cells follow, then <see cref="EndTable"/>.</summary>
+    public void BeginTable();
+
+    /// <summary>The grid of the table ends.</summary>
+    /// <param name="columns">The number of <c>a:gridCol</c> elements.</param>
+    public void SetGrid(int columns);
+
+    /// <summary>A row of the table starts.</summary>
+    /// <param name="isHeader">The row is the header row that the table flags (<c>firstRow</c>).</param>
+    public void BeginRow(bool isHeader);
+
+    /// <summary>A cell starts. Its paragraphs follow as <see cref="BeginParagraph"/> events, then <see cref="EndCell"/>.</summary>
+    /// <param name="continuesRight">The cell is covered by the horizontal merge of the cell before it (<c>hMerge</c>).</param>
+    /// <param name="continuesDown">The cell is covered by the vertical merge of the cell above it (<c>vMerge</c>).</param>
+    /// <returns><see langword="true"/> when the sink wants no content for the cell. The renderer skips it.</returns>
+    public bool BeginCell(bool continuesRight, bool continuesDown);
+
+    /// <summary>The cell ends.</summary>
+    public void EndCell();
+
+    /// <summary>The row ends.</summary>
+    public void EndRow();
+
+    /// <summary>The table ends.</summary>
+    public void EndTable();
 }
