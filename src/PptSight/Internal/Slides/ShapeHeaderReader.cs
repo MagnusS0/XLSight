@@ -150,7 +150,7 @@ internal static class ShapeHeaderReader
         return false;
     }
 
-    // The description, the title and the decorative flag of cNvPr. The decorative mark is a child in the extension list, so the element is read to its end.
+    // The description, the title, the click link and the decorative flag of cNvPr. The decorative mark is a child in the extension list, so the element is read to its end.
     private static void ReadAltText(OoxmlReader reader, int depth, ref ShapeHeader header, ShapeDescription description)
     {
         reader.TryGetAttribute(NsClass.Unbound, "descr"u8, out ReadOnlySpan<byte> descr);
@@ -168,7 +168,13 @@ internal static class ShapeHeaderReader
                 return;
             }
 
-            if (reader.Kind == OoxmlEventKind.Start
+            if (reader.Kind == OoxmlEventKind.Start && reader.Depth == depth + 1 && reader.Namespace == NsClass.A && reader.LocalName.SequenceEqual("hlinkClick"u8))
+            {
+                reader.TryGetAttribute(NsClass.R, "id"u8, out ReadOnlySpan<byte> id);
+                reader.TryGetAttribute(NsClass.Unbound, "action"u8, out ReadOnlySpan<byte> action);
+                description.SetClick(OoxmlValues.Decoded(id), OoxmlValues.Decoded(action));
+            }
+            else if (reader.Kind == OoxmlEventKind.Start
                 && reader.Namespace == NsClass.Adec
                 && reader.LocalName.SequenceEqual("decorative"u8)
                 && reader.TryGetAttribute(NsClass.Unbound, "val"u8, out ReadOnlySpan<byte> value)

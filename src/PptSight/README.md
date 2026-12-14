@@ -10,7 +10,8 @@ paragraphs, bulleted and numbered lists (with the bullets that layouts and maste
 bold, italic, strike, superscript and subscript; tables as pipe tables, with the header row and merged cells; pictures and media files as
 `![alt](ppt/media/image1.png)` and `[alt](ppt/media/media1.mp4)` (the part name, with `ImageBaseUrl` before it when you set it); and the
 alt text of other shapes. It honours `Slides`, `IncludeHiddenSlides` and `MaxOutputBytes` (the truncation notice names the slide where the
-output ends), and reports typed errors. Notes, charts, diagrams and objects are not written yet. Do not depend on it.
+output ends), and reports typed errors. It also writes the click links of shapes as link lines and the speaker notes of each slide under `## Notes` (`IncludeNotes`, on by default). A slide part
+or a notes page that is damaged does not stop the conversion: the slide has its heading, the text that could be read, and a notice, and `DamagedSlideCount` counts it. Charts, diagrams and objects are not written yet. Do not depend on it.
 
 ## API
 
@@ -28,7 +29,7 @@ PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptio
 });
 ```
 
-Each slide becomes a `# Slide N: Title` section. The
+Each slide becomes a `# Slide N: Title` section, and its notes a `## Notes` section inside it. The
 [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-markdown.md) and the
 [API page](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-converting.md) describe the
 output, the limits and the errors. Both are drafts.

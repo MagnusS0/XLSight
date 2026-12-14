@@ -373,20 +373,6 @@ public sealed class SlideTextTests
     }
 
     [Fact]
-    public void PS_ERR_01_SlideDamagedAfterItsTitleStillFailsTheConversion()
-    {
-        string slide = Pml.Slide(Pml.Title("Fine") + Pml.TextBox("body")).Replace("</p:spTree></p:cSld></p:sld>", string.Empty, StringComparison.Ordinal);
-        byte[] bytes = new DeckBuilder().Slide(Pml.Title("T")).Part("ppt/slides/slide1.xml", slide).ToBytes();
-
-        foreach (int readSize in new[] { 1, 16, 64, 4096 })
-        {
-            PptSightException exception = TestSupport.Convert.Fails(bytes, limits: new PptxLimits { LexerReadSize = readSize });
-
-            Assert.Equal(PptSightErrorKind.InvalidPackage, exception.Kind);
-        }
-    }
-
-    [Fact]
     public void PS_SLD_02_HeadingScanStopsInflatingAtTheTitle()
     {
         string padding = Pml.TextBox(new string('x', 200_000));

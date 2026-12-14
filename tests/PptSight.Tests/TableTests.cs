@@ -272,24 +272,6 @@ public sealed class TableTests
         Assert.True(cuts > 100);
     }
 
-    [Fact]
-    public void PS_ERR_01_SlideThatEndsInsideATableFailsWithATypedErrorAndKeepsTheRowsThatWereComplete()
-    {
-        string slide = Pml.Slide(Pml.Title("T") + Pml.TextBox("before") + Pml.Table("firstRow=\"1\"", 2, Pml.Tr(Pml.Tc("a"), Pml.Tc("b")), Pml.Tr(Pml.Tc("c"), Pml.Tc("d"))));
-        slide = slide[..(slide.IndexOf("<a:tr h=\"100\"><a:tc ><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>c", StringComparison.Ordinal) + 40)];
-        byte[] bytes = new DeckBuilder().Slide(Pml.Title("T")).Part("ppt/slides/slide1.xml", slide).ToBytes();
-
-        foreach (int readSize in new[] { 1, 64, 4096 })
-        {
-            using var document = PptxDocument.Open(new MemoryStream(bytes), new PptxLimits { LexerReadSize = readSize });
-            using var output = new MemoryStream();
-            PptSightException exception = Assert.Throws<PptSightException>(() => document.ConvertToMarkdown(output));
-
-            Assert.Equal(PptSightErrorKind.InvalidPackage, exception.Kind);
-            Assert.Equal("# Slide 1: T\n\nbefore\n\n| a | b |\n| --- | --- |\n", System.Text.Encoding.UTF8.GetString(output.ToArray()));
-        }
-    }
-
     private static DeckBuilder RichTableDeck()
     {
         string cell = Pml.TcOf(string.Empty, Pml.P(Pml.R("one"), Pml.Br(), Pml.R("two")), Pml.Para("item", Pml.BulletChar));

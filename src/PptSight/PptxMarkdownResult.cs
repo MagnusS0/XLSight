@@ -23,8 +23,8 @@ public sealed class PptxMarkdownResult
 
     /// <summary>Gets the number of written slides that PptSight could not read completely.</summary>
     /// <value>
-    /// The number of slides that carry the damage notice. A damaged slide still has its heading and the
-    /// content that PptSight could read.
+    /// The number of slides before the end of the output that carry the damage notice. A damaged slide still has its heading and the
+    /// content that PptSight could read. After a truncation, the slide that the truncation notice names is not counted.
     /// </value>
     public required int DamagedSlideCount { get; init; }
 

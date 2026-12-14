@@ -31,6 +31,7 @@ internal sealed class HeadingScanner : IDisposable
     private readonly HeadingText _title;
     private readonly PlaceholderTypeResolver _resolver;
     private string _slidePath = string.Empty;
+    private bool _hidden;
     private readonly LayoutCache _layouts;
     private LayoutPlaceholders? _layout;
 
@@ -55,24 +56,34 @@ internal sealed class HeadingScanner : IDisposable
     /// <param name="slide">The slide from the slide list. A slide whose part is missing (a dangling relationship) has no title and is not hidden.</param>
     /// <param name="stopIfHidden">Whether the scan ends at the root element when the slide is hidden, because the caller skips hidden slides.</param>
     /// <returns>The hidden flag and the title.</returns>
-    /// <exception cref="PptSightException">The slide part is damaged or passes a limit.</exception>
+    /// <exception cref="PptSightException">The slide part passes a limit. A damaged part is not an error: the scan returns what it found before the damage.</exception>
     public HeadingScan Scan(in SlideEntry slide, bool stopIfHidden)
     {
         _title.Clear();
         InflatedBytes = 0;
+        _hidden = false;
         if (slide.EntryIndex < 0)
         {
             return new HeadingScan(IsHidden: false, HasTitle: false, TitleOrdinal: -1);
         }
 
-        using XmlPart part = _package.OpenEntry(slide.EntryIndex, _limits.MaxSlidePartBytes, _budget);
         try
         {
-            return ScanPart(part, stopIfHidden);
+            using XmlPart part = _package.OpenEntry(slide.EntryIndex, _limits.MaxSlidePartBytes, _budget);
+            try
+            {
+                return ScanPart(part, stopIfHidden);
+            }
+            finally
+            {
+                InflatedBytes = part.Source?.BytesRead ?? 0;
+            }
         }
-        finally
+        catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)
         {
-            InflatedBytes = part.Source?.BytesRead ?? 0;
+            // A damaged slide part keeps its number and the flag that its root element gave. The render pass finds the same damage and reports it.
+            _title.Clear();
+            return new HeadingScan(_hidden, HasTitle: false, TitleOrdinal: -1);
         }
     }
 
@@ -86,7 +97,7 @@ internal sealed class HeadingScanner : IDisposable
                 $"The slide part '{part.PartPath}' is not a PresentationML slide.");
         }
 
-        bool hidden = _slideReader.TryGetAttribute(NsClass.Unbound, "show"u8, out ReadOnlySpan<byte> show) && !OoxmlValues.IsOn(show);
+        bool hidden = _hidden = _slideReader.TryGetAttribute(NsClass.Unbound, "show"u8, out ReadOnlySpan<byte> show) && !OoxmlValues.IsOn(show);
         if (hidden && stopIfHidden)
         {
             return new HeadingScan(IsHidden: true, HasTitle: false, TitleOrdinal: -1);

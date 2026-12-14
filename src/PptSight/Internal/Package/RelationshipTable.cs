@@ -202,6 +202,8 @@ internal sealed class RelationshipTable
         _ when name.SequenceEqual("video"u8) => RelationshipKind.Video,
         _ when name.SequenceEqual("audio"u8) => RelationshipKind.Audio,
         _ when name.SequenceEqual("media"u8) => RelationshipKind.Media,
+        _ when name.SequenceEqual("notesSlide"u8) => RelationshipKind.NotesSlide,
+        _ when name.SequenceEqual("notesMaster"u8) => RelationshipKind.NotesMaster,
         _ => RelationshipKind.Other,
     };
 

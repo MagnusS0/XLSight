@@ -23,11 +23,13 @@ internal sealed class SlideTextWriter : IDisposable
     private readonly MarkdownBlockWriter _writer;
     private readonly TableWriter _tables;
     private readonly InlineBuffer _buffer;
+    private readonly InlineBuffer _sectionBuffer = new(64, InlineBuffer.MinItemCapacity);
     private readonly ListItemMarker _marker = new();
     private ParagraphInfo _paragraph = s_plain;
     private RunFlags _script;
     private bool _hasText;
     private bool _stopped;
+    private bool _sectionPending;
 
     public SlideTextWriter(MarkdownBlockWriter writer, TableWriter tables, int bufferBytes, int bufferItems)
     {
@@ -42,8 +44,17 @@ internal sealed class SlideTextWriter : IDisposable
         private set => _stopped = value;
     }
 
-    /// <summary>Starts a slide: a list of the slide before does not continue, because the heading comes between.</summary>
-    public void BeginSlide() => _writer.BreakList();
+    /// <summary>Ends the open list. The next list item starts a list of its own, because a heading or a notice comes between.</summary>
+    public void BreakList() => _writer.BreakList();
+
+    /// <summary>
+    /// Starts the notes of a slide. The <c>## Notes</c> heading is written with the first paragraph, picture or table that has content, so notes
+    /// without content write nothing (PS-NOT-01).
+    /// </summary>
+    public void BeginNotes() => _sectionPending = true;
+
+    /// <summary>Ends the notes of a slide.</summary>
+    public void EndNotes() => _sectionPending = false;
 
     /// <summary>Ends a shape, which is a story of its own: its lists do not continue in the next shape (PS-LST-05).</summary>
     public void EndShape()
@@ -71,6 +82,11 @@ internal sealed class SlideTextWriter : IDisposable
 
         // The writer would give a list item without text a bare marker. A paragraph without text writes nothing (PS-EXC-07).
         if (!_hasText && _paragraph.IsListItem)
+        {
+            return;
+        }
+
+        if (_hasText && !EnsureSection())
         {
             return;
         }
@@ -136,7 +152,28 @@ internal sealed class SlideTextWriter : IDisposable
         EndParagraph();
     }
 
-    public void BeginTable() => _tables.BeginTable();
+    /// <summary>Writes the click link of a shape as a line of its own (PS-EXC-18).</summary>
+    public void WriteLinkLine(ReadOnlySpan<byte> destination, LinkKind kind)
+    {
+        if (Stopped)
+        {
+            return;
+        }
+
+        StartPlain();
+        BeginLink(destination, kind);
+        Text("Link"u8, RunFlags.None);
+        EndLink();
+        EndParagraph();
+    }
+
+    public void BeginTable()
+    {
+        if (EnsureSection())
+        {
+            _tables.BeginTable();
+        }
+    }
 
     public void SetGrid(int columns) => _tables.SetGrid(columns);
 
@@ -246,7 +283,31 @@ internal sealed class SlideTextWriter : IDisposable
         }
     }
 
-    public void Dispose() => _buffer.Dispose();
+    public void Dispose()
+    {
+        _buffer.Dispose();
+        _sectionBuffer.Dispose();
+    }
+
+    // Writes the heading of the notes before the first content of the notes. Returns false when the gate refused the heading.
+    private bool EnsureSection()
+    {
+        if (!_sectionPending)
+        {
+            return true;
+        }
+
+        _sectionPending = false;
+        _sectionBuffer.Clear();
+        _sectionBuffer.AppendText("Notes"u8, EmphasisStyle.None, out _);
+        if (_writer.WriteParagraphEnd(_sectionBuffer, new ParagraphInfo(HeadingLevel: 2)))
+        {
+            return true;
+        }
+
+        Stopped = true;
+        return false;
+    }
 
     private void StartPlain()
     {
@@ -303,6 +364,11 @@ internal sealed class SlideTextWriter : IDisposable
     // Writes the part of the paragraph that is complete and makes room in the buffer.
     private bool Overflow(bool itemCapReached)
     {
+        if (!EnsureSection())
+        {
+            return false;
+        }
+
         bool written = _tables.RoutesToCell
             ? _tables.WriteOverflowPiece(_buffer, _paragraph, itemCapReached, endsBlock: false)
             : _writer.WriteOverflowPiece(_buffer, _paragraph, itemCapReached);

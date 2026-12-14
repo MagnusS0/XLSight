@@ -18,6 +18,8 @@ internal sealed class ShapeDescription
     private readonly int _maxPartBytes;
     private readonly byte[] _alt;
     private readonly byte[] _ids = new byte[2 * MaxRelationshipIdBytes];
+    private readonly byte[] _click = new byte[MaxRelationshipIdBytes];
+    private int _clickLength;
     private int _altLength;
     private int _embedLength;
     private int _linkLength;
@@ -38,8 +40,36 @@ internal sealed class ShapeDescription
     /// <summary>Gets the id of the relationship of <c>a:videoFile</c> or <c>a:audioFile</c>, or an empty span.</summary>
     public ReadOnlySpan<byte> LinkId => _ids.AsSpan(MaxRelationshipIdBytes, _linkLength);
 
+    /// <summary>Gets the id of the relationship of the click link of the shape (<c>a:hlinkClick</c> of <c>p:cNvPr</c>), or an empty span.</summary>
+    public ReadOnlySpan<byte> ClickId => _click.AsSpan(0, _clickLength);
+
+    /// <summary>Gets a value indicating whether the click link of the shape jumps to a slide (<c>ppaction://hlinksldjump</c>), not to an address.</summary>
+    public bool ClickIsSlideJump { get; private set; }
+
     /// <summary>Forgets the text of the shape before it.</summary>
-    public void Clear() => _altLength = _embedLength = _linkLength = 0;
+    public void Clear()
+    {
+        _altLength = _embedLength = _linkLength = _clickLength = 0;
+        ClickIsSlideJump = false;
+    }
+
+    /// <summary>
+    /// Sets the click link of the shape. An action other than a slide jump is no link that PptSight writes, and neither is an id that is empty or too long.
+    /// </summary>
+    /// <param name="id">The relationship id.</param>
+    /// <param name="action">The <c>action</c> attribute, or an empty span.</param>
+    public void SetClick(ReadOnlySpan<byte> id, ReadOnlySpan<byte> action)
+    {
+        bool jump = action.SequenceEqual("ppaction://hlinksldjump"u8);
+        if (id.IsEmpty || id.Length > _click.Length || !(action.IsEmpty || jump))
+        {
+            return;
+        }
+
+        id.CopyTo(_click);
+        _clickLength = id.Length;
+        ClickIsSlideJump = jump;
+    }
 
     /// <summary>Sets the alt text from the raw attribute values of <c>cNvPr</c>.</summary>
     /// <param name="descr">The raw <c>descr</c>, or an empty span.</param>

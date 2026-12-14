@@ -32,6 +32,10 @@ namespace PptSight.Internal.Slides;
 /// (PS-IMG-01 to PS-IMG-06). Every other shape that has alt text writes it as a paragraph before its content (PS-EXC-14). A table streams its rows
 /// and cells to the sink, which gives the paragraphs of a cell to the table writer (PS-TBL-01 to PS-TBL-05).
 /// </para>
+/// <para>
+/// <see cref="RenderNotes"/> reads the notes page of a slide with the same code: the shapes come in z-order, the filter policy also drops the header and slide-image placeholders, and the list cascade has the notes
+/// master in place of the layout (PS-NOT-02, PS-NOT-03). After the damage of a part, <see cref="CloseOpenConstructs"/> closes the paragraph, table and shape that the part ended in.
+/// </para>
 /// <para>The renderer holds one reader and is not thread safe.</para>
 /// </remarks>
 /// <typeparam name="TSink">The sink type.</typeparam>
@@ -75,6 +79,11 @@ internal sealed class SlideRenderer<TSink> : IDisposable
 
     private string _slidePath = string.Empty;
     private int _slideNumber;
+    private bool _isNotes;
+    private ShapePolicy _policy = ShapePolicy.Markdown;
+    private bool _inShape;
+    private bool _rowOpen;
+    private bool _cellOpen;
     private LayoutPlaceholders? _layout;
     private RelationshipTable? _relationships;
 
@@ -116,19 +125,56 @@ internal sealed class SlideRenderer<TSink> : IDisposable
     /// <param name="number">The deck number of the slide.</param>
     /// <param name="sink">The sink. The renderer stops early when the sink reports <see cref="IContentSink.Stopped"/>.</param>
     /// <param name="cancellationToken">A token that cancels the pass before the next shape.</param>
-    /// <exception cref="PptSightException">The slide part is damaged or passes a limit.</exception>
+    /// <exception cref="PptSightException">The slide part is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>) or passes a limit.</exception>
     public void Render(in SlideEntry slide, int number, ref TSink sink, CancellationToken cancellationToken)
+    {
+        if (slide.EntryIndex >= 0)
+        {
+            RenderPart(slide.EntryIndex, "sld"u8, isNotes: false, number, ref sink, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Reads the notes page of a slide and gives its content to the sink. The slide names the page by a relationship of the type <c>notesSlide</c>. A slide
+    /// without one, a relationship that names no part of the package, and a slide whose part is missing have no notes.
+    /// </summary>
+    /// <param name="slide">The slide from the slide list.</param>
+    /// <param name="number">The deck number of the slide.</param>
+    /// <param name="sink">The sink.</param>
+    /// <param name="cancellationToken">A token that cancels the pass before the next shape.</param>
+    /// <exception cref="PptSightException">The notes part is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>) or passes a limit.</exception>
+    public void RenderNotes(in SlideEntry slide, int number, ref TSink sink, CancellationToken cancellationToken)
     {
         if (slide.EntryIndex < 0)
         {
             return;
         }
 
-        using XmlPart part = _package.OpenEntry(slide.EntryIndex, _limits.MaxSlidePartBytes, _budget);
-        _reader.Rebind(part);
-        if (!_reader.Read() || !SlidePartChecks.IsRoot(_reader, "sld"u8))
+        string slidePath = _package.Archive.Entries[slide.EntryIndex].FullName.Replace('\\', '/');
+        RelationshipTable relationships = _package.ReadRelationships(slidePath, _budget);
+        if (!relationships.TryGetFirst(RelationshipKind.NotesSlide, internalOnly: true, out Relationship relationship)
+            || PartPath.Resolve(slidePath, Encoding.UTF8.GetString(relationship.Target)) is not { } notesPath)
         {
-            throw new PptSightException(PptSightErrorKind.InvalidPackage, $"The slide part '{part.PartPath}' is not a PresentationML slide.");
+            return;
+        }
+
+        int index = _package.IndexOfEntry(notesPath);
+        if (index < 0)
+        {
+            return;
+        }
+
+        RenderPart(index, "notes"u8, isNotes: true, number, ref sink, cancellationToken);
+    }
+
+    private void RenderPart(int entryIndex, ReadOnlySpan<byte> rootName, bool isNotes, int number, ref TSink sink, CancellationToken cancellationToken)
+    {
+        using XmlPart part = _package.OpenEntry(entryIndex, _limits.MaxSlidePartBytes, _budget);
+        _reader.Rebind(part);
+        string kind = isNotes ? "notes page" : "slide";
+        if (!_reader.Read() || !SlidePartChecks.IsRoot(_reader, rootName))
+        {
+            throw new PptSightException(PptSightErrorKind.InvalidPackage, $"The part '{part.PartPath}' is not a PresentationML {kind}.");
         }
 
         if (_reader.HasDocumentTypeDeclaration)
@@ -136,24 +182,69 @@ internal sealed class SlideRenderer<TSink> : IDisposable
             throw SlidePartChecks.Damaged(part.PartPath);
         }
 
-        BeginSlide(part.PartPath, number);
+        BeginSlide(part.PartPath, number, isNotes);
         WalkShapes(part.PartPath, ref sink, cancellationToken);
     }
 
-    private void BeginSlide(string partPath, int number)
+    /// <summary>
+    /// Closes what the damage of a part left open, so that the writers hold only complete constructs: the paragraph, the table cell, the row, the
+    /// table and the shape that the part ended in. The text that was read before the damage stays in the output.
+    /// </summary>
+    /// <param name="sink">The sink that received the events.</param>
+    public void CloseOpenConstructs(ref TSink sink)
+    {
+        if (_inParagraph)
+        {
+            if (!_paragraphStarted)
+            {
+                StartParagraph(ref sink);
+            }
+
+            _inParagraph = false;
+            CloseLink(ref sink);
+            sink.EndParagraph();
+        }
+
+        if (_cellOpen)
+        {
+            _cellOpen = false;
+            sink.EndCell();
+        }
+
+        if (_rowOpen)
+        {
+            _rowOpen = false;
+            sink.EndRow();
+        }
+
+        if (_inTable)
+        {
+            _inTable = false;
+            sink.EndTable();
+        }
+
+        if (_inShape)
+        {
+            _inShape = false;
+            sink.EndShape();
+        }
+    }
+
+    private void BeginSlide(string partPath, int number, bool isNotes)
     {
         _slidePath = partPath.Replace('\\', '/');
         _slideNumber = number;
+        _isNotes = isNotes;
+        _policy = isNotes ? ShapePolicy.Notes : ShapePolicy.Markdown;
         _layout = null;
         _relationships = null;
         _inParagraph = _inRunProperties = _inText = _inSlideNumberField = _hasPending = _linkOpen = _paragraphStarted = false;
-        _inTable = _altPending = false;
+        _inTable = _altPending = _inShape = _rowOpen = _cellOpen = false;
     }
 
     private void WalkShapes(string partPath, ref TSink sink, CancellationToken cancellationToken)
     {
-        var walker = new ShapeTreeWalker(_reader, ShapePolicy.Markdown, ShapeNeeds.AltText | ShapeNeeds.Media, _limits.MaxGroupDepth, _resolver, _description);
-        bool inShape = false;
+        var walker = new ShapeTreeWalker(_reader, _policy, ShapeNeeds.AltText | ShapeNeeds.Media, _limits.MaxGroupDepth, _resolver, _description);
         while (true)
         {
             switch (walker.Read())
@@ -166,11 +257,12 @@ internal sealed class SlideRenderer<TSink> : IDisposable
                     break;
                 case WalkEvent.ShapeStart:
                     cancellationToken.ThrowIfCancellationRequested();
-                    inShape |= StartShape(walker, ref sink);
+                    _inShape |= StartShape(walker, ref sink);
                     break;
-                case WalkEvent.ShapeEnd when inShape:
-                    inShape = false;
+                case WalkEvent.ShapeEnd when _inShape:
+                    _inShape = false;
                     FlushAltText(ref sink);
+                    WriteClickLink(ref sink);
                     sink.EndShape();
                     if (sink.Stopped)
                     {
@@ -242,6 +334,41 @@ internal sealed class SlideRenderer<TSink> : IDisposable
             {
                 sink.AltText(alt);
             }
+        }
+    }
+
+    // The click link of a shape is a line of its own after the content of the shape (PS-EXC-18). It has no text of the shape: the destination is the
+    // information, and the shape already wrote its own text and alt text. A link that PptSight cannot resolve, or that the output refuses, writes nothing.
+    private void WriteClickLink(ref TSink sink)
+    {
+        ReadOnlySpan<byte> id = _description.ClickId;
+        if (id.IsEmpty)
+        {
+            return;
+        }
+
+        RelationshipTable relationships = _relationships ??= _package.ReadRelationships(_slidePath, _budget);
+        if (!relationships.TryGet(id, out Relationship relationship))
+        {
+            return;
+        }
+
+        if (_description.ClickIsSlideJump)
+        {
+            if (!relationship.IsExternal
+                && relationship.Kind == RelationshipKind.Slide
+                && PartPath.Resolve(_slidePath, Encoding.UTF8.GetString(relationship.Target)) is { } path
+                && _package.Presentation.TryGetSlideNumber(path, out int number)
+                && Utf8.TryWrite(_pending, CultureInfo.InvariantCulture, $"slide-{number}", out int length))
+            {
+                sink.LinkLine(_pending.AsSpan(0, length), LinkKind.SlideJump);
+            }
+        }
+        else if (relationship.IsExternal
+            && relationship.Target.Length is > 0 and <= InlineBuffer.MaxDestinationBytes
+            && LinkDestination.IsUsable(relationship.Target, isImage: false))
+        {
+            sink.LinkLine(relationship.Target, LinkKind.External);
         }
     }
 
@@ -497,6 +624,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
                 throw new PptSightException(PptSightErrorKind.LimitExceeded, $"The part '{_reader.PartPath}' has a table with more than {_limits.MaxTableRows} rows.");
             }
 
+            _rowOpen = true;
             sink.BeginRow(_firstRowIsHeader && _rows == 1);
             return;
         }
@@ -519,6 +647,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
 
         bool right = _reader.TryGetAttribute(NsClass.Unbound, "hMerge"u8, out ReadOnlySpan<byte> h) && OoxmlValues.IsOn(h);
         bool down = _reader.TryGetAttribute(NsClass.Unbound, "vMerge"u8, out ReadOnlySpan<byte> v) && OoxmlValues.IsOn(v);
+        _cellOpen = true;
         if (sink.BeginCell(right, down) || right)
         {
             _reader.SkipChildren();
@@ -626,10 +755,12 @@ internal sealed class SlideRenderer<TSink> : IDisposable
     {
         if (name.SequenceEqual("tc"u8))
         {
+            _cellOpen = false;
             sink.EndCell();
         }
         else if (name.SequenceEqual("tr"u8))
         {
+            _rowOpen = false;
             sink.EndRow();
         }
         else if (name.SequenceEqual("tblGrid"u8))
@@ -681,7 +812,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
             return _shapeStyle[level];
         }
 
-        ReadOnlySpan<ListLevel> inherited = (_layout ??= _layouts.Load(_slidePath)).StyleOf(_shape);
+        ReadOnlySpan<ListLevel> inherited = CurrentLayout().StyleOf(_shape);
         return level < inherited.Length ? inherited[level] : default;
     }
 
@@ -801,6 +932,9 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         }
     }
 
-    // The layout of the slide is read at the first placeholder without a type.
-    private PlaceholderType ResolveType(in ShapeHeader header) => (_layout ??= _layouts.Load(_slidePath)).ResolveTypeless(header);
+    // The layout is read at the first placeholder without a type.
+    private PlaceholderType ResolveType(in ShapeHeader header) => CurrentLayout().ResolveTypeless(header);
+
+    // The table of the layout of a slide, or of the notes master of a notes page.
+    private LayoutPlaceholders CurrentLayout() => _layout ??= _isNotes ? _layouts.LoadNotes(_slidePath) : _layouts.Load(_slidePath);
 }

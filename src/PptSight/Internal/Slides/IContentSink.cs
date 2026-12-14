@@ -49,6 +49,9 @@ internal interface IContentSink
     /// <summary>A video or audio file, as a link line (PS-IMG-05).</summary>
     public void MediaLink(ReadOnlySpan<byte> text, ReadOnlySpan<byte> destination);
 
+    /// <summary>The click link of the shape that ends, as a line of its own. <see cref="LinkKind.SlideJump"/> has the destination <c>slide-N</c> (PS-EXC-18).</summary>
+    public void LinkLine(ReadOnlySpan<byte> destination, LinkKind kind);
+
     /// <summary>A table starts. Its grid, rows and cells follow, then <see cref="EndTable"/>.</summary>
     public void BeginTable();
 

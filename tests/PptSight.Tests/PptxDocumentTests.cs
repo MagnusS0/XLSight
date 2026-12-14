@@ -287,21 +287,6 @@ public sealed class PptxDocumentTests
     }
 
     [Fact]
-    public void ConversionAfterAFailedSlideKeepsTheHeadingsBeforeIt()
-    {
-        DeckBuilder deck = Deck().Part("ppt/slides/slide3.xml", "broken <<<");
-        using PptxDocument document = PptxDocument.Open(deck.ToStream());
-        var writer = new ArrayBufferWriter<byte>();
-
-        PptSightException exception = Assert.Throws<PptSightException>(() => document.ConvertToMarkdown(writer));
-
-        Assert.Equal(PptSightErrorKind.InvalidPackage, exception.Kind);
-        Assert.Equal(
-            "# Slide 1: Title 1\n\n<!-- slide 1 section=\"Main\" -->\n\nBody\n\n# Slide 2: Title 2\n\n<!-- slide 2 section=\"Main\" -->\n\nBody\n",
-            Encoding.UTF8.GetString(writer.WrittenSpan));
-    }
-
-    [Fact]
     public void ExceptionOfTheCallersWriterKeepsItsOwnType()
     {
         using PptxDocument document = PptxDocument.Open(Deck().ToStream());

@@ -11,4 +11,7 @@ internal enum SkipReason : byte
 
     /// <summary>A shape that the author hid in the selection pane (PS-EXC-08).</summary>
     HiddenShape,
+
+    /// <summary>A header or slide-image placeholder of a notes page (PS-EXC-22).</summary>
+    NotesFurniture,
 }

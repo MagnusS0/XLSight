@@ -29,4 +29,10 @@ internal enum RelationshipKind : byte
 
     /// <summary>A media file of the 2007 extension (<c>media</c>), the relationship of <c>p14:media</c>.</summary>
     Media,
+
+    /// <summary>The notes page of a slide (<c>notesSlide</c>).</summary>
+    NotesSlide,
+
+    /// <summary>The notes master of a notes page (<c>notesMaster</c>).</summary>
+    NotesMaster,
 }

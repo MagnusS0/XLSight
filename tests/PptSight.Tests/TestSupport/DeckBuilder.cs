@@ -15,6 +15,7 @@ internal sealed class DeckBuilder
     private readonly Dictionary<int, int> _layoutMasters = [];
     private readonly Dictionary<int, string> _masters = [];
     private string _defaultTextStyle = "<a:lvl1pPr/>";
+    private string? _notesMaster;
     private readonly List<(string Name, int[] Slides)> _sections = [];
     private readonly Dictionary<string, byte[]> _extraParts = new(StringComparer.Ordinal);
     private readonly HashSet<string> _removedParts = new(StringComparer.Ordinal);
@@ -33,14 +34,35 @@ internal sealed class DeckBuilder
     /// <summary>Adds a slide. <paramref name="shapes"/> is the XML inside the shape tree.</summary>
     public DeckBuilder Slide(string shapes, bool hidden = false, int layout = 1)
     {
-        _slides.Add(new SlideSpec(Pml.Slide(shapes, hidden), layout, Dangling: false));
+        _slides.Add(new SlideSpec(Pml.Slide(shapes, hidden), layout, Dangling: false, Notes: null));
+        return this;
+    }
+
+    /// <summary>Gives the slide that was added last a notes page. <paramref name="shapes"/> is the XML inside the shape tree of the page.</summary>
+    public DeckBuilder Notes(string shapes)
+    {
+        _slides[^1] = _slides[^1] with { Notes = Pml.Part("notes", shapes) };
+        return this;
+    }
+
+    /// <summary>Gives the slide that was added last a notes page from its whole XML, for a damaged page.</summary>
+    public DeckBuilder NotesPart(string xml)
+    {
+        _slides[^1] = _slides[^1] with { Notes = xml };
+        return this;
+    }
+
+    /// <summary>Adds the notes master that every notes page names. <paramref name="notesStyle"/> is the XML inside <c>p:notesStyle</c>.</summary>
+    public DeckBuilder NotesMaster(string shapes, string? notesStyle = null)
+    {
+        _notesMaster = Pml.Part("notesMaster", shapes).Replace("</p:cSld>", "</p:cSld>" + (notesStyle is null ? string.Empty : $"<p:notesStyle>{notesStyle}</p:notesStyle>"), StringComparison.Ordinal);
         return this;
     }
 
     /// <summary>Adds a slide to the slide list whose relationship names a part that the package does not hold.</summary>
     public DeckBuilder DanglingSlide()
     {
-        _slides.Add(new SlideSpec(string.Empty, 1, Dangling: true));
+        _slides.Add(new SlideSpec(string.Empty, 1, Dangling: true, Notes: null));
         return this;
     }
 
@@ -158,9 +180,28 @@ internal sealed class DeckBuilder
 
             string number = PartNumber(i);
             parts.Add(($"ppt/slides/slide{number}.xml", Encoding.UTF8.GetBytes(slide.Xml)));
-            parts.Add((
-                $"ppt/slides/_rels/slide{number}.xml.rels",
-                Encoding.UTF8.GetBytes(Pml.Relationships(("rId1", "slideLayout", $"../slideLayouts/slideLayout{slide.Layout.ToString(CultureInfo.InvariantCulture)}.xml")))));
+            var slideRelationships = new List<(string Id, string Type, string Target)>
+            {
+                ("rId1", "slideLayout", $"../slideLayouts/slideLayout{slide.Layout.ToString(CultureInfo.InvariantCulture)}.xml"),
+            };
+            if (slide.Notes is not null)
+            {
+                slideRelationships.Add(("rId90", "notesSlide", $"../notesSlides/notesSlide{number}.xml"));
+                parts.Add(($"ppt/notesSlides/notesSlide{number}.xml", Encoding.UTF8.GetBytes(slide.Notes)));
+                if (_notesMaster is not null)
+                {
+                    parts.Add((
+                        $"ppt/notesSlides/_rels/notesSlide{number}.xml.rels",
+                        Encoding.UTF8.GetBytes(Pml.Relationships(("rId1", "notesMaster", "../notesMasters/notesMaster1.xml")))));
+                }
+            }
+
+            parts.Add(($"ppt/slides/_rels/slide{number}.xml.rels", Encoding.UTF8.GetBytes(Pml.Relationships([.. slideRelationships]))));
+        }
+
+        if (_notesMaster is not null)
+        {
+            parts.Add(("ppt/notesMasters/notesMaster1.xml", Encoding.UTF8.GetBytes(_notesMaster)));
         }
 
         foreach ((string name, byte[] content) in _extraParts)
@@ -298,5 +339,5 @@ internal sealed class DeckBuilder
         return xml.ToString();
     }
 
-    private sealed record SlideSpec(string Xml, int Layout, bool Dangling);
+    private sealed record SlideSpec(string Xml, int Layout, bool Dangling, string? Notes);
 }

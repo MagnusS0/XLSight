@@ -60,6 +60,12 @@ internal static class Pml
 
     public static string Body(string text) => Shape("type=\"body\" idx=\"1\"", TextBody(text));
 
+    /// <summary>The body placeholder of a notes page, one paragraph for each argument.</summary>
+    public static string NotesBody(params string[] paragraphs) => Shape("type=\"body\" idx=\"1\"", TextBody(paragraphs));
+
+    /// <summary>A placeholder of the given type, with a text body.</summary>
+    public static string Placeholder(string type, string text, string idx = "") => Shape($"type=\"{type}\" {idx}", TextBody(text));
+
     public static string TextBox(string text) => Shape(null, TextBody(text));
 
     public static string Group(params string[] children) =>
