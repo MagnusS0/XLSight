@@ -41,14 +41,14 @@
 | Public API usage | `docs/reading.md`, `docs/analysis.md`, `docs/concurrency.md` |
 | DocSight usage and errors | `docs/docsight-converting.md`, `src/DocSight/README.md` |
 | DocSight output rules | `docs/docsight-markdown.md` |
-| PptSight usage and errors (in development) | `docs/pptsight-converting.md`, `src/PptSight/README.md` |
-| PptSight output rules (draft) | `docs/pptsight-markdown.md` |
+| PptSight usage and errors | `docs/pptsight-converting.md`, `src/PptSight/README.md` |
+| PptSight output rules | `docs/pptsight-markdown.md` |
 | Benchmarks and methodology | `docs/performance.md`, `docs/docsight-performance.md`, `docs/pptsight-performance.md` |
 | Layout package | `src/XLSight.Layout/README.md` |
 | Query package | `src/XLSight.Query/README.md` |
 | Code style | `.editorconfig` |
 | CI pipeline | `.github/workflows/ci.yml` |
-| Release / NuGet publish | `.github/workflows/pack.yml` (`v*` tags for the XLSight packages, `docsight-v*` tags for DocSight) |
+| Release / NuGet publish | `.github/workflows/pack.yml` (`v*` tags for the XLSight packages, `docsight-v*` tags for DocSight, `pptsight-v*` tags for PptSight) |
 | Documentation standards | `.agents/skills/dotnet-documentation/SKILL.md` |
 
 ## Git

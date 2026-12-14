@@ -1,54 +1,93 @@
 # Converting PowerPoint presentations with PptSight
 
-> **Status: in development.** PptSight writes a heading for each slide, with its number, its title and its flags, and
-> then its shapes in z-order (not a visual reading order): text, lists, tables, pictures and media links, the alt text and the click links of shapes, and the speaker notes. A slide that it cannot read completely
-> has a notice and does not stop the conversion. Charts, SmartArt diagrams, equations and the lines for embedded objects are written; the comments of slides are written on request.
-> Nothing here is released.
-
-PptSight converts a `.pptx` file to Markdown in one streaming pass. The API mirrors [DocSight](docsight-converting.md):
-the handle `PptxDocument`, the options class `PptxMarkdownOptions`, the result class `PptxMarkdownResult`, the range
-struct `SlideRange`, and the error types `PptSightException` and `PptSightErrorKind`. The Markdown follows the
+PptSight converts a `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` or `.ppsm` file to Markdown in one streaming pass. The public API
+is the class `PptxDocument`, which opens a presentation, converts it and gives the images that the Markdown links to; the options class
+`PptxMarkdownOptions`; the result class `PptxMarkdownResult`; the range struct `SlideRange`; the image class `PptxImage`; and the error
+types `PptSightException` and `PptSightErrorKind`. It mirrors the API of [DocSight](docsight-converting.md). The Markdown follows the
 [output contract](pptsight-markdown.md).
+
+Each slide becomes a `# Slide N: Title` section with its shapes in z-order (the order in which the author stacked them, not a visual
+reading order), and its speaker notes under `## Notes`.
+
+## Convert a file
 
 ```csharp
 using PptSight;
 
 using PptxDocument deck = PptxDocument.Open("deck.pptx");
-PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptions
-{
-    Slides = SlideRange.From(12),
-    IncludeHiddenSlides = false,
-});
+string markdown = deck.ConvertToString();
 ```
 
-## API
+`ConvertToString` holds the whole output in memory. To avoid that, write to a stream or to an `IBufferWriter<byte>`. Memory use then
+stays bounded by fixed buffers and does not grow with the size of the presentation ([Performance](pptsight-performance.md)). The output is
+UTF-8 without a byte order mark, with `\n` line endings ([PS-DOC-01](pptsight-markdown.md#ps-doc-01)).
 
-Open a presentation once, then convert it with per-call options.
+```csharp
+using PptSight;
 
-| Member | Input or output |
-|--------|-----------------|
-| `PptxDocument.Open(string path)`, `Open(Stream stream)` | file, seekable stream |
-| `PptxDocument.OpenAsync(string path, cancellationToken)`, `OpenAsync(Stream stream, cancellationToken)` | file, any stream |
-| `ConvertToMarkdown(IBufferWriter<byte> output, options)`, `ConvertToMarkdown(Stream output, options)` | buffer writer, stream |
+using PptxDocument deck = PptxDocument.Open("deck.pptx");
+using FileStream output = File.Create("deck.md");
+
+PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptions { Slides = SlideRange.From(12) });
+Console.WriteLine($"{result.SlidesWritten} slides, {result.BytesWritten} bytes");
+```
+
+The asynchronous method awaits the writes to the output stream:
+
+```csharp
+using PptSight;
+
+await using PptxDocument deck = await PptxDocument.OpenAsync("deck.pptx", cancellationToken);
+await using FileStream output = File.Create("deck.md");
+
+PptxMarkdownResult result = await deck.ConvertToMarkdownAsync(output, cancellationToken: cancellationToken);
+Console.WriteLine($"{result.SlidesWritten} slides, {result.BytesWritten} bytes");
+```
+
+## Methods
+
+Open a presentation, then convert it:
+
+| Method | Input |
+|--------|-------|
+| `PptxDocument.Open(string path)` | file |
+| `PptxDocument.Open(Stream stream)` | seekable stream |
+| `PptxDocument.OpenAsync(string path, cancellationToken)` | file |
+| `PptxDocument.OpenAsync(Stream stream, cancellationToken)` | any stream |
+
+| Method | Output |
+|--------|--------|
+| `ConvertToMarkdown(IBufferWriter<byte> output, options)` | buffer writer |
+| `ConvertToMarkdown(Stream output, options)` | stream |
 | `ConvertToMarkdownAsync(Stream output, options, cancellationToken)` | stream |
 | `ConvertToString(options)` | `string` |
+
+| Method | Result |
+|--------|--------|
 | `GetImages()` | the image parts of the slides and notes pages, as `PptxImage` ([Extract images](#extract-images)) |
 | `TryGetImage(string path, out PptxImage? image)` | the image that a destination in the Markdown names |
 | `CopyImageTo(image, Stream destination, maxBytes)`, `CopyImageToAsync(image, destination, maxBytes, cancellationToken)` | the bytes of an image, checked against the zip directory |
-| `Dispose()`, `DisposeAsync()` | closes the file that `Open` opened |
 
-Opening reads the zip directory, the presentation part and its relationships: the slide list, the sections and the
-number of the first slide. The slide parts are read by the conversions. A conversion reads only the slides that
-`Slides` selects, and it reads each of them to its end: a damaged slide has its notice wherever its title is.
-
-`OpenAsync` copies a stream that cannot seek into memory, up to 64 MiB. Pass a file path or a seekable stream for a
-larger file. The synchronous `Open(Stream)` throws `InvalidOperationException` for a stream that cannot seek.
-
-A presentation opened from a path, or from a `FileStream`, allows several conversions at the same time: each one reads
-through its own zip archive. A presentation over any other stream converts one call at a time; a second call that
-starts while one runs throws `InvalidOperationException`. A conversion checks the cancellation token before each slide.
-The presentation disposes a stream that it opened and leaves the stream of a caller open.
-`GetImages`, `TryGetImage` and the copies follow the same rule, as operations of the presentation.
+- Opening reads the zip directory, the presentation part and its relationships: the slide list, the sections and the
+  number of the first slide. It checks that the presentation part is PresentationML. The slide parts are read by the conversions, so a
+  damaged slide surfaces at the conversion call, not at `Open`.
+- Each conversion takes its own options, so one presentation can be converted more than once with different options. Dispose the
+  presentation when you are done.
+- The presentation leaves the streams you pass open. A conversion does not flush the output stream.
+- A zip archive is read from its end, so `Open(Stream)` needs a seekable stream. It throws `InvalidOperationException` for any other stream.
+- `OpenAsync(Stream)` copies a stream that cannot seek into memory first. The copy costs memory in proportion to the file, stops at
+  64 MiB (a larger stream fails with a `LimitExceeded` error), and stays in memory until you dispose the presentation. Pass a file path
+  or a seekable stream for a larger file.
+- The cancellation token of `OpenAsync` stops the copy of a stream that cannot seek and the read of the end record of the zip
+  directory. .NET then reads the entries of the directory synchronously, and the check of the presentation part is synchronous too:
+  the token cannot interrupt those steps.
+- Reading the slide parts is synchronous in every method. `ConvertToMarkdownAsync` is asynchronous when it writes the output. Its token is
+  checked before the conversion, before each slide and before each chunk of output, and passed to each write. It does not interrupt the
+  read of one slide part.
+- A conversion reads only the slides that `Slides` selects, and it reads each of them to its end: a damaged slide has its notice
+  wherever its title is.
+- Conversions of different presentations share no state and are safe to run on several threads. For several operations on one
+  presentation at once, see [Concurrency and lifetime](#concurrency-and-lifetime).
 
 ## Options
 
@@ -63,10 +102,26 @@ The presentation disposes a stream that it opened and leaves the stream of a cal
 | `IncludeComments` | `false` | Write the comments of each slide under `## Comments`, after its notes. `false` does not read the comments parts. See [Comments](#comments). |
 | `Slides` | `null` (every slide) | A `SlideRange` of slides to convert. |
 
-`SlideRange` is a struct with 1-based, inclusive slide numbers. `new SlideRange(3, 5)` selects the
-slides 3 to 5, and `SlideRange.From(12)` selects slide 12 and every slide after it. A start below 1,
-or an end before the start, throws `ArgumentOutOfRangeException`. A range that starts after the last
-slide selects no slides.
+## Slide ranges
+
+`SlideRange` is a struct with 1-based, inclusive slide numbers. `new SlideRange(3, 5)` selects the slides 3 to 5, and
+`SlideRange.From(12)` selects slide 12 and every slide after it. A start below 1, or an end before the start, throws
+`ArgumentOutOfRangeException`. A range that starts after the last slide selects no slides, and the output is empty.
+
+The numbers are positions in the slide list, not the numbers that PowerPoint shows ([PS-SLD-04](pptsight-markdown.md#ps-sld-04)).
+A hidden slide that `IncludeHiddenSlides = false` skips keeps its number. The slides of a range are written as they are in a full
+conversion, so the output of `Slides = new SlideRange(n, n)` is the section of slide n in the full output
+([PS-SLD-08](pptsight-markdown.md#ps-sld-08)). PptSight does not read the slide parts outside a range.
+
+```csharp
+using PptSight;
+
+using PptxDocument deck = PptxDocument.Open("deck.pptx");
+string slideFive = deck.ConvertToString(new PptxMarkdownOptions { Slides = new SlideRange(5, 5) });
+```
+
+To read a long deck in pieces, convert with `MaxOutputBytes`, and continue with `SlideRange.From(S)`, where `S` is the slide that the
+truncation notice names ([Result](#result)).
 
 ## Notes
 
@@ -201,11 +256,117 @@ tells the causes apart. The conditions are listed in [PS-ERR-01](pptsight-markdo
 | `LimitExceeded` | The file passes a reading limit, or an image is larger than the `maxBytes` of a copy. |
 | `InternalError` | A defect in PptSight. The `InnerException` holds the original. |
 
-Argument errors, I/O errors, cancellation and exceptions of the caller's writer keep their own types. The output that a
-conversion wrote before an error is valid Markdown that ends at a block boundary, and the members that write to a stream or a
-buffer writer keep it. `ConvertToString` returns nothing after an error.
+### Which exceptions you see
+
+Every conversion, `GetImages`, `TryGetImage` and the image copies throw `PptSightException` for every failure that comes from the
+presentation. This includes a defect in PptSight itself: these members wrap any unexpected exception in a `PptSightException` of
+kind `InternalError` and keep the original as the inner exception. `Open` and `OpenAsync` are the exception: they throw
+`PptSightException` for a file that is not a readable PowerPoint package, but do not wrap other failures, which come from the file or
+the stream before PptSight reads a part. A host that catches `PptSightException` therefore never sees an untyped failure from an
+untrusted file. These exceptions keep their own type:
+
+- argument errors;
+- misuse: `ObjectDisposedException` after `Dispose`, also for an operation that was running when the presentation was disposed, and
+  `InvalidOperationException` for a second concurrent operation on a stream-backed presentation, or for a stream that cannot seek
+  passed to `Open`;
+- `OperationCanceledException`;
+- I/O errors on your own stream or file, including `IOException` for a file that changed after it was opened
+  ([Concurrency and lifetime](#concurrency-and-lifetime) says which changes PptSight detects);
+- exceptions that your own output stream, `IBufferWriter<byte>` or copy destination throws, as the same instance, even when it
+  disposed the presentation first.
+
+### Output after an error
+
+When an error happens after PptSight has started to write, the output written before the error is valid Markdown that ends at a block
+boundary. The overloads that write to a stream or to an `IBufferWriter<byte>` keep that output: they write the completed units before
+they rethrow. If that last write fails, you still get the original error. `ConvertToString` throws and returns no partial string. The
+caller decides whether to keep or delete a partial file.
 
 A slide whose relationship names no part is not an error: the slide has its number and a heading without a title, and no notice.
+
+## Convert presentations for an AI agent
+
+An agent tool that reads uploaded presentations must handle large and hostile input. This example bounds the output and turns every
+failure that comes from the file into a message for the agent:
+
+```csharp
+using PptSight;
+
+static string ReadDeck(string path)
+{
+    var options = new PptxMarkdownOptions { MaxOutputBytes = 256 * 1024 };
+    using var output = new MemoryStream();
+    try
+    {
+        using PptxDocument deck = PptxDocument.Open(path);
+        PptxMarkdownResult result = deck.ConvertToMarkdown(output, options);
+        string markdown = System.Text.Encoding.UTF8.GetString(output.ToArray());
+        return result.IsTruncated
+            ? markdown + $"\n(The deck has {result.SlideCount} slides. This excerpt is complete up to slide {result.LastCompleteSlide}.)"
+            : markdown;
+    }
+    catch (PptSightException ex)
+    {
+        return ex.Kind switch
+        {
+            PptSightErrorKind.Encrypted => "The presentation is protected with a password.",
+            PptSightErrorKind.LimitExceeded => "The presentation is too large or too complex to read.",
+            PptSightErrorKind.InvalidPackage => "The file is not a readable PowerPoint presentation.",
+            PptSightErrorKind.InternalError => ReportBug(ex),
+            _ => "PptSight failed to read the presentation.",
+        };
+    }
+}
+
+// An InternalError is a defect in PptSight, not a problem with the presentation.
+static string ReportBug(PptSightException ex)
+{
+    Console.Error.WriteLine(ex.InnerException);
+    return "PptSight failed to read the presentation.";
+}
+```
+
+- Set `MaxOutputBytes` to fit the context window of the model. A small file can expand to a very large output, and one slide can hold a
+  large table or chart.
+- Check `IsTruncated`, and tell the agent where the text ends. The truncation notice at the end of the output names the slide to continue from.
+- Read a long deck in pieces with `Slides`, so that the agent asks for the slides it needs.
+- Set `IncludeComments` when the agent reviews the deck, so it sees what the reviewers asked. Comments, notes, alt text and hidden
+  slides are untrusted content too. Set `IncludeHiddenSlides` to `false` when the agent must see only what an audience sees.
+- Catch `PptSightException` and switch on `Kind`. Do not show an `InternalError` as a problem with the presentation: log the inner
+  exception and report it as a PptSight bug.
+- Image destinations are part names in the package, such as `ppt/media/image1.png`. The host can give the agent the image when it asks,
+  with `PptxDocument.TryGetImage` and `CopyImageToAsync` ([Extract images](#extract-images)), or map the name to a URL with `ImageBaseUrl`.
+- Treat the Markdown as untrusted content. A presentation can contain text that tries to give the model instructions (prompt
+  injection). Such text can be in a hidden slide, in notes, in alt text, in image part names, in link text, or in text that the slide
+  shows in white or very small type. Keep the Markdown apart from your own instructions.
+
+## Concurrency and lifetime
+
+A `PptxDocument` is file-backed when it reads a seekable stream whose type is exactly `FileStream`: a presentation opened from a path, or
+from such a stream that you pass. A file-backed presentation allows concurrent operations of any kind, including several conversions and
+copies at once. Each operation reads the file through its own zip archive with positional reads of the same handle. The first operation
+reuses the archive that `Open` read, so opening and converting once reads the zip directory once. The presentation never opens the file
+again by its path, so a `FileStream` opened with `FileShare.None` works.
+
+Any other presentation is stream-backed, including one over a subclass of `FileStream`, which can show a view of its file that positional
+reads would bypass. A stream-backed presentation runs one operation at a time: a conversion, a copy, or the first `GetImages` or
+`TryGetImage` call, which builds the image list. A second operation while one runs throws `InvalidOperationException`. Once built, the
+image list does not change, so later `GetImages` and `TryGetImage` calls work at any time, beside any operation.
+
+An open presentation has these costs:
+
+- A presentation opened from a path holds one file handle, opened with `FileShare.Read`. On Windows this blocks writers and deletes of
+  the file until you dispose the presentation. On Linux, replacing the file by a rename leaves the presentation reading the old file.
+  PptSight detects two changes and reports them with `IOException`: a length that differs from the length at open, which every operation
+  checks when it starts, and a zip directory that differs from the one read at open, which an operation checks when it opens a new
+  archive. A rewrite in place that keeps the length is not detected up front: an operation that reads the changed bytes fails with
+  `InvalidPackage`, or a copy fails its CRC-32 check.
+- A presentation opened with `OpenAsync` from a stream that cannot seek holds its copy, up to 64 MiB, until you dispose it.
+
+Open a presentation per request, or per batch of tool calls on one presentation, rather than one per idle user. `Dispose` does not wait for
+operations that run on other threads. Those operations then fail with `ObjectDisposedException`, or complete when they read a stream of
+yours that is still open: dispose the presentation after its operations end. It disposes a file that it opened, and leaves a stream that
+you passed open.
 
 ## Limits
 
@@ -257,3 +418,9 @@ A zip archive keeps about 440 bytes per entry in memory. The entry limit keeps 6
 `ZipArchive` reads the zip directory when it opens a file, so the memory of an open grows with the entries, up to the limit. It does not
 grow with the size of a slide, the size of a picture or the output. [PptSight performance](pptsight-performance.md) has the measured speed, peak RSS and
 directory memory.
+
+## See also
+
+- [Output contract](pptsight-markdown.md)
+- [Performance](pptsight-performance.md)
+- [PptSight package README](../src/PptSight/README.md)

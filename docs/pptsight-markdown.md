@@ -1,10 +1,5 @@
 # PptSight Markdown output contract
 
-> **Status: draft.** PptSight writes the slide headings, the text of the shapes (paragraphs, lists, runs, line breaks,
-> fields, links, superscript and subscript), tables, pictures and media files, the alt text of shapes, the click links of shapes, the
-> speaker notes, the title and table of charts, the nodes of SmartArt diagrams as nested lists, equations as LaTeX, one line for each embedded object, the comments of a slide on request, and a notice for a slide that it could not read completely.
-> The rules below are implemented. A rule marked *planned* is not. Every rule can still change before the first release.
-
 This page defines the Markdown that PptSight writes for a `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` or `.ppsm`
 file. The variant never changes the output. Each rule has a permanent id (`PS-<area>-<nn>`). Tests and links refer to
 the id, so PptSight never renumbers, renames or drops a rule. PptSight ids never reuse an `MD-*` id of
@@ -43,8 +38,6 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 | `PS-OBJ` | Embedded objects: the line and the preview picture |
 | `PS-CMT` | Comments: the section, threads, caps, authors, damaged parts |
 | `PS-EXC` | Content that PptSight leaves out, changes, or writes only on request |
-
-More areas are added with the rules that use them.
 
 ## 1. Document level
 
@@ -130,8 +123,7 @@ without the final line end. The notes and the damage notice of a slide belong to
 <a id="ps-ord-01"></a>**PS-ORD-01 Order of the shapes.** The shapes of a slide are written in the order of the shape tree (z-order, back to front), with
 the slide heading first. The shape that gave the heading is not written again in the body. Another title placeholder with text is
 body text. This is the order in which the author stacked the shapes. It is *not* a visual reading order: a title that sits at the
-bottom of the slide, or a text box that was added last and sits at the top, still comes in stacking order. A layout mode that
-writes positions is planned for agents that need a visual order.
+bottom of the slide, or a text box that was added last and sits at the top, still comes in stacking order. The output has no positions, so an agent cannot rebuild a visual order from it.
 
 <a id="ps-txt-01"></a>**PS-TXT-01 Paragraphs and runs.** The text of a shape (`p:txBody`) is written paragraph by paragraph. The runs of a paragraph are
 joined without a separator, and each paragraph is a Markdown paragraph, set off by a blank line. A paragraph with no text, and a shape with no
@@ -147,7 +139,7 @@ space, and bytes that are not valid UTF-8 become U+FFFD.
 end of a paragraph writes nothing.
 
 <a id="ps-txt-04"></a>**PS-TXT-04 Emphasis.** The direct properties of a run give the emphasis: `b` gives `**bold**`, `i` gives `*italic*`, and a `strike` that is not `noStrike`
-gives `~~strike~~`. Only the properties that the run states count. Emphasis that comes from the layout, the master or the presentation defaults is planned (it would change about 0.5% of the runs of body placeholders).
+gives `~~strike~~`. Only the properties that the run states count. Emphasis that comes from the layout, the master or the presentation defaults is not written (about 0.5% of the runs of body placeholders have it).
 White space at the edge of an emphasised run stays outside the markers.
 
 <a id="ps-txt-05"></a>**PS-TXT-05 Fields.** A field (`a:fld`) writes its cached text. The exception is a slide-number field (`type="slidenum"`): it writes the number that
