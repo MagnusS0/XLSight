@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- XML docs — required for NuGet consumers and enables IDE0005 on build -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- AOT and trimming compatibility — enforced from day one -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>PptSight</PackageId>
+    <Version>0.1.0-dev</Version>
+    <Authors>Magnus Samuelsen</Authors>
+    <Description>Streaming PowerPoint (.pptx) to Markdown converter for .NET 10. Zero dependencies, AOT-compatible, ZipArchive based. In development.</Description>
+    <PackageTags>powerpoint;pptx;markdown;openxml;presentationml;dotnet;streaming</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/MagnusS0/XLSight</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/MagnusS0/XLSight</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <!--
+    Internal source shared with the other Sight packages; see src/Common/README.md.
+    Equations is not linked: PptSight reads math in a later milestone, and that code carries third-party notices.
+  -->
+  <ItemGroup>
+    <Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs;..\Common\Xml\*.cs;..\Common\Text\*.cs;..\Common\Office\*.cs;..\Common\Markdown\*.cs;..\Common\Tables\*.cs" LinkBase="Common" />
+  </ItemGroup>
+</Project>
