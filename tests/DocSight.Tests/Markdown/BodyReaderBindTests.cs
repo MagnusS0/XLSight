@@ -161,6 +161,7 @@ public sealed class BodyReaderBindTests
         ["_diagramMarker"] = "document (the marker of every item of a diagram)",
         ["_chart"] = "document (the text of the chart that is read, rented at the first chart)",
         ["s_chartLimits"] = "document (the sizes of a chart table)",
+        ["s_diagramLimits"] = "document (the sizes of a diagram list)",
         ["_imageNames"] = "part (the zip entry name of each image relationship of the part, found at its first image)",
         ["_imageNamesTable"] = "part (the relationship table that _imageNames belongs to)",
         ["<ImageBaseUrl>k__BackingField"] = "document (the prefix of the destination of an embedded image)",
