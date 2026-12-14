@@ -44,6 +44,7 @@
 | PptSight usage and errors | `docs/pptsight-converting.md`, `src/PptSight/README.md` |
 | PptSight output rules | `docs/pptsight-markdown.md` |
 | Benchmarks and methodology | `docs/performance.md`, `docs/docsight-performance.md`, `docs/pptsight-performance.md` |
+| Shared source (Common) | `src/Common/README.md` |
 | Layout package | `src/XLSight.Layout/README.md` |
 | Query package | `src/XLSight.Query/README.md` |
 | Code style | `.editorconfig` |
