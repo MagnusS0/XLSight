@@ -29,12 +29,13 @@ The package targets .NET 10, so it works in .NET 10 and later projects. It canno
 using DocSight;
 
 using DocxDocument document = DocxDocument.Open("report.docx");
+string markdown = document.ConvertToString(); // The whole output, held in memory.
+```
 
-// The whole output as a string, held in memory.
-string markdown = document.ConvertToString();
+To write to a stream, where memory use does not grow with the document (the output is UTF-8 without a
+byte order mark):
 
-// To a stream: memory use does not grow with the document.
-// The output is UTF-8 without a byte order mark.
+```csharp
 using FileStream output = File.Create("report.md");
 DocxMarkdownResult result = document.ConvertToMarkdown(output, new DocxMarkdownOptions { MaxOutputBytes = 1_000_000 });
 
@@ -45,10 +46,14 @@ if (result.IsTruncated)
 }
 ```
 
-`DocxDocument` is the whole API: `Open` and `OpenAsync` open a file or a stream, `ConvertToMarkdown`,
-`ConvertToMarkdownAsync` and `ConvertToString` convert it with per-call options, and `GetImages`,
-`TryGetImage` and `CopyImageToAsync` give the images that the Markdown links to. `OpenAsync` copies a
-stream that cannot seek into memory first, up to 64 MiB. A document opened from a path allows
+DocSight has no way to continue after a truncation. To read more of the document, raise `MaxOutputBytes`
+or convert the whole document to a stream.
+
+`DocxDocument` is the entry point. `Open` and `OpenAsync` open a file or a stream, `ConvertToMarkdown`,
+`ConvertToMarkdownAsync` and `ConvertToString` convert it with per-call `DocxMarkdownOptions`, and
+`GetImages`, `TryGetImage`, `CopyImageTo` and `CopyImageToAsync` give the images that the Markdown links
+to. The other public types are `DocxMarkdownResult`, `DocxImage`, `DocSightException` and
+`DocSightErrorKind`. `OpenAsync` copies a stream that cannot seek into memory first, up to 64 MiB. A document opened from a path allows
 concurrent conversions and copies. See
 [Converting Word documents](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md).
 To feed documents to an AI agent, see
@@ -67,10 +72,30 @@ if (document.TryGetImage("word/media/image1.png", out DocxImage? image))
 ```
 
 The image bytes are document content. See
-[Extract images](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#extract-images)
+[Hosting untrusted documents](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#hosting-untrusted-documents)
 for the host checklist.
 
 ## What it writes
+
+This is the start of the output for a small test document (the fixture is `text.docx` in the test project,
+and `ReadmeSampleTests` fails when this sample drifts from the converter):
+
+```markdown
+# Fixture Document
+
+Plain paragraph with **bold**, *italic*, and ~~struck~~ runs.
+
+**Style-bold paragraph with a NotBold-styled span inside.**
+
+## Lists
+
+1. First numbered
+2. Second numbered
+   - a) Alpha sub one
+   - b) Alpha sub two
+     - i. Roman sub sub
+3. Third numbered
+```
 
 | Word content | Markdown |
 |---|---|
@@ -87,20 +112,25 @@ for the host checklist.
 
 The [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-markdown.md) defines each rule.
 
-## Limits
+## Scope and limits
 
+- Reads `.docx`, `.docm` and `.dotx`. It does not read `.doc`, RTF or ODT, and it does not write or edit
+  Word documents.
+- Images are linked, not read. A conversion never opens a picture: it writes the alt text and the name of
+  its part in the package, such as `word/media/image1.png`. `ImageBaseUrl` puts a URL before that name,
+  and `TryGetImage` with `CopyImageToAsync` read the bytes. DocSight does no OCR.
+- The reading limits are fixed. Only `MaxOutputBytes` and the `maxBytes` of an image copy (16 MiB by
+  default) are settable.
 - DocSight reads the document once. A bookmark gets an anchor only when a link that comes before it
   names it. A link that comes after its bookmark is plain text.
 - DocSight drops hidden text. By default it also drops headers, footers and comments:
   `IncludeHeadersAndFooters` and `IncludeComments` add them, between HTML comment lines. It writes
   no destination for unsafe schemes such as `javascript:` and `data:`.
-- A conversion never opens a picture. It writes the alt text of an image and the name of its part in the
-  package, such as `word/media/image1.png`. `ImageBaseUrl` puts a URL before that name. Alt text and
-  part names are untrusted document content. An image that Word marks as decorative writes nothing.
+- Alt text and part names are untrusted document content. An image that Word marks as decorative writes
+  nothing.
 - `MaxOutputBytes` truncates the output after the last complete unit that fits and ends it with a
-  truncation notice. If the limit is too small to hold even the notice, the output is empty and
-  `IsTruncated` is `true`. Set a limit for untrusted input.
-- Fixed limits protect memory, such as 16,384 notes. The
+  truncation notice. Set a limit for untrusted input. There is no way to continue after a truncation.
+- Fixed limits protect memory, such as 16,384 notes and a 128 MiB main part. The
   [contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-markdown.md#md-lim-01) lists them.
 
 ## Errors
@@ -115,9 +145,11 @@ the causes apart:
 | `LimitExceeded` | The file passes a reading limit, such as part size, inflate ratio, or nesting depth. |
 | `InternalError` | A defect in DocSight. The `InnerException` holds the original. |
 
-Catch `DocSightException` to handle every failure that comes from a document, from conversions and
-image copies alike. Output written before
-an error stays in the stream or buffer writer. `ConvertToString` returns no partial string. See [Errors](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#errors).
+Catch `DocSightException` to handle every failure that comes from the content of a document, from
+conversions and image copies alike. `Open(path)` does not wrap file errors: a missing file throws
+`FileNotFoundException`, and a file that you cannot read throws `UnauthorizedAccessException` or
+`IOException`. Output written before an error stays in the stream or buffer writer. `ConvertToString`
+returns no partial string. See [Errors](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#errors).
 
 ## License
 
