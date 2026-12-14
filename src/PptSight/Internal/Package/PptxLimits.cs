@@ -1,3 +1,4 @@
+using Sight.Common.Markdown;
 using Sight.Common.Xml;
 
 namespace PptSight.Internal.Package;
@@ -70,6 +71,12 @@ internal sealed record PptxLimits
 
     /// <summary>Gets the most placeholders that the table of one layout keeps.</summary>
     public int MaxLayoutPlaceholders { get; init; } = 64;
+
+    /// <summary>Gets the bytes of text that the paragraph buffer holds. A longer paragraph is written in pieces, and the output does not depend on the size.</summary>
+    public int ParagraphBufferBytes { get; init; } = 64 * 1024;
+
+    /// <summary>Gets the most items (runs, breaks, links, tags) that the paragraph buffer holds. A paragraph with more is written in pieces.</summary>
+    public int ParagraphBufferItems { get; init; } = InlineBuffer.MaxItems;
 
     /// <summary>Gets the most bytes of text in a slide heading. The heading is cut at a code point and ends with an ellipsis.</summary>
     public int MaxHeadingBytes { get; init; } = 1024;

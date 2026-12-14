@@ -5,7 +5,7 @@ namespace PptSight.Tests;
 
 public sealed class SlideFlagsTests
 {
-    private static string Markdown(DeckBuilder deck, PptxMarkdownOptions? options = null) => TestSupport.Convert.ToMarkdown(deck, options);
+    private static string Markdown(DeckBuilder deck, PptxMarkdownOptions? options = null) => TestSupport.Convert.ToHeadings(deck, options);
 
     [Fact]
     public void PS_SLD_03_PlainSlideHasNoFlagsComment()
@@ -137,7 +137,7 @@ public sealed class SlideFlagsTests
         var deck = new DeckBuilder().Slide(Pml.Title("Off"));
         byte[] bytes = deck.Part("ppt/slides/slide1.xml", Pml.Part("sld", Pml.Title("Off"), attribute)).ToBytes();
 
-        Assert.Contains("hidden", TestSupport.Convert.ToMarkdown(bytes), StringComparison.Ordinal);
+        Assert.Contains("hidden", TestSupport.Convert.ToHeadings(bytes), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public sealed class SlideFlagsTests
         var deck = new DeckBuilder().Slide(Pml.Title("On"));
         byte[] bytes = deck.Part("ppt/slides/slide1.xml", Pml.Part("sld", Pml.Title("On"), "show=\"1\"")).ToBytes();
 
-        Assert.Equal("# Slide 1: On\n", TestSupport.Convert.ToMarkdown(bytes));
+        Assert.Equal("# Slide 1: On\n", TestSupport.Convert.ToHeadings(bytes));
     }
 
     [Fact]

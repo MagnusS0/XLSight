@@ -1,8 +1,8 @@
 # PptSight Markdown output contract
 
-> **Status: draft.** PptSight writes the slide headings only. The rules for the slide bodies (text, lists, tables,
-> pictures, notes) are planned and are not on this page yet. The rules below are implemented. A rule marked *planned*
-> is not. Every rule can still change before the first release.
+> **Status: draft.** PptSight writes the slide headings and the text of the shapes: paragraphs, runs, line breaks,
+> fields, links, superscript and subscript. The rules for lists, tables, pictures and notes are planned and are not on this
+> page yet. The rules below are implemented. A rule marked *planned* is not. Every rule can still change before the first release.
 
 This page defines the Markdown that PptSight writes for a `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` or `.ppsm`
 file. The variant never changes the output. Each rule has a permanent id (`PS-<area>-<nn>`). Tests and links refer to
@@ -15,8 +15,8 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 
 - A *slide number* is the 1-based position of a slide in the slide list of the presentation (`p:sldIdLst`). It is not the
   number that PowerPoint shows ([PS-SLD-04](#ps-sld-04)).
-- A *unit* is the smallest piece of output that PptSight writes as a whole and never truncates inside. In this version
-  a unit is the heading of one slide with its flags comment.
+- A *unit* is the smallest piece of output that PptSight writes as a whole and never truncates inside: the heading of
+  one slide with its flags comment, or one paragraph (a very long paragraph is written in pieces, and each piece is a unit).
 - A *title placeholder* is a placeholder (`p:ph`) of the type `title` or `ctrTitle`.
 
 ## Id areas
@@ -25,12 +25,14 @@ For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
 |------|---------|
 | `PS-DOC` | The document as a whole |
 | `PS-SLD` | One slide: heading, flags, numbering, selection |
+| `PS-ORD` | The order of the shapes of a slide |
+| `PS-TXT` | The text of shapes: paragraphs, runs, breaks, fields, links, scripts |
 | `PS-TRN` | Truncation by `MaxOutputBytes` |
 | `PS-LIM` | Size, depth and count limits |
 | `PS-ERR` | Errors that stop a conversion |
 | `PS-EXC` | Content that PptSight leaves out, changes, or writes only on request |
 
-More areas, such as the text, lists, tables, pictures, notes and charts, are added with the rules that use them.
+More areas, such as lists, tables, pictures, notes and charts, are added with the rules that use them.
 
 ## 1. Document level
 
@@ -48,7 +50,7 @@ mark. Units are separated by exactly one blank line.
 ```
 
 A slide without a title ([PS-SLD-02](#ps-sld-02)) has the number only: `# Slide 5`. PptSight never invents a title. The
-body of a slide will never write a heading (planned), so every line that starts with `# ` is a slide heading,
+body of a slide never writes a heading, because the text of a shape is escaped ([PS-TXT-02](#ps-txt-02)), so every line that starts with `# ` is a slide heading,
 and `^# Slide (\d+)` finds each slide.
 
 <a id="ps-sld-02"></a>**PS-SLD-02 Heading text.** The title is the first title placeholder, in the order of the shape tree, that has
@@ -111,7 +113,50 @@ without `LimitExceeded`, the output of `Slides = n..n` is the bytes from the hea
 next written heading, without the blank line between them. For the last written slide it ends at the end of the output
 without the final line end. Truncation and the inflate budget of the conversion ([PS-LIM-01](#ps-lim-01)) are the exceptions.
 
-## 3. Truncation
+## 3. Order and text
+
+<a id="ps-ord-01"></a>**PS-ORD-01 Order of the shapes.** The shapes of a slide are written in the order of the shape tree (z-order, back to front), with
+the slide heading first. The shape that gave the heading is not written again in the body. Another title placeholder with text is
+body text. This is the order in which the author stacked the shapes. It is *not* a visual reading order: a title that sits at the
+bottom of the slide, or a text box that was added last and sits at the top, still comes in stacking order. A layout mode that
+writes positions is planned for agents that need a visual order.
+
+<a id="ps-txt-01"></a>**PS-TXT-01 Paragraphs and runs.** The text of a shape (`p:txBody`) is written paragraph by paragraph. The runs of a paragraph are
+joined without a separator, and each paragraph is a Markdown paragraph, set off by a blank line. A paragraph with no text, and a shape with no
+paragraph that has text, write nothing ([PS-EXC-07](#ps-exc-07)). Text in the shapes of a group is written where the group stands, at any depth up to the
+group limit ([PS-LIM-01](#ps-lim-01)). A paragraph that does not fit the paragraph buffer is written in pieces that form one block.
+
+<a id="ps-txt-02"></a>**PS-TXT-02 Escaping.** Text is escaped so that Markdown shows it as it is: it cannot start a heading, a list, a quote, a link, an emphasis
+span, a code span or HTML. The rules are those of [MD-ESC-*](docsight-markdown.md), because both products use the same writer.
+Entities are decoded, a no-break space is a space, a soft hyphen and zero-width characters are removed, control characters are removed, line ends in text are a
+space, and bytes that are not valid UTF-8 become U+FFFD.
+
+<a id="ps-txt-03"></a>**PS-TXT-03 Line breaks.** A line break (`a:br`) is a Markdown hard break (a backslash and a line end) when text follows it in the paragraph. A break at the
+end of a paragraph writes nothing.
+
+<a id="ps-txt-04"></a>**PS-TXT-04 Emphasis.** The direct properties of a run give the emphasis: `b` gives `**bold**`, `i` gives `*italic*`, and a `strike` that is not `noStrike`
+gives `~~strike~~`. Only the properties that the run states count. Emphasis that comes from the layout, the master or the presentation defaults is planned.
+White space at the edge of an emphasised run stays outside the markers.
+
+<a id="ps-txt-05"></a>**PS-TXT-05 Fields.** A field (`a:fld`) writes its cached text. The exception is a slide-number field (`type="slidenum"`): it writes the number that
+PowerPoint shows, which is the position of the slide plus `firstSlideNum` minus 1. The heading keeps the position ([PS-SLD-04](#ps-sld-04)).
+
+<a id="ps-txt-06"></a>**PS-TXT-06 Links.** A run with a click link (`a:hlinkClick` in its run properties) that has an external relationship is written as `[text](url)`.
+Runs in a row with the same link are one link. A link without a relationship, a link whose `r:id` is empty, a link with an unusable scheme (`javascript:`, `vbscript:`,
+`data:`), and a link with any `ppaction` other than a slide jump write the text only. The destination is escaped as in [MD-LNK-02](docsight-markdown.md). The mouse-over
+link (`a:hlinkMouseOver`) is ignored. Links on shapes are planned ([PS-EXC-18](#ps-exc-18)).
+
+<a id="ps-txt-07"></a>**PS-TXT-07 Slide jumps.** A link with `action="ppaction://hlinksldjump"` whose relationship names a slide of the slide list is written as `[text](#slide-N)`, with the
+slide number of [PS-SLD-04](#ps-sld-04). The output has no anchors: the link is a reference to a slide that a reader finds with `# Slide N`. A jump to a part that is no slide of the
+list writes the text only.
+
+<a id="ps-txt-08"></a>**PS-TXT-08 Superscript and subscript.** A run with a `baseline` above 0 is written between `<sup>` and `</sup>`, and one below 0 between `<sub>` and `</sub>`. Runs in a row with the
+same baseline share one pair of tags. A tag never crosses a line break, a link boundary or the end of a paragraph. Emphasis markers stay inside the tags.
+
+<a id="ps-txt-09"></a>**PS-TXT-09 Alternate content.** Inside `mc:AlternateContent`, PptSight reads the first `mc:Choice` whose `Requires` names only namespaces that it understands
+(PresentationML, DrawingML, relationships, `a14`, `p14`), else the `mc:Fallback`, never both.
+
+## 4. Truncation
 
 <a id="ps-trn-01"></a>**PS-TRN-01 Truncation.** When the output would pass `MaxOutputBytes`, PptSight writes the units that fit, and a notice line:
 
@@ -125,7 +170,7 @@ output, including the notice, is not longer than the limit. If the notice does n
 the limit exactly is not truncated. The result reports `IsTruncated`, the slides written, and the number of the last slide written
 in full. A slide that is only a heading is complete.
 
-## 4. Limits
+## 5. Limits
 
 <a id="ps-lim-01"></a>**PS-LIM-01 Limits.** A presentation that passes a limit fails with `PptSightErrorKind.LimitExceeded`. The limits
 are sized for presentations, not for documents. See [the limits table](pptsight-converting.md#limits) for the values. The zip entry limit (4,096) is the practical ceiling for slides: a slide takes about 5.5 entries, so about 650 slides with notes fit. The slide limit (1,000) is separate.
@@ -133,14 +178,14 @@ A limit of the package or of the presentation part (zip entries, central directo
 The size of a part, its inflate ratio and the inflate budget are checked against the uncompressed size that the zip directory declares, before any byte is read, and the bytes that are inflated are checked again. The result of a limit therefore depends on the file, not on how much of a part a conversion reads. A limit of a slide (part size, nesting, group depth, inflate ratio) and the inflate budget of one conversion fail the conversion, and the output that was
 completed before the failure stays. The limit of sections is not an error: slides in the later sections have no section.
 
-## 5. Errors
+## 6. Errors
 
 <a id="ps-err-01"></a>**PS-ERR-01 Errors.** PptSight reports a file that it cannot read as a `PptSightException`:
 
 | Kind | Cause |
 |------|-------|
 | `Encrypted` | The input is an Office compound file with an encrypted package. |
-| `InvalidPackage` | The input is not a zip archive; the zip directory is damaged; the package has no presentation part; the root of the presentation part is not `p:presentation` in the PresentationML namespace (Transitional or Strict); the presentation part is damaged; or a slide part is damaged, has another root element, ends inside markup or with elements still open, has a DOCTYPE declaration, or has a deflate stream that cannot be read. PptSight reads a slide part to its end, so the error does not depend on where the title is. A hidden slide that `IncludeHiddenSlides = false` skips is not read past its root element. |
+| `InvalidPackage` | The input is not a zip archive; the zip directory is damaged; the package has no presentation part; the root of the presentation part is not `p:presentation` in the PresentationML namespace (Transitional or Strict); the presentation part is damaged; or a slide part is damaged, has another root element, ends inside markup or with elements still open, has a DOCTYPE declaration, or has a deflate stream that cannot be read. PptSight reads a slide part to its end, so the error does not depend on where the title is. A hidden slide that `IncludeHiddenSlides = false` skips is not read past its root element. The heading search stops at the title, and the pass that writes the body reads the part to its end, so a part that is damaged after its title also stops the conversion. |
 | `LimitExceeded` | [PS-LIM-01](#ps-lim-01). |
 | `InternalError` | A defect in PptSight. |
 
@@ -148,10 +193,9 @@ The relationships of the presentation part must fit the relationship limits, els
 `[Content_Types].xml`. The root element decides, so the six variants open alike. A damaged relationships part leaves the slides dangling
 ([PS-SLD-08](#ps-sld-08)); a damaged layout leaves its placeholders without a type ([PS-SLD-02](#ps-sld-02)).
 
-## 6. Exclusions and policies
+## 7. Exclusions and policies
 
-Nothing is dropped silently: every row names a default. Status: PS-EXC-02 is implemented. PS-EXC-03, PS-EXC-04 and PS-EXC-08 are implemented for the
-choice of the slide heading, and they will apply to the slide bodies when these are written. All other rows are planned.
+Nothing is dropped silently: every row names a default. Status: PS-EXC-02, PS-EXC-03, PS-EXC-04, PS-EXC-07 (for text shapes), PS-EXC-08 and PS-EXC-19 are implemented, for the heading and for the text of the body. All other rows are planned.
 
 | Id | Content | Default |
 |----|---------|---------|

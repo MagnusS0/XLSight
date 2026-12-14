@@ -16,8 +16,8 @@ namespace PptSight.Internal.Slides;
 /// input stays synchronous.
 /// </para>
 /// <para>
-/// A slide is one unit in this version: its heading and its flags comment. The slide bodies follow in a later version, as further units.
-/// The conversion checks the cancellation token before each slide. It is not thread safe, and it borrows the package it was given.
+/// A slide writes its heading unit (heading and flags comment), then the paragraphs of its text shapes in z-order, each as a unit. The conversion checks
+/// the cancellation token before each slide and each shape. It is not thread safe, and it borrows the package it was given.
 /// </para>
 /// </remarks>
 internal sealed class PptxConversion : IDisposable
@@ -27,11 +27,16 @@ internal sealed class PptxConversion : IDisposable
     private readonly PptxMarkdownOptions _options;
     private readonly OutputGate _gate;
     private readonly HeadingScanner _scanner;
+    private readonly SlideRenderer<MarkdownSink> _renderer;
+    private readonly MarkdownBlockWriter _blockWriter;
+    private readonly SlideTextWriter _text;
     private readonly UnitBuffer _unit = new();
 
-    // The deck numbers of the slides that were offered to the gate, in order. A slide is one block, so the first N of them are the
-    // slides that the gate committed when it reports N blocks.
+    // The deck numbers of the slides whose heading was offered to the gate, in order. The gate tags each unit with the number of its slide.
     private readonly List<int> _offered = [];
+
+    // The slide that is being read, or 0 between slides. An error leaves the slide that was in progress incomplete.
+    private int _inProgress;
     private readonly int _firstSlide;
     private readonly int _lastSlide;
     private int _next;
@@ -44,7 +49,12 @@ internal sealed class PptxConversion : IDisposable
         _options = options;
         long maxOutputBytes = options.MaxOutputBytes ?? long.MaxValue;
         _gate = new OutputGate(maxOutputBytes, new SlideNotice(package.Presentation.Slides.Length, maxOutputBytes));
-        _scanner = new HeadingScanner(package, new InflateBudget(_limits.MaxInflateBytes));
+        var budget = new InflateBudget(_limits.MaxInflateBytes);
+        var layouts = new LayoutCache(package, budget);
+        _scanner = new HeadingScanner(package, budget, layouts);
+        _renderer = new SlideRenderer<MarkdownSink>(package, budget, layouts);
+        _blockWriter = new MarkdownBlockWriter(_gate, _limits.ParagraphBufferBytes);
+        _text = new SlideTextWriter(_blockWriter, _limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
 
         int count = package.Presentation.Slides.Length;
         SlideRange? range = options.Slides;
@@ -61,14 +71,26 @@ internal sealed class PptxConversion : IDisposable
     {
         get
         {
-            int written = _gate.CommittedBlocks;
+            // The units commit in order and carry their slide number, so a slide has its heading written when a unit of that slide or a later one was committed.
+            int written = 0;
+            while (written < _offered.Count && _offered[written] <= _gate.LastCommittedTag)
+            {
+                written++;
+            }
+
+            // A cut drops the first unit that it names, so the slides before it are complete. An error leaves the slide in progress incomplete.
+            int incomplete = _gate.Truncated ? _gate.CutTag : _inProgress > 0 ? _inProgress : int.MaxValue;
+            int complete = 0;
+            for (int i = 0; i < written && _offered[i] < incomplete; i++)
+            {
+                complete = _offered[i];
+            }
+
             return new PptxMarkdownResult
             {
                 SlideCount = _package.Presentation.Slides.Length,
                 SlidesWritten = written,
-
-                // A slide that is only a heading is complete.
-                LastCompleteSlide = written == 0 ? 0 : _offered[written - 1],
+                LastCompleteSlide = complete,
                 DamagedSlideCount = 0,
                 BytesWritten = _gate.Committed,
                 BlockCount = _gate.CommittedBlocks,
@@ -117,6 +139,9 @@ internal sealed class PptxConversion : IDisposable
 
     public void Dispose()
     {
+        _renderer.Dispose();
+        _text.Dispose();
+        _blockWriter.Dispose();
         _scanner.Dispose();
         _unit.Dispose();
         _gate.Dispose();
@@ -139,11 +164,21 @@ internal sealed class PptxConversion : IDisposable
             ReadOnlySpan<byte> section = slide.Section >= 0 ? presentation.SectionNames[slide.Section] : default;
             SlideHeadingWriter.Build(_unit, _gate.Position > 0, number, scan.HasTitle ? _scanner.Title : default, scan.IsHidden, section);
             _offered.Add(number);
+            _inProgress = number;
             _gate.SetUnitTag(number);
             if (!_gate.Submit(_unit.Written, endsLine: true, startsBlock: true))
             {
                 return _status = ConversionStatus.Truncated;
             }
+
+            var sink = new MarkdownSink(_text, scan.HasTitle ? scan.TitleOrdinal : -1);
+            _renderer.Render(slide, number, ref sink, cancellationToken);
+            if (sink.Stopped)
+            {
+                return _status = ConversionStatus.Truncated;
+            }
+
+            _inProgress = 0;
 
             if (_gate.CommittedSinceAttach >= _limits.OutputFlushBytes)
             {

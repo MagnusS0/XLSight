@@ -39,6 +39,23 @@ internal static class Pml
         return $"""<p:sp><p:nvSpPr><p:cNvPr id="{id.ToString(CultureInfo.InvariantCulture)}" name="Shape {id.ToString(CultureInfo.InvariantCulture)}" {cNvPrAttributes}/><p:cNvSpPr/><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr>{textBody}</p:sp>""";
     }
 
+    /// <summary>A run with direct properties. <paramref name="properties"/> is the attribute text of <c>a:rPr</c>, <paramref name="children"/> its content.</summary>
+    public static string Run(string text, string properties = "", string children = "") =>
+        $"<a:r><a:rPr lang=\"en-US\" {properties}>{children}</a:rPr><a:t>{Xml(text)}</a:t></a:r>";
+
+    public static string Br() => "<a:br><a:rPr lang=\"en-US\"/></a:br>";
+
+    public static string Field(string type, string cached) =>
+        $"<a:fld id=\"{{B2A6F1D0-0000-4000-8000-000000000001}}\" type=\"{type}\"><a:rPr lang=\"en-US\"/><a:t>{Xml(cached)}</a:t></a:fld>";
+
+    /// <summary>The <c>a:hlinkClick</c> child of a run properties element.</summary>
+    public static string HlinkClick(string relationshipId, string? action = null) =>
+        action is null ? $"<a:hlinkClick r:id=\"{relationshipId}\"/>" : $"<a:hlinkClick r:id=\"{relationshipId}\" action=\"{action}\"/>";
+
+    /// <summary>A text box whose paragraphs are given as XML.</summary>
+    public static string Box(params string[] paragraphs) =>
+        Shape(null, $"<p:txBody><a:bodyPr/><a:lstStyle/>{string.Concat(paragraphs)}</p:txBody>");
+
     public static string Title(string text, string type = "title") => Shape($"type=\"{type}\"", TextBody(text));
 
     public static string Body(string text) => Shape("type=\"body\" idx=\"1\"", TextBody(text));
@@ -53,6 +70,19 @@ internal static class Pml
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:{root} {Namespaces} {rootAttributes}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld></p:{root}>""";
 
     public static string Slide(string shapes, bool hidden = false) => Part("sld", shapes, hidden ? "show=\"0\"" : string.Empty);
+
+    /// <summary>A relationships part from the XML of its relationships.</summary>
+    public static string RelationshipsOf(params string[] relationships) =>
+        $"""<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{PackageRelationshipsNamespace}">{string.Concat(relationships)}</Relationships>""";
+
+    public static string LayoutRelationship(string id = "rId1") =>
+        $"""<Relationship Id="{id}" Type="{RelationshipNamespace}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>""";
+
+    public static string ExternalRelationship(string id, string target) =>
+        $"""<Relationship Id="{id}" Type="{RelationshipNamespace}/hyperlink" Target="{Xml(target).Replace("\"", "&quot;", StringComparison.Ordinal)}" TargetMode="External"/>""";
+
+    public static string SlideRelationship(string id, string target) =>
+        $"""<Relationship Id="{id}" Type="{RelationshipNamespace}/slide" Target="{target}"/>""";
 
     public static string Relationships(params (string Id, string Type, string Target)[] relationships) =>
         $"""<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{PackageRelationshipsNamespace}">"""

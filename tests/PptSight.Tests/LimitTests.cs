@@ -111,7 +111,7 @@ public sealed class LimitTests
         PptSightException exception = TestSupport.Convert.Fails(deep, limits: new PptxLimits { MaxElementDepth = 20 });
 
         Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
-        Assert.Equal("# Slide 1: T\n", TestSupport.Convert.ToMarkdown(bytes, limits: new PptxLimits { MaxElementDepth = 20 }));
+        Assert.Equal("# Slide 1: T\n", TestSupport.Convert.ToHeadings(bytes, limits: new PptxLimits { MaxElementDepth = 20 }));
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public sealed class LimitTests
         PptSightException exception = TestSupport.Convert.Fails(bytes, limits: new PptxLimits { MaxGroupDepth = 2 });
 
         Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
-        Assert.Equal("# Slide 1: Deep\n", TestSupport.Convert.ToMarkdown(bytes, limits: new PptxLimits { MaxGroupDepth = 3 }));
+        Assert.Equal("# Slide 1: Deep\n", TestSupport.Convert.ToHeadings(bytes, limits: new PptxLimits { MaxGroupDepth = 3 }));
     }
 
     [Theory]
@@ -192,8 +192,8 @@ public sealed class LimitTests
             .Layout(1, Pml.Body("x") + Pml.Shape("type=\"title\" idx=\"0\"", Pml.TextBody("x")))
             .Slide(Pml.Shape("idx=\"0\"", Pml.TextBody("Typeless")));
 
-        Assert.Equal("# Slide 1: Typeless\n", TestSupport.Convert.ToMarkdown(deck));
-        Assert.Equal("# Slide 1\n", TestSupport.Convert.ToMarkdown(deck, limits: new PptxLimits { MaxLayoutPlaceholders = 1 }));
+        Assert.Equal("# Slide 1: Typeless\n", TestSupport.Convert.ToHeadings(deck));
+        Assert.Equal("# Slide 1\n", TestSupport.Convert.ToHeadings(deck, limits: new PptxLimits { MaxLayoutPlaceholders = 1 }));
     }
 
     [Fact]
@@ -205,8 +205,8 @@ public sealed class LimitTests
         string title = Pml.Title("Kept").Replace("<p:cNvPr ", $"<p:cNvPr descr=\"{big}\" hidden=\"1\" ", StringComparison.Ordinal);
         var deck = new DeckBuilder().Slide(title);
 
-        Assert.Equal("# Slide 1: Kept\n", TestSupport.Convert.ToMarkdown(deck, limits: new PptxLimits { MaxTagBytes = 2048 }));
-        Assert.Equal("# Slide 1\n", TestSupport.Convert.ToMarkdown(deck, limits: new PptxLimits { MaxTagBytes = 65536 }));
+        Assert.Equal("# Slide 1: Kept\n", TestSupport.Convert.ToHeadings(deck, limits: new PptxLimits { MaxTagBytes = 2048 }));
+        Assert.Equal("# Slide 1\n", TestSupport.Convert.ToHeadings(deck, limits: new PptxLimits { MaxTagBytes = 65536 }));
     }
 
     [Fact]
@@ -216,7 +216,7 @@ public sealed class LimitTests
         string title = Pml.Title("Via layout").Replace("<p:ph type=\"title\"/>", $"<p:ph type=\"body\" idx=\"5\" note=\"{new string('n', 5000)}\"/>", StringComparison.Ordinal);
         var deck = new DeckBuilder().Slide(title);
 
-        Assert.Equal("# Slide 1: Via layout\n", TestSupport.Convert.ToMarkdown(deck, limits: new PptxLimits { MaxTagBytes = 2048 }));
-        Assert.Equal("# Slide 1\n", TestSupport.Convert.ToMarkdown(deck));
+        Assert.Equal("# Slide 1: Via layout\n", TestSupport.Convert.ToHeadings(deck, limits: new PptxLimits { MaxTagBytes = 2048 }));
+        Assert.Equal("# Slide 1\n", TestSupport.Convert.ToHeadings(deck));
     }
 }

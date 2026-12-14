@@ -5,7 +5,7 @@ namespace PptSight.Tests;
 
 public sealed class SlideHeadingTests
 {
-    private static string Markdown(DeckBuilder deck, PptxMarkdownOptions? options = null) => TestSupport.Convert.ToMarkdown(deck, options);
+    private static string Markdown(DeckBuilder deck, PptxMarkdownOptions? options = null) => TestSupport.Convert.ToHeadings(deck, options);
 
     [Fact]
     public void PS_SLD_01_HeadingHasTheSlideNumberAndTheTitle()
@@ -217,8 +217,8 @@ public sealed class SlideHeadingTests
             .Slide(Pml.Shape("idx=\"0\"", Pml.TextBody("C")), layout: 1)
             .Slide(Pml.Shape("idx=\"0\"", Pml.TextBody("D")), layout: 2);
 
-        string normal = TestSupport.Convert.ToMarkdown(deck);
-        string tiny = TestSupport.Convert.ToMarkdown(deck, limits: new Internal.Package.PptxLimits { MaxLayoutCacheEntries = 1 });
+        string normal = TestSupport.Convert.ToHeadings(deck);
+        string tiny = TestSupport.Convert.ToHeadings(deck, limits: new Internal.Package.PptxLimits { MaxLayoutCacheEntries = 1 });
 
         Assert.Equal("# Slide 1: A\n\n# Slide 2\n\n# Slide 3: C\n\n# Slide 4\n", normal);
         Assert.Equal(normal, tiny);

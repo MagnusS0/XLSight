@@ -1,7 +1,7 @@
 # Converting PowerPoint presentations with PptSight
 
-> **Status: in development.** PptSight converts the slide headings only: each slide becomes a heading with its number
-> and title, and the flags of the slide. The slide bodies (text, lists, tables, pictures, notes) are not written yet.
+> **Status: in development.** PptSight writes a heading for each slide, with its number, its title and its flags, and
+> then the text of its shapes in z-order (not a visual reading order). Lists, tables, pictures and notes are not written yet.
 > Nothing here is released.
 
 PptSight converts a `.pptx` file to Markdown in one streaming pass. The API mirrors [DocSight](docsight-converting.md):
@@ -71,10 +71,10 @@ slide selects no slides.
 |----------|---------|
 | `SlideCount` | The slides in the presentation. It does not depend on `Slides` or on `IncludeHiddenSlides`. |
 | `SlidesWritten` | The slides whose heading was written. |
-| `LastCompleteSlide` | The number of the last slide written in full. 0 if no slide was. A slide that is only a heading is complete. |
+| `LastCompleteSlide` | The number of the last slide written in full. 0 if no slide was. A slide that is only a heading is complete. A cut in the body of a slide leaves that slide incomplete. |
 | `DamagedSlideCount` | The written slides that PptSight could not read completely. It is 0 for now: a damaged slide part stops the conversion with an error. |
 | `BytesWritten` | The bytes written, including a truncation notice. |
-| `BlockCount` | The blocks written. Each heading is one block. |
+| `BlockCount` | The blocks written. Each slide heading and each paragraph is one block. |
 | `IsTruncated` | `true` when `MaxOutputBytes` stopped the output. |
 
 ## Errors
@@ -94,7 +94,7 @@ conversion wrote before an error is valid Markdown that ends at a block boundary
 buffer writer keep it. `ConvertToString` returns nothing after an error.
 
 A slide whose relationship names no part is not an error: the slide has its number and a heading without a title. A slide
-part that is damaged is an error in this version. Writing a notice in that slide and going on is planned with the slide bodies.
+part that is damaged is an error in this version, wherever the damage is in the part. Writing a notice in that slide and going on is planned.
 
 ## Limits
 
@@ -118,6 +118,7 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Sections read | 1,024 | later sections give no section |
 | Layouts in the placeholder cache | 256 | not an error. The cache is cleared when it is full, and a layout is read again when a slide needs it. The output does not depend on the size. |
 | Placeholders read per layout | 64 | later ones are ignored |
+| Paragraph buffer | 64 KiB of text, 4,096 items | not an error. A longer paragraph is written in pieces that form one block. |
 | Heading text | 1 KiB | the text is cut and `…` follows |
 | Section name | 256 bytes | the name is cut |
 | Input that cannot seek | 64 MiB | `OpenAsync` |

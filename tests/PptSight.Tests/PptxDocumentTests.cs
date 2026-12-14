@@ -65,7 +65,7 @@ public sealed class PptxDocumentTests
         Assert.Equal(6, result.SlideCount);
         Assert.Equal(6, result.SlidesWritten);
         Assert.Equal(6, result.LastCompleteSlide);
-        Assert.Equal(6, result.BlockCount);
+        Assert.Equal(12, result.BlockCount);
         Assert.Equal(0, result.DamagedSlideCount);
         Assert.False(result.IsTruncated);
     }
@@ -297,7 +297,7 @@ public sealed class PptxDocumentTests
 
         Assert.Equal(PptSightErrorKind.InvalidPackage, exception.Kind);
         Assert.Equal(
-            "# Slide 1: Title 1\n\n<!-- slide 1 section=\"Main\" -->\n\n# Slide 2: Title 2\n\n<!-- slide 2 section=\"Main\" -->\n",
+            "# Slide 1: Title 1\n\n<!-- slide 1 section=\"Main\" -->\n\nBody\n\n# Slide 2: Title 2\n\n<!-- slide 2 section=\"Main\" -->\n\nBody\n",
             Encoding.UTF8.GetString(writer.WrittenSpan));
     }
 
