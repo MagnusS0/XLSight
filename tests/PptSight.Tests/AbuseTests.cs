@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using PptSight.Internal.Package;
 using PptSight.Tests.TestSupport;
 using Xunit;
@@ -272,6 +273,26 @@ public sealed class AbuseTests
         Assert.Equal("# Slide 1: Slide 1\n\nbody 1\n\n> **[PptSight: slide 1 could not be read completely]**\n\n# Slide 2: Slide 2\n\nbody 2\n", markdown);
     }
 
+    // Pml numbers shapes from a counter shared by all tests. The numbers sit in the bytes that are deflated and then damaged, so they are
+    // replaced with fixed ones to make the damaged package the same whatever tests ran before.
+    private static string FixedShapeIds(string shapes)
+    {
+        int next = 2;
+        return Regex.Replace(shapes, "(<p:cNvPr id=\")\\d+(\" name=\")[A-Za-z]+ \\d+", match =>
+        {
+            int id = next++;
+            return $"{match.Groups[1].Value}{id}{match.Groups[2].Value}Shape {id}";
+        }, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
+    }
+
+    // Inflates the damaged entry the way a plain zip reader does, to show which of the outcomes a seed gives.
+    private static string SlideTwoXmlAfterInflating(byte[] bytes)
+    {
+        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(bytes));
+        using var reader = new StreamReader(archive.GetEntry("ppt/slides/slide2.xml")!.Open());
+        return reader.ReadToEnd();
+    }
+
     // The text is the same for a seed, so the damage and its outcome are the same on every run. PptSight does not check the CRC-32, so damaged
     // deflate data has three outcomes that depend on the damage: a deflate error (a notice), text that is wrong with no notice, and a limit
     // that the garbage XML exceeds (PS-ERR-02). The first two are pinned here.
@@ -281,9 +302,9 @@ public sealed class AbuseTests
         new Random(seed).NextBytes(raw);
         string text = System.Convert.ToBase64String(raw);
         byte[] bytes = new DeckBuilder()
-            .Slide(Pml.Title("One"))
-            .Slide(Pml.Title("Two") + Pml.TextBox(text))
-            .Slide(Pml.Title("Three"))
+            .Slide(FixedShapeIds(Pml.Title("One")))
+            .Slide(FixedShapeIds(Pml.Title("Two") + Pml.TextBox(text)))
+            .Slide(FixedShapeIds(Pml.Title("Three")))
             .ToBytes();
         ZipForge.CorruptDataInTheMiddle(bytes, "ppt/slides/slide2.xml");
         return (bytes, text);
@@ -293,6 +314,8 @@ public sealed class AbuseTests
     public void PS_ERR_02_CorruptDataThatDoesNotInflateGivesANoticeAndLeavesTheOtherSlidesWhole()
     {
         (byte[] bytes, string text) = DeckWithCorruptSecondSlide(seed: 2);
+
+        Assert.ThrowsAny<InvalidDataException>(() => SlideTwoXmlAfterInflating(bytes));
 
         string markdown = Converts(bytes);
 
@@ -305,6 +328,9 @@ public sealed class AbuseTests
     public void PS_ERR_02_CorruptDataThatStillInflatesGivesWrongTextWithoutANotice()
     {
         (byte[] bytes, string text) = DeckWithCorruptSecondSlide(seed: 1);
+
+        // The case must stay "damaged but still inflates": the package reads without error and slide 2 is damaged.
+        Assert.NotEqual(text, SlideTwoXmlAfterInflating(bytes));
 
         string markdown = Converts(bytes);
 
