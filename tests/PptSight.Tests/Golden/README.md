@@ -8,5 +8,5 @@ The fixtures come from anydoc 0.2.5 (MIT, see `NOTICE`). `Expected/` holds the M
 Every fixture also has the properties of `DeckProperties`: a slide range of one slide is the slice of the full output
 (PS-SLD-05), the read size of the lexer does not change the output, and parallel conversions of one handle agree.
 
-Two outputs show content that PptSight does not write yet: the equation of `handmade-math` and the embedded object of
-`handmade-order` (PS-OBJ-01). They change when math and objects are written.
+One output shows content that PptSight does not write yet: the embedded object of `handmade-order` (PS-OBJ-01). It changes
+when objects are written.
