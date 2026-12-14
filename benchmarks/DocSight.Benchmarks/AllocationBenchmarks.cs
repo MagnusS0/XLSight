@@ -30,6 +30,7 @@ public class AllocationBenchmarks
     public long ConvertWarm()
     {
         using var input = new MemoryStream(Fixture.Package);
-        return DocxMarkdown.Convert(input, _writer).BytesWritten;
+        using DocxDocument document = DocxDocument.Open(input);
+        return document.ConvertToMarkdown(_writer).BytesWritten;
     }
 }

@@ -20,7 +20,7 @@ public enum DocSightErrorKind
     /// The input passes a DocSight reading limit: a part is too large or inflates too much, elements nest too deep,
     /// more than 256 namespace prefixes are in scope, text boxes nest deeper than eight levels, too many fields are open,
     /// the package has too many zip entries, the numbering part is too large, or
-    /// <see cref="DocxMarkdown.ConvertAsync(Stream, Stream, DocxMarkdownOptions?, CancellationToken)"/> gets a stream
+    /// <see cref="DocxDocument.OpenAsync(Stream, CancellationToken)"/> gets a stream
     /// that cannot seek and is larger than 64 MiB. See
     /// <see href="https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#errors">Errors</see>.
     /// </summary>

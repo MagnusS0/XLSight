@@ -83,7 +83,7 @@ public sealed class ErrorContractTests
         var failure = new InvalidOperationException("the writer is broken");
         using var input = new MemoryStream(Docx(PT("a")));
 
-        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() => DocxMarkdown.Convert(input, new ThrowingWriter(failure)));
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() => DocxConvert.Convert(input, new ThrowingWriter(failure)));
 
         Assert.Same(failure, ex);
     }
@@ -93,7 +93,7 @@ public sealed class ErrorContractTests
     {
         using var input = new MemoryStream(Docx(PT("a")));
 
-        Assert.Throws<IOException>(() => DocxMarkdown.Convert(input, new ThrowingWriter(new IOException("disk full"))));
+        Assert.Throws<IOException>(() => DocxConvert.Convert(input, new ThrowingWriter(new IOException("disk full"))));
     }
 
     // A stored main part, so that an offset in the file is an offset in the XML. The input breaks right after paragraph number 5 ends.
@@ -115,7 +115,7 @@ public sealed class ErrorContractTests
         var failure = new IOException("the input is broken");
         using var toStream = new MemoryStream();
 
-        IOException ex = Assert.Throws<IOException>(() => DocxMarkdown.Convert(new DamagedStream(docx, start, end, failure), toStream));
+        IOException ex = Assert.Throws<IOException>(() => DocxConvert.Convert(new DamagedStream(docx, start, end, failure), toStream));
 
         Assert.Same(failure, ex);
         Assert.EndsWith("paragraph number 4\n\nparagraph number 5\n", Encoding.UTF8.GetString(toStream.ToArray()), StringComparison.Ordinal);
@@ -128,7 +128,7 @@ public sealed class ErrorContractTests
         var failure = new IOException("the input is broken");
         var output = new ArrayBufferWriter<byte>();
 
-        IOException ex = Assert.Throws<IOException>(() => DocxMarkdown.Convert(new DamagedStream(docx, start, end, failure), output));
+        IOException ex = Assert.Throws<IOException>(() => DocxConvert.Convert(new DamagedStream(docx, start, end, failure), output));
 
         Assert.Same(failure, ex);
         Assert.EndsWith("paragraph number 4\n\nparagraph number 5\n", Encoding.UTF8.GetString(output.WrittenSpan), StringComparison.Ordinal);
@@ -141,9 +141,9 @@ public sealed class ErrorContractTests
         var options = new DocxMarkdownOptions();
 
         var toWriter = new ArrayBufferWriter<byte>();
-        DocSightException first = Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(new MemoryStream(docx), toWriter, options));
+        DocSightException first = Assert.Throws<DocSightException>(() => DocxConvert.Convert(new MemoryStream(docx), toWriter, options));
         using var toStream = new MemoryStream();
-        DocSightException second = Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(new MemoryStream(docx), toStream, options));
+        DocSightException second = Assert.Throws<DocSightException>(() => DocxConvert.Convert(new MemoryStream(docx), toStream, options));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, first.Kind);
         Assert.Equal(DocSightErrorKind.LimitExceeded, second.Kind);
@@ -162,10 +162,10 @@ public sealed class ErrorContractTests
         try
         {
             var toWriter = new ArrayBufferWriter<byte>();
-            Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(new MemoryStream(docx), toWriter));
+            Assert.Throws<DocSightException>(() => DocxConvert.Convert(new MemoryStream(docx), toWriter));
             using var toStream = new MemoryStream();
 
-            DocSightException ex = Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(path, toStream));
+            DocSightException ex = Assert.Throws<DocSightException>(() => DocxConvert.Convert(path, toStream));
 
             Assert.Equal(DocSightErrorKind.LimitExceeded, ex.Kind);
             string kept = Encoding.UTF8.GetString(toStream.ToArray());
@@ -186,7 +186,7 @@ public sealed class ErrorContractTests
         var options = new DocxMarkdownOptions();
         using var output = new MemoryStream();
 
-        DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () => await DocxMarkdown.ConvertAsync(new MemoryStream(docx), output, options, TestContext.Current.CancellationToken));
+        DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () => await DocxConvert.ConvertAsync(new MemoryStream(docx), output, options, TestContext.Current.CancellationToken));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, ex.Kind);
         string kept = Encoding.UTF8.GetString(output.ToArray());
@@ -204,8 +204,8 @@ public sealed class ErrorContractTests
         using var toStream = new MemoryStream();
         var toWriter = new ArrayBufferWriter<byte>();
 
-        Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(new MemoryStream(docx), toWriter, options));
-        Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(new MemoryStream(docx), toStream, options));
+        Assert.Throws<DocSightException>(() => DocxConvert.Convert(new MemoryStream(docx), toWriter, options));
+        Assert.Throws<DocSightException>(() => DocxConvert.Convert(new MemoryStream(docx), toStream, options));
 
         Assert.True(toStream.Length > 2048);
         Assert.Equal(toWriter.WrittenSpan.ToArray(), toStream.ToArray());

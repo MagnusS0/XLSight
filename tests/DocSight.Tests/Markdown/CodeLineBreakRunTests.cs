@@ -1,4 +1,5 @@
 using System.Text;
+using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
 
@@ -48,7 +49,7 @@ public sealed class CodeLineBreakRunTests
         var output = new LargestWriteWriter();
         using var stream = new MemoryStream(DocxWithBreakRun(2_000_000));
 
-        DocxMarkdown.Convert(stream, output);
+        DocxConvert.Convert(stream, output);
 
         Assert.True(output.BytesWritten > 2_000_000);
         Assert.True(output.LargestRequest < 256 * 1024, $"largest single write: {output.LargestRequest} bytes");

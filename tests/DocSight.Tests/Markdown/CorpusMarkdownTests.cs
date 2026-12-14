@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using DocSight.Tests.TestSupport;
 using Xunit;
 
 namespace DocSight.Tests.Markdown;
@@ -31,7 +32,7 @@ public sealed class CorpusMarkdownTests
             var writer = new ArrayBufferWriter<byte>();
             try
             {
-                DocxMarkdown.Convert(path, writer);
+                DocxConvert.Convert(path, writer);
                 converted++;
             }
             catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InternalError)

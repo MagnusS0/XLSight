@@ -12,11 +12,14 @@ namespace DocSight;
 /// </remarks>
 public sealed class DocxImage
 {
-    internal DocxImage(DocxDocument owner, ZipArchiveEntry entry, int entryIndex, string partName)
+    internal DocxImage(object owner, ZipArchiveEntry entry, int entryIndex, string partName)
     {
         Owner = owner;
-        Entry = entry;
         EntryIndex = entryIndex;
+        EntryName = entry.FullName;
+        Length = entry.Length;
+        CompressedLength = entry.CompressedLength;
+        Crc32 = entry.Crc32;
         PartName = partName;
         ContentType = ContentTypeOf(partName);
     }
@@ -38,14 +41,29 @@ public sealed class DocxImage
     /// </value>
     public string ContentType { get; }
 
-    internal DocxDocument Owner { get; }
+    // The token of the document that listed the image. The image keeps no reference to the document, its archive or its buffers, so an image
+    // that outlives its document holds only these few fields.
+    internal object Owner { get; }
 
-    // The entry that the relationship resolved to. It is kept, never looked up again by name, so that entries whose names differ only in
-    // case or in '\' and '/' each give their own bytes.
-    internal ZipArchiveEntry Entry { get; }
-
-    // The position of Entry in the zip directory, which finds the same entry in a pooled archive of a file-backed document.
+    // The position of the entry in the zip directory. The document finds the entry there, never by name, so that entries whose names differ
+    // only in case or in '\' and '/' each give their own bytes. The name, the sizes and the checksum confirm that the position still holds
+    // the entry that the document listed.
     internal int EntryIndex { get; }
+
+    internal string EntryName { get; }
+
+    internal long Length { get; }
+
+    internal long CompressedLength { get; }
+
+    internal uint Crc32 { get; }
+
+    // Tests whether an entry of an archive of the package is the entry that the image names.
+    internal bool Names(ZipArchiveEntry entry) =>
+        string.Equals(entry.FullName, EntryName, StringComparison.Ordinal)
+        && entry.Length == Length
+        && entry.CompressedLength == CompressedLength
+        && entry.Crc32 == Crc32;
 
     /// <inheritdoc/>
     public override string ToString() => PartName;

@@ -24,7 +24,8 @@ public class ConcurrentInputBenchmarks
         RunAll(() =>
         {
             using var input = new MemoryStream(Fixture.Package);
-            return DocxMarkdown.Convert(input, Stream.Null).BytesWritten;
+            using DocxDocument document = DocxDocument.Open(input);
+            return document.ConvertToMarkdown(Stream.Null).BytesWritten;
         });
 
     [Benchmark]
@@ -32,7 +33,8 @@ public class ConcurrentInputBenchmarks
         RunAll(() =>
         {
             using var input = new FileStream(Fixture.Path!, FileMode.Open, FileAccess.Read, FileShare.Read);
-            return DocxMarkdown.Convert(input, Stream.Null).BytesWritten;
+            using DocxDocument document = DocxDocument.Open(input);
+            return document.ConvertToMarkdown(Stream.Null).BytesWritten;
         });
 
     [Benchmark]
@@ -40,7 +42,11 @@ public class ConcurrentInputBenchmarks
         RunAllAsync(async () =>
         {
             using var input = new MemoryStream(Fixture.Package);
-            return (await DocxMarkdown.ConvertAsync(input, Stream.Null).ConfigureAwait(false)).BytesWritten;
+            DocxDocument document = await DocxDocument.OpenAsync(input).ConfigureAwait(false);
+            await using (document.ConfigureAwait(false))
+            {
+                return (await document.ConvertToMarkdownAsync(Stream.Null).ConfigureAwait(false)).BytesWritten;
+            }
         });
 
     [Benchmark]
@@ -48,12 +54,23 @@ public class ConcurrentInputBenchmarks
         RunAllAsync(async () =>
         {
             using var input = new FileStream(Fixture.Path!, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
-            return (await DocxMarkdown.ConvertAsync(input, Stream.Null).ConfigureAwait(false)).BytesWritten;
+            DocxDocument document = await DocxDocument.OpenAsync(input).ConfigureAwait(false);
+            await using (document.ConfigureAwait(false))
+            {
+                return (await document.ConvertToMarkdownAsync(Stream.Null).ConfigureAwait(false)).BytesWritten;
+            }
         });
 
     [Benchmark]
     public Task<long[]> AsyncPath() =>
-        RunAllAsync(async () => (await DocxMarkdown.ConvertAsync(Fixture.Path!, Stream.Null).ConfigureAwait(false)).BytesWritten);
+        RunAllAsync(async () =>
+        {
+            DocxDocument document = await DocxDocument.OpenAsync(Fixture.Path!).ConfigureAwait(false);
+            await using (document.ConfigureAwait(false))
+            {
+                return (await document.ConvertToMarkdownAsync(Stream.Null).ConfigureAwait(false)).BytesWritten;
+            }
+        });
 
     private static Task<long[]> RunAll(Func<long> convert) =>
         Task.WhenAll(Enumerable.Range(0, Concurrency).Select(_ => Task.Run(convert)));

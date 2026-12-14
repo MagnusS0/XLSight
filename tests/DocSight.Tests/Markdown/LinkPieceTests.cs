@@ -72,7 +72,7 @@ public sealed partial class LinkPieceTests
         var writer = new ArrayBufferWriter<byte>();
         using var stream = new MemoryStream(Docx(P(Link("rId1", runs)), relationships: s_relationships));
 
-        DocxMarkdown.Convert(stream, writer);
+        DocxConvert.Convert(stream, writer);
 
         LinkSyntax.AssertBalanced(Encoding.UTF8.GetString(writer.WrittenSpan));
     }

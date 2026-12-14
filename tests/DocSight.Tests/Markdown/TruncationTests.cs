@@ -21,7 +21,7 @@ public sealed class TruncationTests
     {
         var writer = new ArrayBufferWriter<byte>();
         using var stream = new MemoryStream(docx);
-        DocxMarkdownResult result = DocxMarkdown.Convert(stream, writer, Options(limits, limit));
+        DocxMarkdownResult result = DocxConvert.Convert(stream, writer, Options(limits, limit));
         return (writer.WrittenSpan.ToArray(), result);
     }
 

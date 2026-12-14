@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using DocSight.Internal.Package;
+using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.Markdown.TruncationTests;
 using static DocSight.Tests.TestSupport.Md;
@@ -122,7 +123,7 @@ public sealed class TableTruncationTests
         var writer = new ArrayBufferWriter<byte>();
         using var stream = new MemoryStream(docx);
 
-        DocSightException exception = Assert.Throws<DocSightException>(() => DocxMarkdown.Convert(stream, writer, Options(s_small)));
+        DocSightException exception = Assert.Throws<DocSightException>(() => DocxConvert.Convert(stream, writer, Options(s_small)));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, exception.Kind);
         string text = StrictUtf8.GetString(writer.WrittenSpan);

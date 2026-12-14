@@ -1,4 +1,5 @@
 using System.Text;
+using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
 using static DocSight.Tests.TestSupport.NotesXml;
@@ -46,7 +47,7 @@ public sealed class CodeAbuseTests
         byte[] docx = DocxWithNotes(P(R("a"), FootnoteRef(1)), Footnotes(Note("1", Body(10 * 1024 * 1024, oneParagraph: false))), styles: CodeTests.s_styles);
         using var stream = new MemoryStream(docx);
 
-        string markdown = DocxMarkdown.ConvertToString(stream);
+        string markdown = DocxConvert.ConvertToString(stream);
 
         Assert.True(markdown.Length > 2 * 1024 * 1024);
         Assert.StartsWith("a[^1]\n\n[^1]: ```\n        line 0 of code { }\n", markdown, StringComparison.Ordinal);

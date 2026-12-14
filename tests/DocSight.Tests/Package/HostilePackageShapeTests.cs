@@ -110,7 +110,7 @@ public sealed class HostilePackageShapeTests
     {
         byte[] bytes = WithEntries(5000);
 
-        AssertLimit(() => DocxMarkdown.ConvertToString(new MemoryStream(bytes)));
+        AssertLimit(() => DocxConvert.ConvertToString(new MemoryStream(bytes)));
     }
 
     [Fact]
@@ -120,8 +120,8 @@ public sealed class HostilePackageShapeTests
         byte[] atLimit = WithEntries(100 - 2);
         byte[] overLimit = WithEntries(100 - 1);
 
-        Assert.Equal(Hello, DocxMarkdown.ConvertToString(new MemoryStream(atLimit), new DocxMarkdownOptions { Limits = limits }));
-        AssertLimit(() => DocxMarkdown.ConvertToString(new MemoryStream(overLimit), new DocxMarkdownOptions { Limits = limits }));
+        Assert.Equal(Hello, DocxConvert.ConvertToString(new MemoryStream(atLimit), new DocxMarkdownOptions { Limits = limits }));
+        AssertLimit(() => DocxConvert.ConvertToString(new MemoryStream(overLimit), new DocxMarkdownOptions { Limits = limits }));
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public sealed class HostilePackageShapeTests
         File.WriteAllBytes(path, WithEntries(5000));
         try
         {
-            AssertLimit(() => DocxMarkdown.ConvertToString(path));
+            AssertLimit(() => DocxConvert.ConvertToString(path));
         }
         finally
         {
@@ -144,7 +144,7 @@ public sealed class HostilePackageShapeTests
     {
         byte[] bytes = WithEntries(5000);
 
-        DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () => await DocxMarkdown.ConvertAsync(new MemoryStream(bytes), new MemoryStream(), null, TestContext.Current.CancellationToken));
+        DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () => await DocxConvert.ConvertAsync(new MemoryStream(bytes), new MemoryStream(), null, TestContext.Current.CancellationToken));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, ex.Kind);
     }
@@ -155,7 +155,7 @@ public sealed class HostilePackageShapeTests
         // 40 entries with 40000-byte names: a directory of 1.6 MB with only 42 entries.
         byte[] bytes = WithEntries(40, nameLength: 40000);
 
-        AssertLimit(() => DocxMarkdown.ConvertToString(new MemoryStream(bytes)));
+        AssertLimit(() => DocxConvert.ConvertToString(new MemoryStream(bytes)));
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public sealed class HostilePackageShapeTests
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(end + 8), 1);
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(end + 10), 1);
 
-        AssertLimit(() => DocxMarkdown.ConvertToString(new MemoryStream(bytes)));
+        AssertLimit(() => DocxConvert.ConvertToString(new MemoryStream(bytes)));
     }
 
     [Fact]
@@ -175,7 +175,7 @@ public sealed class HostilePackageShapeTests
     {
         byte[] bytes = Zip64Package(entries: 1_000_000);
 
-        AssertLimit(() => DocxMarkdown.ConvertToString(new MemoryStream(bytes)));
+        AssertLimit(() => DocxConvert.ConvertToString(new MemoryStream(bytes)));
     }
 
     // Both directions of a disagreement between the guard and ZipArchive: the end record and the zip64 record state
@@ -187,7 +187,7 @@ public sealed class HostilePackageShapeTests
     {
         byte[] bytes = Zip64Disagreement(WithEntries(5000), rule);
 
-        AssertLimit(() => DocxMarkdown.ConvertToString(new MemoryStream(bytes)));
+        AssertLimit(() => DocxConvert.ConvertToString(new MemoryStream(bytes)));
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public sealed class HostilePackageShapeTests
     {
         byte[] bytes = Zip64Disagreement(WithEntries(5000), ZipRecordRule.RecordAfterEndRecord);
 
-        AssertLimit(() => DocxMarkdown.ConvertToString(new MemoryStream(bytes)));
+        AssertLimit(() => DocxConvert.ConvertToString(new MemoryStream(bytes)));
     }
 
     public enum ZipRecordRule
@@ -286,7 +286,7 @@ public sealed class HostilePackageShapeTests
     {
         foreach (byte[] bytes in new[] { [], [0x50, 0x4b, 0x05, 0x06], new byte[100], Encoding.ASCII.GetBytes("PK\x05\x06 not a record") })
         {
-            DocSightException ex = Assert.Throws<DocSightException>(() => DocxMarkdown.ConvertToString(new MemoryStream(bytes)));
+            DocSightException ex = Assert.Throws<DocSightException>(() => DocxConvert.ConvertToString(new MemoryStream(bytes)));
 
             Assert.Equal(DocSightErrorKind.InvalidPackage, ex.Kind);
         }
@@ -310,7 +310,7 @@ public sealed class HostilePackageShapeTests
         using var endless = new EndlessStream();
 
         DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () =>
-            await DocxMarkdown.ConvertAsync(endless, new MemoryStream(), new DocxMarkdownOptions { Limits = limits }, TestContext.Current.CancellationToken));
+            await DocxConvert.ConvertAsync(endless, new MemoryStream(), new DocxMarkdownOptions { Limits = limits }, TestContext.Current.CancellationToken));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, ex.Kind);
         Assert.True(endless.BytesRead <= limits.MaxBufferedInputBytes + 81920, "the copy stopped after the limit, read " + endless.BytesRead);
@@ -324,7 +324,7 @@ public sealed class HostilePackageShapeTests
         using var input = new NonSeekableStream(new MemoryStream(docx));
         using var output = new MemoryStream();
 
-        await DocxMarkdown.ConvertAsync(input, output, new DocxMarkdownOptions { Limits = limits }, TestContext.Current.CancellationToken);
+        await DocxConvert.ConvertAsync(input, output, new DocxMarkdownOptions { Limits = limits }, TestContext.Current.CancellationToken);
 
         Assert.Equal(Hello, Encoding.UTF8.GetString(output.ToArray()));
     }
@@ -337,7 +337,7 @@ public sealed class HostilePackageShapeTests
         using var input = new NonSeekableStream(new MemoryStream(docx));
 
         DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () =>
-            await DocxMarkdown.ConvertAsync(input, new MemoryStream(), new DocxMarkdownOptions { Limits = limits }, TestContext.Current.CancellationToken));
+            await DocxConvert.ConvertAsync(input, new MemoryStream(), new DocxMarkdownOptions { Limits = limits }, TestContext.Current.CancellationToken));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, ex.Kind);
     }
@@ -348,7 +348,7 @@ public sealed class HostilePackageShapeTests
         byte[] docx = WithEntries(5000);
         using var input = new NonSeekableStream(new MemoryStream(docx));
 
-        DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () => await DocxMarkdown.ConvertAsync(input, new MemoryStream(), null, TestContext.Current.CancellationToken));
+        DocSightException ex = await Assert.ThrowsAsync<DocSightException>(async () => await DocxConvert.ConvertAsync(input, new MemoryStream(), null, TestContext.Current.CancellationToken));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, ex.Kind);
     }

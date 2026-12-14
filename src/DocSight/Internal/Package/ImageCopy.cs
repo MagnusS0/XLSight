@@ -14,10 +14,17 @@ namespace DocSight.Internal.Package;
 /// The cap counts the bytes that the entry stream returns, as a guard that does not depend on how System.IO.Compression treats the declared
 /// size. No inflate-ratio check applies: the cap already bounds the work, and a blank bitmap can pass any ratio honestly.
 /// </para>
+/// <para>
+/// An unexpected exception of a read is a defect and becomes <see cref="DocSightErrorKind.InternalError"/>. The exception of a write to the
+/// caller's stream passes through with its own type, as in a conversion.
+/// </para>
 /// </remarks>
 internal static class ImageCopy
 {
     private const int BufferBytes = 81920;
+
+    /// <summary>The activity of the message of an unexpected error in a copy, for <see cref="Defects.Wrap"/>.</summary>
+    public const string CopyActivity = "copied an image";
 
     /// <summary>Copies <paramref name="source"/> to <paramref name="destination"/>.</summary>
     /// <param name="source">The inflating stream of the entry.</param>
@@ -128,6 +135,10 @@ internal static class ImageCopy
         {
             throw Damaged(ex);
         }
+        catch (Exception ex) when (Defects.IsDefect(ex, null))
+        {
+            throw Defects.Wrap(ex, CopyActivity);
+        }
     }
 
     private static async ValueTask<int> ReadAsync(Stream source, Memory<byte> buffer, CancellationToken cancellationToken)
@@ -139,6 +150,10 @@ internal static class ImageCopy
         catch (InvalidDataException ex)
         {
             throw Damaged(ex);
+        }
+        catch (Exception ex) when (Defects.IsDefect(ex, null))
+        {
+            throw Defects.Wrap(ex, CopyActivity);
         }
     }
 

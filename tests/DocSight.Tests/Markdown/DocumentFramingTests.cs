@@ -45,7 +45,7 @@ public sealed class DocumentFramingTests
         var writer = new ArrayBufferWriter<byte>();
         using var stream = new MemoryStream(Docx(PT("café ☃") + P(R("a"), "<w:r><w:br/></w:r>", R("b"))));
 
-        DocxMarkdown.Convert(stream, writer);
+        DocxConvert.Convert(stream, writer);
 
         ReadOnlySpan<byte> bytes = writer.WrittenSpan;
         Assert.False(bytes.StartsWith("﻿"u8) || bytes.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }));
