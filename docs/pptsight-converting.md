@@ -161,4 +161,5 @@ A zip archive keeps about 440 bytes per entry in memory. The entry limit keeps 6
 120 MB for the directories. The slide list and the part-name map cost about 100 bytes per slide.
 
 `ZipArchive` reads the zip directory when it opens a file, so the memory of an open grows with the entries, up to the limit. It does not
-grow with the size of a slide, the size of a picture or the output.
+grow with the size of a slide, the size of a picture or the output. [PptSight performance](pptsight-performance.md) has the measured speed, peak RSS and
+directory memory.

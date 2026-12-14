@@ -32,7 +32,8 @@ PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptio
 Each slide becomes a `# Slide N: Title` section, and its notes a `## Notes` section inside it. The
 [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-markdown.md) and the
 [API page](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-converting.md) describe the
-output, the limits and the errors. Both are drafts.
+output, the limits and the errors. Both are drafts. The
+[performance page](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-performance.md) has the measured speed and memory.
 
 ## License
 

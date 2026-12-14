@@ -19,6 +19,7 @@
 | Test DocSight | `dotnet test --project tests/DocSight.Tests/DocSight.Tests.csproj` |
 | Test PptSight | `dotnet test --project tests/PptSight.Tests/PptSight.Tests.csproj` |
 | PptSight AOT smoke | `dotnet publish tests/PptSight.AotSmoke/PptSight.AotSmoke.csproj -c Release` (0 warnings) |
+| PptSight benchmarks | `dotnet bin/Release/net10.0/PptSight.Benchmarks.dll --filter "*ConvertBenchmarks*"`, run from `benchmarks/PptSight.Benchmarks` after a Release build; `--rss` and `--heading-scan` modes in `docs/pptsight-performance.md` |
 
 - Always pass `--project`. `dotnet test path/to.csproj` exits 0 without running any tests.
 - Treat a run as passing only when the `Test run summary` shows a non-zero `total`.
@@ -42,7 +43,7 @@
 | DocSight output rules | `docs/docsight-markdown.md` |
 | PptSight usage and errors (in development) | `docs/pptsight-converting.md`, `src/PptSight/README.md` |
 | PptSight output rules (draft) | `docs/pptsight-markdown.md` |
-| Benchmarks and methodology | `docs/performance.md`, `docs/docsight-performance.md` |
+| Benchmarks and methodology | `docs/performance.md`, `docs/docsight-performance.md`, `docs/pptsight-performance.md` |
 | Layout package | `src/XLSight.Layout/README.md` |
 | Query package | `src/XLSight.Query/README.md` |
 | Code style | `.editorconfig` |
