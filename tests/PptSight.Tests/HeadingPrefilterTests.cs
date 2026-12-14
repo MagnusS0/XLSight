@@ -187,4 +187,15 @@ public sealed class HeadingPrefilterTests
 
         Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
     }
+
+    [Fact]
+    public void PS_LIM_01_SlideWhoseTitleComesAfterTheFirstBufferIsChargedForEachOfItsThreeInflates()
+    {
+        string xml = Pml.Slide(Pml.TextBox(new string('x', 600_000)) + Pml.Title("Late"));
+        var deck = new DeckBuilder().Slide(Pml.TextBox("x")).Part("ppt/slides/slide1.xml", xml);
+
+        Assert.Equal("# Slide 1: Late\n", TestSupport.Convert.ToHeadings(deck, limits: new PptxLimits { MaxInflateBytes = 2_000_000 }));
+        PptSightException exception = Assert.Throws<PptSightException>(() => TestSupport.Convert.ToMarkdown(deck, limits: new PptxLimits { MaxInflateBytes = 1_500_000 }));
+        Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
+    }
 }

@@ -145,6 +145,39 @@ public sealed class CommentTests
     }
 
     [Fact]
+    public void PS_CMT_01_CommentsAndTheNoticeOfADamagedCommentsPartAreInTheSliceOfTheirSlide()
+    {
+        string damaged = LegacyList(Cm(0, 1, "Third"), Cm(0, 2, "Lost"));
+        damaged = damaged[..damaged.IndexOf("Lost", StringComparison.Ordinal)];
+        DeckBuilder deck = new DeckBuilder()
+            .Slide(Pml.Title("One"))
+            .Slide(Pml.Title("Two"))
+            .Slide(Pml.Title("Three"))
+            .Part("ppt/_rels/presentation.xml.rels", Pml.RelationshipsOf(
+                Pml.SlideRelationship("rId10", "slides/slide1.xml"),
+                Pml.SlideRelationship("rId11", "slides/slide2.xml"),
+                Pml.SlideRelationship("rId12", "slides/slide3.xml"),
+                Rel("rId30", Pml.RelationshipNamespace + "/commentAuthors", "commentAuthors.xml")))
+            .Part("ppt/commentAuthors.xml", LegacyAuthors("Ann"))
+            .Part("ppt/slides/_rels/slide1.xml.rels", Pml.RelationshipsOf(Pml.LayoutRelationship(), Rel("rId20", LegacyType, "../comments/comment1.xml")))
+            .Part("ppt/slides/_rels/slide3.xml.rels", Pml.RelationshipsOf(Pml.LayoutRelationship(), Rel("rId20", LegacyType, "../comments/comment3.xml")))
+            .Part("ppt/comments/comment1.xml", LegacyList(Cm(0, 1, "First")))
+            .Part("ppt/comments/comment3.xml", damaged);
+        string full = Convert(deck);
+        string[] slides = full.Split("\n\n# Slide ", StringSplitOptions.None);
+
+        Assert.Equal(3, slides.Length);
+        Assert.Contains("## Comments\n\n- Ann: First", slides[0], StringComparison.Ordinal);
+        Assert.Contains("- Ann: Third\n\n> **[PptSight: slide 3 could not be read completely]**", slides[2], StringComparison.Ordinal);
+        for (int number = 1; number <= 3; number++)
+        {
+            string expected = (number == 1 ? slides[0] : "# Slide " + slides[number - 1]).TrimEnd('\n') + "\n";
+
+            Assert.Equal(expected, Convert(deck, new PptxMarkdownOptions { IncludeComments = true, Slides = new SlideRange(number, number) }));
+        }
+    }
+
+    [Fact]
     public void PS_CMT_02_ALegacyReplyIsAnItemOneLevelDownUnderItsParent()
     {
         DeckBuilder deck = Deck(

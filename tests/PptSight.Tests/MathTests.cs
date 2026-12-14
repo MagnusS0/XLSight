@@ -176,7 +176,7 @@ public sealed class MathTests
     }
 
     [Fact]
-    public void PS_MTH_03_EquationInATitleKeepsTheTitleOutOfTheHeadingAndIsWrittenInPlace()
+    public void PS_MTH_06_EquationInATitleKeepsTheTitleOutOfTheHeadingAndIsWrittenInPlace()
     {
         string title = Pml.Shape("type=\"title\"", "<p:txBody><a:bodyPr/><a:lstStyle/>" + Pml.P(Pml.R("Law "), Pml.Equation(Einstein())) + "</p:txBody>");
 
@@ -186,7 +186,7 @@ public sealed class MathTests
     }
 
     [Fact]
-    public void PS_MTH_03_ATitleWithoutAnEquationAfterOneWithItIsTheHeading()
+    public void PS_MTH_06_ATitleWithoutAnEquationAfterOneWithItIsTheHeading()
     {
         string withMath = Pml.Shape("type=\"title\"", "<p:txBody><a:bodyPr/><a:lstStyle/>" + Pml.P(Pml.Equation(Einstein())) + "</p:txBody>");
 

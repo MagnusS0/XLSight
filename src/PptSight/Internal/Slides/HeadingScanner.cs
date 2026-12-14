@@ -26,7 +26,7 @@ internal sealed class HeadingScanner : IDisposable
     private readonly PptxPackage _package;
     private readonly InflateBudget _budget;
 
-    // Charged when the scan opens a part again, which the baseline of the budget does not count: the part opened once for the scan, and the render pass opens it again.
+    // Charged when the check of the limits opens a part again at an output cap. That open comes once, right before the conversion ends, and the part is within the size limit of a part.
     private readonly InflateBudget _reopenBudget = new(long.MaxValue);
     private readonly PptxLimits _limits;
     private readonly OoxmlReader _slideReader;
@@ -177,9 +177,9 @@ internal sealed class HeadingScanner : IDisposable
 
         if (!part.TryRewind())
         {
-            // The part is larger than the buffer of the lexer, and the name came late. The part opens again at no charge: the open that the render pass does is the second one.
+            // The part is larger than the buffer of the lexer, and the name came late. The part opens again, and the open is charged: a slide of this kind is inflated three times.
             part.Dispose();
-            part = _package.OpenEntry(slide.EntryIndex, _limits.MaxSlidePartBytes, _reopenBudget);
+            part = _package.OpenEntry(slide.EntryIndex, _limits.MaxSlidePartBytes, _budget);
             part.RetainForRewind();
         }
 
