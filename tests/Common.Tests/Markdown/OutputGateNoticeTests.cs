@@ -57,6 +57,7 @@ public sealed class OutputGateNoticeTests
         {
             Assert.Equal(Unit + Unit + Unit + "\n[cut at 2]\n", output);
             Assert.Equal(2, gate.CutTag);
+            Assert.Equal(2, gate.LastCommittedTag);
         }
     }
 
@@ -69,6 +70,7 @@ public sealed class OutputGateNoticeTests
             Assert.Equal(Unit + Unit + Unit, output);
             Assert.False(gate.Truncated);
             Assert.Equal(-1, gate.CutTag);
+            Assert.Equal(3, gate.LastCommittedTag);
         }
     }
 

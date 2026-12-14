@@ -121,6 +121,9 @@ internal sealed class OutputGate : IDisposable
     /// </summary>
     public int CutTag { get; private set; } = -1;
 
+    /// <summary>Gets the tag of the unit that was committed last, or -1 when no unit was committed.</summary>
+    public int LastCommittedTag { get; private set; } = -1;
+
     /// <summary>Sets the tag that the units from now on carry. The notice names the tag of the first unit that a cut drops. The default is 0.</summary>
     /// <param name="tag">The tag, such as the number of the slide that the units belong to.</param>
     public void SetUnitTag(int tag) => _unitTag = tag;
@@ -408,6 +411,7 @@ internal sealed class OutputGate : IDisposable
         HeldUnit unit = _held[_heldFirst++];
         _heldCount--;
         _committedClosing = unit.Closing;
+        LastCommittedTag = unit.Tag;
         if (unit.StartsBlock)
         {
             CommittedBlocks++;
