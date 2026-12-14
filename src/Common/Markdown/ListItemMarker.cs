@@ -12,12 +12,6 @@ internal sealed class ListItemMarker
     /// <summary>The number of list levels, 0 to <c>MaxLevels - 1</c>.</summary>
     public const int MaxLevels = 9;
 
-    /// <summary>
-    /// The <see cref="NumId"/> of the bullets of a SmartArt diagram (MD-SPC-09). A list identifier of a document is never
-    /// negative, so no list of the document has this value.
-    /// </summary>
-    public const int SmartArtNumId = -1;
-
     private readonly byte[] _label = new byte[MaxLabelBytes];
 
     public MarkerKind Kind { get; internal set; }

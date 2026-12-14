@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Runtime.InteropServices;
 using System.Text;
+using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
@@ -69,7 +70,7 @@ internal sealed partial class BodyReader
         int slot = _storyTop;
         _markers ??= new ListItemMarker?[MaxStoryDepth + 1];
         ListItemMarker? saved = _markers[slot];
-        _markers[slot] = _diagramMarker ??= new ListItemMarker { Kind = MarkerKind.Bullet, NumId = ListItemMarker.SmartArtNumId };
+        _markers[slot] = _diagramMarker ??= new ListItemMarker { Kind = MarkerKind.Bullet, NumId = ListNumbering.SmartArtNumId };
         try
         {
             WriteDiagramPoints(part, slot);

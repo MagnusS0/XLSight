@@ -24,6 +24,12 @@ namespace DocSight.Internal.Numbering;
 /// </remarks>
 internal sealed class ListNumbering
 {
+    /// <summary>
+    /// The <see cref="ListItemMarker.NumId"/> of the bullets of a SmartArt diagram (MD-SPC-09). A list identifier of a
+    /// document is never negative, so no list of the document has this value.
+    /// </summary>
+    public const int SmartArtNumId = -1;
+
     private const int MaxNativeNumber = 999_999_999;
 
     private static readonly int[] s_romanValues = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
@@ -82,7 +88,7 @@ internal sealed class ListNumbering
     /// </returns>
     public ListItemMarker? Resolve(int directNumId, int directLevel, int paragraphStyle, ref ListItemMarker? marker)
     {
-        Debug.Assert(marker is not { NumId: ListItemMarker.SmartArtNumId }, "A SmartArt marker is not a numbering slot.");
+        Debug.Assert(marker is not { NumId: SmartArtNumId }, "A SmartArt marker is not a numbering slot.");
         int numId = directNumId;
         if (numId < 0 && paragraphStyle >= 0)
         {
