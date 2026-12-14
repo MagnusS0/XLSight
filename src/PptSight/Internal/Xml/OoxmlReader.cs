@@ -166,6 +166,12 @@ internal sealed class OoxmlReader
                 return false;
             }
 
+            if (_count > 0 && Has(_frames[_count - 1].Flags, FrameFlags.Skip | FrameFlags.SkipChildren))
+            {
+                ReadSkippedContent();
+                continue;
+            }
+
             if (AdvanceLexer())
             {
                 return true;
@@ -273,6 +279,86 @@ internal sealed class OoxmlReader
             default:
                 return false;
         }
+    }
+
+    // Reads the lexer tokens of content that the caller does not see: the children of an element whose children are skipped, and an element
+    // in a namespace that the reader does not read, with its subtree. It does what
+    // AdvanceLexer, ProcessStart, ProcessEnd and PopFrame do for such content, with one frame push for each start tag that has content and one
+    // pop for each end tag that closes skipped elements. It returns when the skipped content ends, when an end tag closes an element that is not
+    // skipped (the general path reports it as a repaired or a normal end event), and when the input ends.
+    private void ReadSkippedContent()
+    {
+        XmlLexer lexer = _lexer;
+        while (lexer.Read())
+        {
+            if (lexer.Kind == XmlTokenKind.StartElement)
+            {
+                if (_count == _maxElementDepth)
+                {
+                    throw new PptSightException(
+                        PptSightErrorKind.LimitExceeded,
+                        $"The part '{_part.PartPath}' nests elements deeper than {_maxElementDepth} levels.");
+                }
+
+                if (!lexer.IsEmptyElement)
+                {
+                    PushSkipped(NameKey.Of(lexer.Name));
+                }
+            }
+            else if (lexer.Kind == XmlTokenKind.EndElement)
+            {
+                ulong key = NameKey.Of(lexer.Name);
+                int match = _count - 1;
+                while (match >= 0 && _frames[match].NameKey != key)
+                {
+                    match--;
+                }
+
+                if (match < 0)
+                {
+                    continue;
+                }
+
+                if (!Has(_frames[match].Flags, FrameFlags.Skip))
+                {
+                    _popTo = match;
+                    _unrepairedIndex = match;
+                    return;
+                }
+
+                // Every frame above a skipped frame is skipped too, so the pops are silent. A skipped frame that the general path pushed can hold
+                // namespace bindings, and the content below it is no longer skipped when the frame under it is not.
+                _scope.Truncate(_frames[match].BindingMark);
+                _count = match;
+                if (_count == 0 || !Has(_frames[_count - 1].Flags, FrameFlags.Skip | FrameFlags.SkipChildren))
+                {
+                    return;
+                }
+            }
+        }
+
+        _inputEnded = true;
+        UnclosedAtEndCount += _count;
+        _popTo = 0;
+        _unrepairedIndex = -1;
+    }
+
+    private void PushSkipped(ulong key)
+    {
+        if (_count == _frames.Length)
+        {
+            int length = Math.Min(_maxElementDepth, _frames.Length * 2);
+            Array.Resize(ref _frames, length);
+            Array.Resize(ref _names, length * NameSlotBytes);
+        }
+
+        ref ElementFrame frame = ref _frames[_count++];
+        frame.NameKey = key;
+        frame.BindingMark = _scope.Count;
+        frame.Ns = NsClass.Unbound;
+        frame.IsAlternateContent = false;
+        frame.Flags = FrameFlags.Skip | FrameFlags.Silent;
+        frame.NameLength = 0;
     }
 
     // Pops the top frame. Returns true when the pop produced an end event.
