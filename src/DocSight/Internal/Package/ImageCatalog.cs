@@ -22,6 +22,16 @@ namespace DocSight.Internal.Package;
 /// as a conversion leaves them out (MD-LIM-09). So every header or footer that a conversion reads is listed, and the work is bounded however
 /// many headers the document has.
 /// </para>
+/// <para>
+/// Only the main relationships part fails the whole list, because a conversion fails on it too. A conversion reads the other owners only for
+/// some options or some content, so an owner whose relationships part passes a limit is left out of the list instead: a conversion that
+/// reads it fails or leaves its images out, so the Markdown never names an image that the list leaves out. A damaged relationships part gives
+/// no relationships, as in a conversion.
+/// </para>
+/// <para>
+/// A part name that two zip entries share, such as <c>word/media/x.png</c> and <c>word\media\x.png</c>, is ambiguous: another zip reader can
+/// take the other entry. The lookup refuses every key of an image with such a name. The image stays in the list.
+/// </para>
 /// </remarks>
 internal sealed class ImageCatalog
 {
@@ -39,7 +49,7 @@ internal sealed class ImageCatalog
     /// <param name="owner">The document that the images belong to.</param>
     /// <param name="package">The package of <paramref name="owner"/>.</param>
     /// <returns>The catalog.</returns>
-    /// <exception cref="DocSightException">A relationships part exceeds a limit.</exception>
+    /// <exception cref="DocSightException">The relationships part of the main part exceeds a limit.</exception>
     public static ImageCatalog Build(DocxDocument owner, DocxPackage package)
     {
         var builder = new Builder(owner, package);
@@ -55,7 +65,20 @@ internal sealed class ImageCatalog
                 break;
             }
 
-            RelationshipTable relationships = package.ReadStoryRelationships(path, storyBudget, out long bytesRead, out bool budgetEnded);
+            RelationshipTable relationships;
+            long bytesRead;
+            bool budgetEnded;
+            try
+            {
+                relationships = package.ReadStoryRelationships(path, storyBudget, out bytesRead, out budgetEnded);
+            }
+            catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.LimitExceeded)
+            {
+                // The part passed the auxiliary limit, after reading that much of the budget. A conversion with headers fails here.
+                storyBudget -= package.Limits.MaxAuxiliaryPartBytes;
+                continue;
+            }
+
             storyBudget -= bytesRead;
             if (budgetEnded)
             {
@@ -70,17 +93,50 @@ internal sealed class ImageCatalog
         {
             if (package.NotesPartPath(main, kind) is { } path)
             {
-                builder.Add(path, package.ReadRelationships(path));
+                AddOptional(builder, package, path);
             }
         }
 
         if (stories.Comments is { } comments)
         {
-            builder.Add(comments, package.ReadRelationships(comments));
+            AddOptional(builder, package, comments);
         }
 
         DocxImage[] list = [.. builder.Images];
-        return new ImageCatalog(list, BuildLookup(list));
+        return new ImageCatalog(list, BuildLookup(list, SharedPartNames(package.Entries)));
+    }
+
+    // An owner that a conversion does not always read. Its relationships part passing a limit leaves its images out, not the list.
+    private static void AddOptional(Builder builder, DocxPackage package, string ownerPartPath)
+    {
+        RelationshipTable relationships;
+        try
+        {
+            relationships = package.ReadRelationships(ownerPartPath);
+        }
+        catch (DocSightException ex) when (ex.Kind is DocSightErrorKind.LimitExceeded or DocSightErrorKind.InvalidPackage)
+        {
+            return;
+        }
+
+        builder.Add(ownerPartPath, relationships);
+    }
+
+    // The part names that more than one zip entry gives.
+    private static HashSet<string> SharedPartNames(IReadOnlyList<ZipArchiveEntry> entries)
+    {
+        var seen = new HashSet<string>(entries.Count, StringComparer.Ordinal);
+        var shared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (ZipArchiveEntry entry in entries)
+        {
+            string name = DocxPackage.ImagePartName(entry);
+            if (!seen.Add(name))
+            {
+                shared.Add(name);
+            }
+        }
+
+        return shared;
     }
 
     /// <summary>Finds the image whose part name, or whose destination text as the converter writes it, is <paramref name="path"/>.</summary>
@@ -88,8 +144,9 @@ internal sealed class ImageCatalog
 
     // Each image has the key of its part name and the keys of its destination as LinkDestination writes it, with and without the <...> that
     // wraps a name with white space or parentheses. The keys come from the writer of the converter, so no text is unescaped here. A key that
-    // two images share maps to null, which refuses it: a path must never give the bytes of a part that the caller did not mean.
-    private static Dictionary<string, DocxImage?> BuildLookup(DocxImage[] images)
+    // two images share maps to null, which refuses it: a path must never give the bytes of a part that the caller did not mean. The keys of an
+    // image whose part name two entries share are refused too.
+    private static Dictionary<string, DocxImage?> BuildLookup(DocxImage[] images, HashSet<string> sharedPartNames)
     {
         var lookup = new Dictionary<string, DocxImage?>(StringComparer.Ordinal);
         using var unit = new UnitBuffer();
@@ -98,20 +155,21 @@ internal sealed class ImageCatalog
             unit.Clear();
             LinkDestination.WriteExternal(Encoding.UTF8.GetBytes(image.PartName), unit);
             string destination = Encoding.UTF8.GetString(unit.Written);
-            Add(lookup, image.PartName, image);
-            Add(lookup, destination, image);
+            DocxImage? value = sharedPartNames.Contains(image.PartName) ? null : image;
+            Add(lookup, image.PartName, value);
+            Add(lookup, destination, value);
             if (destination is ['<', .., '>'] && !image.PartName.StartsWith('<'))
             {
-                Add(lookup, destination[1..^1], image);
+                Add(lookup, destination[1..^1], value);
             }
         }
 
         return lookup;
     }
 
-    private static void Add(Dictionary<string, DocxImage?> lookup, string key, DocxImage image)
+    private static void Add(Dictionary<string, DocxImage?> lookup, string key, DocxImage? image)
     {
-        if (!lookup.TryAdd(key, image) && !ReferenceEquals(lookup[key], image))
+        if (!lookup.TryAdd(key, image) && (image is null || !ReferenceEquals(lookup[key], image)))
         {
             lookup[key] = null;
         }

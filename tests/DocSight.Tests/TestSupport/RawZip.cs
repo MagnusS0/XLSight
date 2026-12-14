@@ -20,7 +20,11 @@ internal static class RawZip
     }
 
     /// <summary>Writes the entries as they are. A deflated entry declares <c>DeclaredLength</c> bytes of content, whatever it holds.</summary>
-    public static byte[] Write(IEnumerable<(string Name, byte[] Data, bool Deflated, int DeclaredLength)> entries)
+    public static byte[] Write(IEnumerable<(string Name, byte[] Data, bool Deflated, int DeclaredLength)> entries) =>
+        Write(entries.Select(static e => (e.Name, e.Data, e.Deflated, e.DeclaredLength, 0u)));
+
+    /// <summary>Writes the entries as they are, each with the CRC-32 that it declares.</summary>
+    public static byte[] Write(IEnumerable<(string Name, byte[] Data, bool Deflated, int DeclaredLength, uint Crc)> entries)
     {
         using var output = new MemoryStream();
         using var directory = new MemoryStream();
@@ -31,10 +35,10 @@ internal static class RawZip
         {
             byte[] name = Encoding.UTF8.GetBytes(entry.Name);
             int offset = (int)output.Position;
-            WriteHeader(local, 0x04034B50, entry.Data.Length, entry.Deflated ? entry.DeclaredLength : entry.Data.Length, entry.Deflated, name, central: false, offset);
+            WriteHeader(local, 0x04034B50, entry.Data.Length, entry.Deflated ? entry.DeclaredLength : entry.Data.Length, entry.Deflated, name, central: false, offset, entry.Crc);
             local.Write(name);
             local.Write(entry.Data);
-            WriteHeader(central, 0x02014B50, entry.Data.Length, entry.Deflated ? entry.DeclaredLength : entry.Data.Length, entry.Deflated, name, central: true, offset);
+            WriteHeader(central, 0x02014B50, entry.Data.Length, entry.Deflated ? entry.DeclaredLength : entry.Data.Length, entry.Deflated, name, central: true, offset, entry.Crc);
             central.Write(name);
             count++;
         }
@@ -51,8 +55,8 @@ internal static class RawZip
         return output.ToArray();
     }
 
-    // The fixed part of a local file header or of a central directory header: no extra field, no comment, no checksum.
-    private static void WriteHeader(BinaryWriter writer, int signature, int compressedLength, int length, bool deflated, byte[] name, bool central, int offset)
+    // The fixed part of a local file header or of a central directory header: no extra field and no comment.
+    private static void WriteHeader(BinaryWriter writer, int signature, int compressedLength, int length, bool deflated, byte[] name, bool central, int offset, uint crc)
     {
         writer.Write(signature);
         if (central)
@@ -64,7 +68,7 @@ internal static class RawZip
         writer.Write((ushort)0);
         writer.Write((ushort)(deflated ? 8 : 0));
         writer.Write(0);
-        writer.Write(0);
+        writer.Write(crc);
         writer.Write(compressedLength);
         writer.Write(length);
         writer.Write((ushort)name.Length);

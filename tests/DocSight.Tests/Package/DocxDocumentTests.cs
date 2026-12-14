@@ -329,25 +329,110 @@ public sealed class DocxDocumentTests
     }
 
     [Fact]
-    public void CopyImageTo_RefusesAnImageWhoseDirectoryOverstatesTheSize()
+    public void CopyImageTo_RefusesAnImageWhoseOverstatedSizePassesTheCapBeforeInflating()
     {
         byte[] docx = LyingPackage(content: new byte[10], declaredLength: 5000);
         using DocxDocument document = DocxDocument.Open(new MemoryStream(docx));
         DocxImage image = Get(document, "word/media/image1.png");
+        using var output = new MemoryStream();
 
-        DocSightException error = Assert.Throws<DocSightException>(() => document.CopyImageTo(image, new MemoryStream(), maxBytes: 1000));
+        DocSightException error = Assert.Throws<DocSightException>(() => document.CopyImageTo(image, output, maxBytes: 1000));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, error.Kind);
+        Assert.Equal(0, output.Length);
     }
 
     [Fact]
-    public void CopyImageTo_NeverWritesMoreThanTheDirectoryDeclaresWhenItUnderstatesTheSize()
+    public void CopyImageTo_ThrowsInvalidPackageWhenTheDirectoryOverstatesTheSizeUnderTheCap()
     {
-        // System.IO.Compression ends the entry stream at the declared size, so the 3 MiB of content never reach the caller.
-        byte[] docx = LyingPackage(content: new byte[3 * 1024 * 1024], declaredLength: 10);
+        byte[] content = new byte[10];
+        byte[] docx = LyingPackage(content, declaredLength: 5000, Crc32.Append(0, content));
         using DocxDocument document = DocxDocument.Open(new MemoryStream(docx));
+        DocxImage image = Get(document, "word/media/image1.png");
 
-        Assert.Equal(10, Copy(document, Get(document, "word/media/image1.png"), maxBytes: 1024).Length);
+        DocSightException error = Assert.Throws<DocSightException>(() => document.CopyImageTo(image, new MemoryStream(), maxBytes: 10_000));
+
+        Assert.Equal(DocSightErrorKind.InvalidPackage, error.Kind);
+    }
+
+    [Fact]
+    public void CopyImageTo_ThrowsInvalidPackageWhenTheDirectoryUnderstatesTheSize()
+    {
+        // System.IO.Compression ends the entry stream at the declared size, so only 10 of the 3 MiB reach the caller, and their CRC-32 is not
+        // the one that the directory declares for the whole content.
+        byte[] content = new byte[3 * 1024 * 1024];
+        Random.Shared.NextBytes(content);
+        byte[] docx = LyingPackage(content, declaredLength: 10, Crc32.Append(0, content));
+        using DocxDocument document = DocxDocument.Open(new MemoryStream(docx));
+        DocxImage image = Get(document, "word/media/image1.png");
+        using var output = new MemoryStream();
+
+        DocSightException error = Assert.Throws<DocSightException>(() => document.CopyImageTo(image, output, maxBytes: 1024));
+
+        Assert.Equal(DocSightErrorKind.InvalidPackage, error.Kind);
+        Assert.Equal(10, output.Length);
+    }
+
+    [Fact]
+    public async Task CopyImageTo_ThrowsInvalidPackageForAStoredEntryWhoseBytesDoNotMatchItsChecksum()
+    {
+        byte[] content = Encoding.UTF8.GetBytes("the bytes of the image");
+        byte[] corrupted = [.. content];
+        corrupted[3] ^= 0x20;
+        byte[] docx = RawZip.Write(
+        [
+            ("_rels/.rels", Encoding.UTF8.GetBytes(DocxBuilder.PackageRelationshipsXml()), false, 0, 0u),
+            ("word/document.xml", Encoding.UTF8.GetBytes(DocxBuilder.DocumentXml()), false, 0, 0u),
+            ("word/_rels/document.xml.rels", Encoding.UTF8.GetBytes(ImageXml.Rels(("rId1", "media/image1.png", false))), false, 0, 0u),
+            ("word/media/image1.png", corrupted, false, 0, Crc32.Append(0, content)),
+        ]);
+        using DocxDocument document = DocxDocument.Open(new MemoryStream(docx));
+        DocxImage image = Get(document, "word/media/image1.png");
+
+        Assert.Equal(DocSightErrorKind.InvalidPackage, Assert.Throws<DocSightException>(() => document.CopyImageTo(image, new MemoryStream())).Kind);
+        DocSightException error = await Assert.ThrowsAsync<DocSightException>(
+            async () => await document.CopyImageToAsync(image, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(DocSightErrorKind.InvalidPackage, error.Kind);
+    }
+
+    [Theory]
+    [InlineData(long.MaxValue)]
+    [InlineData(long.MaxValue - 1)]
+    [InlineData(1001)]
+    [InlineData(1000)]
+    public async Task CopyImageTo_CopiesTheWholeImageUnderAnyCapFromItsSizeUp(long maxBytes)
+    {
+        byte[] bytes = new byte[1000];
+        Random.Shared.NextBytes(bytes);
+        using DocxDocument document = Open(new ImagePackage().Image(MainPart, "rId1", "media/a.png").Entry("word/media/a.png", bytes));
+        DocxImage image = Get(document, "word/media/a.png");
+        using var output = new MemoryStream();
+
+        Assert.Equal(bytes, Copy(document, image, maxBytes));
+        Assert.Equal(1000, await document.CopyImageToAsync(image, output, maxBytes, TestContext.Current.CancellationToken));
+        Assert.Equal(bytes, output.ToArray());
+    }
+
+    [Theory]
+    [InlineData(0, long.MaxValue, 81920)]
+    [InlineData(long.MaxValue - 10, long.MaxValue, 11)]
+    [InlineData(0, 100, 101)]
+    [InlineData(100, 100, 1)]
+    public void ReadSize_AsksForOneByteMoreThanTheCapAllowsWithoutOverflow(long total, long maxBytes, int expected)
+    {
+        Assert.Equal(expected, ImageCopy.ReadSize(total, maxBytes));
+    }
+
+    [Fact]
+    public void Crc32_MatchesTheChecksumOfTheZipDirectory()
+    {
+        byte[] bytes = new byte[100_003];
+        new Random(7).NextBytes(bytes);
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(DocxBuilder.Standard(Md.DocumentXml("<w:p/>")).Add("x.bin", bytes).ToBytes()));
+
+        Assert.Equal(0xCBF43926u, Crc32.Append(0, "123456789"u8));
+        Assert.Equal(zip.GetEntry("x.bin")!.Crc32, Crc32.Append(Crc32.Append(0, bytes.AsSpan(0, 5)), bytes.AsSpan(5)));
+        Assert.Equal(0u, Crc32.Append(0, []));
     }
 
     [Fact]
@@ -357,7 +442,7 @@ public sealed class DocxDocumentTests
         using var source = new MemoryStream(new byte[200_000]);
         using var output = new MemoryStream();
 
-        DocSightException error = Assert.Throws<DocSightException>(() => ImageCopy.Copy(source, output, maxBytes: 100_000));
+        DocSightException error = Assert.Throws<DocSightException>(() => ImageCopy.Copy(source, output, maxBytes: 100_000, 200_000, 0));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, error.Kind);
         Assert.True(output.Length <= 100_000);
@@ -371,7 +456,7 @@ public sealed class DocxDocumentTests
         using var output = new MemoryStream();
 
         DocSightException error = await Assert.ThrowsAsync<DocSightException>(
-            async () => await ImageCopy.CopyAsync(source, output, maxBytes: 100_000, TestContext.Current.CancellationToken));
+            async () => await ImageCopy.CopyAsync(source, output, maxBytes: 100_000, 200_000, 0, TestContext.Current.CancellationToken));
 
         Assert.Equal(DocSightErrorKind.LimitExceeded, error.Kind);
         Assert.True(output.Length <= 100_000);
@@ -380,10 +465,11 @@ public sealed class DocxDocumentTests
     [Fact]
     public void Copy_WritesASourceOfExactlyTheCap()
     {
-        using var source = new MemoryStream(new byte[100_000]);
+        byte[] bytes = new byte[100_000];
+        using var source = new MemoryStream(bytes);
         using var output = new MemoryStream();
 
-        Assert.Equal(100_000, ImageCopy.Copy(source, output, maxBytes: 100_000));
+        Assert.Equal(100_000, ImageCopy.Copy(source, output, maxBytes: 100_000, 100_000, Crc32.Append(0, bytes)));
     }
 
     [Fact]
@@ -573,6 +659,151 @@ public sealed class DocxDocumentTests
     [Fact]
     public async Task CopyImageTo_CopiesConcurrentlyFromAFileBackedDocument()
     {
+        (byte[] docx, Dictionary<string, byte[]> expected) = ManyImages();
+        using var file = new TempFile(docx);
+        using DocxDocument document = DocxDocument.Open(file.Path);
+
+        await AssertConcurrentCopies(document, expected);
+    }
+
+    [Fact]
+    public async Task CopyImageTo_CopiesConcurrentlyFromACallersFileStreamThatSharesNothing()
+    {
+        (byte[] docx, Dictionary<string, byte[]> expected) = ManyImages();
+        using var file = new TempFile(docx);
+        await using FileStream stream = File.Open(file.Path, FileMode.Open);
+        using DocxDocument document = DocxDocument.Open(stream);
+
+        await AssertConcurrentCopies(document, expected);
+        Assert.True(stream.CanRead);
+    }
+
+    [Fact]
+    public async Task CopyImageTo_CopiesConcurrentlyFromAFileStreamMadeFromAHandle()
+    {
+        (byte[] docx, Dictionary<string, byte[]> expected) = ManyImages();
+        using var file = new TempFile(docx);
+        await using var stream = new FileStream(File.OpenHandle(file.Path), FileAccess.Read);
+        using DocxDocument document = DocxDocument.Open(stream);
+
+        await AssertConcurrentCopies(document, expected);
+    }
+
+    [Fact]
+    public void CopyImageTo_ReadsTheFileThatTheDocumentOpenedAfterThePathIsReplaced()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows does not delete a file that is open.");
+        using var file = new TempFile(OneImage().ToBytes());
+        using DocxDocument document = DocxDocument.Open(file.Path);
+        DocxImage image = Get(document, "word/media/image1.png");
+
+        File.Delete(file.Path);
+        File.WriteAllBytes(file.Path, OneImage().Entry("word/media/other.png").ToBytes());
+
+        Assert.Equal(BytesOf("word/media/image1.png"), Copy(document, image));
+    }
+
+    [Fact]
+    public void GetImages_LeavesOutAnOwnerWhoseRelationshipsPartPassesTheLimitWhereAConversionSucceeds()
+    {
+        // The comments relationships part is larger than the limit, and the main one is not. A conversion with the default options does not
+        // read the comments part, so it succeeds, and the list must not fail either.
+        ImagePackage package = OneImage().Owner("comments", "comments.xml", StoryXml.CommentsPart()).Entry("word/media/c.png");
+        for (int i = 0; i < 40; i++)
+        {
+            package.Image("word/comments.xml", $"rId{i}", "media/c.png");
+        }
+
+        var limits = new DocxLimits { MaxAuxiliaryPartBytes = 2000 };
+        byte[] docx = package.ToBytes();
+        using DocxDocument document = DocxDocument.Open(new MemoryStream(docx), limits);
+
+        Assert.Equal(["word/media/image1.png"], Names(document));
+        Assert.Equal("", Md.Convert(docx, new DocxMarkdownOptions { Limits = limits }));
+    }
+
+    [Fact]
+    public void GetImages_LeavesOutANotesPartWhoseRelationshipsPartPassesTheLimit()
+    {
+        // A conversion fails on this part, so its images are in no Markdown. The list leaves them out instead of failing.
+        ImagePackage package = OneImage().Owner("footnotes", "footnotes.xml", NotesXml.Footnotes()).Entry("word/media/n.png");
+        for (int i = 0; i < 40; i++)
+        {
+            package.Image("word/footnotes.xml", $"rId{i}", "media/n.png");
+        }
+
+        using DocxDocument document = DocxDocument.Open(package.ToStream(), new DocxLimits { MaxAuxiliaryPartBytes = 2000 });
+
+        Assert.Equal(["word/media/image1.png"], Names(document));
+    }
+
+    [Fact]
+    public void TryGetImage_RefusesAPartNameThatTwoEntriesShare()
+    {
+        // Another zip reader can take either entry for word/media/x.png.
+        ImagePackage package = new ImagePackage()
+            .Image(MainPart, "rId1", "media/x.png")
+            .Image(MainPart, "rId2", "media/y.png")
+            .Entry("word/media/x.png").Entry("word\\media\\x.png").Entry("word/media/y.png");
+
+        using DocxDocument document = Open(package);
+
+        Assert.Equal(["word/media/x.png", "word/media/y.png"], Names(document));
+        Assert.False(document.TryGetImage("word/media/x.png", out _));
+        Assert.True(document.TryGetImage("word/media/y.png", out _));
+    }
+
+    [Theory]
+    [InlineData("/C:/x.png", "C:/x.png")]
+    [InlineData("media/a:b.png", "word/media/a:b.png")]
+    public void MD_LNK_05_GetImagesLeavesOutAPartNameWithAColon(string target, string part)
+    {
+        using DocxDocument document = Open(new ImagePackage().Image(MainPart, "rId1", target).Entry(part));
+
+        Assert.Empty(document.GetImages());
+        Assert.False(document.TryGetImage(part, out _));
+    }
+
+    [Fact]
+    public void GetImages_ReadsAgainAfterAFirstCallThatFailed()
+    {
+        ImagePackage package = OneImage();
+        for (int i = 0; i < 30; i++)
+        {
+            package.Image(MainPart, $"rIdMore{i}", "media/image1.png");
+        }
+
+        using DocxDocument document = DocxDocument.Open(package.ToStream(), new DocxLimits { MaxAuxiliaryPartBytes = 1000 });
+
+        Assert.Throws<DocSightException>(() => document.GetImages());
+        Assert.Throws<DocSightException>(() => document.GetImages());
+    }
+
+    [Fact]
+    public async Task Dispose_IsSafeToCallFromSeveralThreads()
+    {
+        using var file = new TempFile(OneImage().ToBytes());
+        DocxDocument document = DocxDocument.Open(file.Path);
+
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(
+            async () =>
+            {
+                if (i % 2 == 0)
+                {
+                    document.Dispose();
+                }
+                else
+                {
+                    await document.DisposeAsync();
+                }
+            },
+            TestContext.Current.CancellationToken)));
+
+        Assert.Throws<ObjectDisposedException>(() => document.GetImages());
+    }
+
+    private static (byte[] Docx, Dictionary<string, byte[]> Expected) ManyImages()
+    {
         ImagePackage package = new();
         var expected = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         for (int i = 0; i < 8; i++)
@@ -584,15 +815,25 @@ public sealed class DocxDocumentTests
             expected[name] = bytes;
         }
 
-        using var file = new TempFile(package.ToBytes());
-        using DocxDocument document = DocxDocument.Open(file.Path);
-        DocxImage[] images = [.. document.GetImages()];
+        return (package.ToBytes(), expected);
+    }
 
+    private static async Task AssertConcurrentCopies(DocxDocument document, Dictionary<string, byte[]> expected)
+    {
+        DocxImage[] images = [.. document.GetImages()];
         byte[][] copies = await Task.WhenAll(Enumerable.Range(0, 32).Select(i => Task.Run(
             async () =>
             {
                 using var output = new MemoryStream();
-                await document.CopyImageToAsync(images[i % images.Length], output, cancellationToken: TestContext.Current.CancellationToken);
+                if (i % 2 == 0)
+                {
+                    await document.CopyImageToAsync(images[i % images.Length], output, cancellationToken: TestContext.Current.CancellationToken);
+                }
+                else
+                {
+                    document.CopyImageTo(images[i % images.Length], output);
+                }
+
                 return output.ToArray();
             },
             TestContext.Current.CancellationToken)));
@@ -614,8 +855,8 @@ public sealed class DocxDocumentTests
         Assert.All(lists, list => Assert.Same(lists[0], list));
     }
 
-    // A package whose image entry is deflated and declares declaredLength bytes, whatever it holds.
-    private static byte[] LyingPackage(byte[] content, int declaredLength)
+    // A package whose image entry is deflated and declares declaredLength bytes and the CRC-32 crc, whatever it holds.
+    private static byte[] LyingPackage(byte[] content, int declaredLength, uint crc = 0)
     {
         using var deflated = new MemoryStream();
         using (var deflate = new System.IO.Compression.DeflateStream(deflated, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
@@ -625,10 +866,10 @@ public sealed class DocxDocumentTests
 
         return RawZip.Write(
         [
-            ("_rels/.rels", Encoding.UTF8.GetBytes(DocxBuilder.PackageRelationshipsXml()), false, 0),
-            ("word/document.xml", Encoding.UTF8.GetBytes(DocxBuilder.DocumentXml()), false, 0),
-            ("word/_rels/document.xml.rels", Encoding.UTF8.GetBytes(ImageXml.Rels(("rId1", "media/image1.png", false))), false, 0),
-            ("word/media/image1.png", deflated.ToArray(), true, declaredLength),
+            ("_rels/.rels", Encoding.UTF8.GetBytes(DocxBuilder.PackageRelationshipsXml()), false, 0, 0u),
+            ("word/document.xml", Encoding.UTF8.GetBytes(DocxBuilder.DocumentXml()), false, 0, 0u),
+            ("word/_rels/document.xml.rels", Encoding.UTF8.GetBytes(ImageXml.Rels(("rId1", "media/image1.png", false))), false, 0, 0u),
+            ("word/media/image1.png", deflated.ToArray(), true, declaredLength, crc),
         ]);
     }
 

@@ -149,35 +149,6 @@ internal sealed class OpcPackage : IDisposable, IAsyncDisposable
     internal Stream? TryOpenFreshEntryUnbuffered(string entryPath) =>
         TryOpenFreshEntryCore(entryPath, addBuffer: false);
 
-    /// <summary>
-    /// Opens the entry at a position of the zip directory through a fresh, independent <see cref="ZipArchive"/>, without a buffer.
-    /// The position identifies the entry exactly, also when several entries have names that differ only in case or in <c>\</c> and <c>/</c>.
-    /// Safe to call concurrently when <see cref="IsFileBacked"/> is true. Returns null when the package is not file-backed.
-    /// </summary>
-    /// <param name="entryIndex">The position of the entry in <see cref="Entries"/>.</param>
-    /// <param name="expectedName">The full name of the entry at that position, which detects a file that changed at its path.</param>
-    /// <exception cref="IOException">The file at the path no longer has that entry at that position.</exception>
-    internal Stream? TryOpenFreshEntryAt(int entryIndex, string expectedName)
-    {
-        ThrowIfDisposed();
-
-        if (_backing.Stream is not FileStream backingFs)
-        {
-            return null;
-        }
-
-        ZipArchive zip = RentArchive(backingFs.Name);
-        var entries = zip.Entries;
-        if ((uint)entryIndex >= (uint)entries.Count || !string.Equals(entries[entryIndex].FullName, expectedName, StringComparison.Ordinal))
-        {
-            // The archive describes another file, so it must not go back to the pool.
-            zip.Dispose();
-            throw new IOException("The package file changed after it was opened.");
-        }
-
-        return OpenOwned(zip, entries[entryIndex], addBuffer: false);
-    }
-
     private OwnedEntryStream? TryOpenFreshEntryCore(string entryPath, bool addBuffer)
     {
         ThrowIfDisposed();
@@ -197,12 +168,6 @@ internal sealed class OpcPackage : IDisposable, IAsyncDisposable
             return null;
         }
 
-        return OpenOwned(zip, entry, addBuffer);
-    }
-
-    // Opens an entry of a rented archive. The archive goes back to the pool when the stream is disposed, or here when the open fails.
-    private OwnedEntryStream OpenOwned(ZipArchive zip, ZipArchiveEntry entry, bool addBuffer)
-    {
         Stream? raw = null;
         try
         {

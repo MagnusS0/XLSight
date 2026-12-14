@@ -7,7 +7,8 @@ using static DocSight.Tests.TestSupport.Md;
 
 namespace DocSight.Tests.Markdown;
 
-// Every part destination that the converter writes resolves through DocxDocument.TryGetImage to the entry that the destination names (MD-LNK-05).
+// Every part destination that the converter writes resolves through DocxDocument.TryGetImage to the entry that the destination names, unless
+// two entries share that name, which TryGetImage refuses (MD-LNK-05).
 public sealed partial class ImageExtractionInvariantTests
 {
     private static readonly string s_fixtures = Path.Combine(AppContext.BaseDirectory, "Golden", "Fixtures");
@@ -37,6 +38,7 @@ public sealed partial class ImageExtractionInvariantTests
         var package = new ImagePackage(
             string.Concat(mainNames.Select(static (_, i) => P(PicRun("main", $"r:embed=\"rIdM{i}\""))))
             + P(PicRun(null, "r:embed=\"rIdBackslash\""))
+            + P(PicRun("dup", "r:embed=\"rIdDuplicate\""))
             + P(R("note"), NotesXml.FootnoteRef(1), NotesXml.EndnoteRef(1))
             + P(StoryXml.Commented(0, R("commented"))));
         for (int i = 0; i < mainNames.Length; i++)
@@ -45,6 +47,7 @@ public sealed partial class ImageExtractionInvariantTests
         }
 
         package.Image(ImagePackage.MainPart, "rIdBackslash", "media/bs.png").Entry("word\\media\\bs.png")
+            .Image(ImagePackage.MainPart, "rIdDuplicate", "media/dup.png").Entry("word/media/dup.png").Entry("word\\media\\dup.png")
             .Owner("header", "header1.xml", StoryXml.Header(P(PicRun("header")))).Image("word/header1.xml", "rIdImg", "media/h.png").Entry("word/media/h.png")
             .Owner("footer", "footer1.xml", StoryXml.Footer(P(PicRun(null)))).Image("word/footer1.xml", "rIdImg", "media/f b.png").Entry("word/media/f b.png")
             .Owner("footnotes", "footnotes.xml", NotesXml.Footnotes(NotesXml.Separators() + NotesXml.Note("1", P(PicRun("fn")))))
@@ -56,7 +59,7 @@ public sealed partial class ImageExtractionInvariantTests
 
         int count = AssertEveryDestinationResolves(package.ToBytes());
 
-        Assert.Equal(mainNames.Length + 6, count);
+        Assert.Equal(mainNames.Length + 7, count);
     }
 
     // Converts with headers, footers and comments, and checks each destination that is not a URL. Returns the number of destinations.
@@ -75,22 +78,33 @@ public sealed partial class ImageExtractionInvariantTests
             }
 
             count++;
+            ZipArchiveEntry[] entries = Entries(zip, destination);
+            if (entries.Length > 1)
+            {
+                Assert.False(document.TryGetImage(destination, out _), destination);
+                continue;
+            }
+
             Assert.True(document.TryGetImage(destination, out DocxImage? image), destination);
             using var copy = new MemoryStream();
             document.CopyImageTo(image, copy);
-            Assert.Equal(EntryBytes(zip, destination), copy.ToArray());
+            Assert.Equal(Bytes(Assert.Single(entries)), copy.ToArray());
         }
 
         return count;
     }
 
-    // The entry that a destination names, read back as a reader of the Markdown would: without the <...> wrapper, with "&amp;" as "&" and with
+    // The entries that a destination names, read back as a reader of the Markdown would: without the <...> wrapper, with "&amp;" as "&" and with
     // the %XX escapes decoded. The zip directory is searched directly, not through DocSight.
-    private static byte[] EntryBytes(ZipArchive zip, string destination)
+    private static ZipArchiveEntry[] Entries(ZipArchive zip, string destination)
     {
         string name = destination is ['<', .., '>'] ? destination[1..^1] : destination;
         name = Uri.UnescapeDataString(name.Replace("&amp;", "&", StringComparison.Ordinal));
-        ZipArchiveEntry entry = Assert.Single(zip.Entries, e => string.Equals(e.FullName.Replace('\\', '/'), name, StringComparison.Ordinal));
+        return [.. zip.Entries.Where(e => string.Equals(e.FullName.Replace('\\', '/'), name, StringComparison.Ordinal))];
+    }
+
+    private static byte[] Bytes(ZipArchiveEntry entry)
+    {
         using Stream stream = entry.Open();
         using var bytes = new MemoryStream();
         stream.CopyTo(bytes);

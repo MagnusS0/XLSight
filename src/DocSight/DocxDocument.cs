@@ -13,15 +13,21 @@ namespace DocSight;
 /// from a path holds the file open, and a document opened from a stream that cannot seek holds a copy of up to 64 MiB in memory.
 /// </para>
 /// <para>
-/// Concurrency depends on the stream behind the document. A document is file-backed when it reads from a <see cref="FileStream"/>: this is
-/// true for <see cref="Open(string)"/> and <see cref="OpenAsync(string, CancellationToken)"/>, and for the stream overloads when you pass a
-/// <see cref="FileStream"/>. A file-backed document allows concurrent calls: each copy reads through its own zip archive, which reopens the
-/// file by its path. Any other document is stream-backed, and a second call while one runs throws <see cref="InvalidOperationException"/>.
+/// Concurrency depends on the stream behind the document. A document is file-backed when it reads from a seekable <see cref="FileStream"/>:
+/// this is true for <see cref="Open(string)"/> and <see cref="OpenAsync(string, CancellationToken)"/>, and for the stream overloads when you
+/// pass a seekable <see cref="FileStream"/>. A file-backed document allows concurrent calls: each copy reads through its own zip archive, with
+/// positional reads of the same file handle. It never opens the file again by its path. Any other document is stream-backed, and a second
+/// call while one runs throws <see cref="InvalidOperationException"/>.
 /// See <see href="https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-converting.md#extract-images">Extract images</see>.
 /// </para>
 /// <para>
 /// The document disposes a stream that it opened itself and leaves a caller's stream open. Keep a caller's stream open until the document is
-/// disposed.
+/// disposed. Dispose the document after its calls end: <see cref="Dispose"/> does not wait for a copy that runs on another thread, and that copy
+/// then fails.
+/// </para>
+/// <para>
+/// Unlike <see cref="DocxMarkdown"/>, the document does not wrap unexpected errors in a <see cref="DocSightException"/> of kind
+/// <see cref="DocSightErrorKind.InternalError"/>. Errors of the package have the kinds that each member lists, and other exceptions pass through.
 /// </para>
 /// </remarks>
 public sealed class DocxDocument : IDisposable, IAsyncDisposable
@@ -29,15 +35,21 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     private const long DefaultMaxImageBytes = 16L * 1024 * 1024;
 
     private readonly DocxPackage _package;
+    private readonly ImageArchivePool? _archives;
     private readonly Lock _catalogLock = new();
     private ImageCatalog? _catalog;
     private int _busy;
-    private bool _disposed;
+    private int _disposed;
 
     private DocxDocument(DocxPackage package)
     {
         _package = package;
+        _archives = package.GetFileHandle() is { } handle ? new ImageArchivePool(handle) : null;
     }
+
+    private bool IsFileBacked => _archives is not null;
+
+    private bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
     /// <summary>Opens the document in a file.</summary>
     /// <param name="path">The path of a .docx, .docm or .dotx file.</param>
@@ -98,7 +110,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// <returns>
     /// The images, each part once. The main part comes first, then the header parts, the footer parts, the footnotes part, the endnotes part and
     /// the comments part. Within a part the images keep the order of its relationships. The first call reads the relationships, never the text
-    /// of the document, and later calls return the same list.
+    /// of the document, and later calls return the same list. A first call that throws keeps no list, so the next call reads again.
     /// </returns>
     /// <remarks>
     /// <para>
@@ -113,10 +125,15 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// </para>
     /// <para>
     /// The header and footer relationships share the budget that a conversion gives to headers and footers. When the budget ends, the
-    /// remaining headers and footers are left out of the list, as a conversion leaves them out of the output.
+    /// remaining headers and footers are left out of the list, as a conversion leaves them out of the output. A header, footer, notes or
+    /// comments part whose relationships part passes a reading limit is left out too, so the list does not fail where a conversion with the
+    /// default options succeeds.
     /// </para>
     /// </remarks>
-    /// <exception cref="DocSightException">A relationships part passes a reading limit (<see cref="DocSightErrorKind.LimitExceeded"/>).</exception>
+    /// <exception cref="DocSightException">
+    /// The relationships part of the main document part passes a reading limit (<see cref="DocSightErrorKind.LimitExceeded"/>), as a conversion
+    /// fails on it.
+    /// </exception>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another call on it is running.</exception>
     /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
     public IReadOnlyList<DocxImage> GetImages() => Catalog().Images;
@@ -131,7 +148,8 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// <returns>
     /// <see langword="true"/> when <paramref name="path"/> names an image of <see cref="GetImages"/>. The comparison is ordinal. The method
     /// does not decode escapes, resolve <c>..</c> or remove a leading <c>/</c>, so any other text, such as <c>word/document.xml</c>, returns
-    /// <see langword="false"/>. Text that would name two different images also returns <see langword="false"/>.
+    /// <see langword="false"/>. Text that would name two different images also returns <see langword="false"/>, and so does every name of an
+    /// image whose part name two zip entries share.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="DocSightException">The first read of the relationships passes a reading limit, as for <see cref="GetImages"/>.</exception>
@@ -149,18 +167,28 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// <param name="maxBytes">The most bytes to copy. The default is 16 MiB.</param>
     /// <returns>The number of bytes written.</returns>
     /// <remarks>
+    /// <para>
     /// The method writes as it reads. When it fails, <paramref name="destination"/> can hold part of the image: delete it, or copy to a
-    /// buffer or a temporary location first when you need all or nothing. The method checks the size that the zip directory declares first,
-    /// and counts the bytes it inflates as well, because a hostile package can declare any size.
+    /// buffer or a temporary location first when you need all or nothing.
+    /// </para>
+    /// <para>
+    /// The zip directory declares the size and the CRC-32 of the image. An image whose declared size is larger than
+    /// <paramref name="maxBytes"/> fails before any byte is written. System.IO.Compression ends the entry at its declared size, so a directory
+    /// that understates the size cannot make the copy write more. After the last byte, the method checks that the count and the CRC-32 match
+    /// the directory, which catches a size that the directory overstates or understates and damaged bytes. That check fails after the bytes are
+    /// written, so delete the partial copy then too.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> or <paramref name="destination"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="image"/> belongs to another document.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxBytes"/> is 0 or negative.</exception>
     /// <exception cref="DocSightException">
-    /// The image is larger than <paramref name="maxBytes"/> (<see cref="DocSightErrorKind.LimitExceeded"/>), or its entry is damaged
-    /// (<see cref="DocSightErrorKind.InvalidPackage"/>).
+    /// The image is larger than <paramref name="maxBytes"/> (<see cref="DocSightErrorKind.LimitExceeded"/>), or its entry is damaged or does
+    /// not match its size or checksum in the zip directory (<see cref="DocSightErrorKind.InvalidPackage"/>).
     /// </exception>
-    /// <exception cref="IOException">The package or <paramref name="destination"/> cannot be read or written.</exception>
+    /// <exception cref="IOException">
+    /// The package or <paramref name="destination"/> cannot be read or written, or the file of a file-backed document changed after it was opened.
+    /// </exception>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another call on it is running.</exception>
     /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
     public long CopyImageTo(DocxImage image, Stream destination, long maxBytes = DefaultMaxImageBytes)
@@ -169,8 +197,9 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         EnterOperation();
         try
         {
-            using Stream source = OpenImage(image, maxBytes);
-            return ImageCopy.Copy(source, destination, maxBytes);
+            CheckDeclaredSize(image, maxBytes);
+            using Stream source = OpenImage(image);
+            return ImageCopy.Copy(source, destination, maxBytes, image.Entry.Length, image.Entry.Crc32);
         }
         finally
         {
@@ -182,21 +211,25 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// <param name="image">An image of this document.</param>
     /// <param name="destination">The stream that receives the bytes. The method leaves it open and does not flush it.</param>
     /// <param name="maxBytes">The most bytes to copy. The default is 16 MiB.</param>
-    /// <param name="cancellationToken">A token that cancels the copy. DocSight checks it before each read and passes it to each write.</param>
+    /// <param name="cancellationToken">
+    /// A token that cancels the copy. DocSight checks it before each read and passes it to each read of the package and each write to
+    /// <paramref name="destination"/>.
+    /// </param>
     /// <returns>The number of bytes written.</returns>
     /// <remarks>
-    /// The writes to <paramref name="destination"/> are asynchronous. The reads from a file-backed document run on the calling thread, because
-    /// the file is open for synchronous reads. As for <see cref="CopyImageTo"/>, a failed copy can leave part of the image in
-    /// <paramref name="destination"/>.
+    /// The reads and the writes are asynchronous. The checks are those of <see cref="CopyImageTo"/>, and as there, a failed or canceled copy can
+    /// leave part of the image in <paramref name="destination"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> or <paramref name="destination"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="image"/> belongs to another document.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxBytes"/> is 0 or negative.</exception>
     /// <exception cref="DocSightException">
-    /// The image is larger than <paramref name="maxBytes"/> (<see cref="DocSightErrorKind.LimitExceeded"/>), or its entry is damaged
-    /// (<see cref="DocSightErrorKind.InvalidPackage"/>).
+    /// The image is larger than <paramref name="maxBytes"/> (<see cref="DocSightErrorKind.LimitExceeded"/>), or its entry is damaged or does
+    /// not match its size or checksum in the zip directory (<see cref="DocSightErrorKind.InvalidPackage"/>).
     /// </exception>
-    /// <exception cref="IOException">The package or <paramref name="destination"/> cannot be read or written.</exception>
+    /// <exception cref="IOException">
+    /// The package or <paramref name="destination"/> cannot be read or written, or the file of a file-backed document changed after it was opened.
+    /// </exception>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another call on it is running.</exception>
     /// <exception cref="ObjectDisposedException">The document is disposed.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
@@ -207,10 +240,11 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Stream source = OpenImage(image, maxBytes);
+            CheckDeclaredSize(image, maxBytes);
+            Stream source = await OpenImageAsync(image, cancellationToken).ConfigureAwait(false);
             await using (source.ConfigureAwait(false))
             {
-                return await ImageCopy.CopyAsync(source, destination, maxBytes, cancellationToken).ConfigureAwait(false);
+                return await ImageCopy.CopyAsync(source, destination, maxBytes, image.Entry.Length, image.Entry.Crc32, cancellationToken).ConfigureAwait(false);
             }
         }
         finally
@@ -220,34 +254,37 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Closes the document. It disposes the stream that it opened for a path, and leaves a caller's stream open.</summary>
+    /// <remarks>A second call does nothing. The method does not wait for a copy that runs on another thread.</remarks>
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
+        _archives?.Dispose();
         _package.Dispose();
     }
 
     /// <summary>Closes the document asynchronously. It disposes the stream that it opened for a path, and leaves a caller's stream open.</summary>
     /// <returns>A task that completes when the document is closed.</returns>
+    /// <remarks>A second call does nothing. The method does not wait for a copy that runs on another thread.</remarks>
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
+        _archives?.Dispose();
         await _package.DisposeAsync().ConfigureAwait(false);
     }
 
-    // The catalog reads relationships parts through the shared archive, so one thread builds it, also on a file-backed document.
+    // The catalog reads relationships parts through the shared archive, so one thread builds it, also on a file-backed document. A build that
+    // throws stores nothing.
     private ImageCatalog Catalog()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         if (Volatile.Read(ref _catalog) is { } catalog)
         {
             return catalog;
@@ -282,21 +319,39 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
             throw new ArgumentException("The image belongs to another DocxDocument.", nameof(image));
         }
 
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
     }
 
-    // The declared size is checked first only to refuse an honest large image without inflating it. Count enforces the limit on the bytes
-    // that are actually inflated.
-    private Stream OpenImage(DocxImage image, long maxBytes)
+    // Refuses an image whose declared size passes the cap without inflating it. ImageCopy also counts the bytes it reads, and checks the size
+    // and the checksum after the last byte.
+    private static void CheckDeclaredSize(DocxImage image, long maxBytes)
     {
         if (image.Entry.Length > maxBytes)
         {
             throw new DocSightException(DocSightErrorKind.LimitExceeded, $"The image is larger than the limit of {maxBytes} bytes.");
         }
+    }
 
+    // A file-backed document opens the entry through a pooled archive of its own. A stream-backed one opens the entry of the shared archive.
+    private Stream OpenImage(DocxImage image)
+    {
         try
         {
-            return _package.OpenEntry(image.Entry, image.EntryIndex);
+            return _archives?.Open(image.Entry, image.EntryIndex) ?? image.Entry.Open();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+        {
+            throw ImageCopy.Damaged(ex);
+        }
+    }
+
+    private async ValueTask<Stream> OpenImageAsync(DocxImage image, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return _archives is null
+                ? await image.Entry.OpenAsync(cancellationToken).ConfigureAwait(false)
+                : await _archives.OpenAsync(image.Entry, image.EntryIndex, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
         {
@@ -308,7 +363,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     // which is not thread safe, so a second call while one runs fails at once instead of corrupting the read.
     private void EnterOperation()
     {
-        if (_package.IsFileBacked)
+        if (IsFileBacked)
         {
             return;
         }
@@ -321,7 +376,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
 
     private void ExitOperation()
     {
-        if (!_package.IsFileBacked)
+        if (!IsFileBacked)
         {
             Volatile.Write(ref _busy, 0);
         }

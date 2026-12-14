@@ -3,6 +3,7 @@ using DocSight.Internal.Numbering;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
 using Sight.Common.Packaging;
+using Microsoft.Win32.SafeHandles;
 using Sight.Common.Xml;
 
 namespace DocSight.Internal.Package;
@@ -39,13 +40,15 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
 
     private readonly OpcPackage _package;
     private readonly Stream? _ownedStream;
+    private readonly Stream _source;
 
-    private DocxPackage(OpcPackage package, Stream? ownedStream, DocxLimits limits, string mainPartPath)
+    private DocxPackage(OpcPackage package, Stream source, Stream? ownedStream, DocxLimits limits, string mainPartPath)
     {
         _package = package;
         _ownedStream = ownedStream;
         Limits = limits;
         MainPartPath = mainPartPath;
+        _source = source;
     }
 
     /// <summary>Gets the part name of the main document part, without a leading slash.</summary>
@@ -173,8 +176,16 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <returns><see langword="true"/> when the part is in the zip directory.</returns>
     public bool HasPart(string path) => _package.GetEntry(path) is not null;
 
-    /// <summary>Gets a value indicating whether the package reads from a file, so that entries can be read concurrently, each through its own archive.</summary>
-    public bool IsFileBacked => _package.IsFileBacked;
+    /// <summary>
+    /// Gets the handle of the file that the package reads, when it reads a seekable <see cref="FileStream"/>: the one that it opened for a path,
+    /// or a caller's. Positional reads of the handle can run beside the reads of the package. <see langword="null"/> for any other stream.
+    /// </summary>
+    /// <returns>The handle, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// Only <see cref="DocxDocument"/> calls this. Reading <see cref="FileStream.SafeFileHandle"/> marks the handle as exposed, which a conversion
+    /// has no reason to do.
+    /// </remarks>
+    public SafeFileHandle? GetFileHandle() => _source is FileStream { CanRead: true, CanSeek: true } file ? file.SafeFileHandle : null;
 
     /// <summary>Gets the entries of the zip directory, in directory order.</summary>
     public IReadOnlyList<ZipArchiveEntry> Entries => _package.Entries;
@@ -215,18 +226,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <param name="entry">An entry from <see cref="ResolveImagePart"/>.</param>
     /// <returns>The part name.</returns>
     public static string ImagePartName(ZipArchiveEntry entry) => entry.FullName.Replace('\\', '/');
-
-    /// <summary>
-    /// Opens an entry for reading. A file-backed package opens the entry at the same position of the zip directory through a pooled archive of
-    /// its own, so reads on several threads are safe. Any other package opens the entry of the shared archive, which allows one read at a time.
-    /// </summary>
-    /// <param name="entry">An entry of <see cref="Entries"/>.</param>
-    /// <param name="entryIndex">The position of <paramref name="entry"/> in <see cref="Entries"/>.</param>
-    /// <returns>The inflating stream. The caller disposes it.</returns>
-    /// <exception cref="InvalidDataException">The entry is damaged or uses a compression method that is not supported.</exception>
-    /// <exception cref="IOException">The file at the path of a file-backed package changed after the package was opened.</exception>
-    public Stream OpenEntry(ZipArchiveEntry entry, int entryIndex) =>
-        _package.TryOpenFreshEntryAt(entryIndex, entry.FullName) ?? entry.Open();
 
     /// <summary>Opens a chart or diagram part for reading as XML, with the auxiliary part-size limit and a share of the drawing budget (MD-LIM-08).</summary>
     /// <param name="path">The part name, without a leading slash.</param>
@@ -491,7 +490,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
             throw ClassifyNonZip(stream, ex);
         }
 
-        return Finish(package, ownedStream, limits);
+        return Finish(package, stream, ownedStream, limits);
     }
 
     private static async ValueTask<DocxPackage> OpenAsync(Stream stream, Stream? ownedStream, DocxLimits? limits, CancellationToken cancellationToken)
@@ -513,16 +512,16 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
             throw ClassifyNonZip(stream, ex);
         }
 
-        return Finish(package, ownedStream, limits);
+        return Finish(package, stream, ownedStream, limits);
     }
 
     // Disposes the package when no usable main part exists, so a failed open leaks nothing.
-    private static DocxPackage Finish(OpcPackage package, Stream? ownedStream, DocxLimits limits)
+    private static DocxPackage Finish(OpcPackage package, Stream source, Stream? ownedStream, DocxLimits limits)
     {
         try
         {
             string mainPartPath = FindMainPart(package, limits);
-            var result = new DocxPackage(package, ownedStream, limits, mainPartPath);
+            var result = new DocxPackage(package, source, ownedStream, limits, mainPartPath);
             result.RequireWordDocumentRoot();
             return result;
         }
