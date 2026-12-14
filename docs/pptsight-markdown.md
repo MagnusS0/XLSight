@@ -470,7 +470,8 @@ Nothing is dropped silently: every row names a default. Status: every row is imp
 | <a id="ps-exc-17"></a>PS-EXC-17 | Shapes outside the slide area | written, with no marker |
 | <a id="ps-exc-18"></a>PS-EXC-18 | Shape-level hyperlinks | a click link is written as a link line ([PS-TXT-11](#ps-txt-11)); a mouse-over link is ignored |
 | <a id="ps-exc-19"></a>PS-EXC-19 | Superscript and subscript | `<sup>` and `<sub>` |
-| <a id="ps-exc-20"></a>PS-EXC-20 | Chart axis titles beyond the first category axis, data labels, hidden series and user shapes | the title of the first category axis is the header of the innermost category column ([PS-CHT-03](#ps-cht-03), [PS-CHT-08](#ps-cht-08)); data labels not written; series, rows and levels past the caps reported in a line ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02), [PS-CHT-08](#ps-cht-08)); the text of user shapes is not written; the series of a filtered list (`c15:filteredBarSeries` and the like), which PowerPoint hides, are not read |
+| <a id="ps-exc-20"></a>PS-EXC-20 | Chart axis titles beyond the first category axis, data labels, hidden series and user shapes | the title of the first category axis is the header of the innermost category column ([PS-CHT-03](#ps-cht-03), [PS-CHT-08](#ps-cht-08)); data labels not written; series, rows and levels past the caps reported in a line ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02), [PS-CHT-08](#ps-cht-08)); the text of user shapes is not written; the series of a filtered list (`c15:filteredBarSeries` and the like), which PowerPoint hides, are not read and are counted in a line ([PS-CHT-13](#ps-cht-13)) |
+| <a id="ps-exc-26"></a>PS-EXC-26 | Comment dates, resolved state and anchors | not written: a comment is its author and text, in the order of the file; the date, whether the thread is resolved, and the shape or text that a modern comment points at are not read ([PS-CMT-02](#ps-cmt-02)) |
 | <a id="ps-exc-21"></a>PS-EXC-21 | Empty sections | not written |
 | <a id="ps-exc-22"></a>PS-EXC-22 | Static text of the notes master | dropped; the header, footer, date, slide number and slide image placeholders of a notes page are not written either ([PS-NOT-02](#ps-not-02)) |
 | <a id="ps-exc-23"></a>PS-EXC-23 | OLE payloads such as embedded workbooks and documents | not read; a line names the object ([PS-OBJ-01](#ps-obj-01)) |
@@ -518,7 +519,7 @@ The chart part is read in full before PptSight writes any of it.
 
 The line is a block of its own, set off by blank lines, as the damage notice is. The limit is 64 series. A chart at the limit has no line.
 
-<a id="ps-cht-02"></a>**PS-CHT-02 Chart rows past the cap.** A chart whose categories name more rows than PptSight writes is followed by one line that says how many rows were left out, in the form of [PS-CHT-01](#ps-cht-01). The count is the number of category points whose index names a row past the 512th, so a point at a huge index counts once, not by its distance. The points of scatter series count the same way ([PS-CHT-07](#ps-cht-07)), and so do the values of a chart without categories ([PS-CHT-10](#ps-cht-10)). When both lines apply, the series line comes first:
+<a id="ps-cht-02"></a>**PS-CHT-02 Chart rows past the cap.** A chart whose categories name more rows than PptSight writes is followed by one line that says how many rows were left out, in the form of [PS-CHT-01](#ps-cht-01). The count is the number of category points whose index names a row past the 512th, so a point at a huge index counts once, not by its distance. The values of a chart without categories count the same way ([PS-CHT-10](#ps-cht-10)). The points of scatter series have a line of their own, `> **[PptSight: 3 more chart scatter rows not written]**` ([PS-CHT-07](#ps-cht-07)), so that a chart with both tables says which of them lost rows. The order of the lines is that of [PS-CHT-13](#ps-cht-13):
 
 ```
 > **[PptSight: 2507 more chart rows not written]**
@@ -537,7 +538,8 @@ The line is a block of its own, set off by blank lines, as the damage notice is.
 - The header cells are the English words `Series`, `x`, `y` and, when a series has size points, `size`. They are not text of the file.
 - Each point is a row. The first cell is the name of its series (empty when the series has none). The points of x, y and size that have the same `idx` in a series are one row, and a point that is missing leaves its cell empty: nothing moves to another row.
 - The series come in the order of the part, and the rows of a series come after the rows of the series before it. A row without any text is not written.
-- The series cap, the row cap, their count lines and the cell text limits are those of the category table ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02)). The rows of the series count together, and the count line counts the points of the first of its scatter parts that a series has.
+- The series cap, the row cap and the cell text limits are those of the category table ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02)), with a rows line of its own that says `scatter rows` ([PS-CHT-13](#ps-cht-13)). The rows of all series share the cap of 512.
+- The row of a point is its `idx`, counted from the first row of its series. A point whose row is past the 512th has no room, and the line counts the points of the first of its scatter parts that a series has. The rows that no point of x, y or size of a series reaches are closed up when the series ends, so a series with gaps in its indexes uses the rows of its points only, and one series with a sparse or huge index cannot take the rows of the series after it. A series with a point at idx 0 and one at idx 2,000,000,000 uses one row, and the second point is counted as left out.
 - A series that also has categories or values stays a category series, and its scatter parts are not read. A name that comes after the scatter parts is kept. A scatter series that follows a full set of category series has no name.
 - Numbers are written as in [PS-CHT-09](#ps-cht-09).
 
@@ -551,10 +553,10 @@ The line is a block of its own, set off by blank lines, as the damage notice is.
 | Q2 | Apr | 4 |
 ```
 
-- An outer value is written on each row from its `idx` up to the row before the next outer point of that level.
+- An outer value is written on each row from its `idx` up to the row before the next outer point of that level. An outer point that is there with an empty value ends the group before it: its rows have an empty cell.
 - The header cell of the innermost level is the title of the category axis, as in [PS-CHT-03](#ps-cht-03). The header cells of the outer levels are empty.
 - A row is written when the innermost level or a series has text in it. A row that only has an outer value is not.
-- PptSight writes at most 8 levels. The levels past them are not written, and one line says how many, after the tables and the other count lines: `> **[PptSight: 1 more chart category levels not written]**`.
+- PptSight writes at most 8 levels. The levels past them are not written, and one line says how many, after the tables and the other count lines ([PS-CHT-13](#ps-cht-13)): `> **[PptSight: 1 more chart category levels not written]**`.
 - Only the series that gives the categories ([PS-CHT-04](#ps-cht-04)) gives the levels.
 
 <a id="ps-cht-09"></a>**PS-CHT-09 Number formats.** A number of a cache (`c:numCache`, `c:numLit`) is written by its format code. This holds for the values, and also for categories, x, y and size that are numbers. A cache of text (`c:strCache`, `c:multiLvlStrCache`) is never changed.
@@ -562,9 +564,25 @@ The line is a block of its own, set off by blank lines, as the damage notice is.
 - `General` is the shortest text that reads back as the same double. An exponent from -10 to 20 is written out in digits (`6.98914497899174E-05` is `0.0000698914497899174`), and any other exponent stays as it is.
 - Other codes that are applied: `0` and `0.0` with any number of zeros after the point (up to 15), `#,##0` and `#,##0.00` with any number of decimals, each with a `%` after the number, and each with quoted text before or after (`"$"#,##0.00`, `0.0" kg"`, `0%" of total"`). The code is at most 128 bytes, and quoted text has no control character.
 - A value is rounded to 15 significant digits, and then half away from zero to the decimals. A percent format multiplies by 100 first. The minus sign comes first, before quoted text before the number. A value that rounds to zero has no sign. Groups have a comma and the point is a full stop, whatever the culture of the machine.
-- Any other code (dates, exponents, sections, conditions, colours, `_` and `\` forms, a code in another language), a text that is no number, and a number past the range of the format keep the text of the file.
+- Any other code (dates, exponents, sections, conditions, colours, `_` and `\` forms, a code in another language), a text that is no number, and a number past the range of the format keep the text of the file. A code over 128 bytes is such a code: a point whose own code is that long keeps its text, and does not take the code of the series.
 
 <a id="ps-cht-10"></a>**PS-CHT-10 Series without categories.** A chart whose series have values but no category point has a row for each value index: the rows are the highest value index plus one, and the first column is empty. The first column is empty because PowerPoint's own numbering of such rows is not in the part. Values past the row cap are counted in the rows line ([PS-CHT-02](#ps-cht-02)) as the largest count of one series.
+
+<a id="ps-cht-13"></a>**PS-CHT-13 Lines after a chart, and hidden series.** The series of a filtered list (`c15:filteredBarSeries`, `c15:filteredScatterSeries` and the like) are the series that PowerPoint hides from the chart. They are not written, and not read: no cell of the table holds their values. Each `c15:ser` in such a list is counted, and one line says how many:
+
+```
+> **[PptSight: 5 hidden chart series not written]**
+```
+
+A chart that has hidden series and nothing else writes its alt text and this line. The lines that follow a chart are blocks of their own, and each is written only when its count is not zero. Their order is fixed, and this is the only place that fixes it:
+
+1. `N more chart series not written` ([PS-CHT-01](#ps-cht-01)).
+2. `N more chart rows not written` ([PS-CHT-02](#ps-cht-02)), for the category table and for a chart without categories.
+3. `N more chart scatter rows not written` ([PS-CHT-07](#ps-cht-07)), for the scatter table.
+4. `N hidden chart series not written`.
+5. `N more chart category levels not written` ([PS-CHT-08](#ps-cht-08)).
+
+PS-CHT-11 is not assigned and stays unassigned: the ids jump from 10 to 12, and a new rule never takes the number.
 
 <a id="ps-cht-05"></a>**PS-CHT-05 Chart that cannot be read.** A chart part that is damaged (it is not XML, it ends inside an element, it has a DOCTYPE declaration, or its zip entry cannot be inflated) writes no title and no table, because its cached values can be partial. The rest of the slide is complete, and the slide has the damage notice ([PS-ERR-02](#ps-err-02)). The chart parts and the diagram parts of one conversion share a budget of 64 MiB, charged by the size that the zip directory declares and at least 4 KiB for each frame. A chart that does not fit in what is left of the budget writes nothing, and the slide has the damage notice.
 A relationship that is missing, external, not of the chart type, or that names no part writes nothing and gives no notice: the alt text of the frame stands, as for a picture whose part is missing. A chart part over the size, the inflate ratio or the nesting limits of a slide fails the conversion with `LimitExceeded` ([PS-LIM-01](#ps-lim-01)).
@@ -583,7 +601,7 @@ PowerPoint stores such a chart in an `mc:AlternateContent` whose `mc:Fallback` h
 - The title is the text of `cx:title/cx:tx`: `cx:txData/cx:v`, or the `a:t` of `cx:rich` with its paragraphs joined by a space. The sample text in `cx:txPr` is not the title.
 - The first `cx:strDim` of the type `cat` gives the categories, one column for each `cx:lvl`, the outermost first. The first `cx:lvl` is the innermost. A `cx:pt` goes to the row of its `idx`.
 - Each `cx:numDim` of the type `val` or `size` is a series and a column. Its name is the `cx:tx/cx:txData/cx:v` of the first `cx:series` whose `cx:dataId` names the data of the dimension. Dimensions of other types are not written.
-- The `formatCode` of a `cx:lvl` of numbers applies as in [PS-CHT-09](#ps-cht-09). The header cells of the category columns are empty, because the part has no axis title for them.
+- The `formatCode` of a `cx:lvl` of numbers applies as in [PS-CHT-09](#ps-cht-09). A level without a `formatCode` has the code `General`. The header cells of the category columns are empty, because the part has no axis title for them.
 - The caps, the count lines and the cell limits are those of a chart ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02), [PS-CHT-08](#ps-cht-08)). A chart with a title and no data writes the line of [PS-CHT-06](#ps-cht-06).
 
 ## 13. SmartArt diagrams
