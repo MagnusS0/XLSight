@@ -1,8 +1,8 @@
 using System.IO.Compression;
 
-namespace PptSight.Internal.Package;
+namespace Sight.Common.Archives;
 
-/// <summary>A zip archive of a package with the part-name lookup of PptSight. The archives of one file-backed document share the index.</summary>
+/// <summary>A zip archive of a package with the part-name lookup of a Sight package. The archives of one file-backed document share the index.</summary>
 /// <param name="archive">The archive. The caller owns it.</param>
 /// <param name="names">The part-name index of the package's zip directory.</param>
 internal sealed class ZipParts(ZipArchive archive, PartNameIndex names)

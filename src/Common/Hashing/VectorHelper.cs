@@ -8,7 +8,7 @@ using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 using Aes = System.Runtime.Intrinsics.Arm.Aes;
 
-namespace DocSight.Internal.Hashing;
+namespace Sight.Common.Hashing;
 
 /// <summary>Carry-less multiplication and byte shifts on x64 (PCLMULQDQ, SSE2) and Arm (AES, AdvSimd), for the CRC-32 folding.</summary>
 /// <remarks>

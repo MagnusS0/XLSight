@@ -29,9 +29,9 @@
 
   <!--
     Internal source shared with the other Sight packages; see src/Common/README.md.
-    Equations is derived from anydoc (MIT); its notice ships in the package.
+    Equations is derived from anydoc and Hashing from dotnet/runtime (both MIT); their notices ship in the package.
   -->
   <ItemGroup>
-    <Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs;..\Common\Xml\*.cs;..\Common\Text\*.cs;..\Common\Office\*.cs;..\Common\Markdown\*.cs;..\Common\Tables\*.cs;..\Common\Charts\*.cs;..\Common\Equations\*.cs;..\Common\Diagrams\*.cs" LinkBase="Common" />
+    <Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs;..\Common\Xml\*.cs;..\Common\Text\*.cs;..\Common\Office\*.cs;..\Common\Markdown\*.cs;..\Common\Tables\*.cs;..\Common\Charts\*.cs;..\Common\Equations\*.cs;..\Common\Diagrams\*.cs;..\Common\Hashing\*.cs;..\Common\Archives\*.cs;..\Common\Images\*.cs" LinkBase="Common" />
   </ItemGroup>
 </Project>

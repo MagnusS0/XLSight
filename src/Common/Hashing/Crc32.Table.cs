@@ -1,7 +1,7 @@
 // Derived from System.IO.Hashing in dotnet/runtime (MIT): https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.IO.Hashing/src/System/IO/Hashing/Crc32.Table.cs.
 // See THIRD-PARTY-NOTICES.txt in the package.
 
-namespace DocSight.Internal.Hashing;
+namespace Sight.Common.Hashing;
 
 internal static partial class Crc32
 {

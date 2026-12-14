@@ -54,8 +54,8 @@ public sealed class PackagingTests
         foreach (string file in new[] { "Crc32.cs", "Crc32.Arm.cs", "Crc32.Table.cs", "Crc32.Vectorized.cs", "VectorHelper.cs" })
         {
             Assert.Contains($"System/IO/Hashing/{file}", notices, StringComparison.Ordinal);
-            Assert.Contains($"Internal/Hashing/{file}", notices, StringComparison.Ordinal);
-            string source = File.ReadAllText(SourceFile(Path.Combine("Internal", "Hashing", file)));
+            Assert.Contains($"../Common/Hashing/{file}", notices, StringComparison.Ordinal);
+            string source = File.ReadAllText(RepoFile("src", "Common", "Hashing", file));
             Assert.Contains($"/v10.0.16/src/libraries/System.IO.Hashing/src/System/IO/Hashing/{file}", source, StringComparison.Ordinal);
             Assert.Contains("THIRD-PARTY-NOTICES.txt", source, StringComparison.Ordinal);
         }

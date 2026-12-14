@@ -1,7 +1,7 @@
 using System.Buffers;
-using DocSight.Internal.Hashing;
+using Sight.Common.Hashing;
 
-namespace DocSight.Internal.Package;
+namespace Sight.Common.Images;
 
 /// <summary>Copies the inflated bytes of an image entry to a caller's stream, with a cap on the bytes, a pooled buffer and an integrity check.</summary>
 /// <remarks>
@@ -9,14 +9,14 @@ namespace DocSight.Internal.Package;
 /// System.IO.Compression in .NET 10 ends an entry stream at the size that the zip directory declares, and does not check the CRC. So a directory
 /// that understates the size cuts the image short, and one that overstates it gives fewer bytes than it declares. After the last byte the copy
 /// compares the count with the declared size and the CRC-32 of the bytes with the declared checksum, and throws
-/// <see cref="DocSightErrorKind.InvalidPackage"/> when either differs. This check comes after the bytes are written.
+/// an invalid-package error when either differs. This check comes after the bytes are written.
 /// </para>
 /// <para>
 /// The cap counts the bytes that the entry stream returns, as a guard that does not depend on how System.IO.Compression treats the declared
 /// size. No inflate-ratio check applies: the cap already bounds the work, and a blank bitmap can pass any ratio honestly.
 /// </para>
 /// <para>
-/// An unexpected exception of a read is a defect and becomes <see cref="DocSightErrorKind.InternalError"/>. The exception of a write to the
+/// An unexpected exception of a read is a defect and becomes an internal error. The exception of a write to the
 /// caller's stream passes through with its own type, as in a conversion.
 /// </para>
 /// </remarks>
@@ -24,7 +24,7 @@ internal static class ImageCopy
 {
     private const int BufferBytes = 81920;
 
-    /// <summary>The activity of the message of an unexpected error in a copy, for <see cref="Defects.Wrap"/>.</summary>
+    /// <summary>The activity of the message of an unexpected error in a copy,.</summary>
     public const string CopyActivity = "copied an image";
 
     /// <summary>Copies <paramref name="source"/> to <paramref name="destination"/>.</summary>
@@ -34,10 +34,10 @@ internal static class ImageCopy
     /// <param name="expectedLength">The size that the zip directory declares for the entry.</param>
     /// <param name="expectedCrc32">The CRC-32 that the zip directory declares for the entry.</param>
     /// <returns>The bytes written.</returns>
-    /// <exception cref="DocSightException">
-    /// The source has more than <paramref name="maxBytes"/> bytes (<see cref="DocSightErrorKind.LimitExceeded"/>), or it cannot be
-    /// decompressed or does not match the declared size and CRC-32 (<see cref="DocSightErrorKind.InvalidPackage"/>). The bytes before the error
-    /// stay in <paramref name="destination"/>.
+    /// <exception cref="Exception">
+    /// The product exception, from <see cref="ImageThrow"/>: the source has more than <paramref name="maxBytes"/> bytes (a limit error), or it
+    /// cannot be decompressed or does not match the declared size and CRC-32 (an invalid-package error). The bytes before the error stay in
+    /// <paramref name="destination"/>.
     /// </exception>
     public static long Copy(Stream source, Stream destination, long maxBytes, long expectedLength, uint expectedCrc32)
     {
@@ -70,7 +70,7 @@ internal static class ImageCopy
     /// <param name="expectedCrc32">The CRC-32 that the zip directory declares for the entry.</param>
     /// <param name="cancellationToken">A token that is checked before each read and passed to each read and write.</param>
     /// <returns>The bytes written.</returns>
-    /// <exception cref="DocSightException">As for <see cref="Copy"/>.</exception>
+    /// <exception cref="Exception">As for <see cref="Copy"/>.</exception>
     public static async ValueTask<long> CopyAsync(Stream source, Stream destination, long maxBytes, long expectedLength, uint expectedCrc32, CancellationToken cancellationToken)
     {
         byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferBytes);
@@ -101,8 +101,7 @@ internal static class ImageCopy
     /// <summary>The error for an entry that cannot be opened or decompressed.</summary>
     /// <param name="inner">The exception of System.IO.Compression.</param>
     /// <returns>The exception to throw.</returns>
-    public static DocSightException Damaged(Exception inner) =>
-        new(DocSightErrorKind.InvalidPackage, "The image part is damaged and cannot be decompressed.", inner);
+    public static Exception Damaged(Exception inner) => ImageThrow.Damaged(inner);
 
     // A read asks for at most one byte more than the cap allows, so a source that passes the cap is caught without inflating more. The bytes
     // of that last read are not written. The remainder is compared before one is added, so a cap of long.MaxValue cannot overflow.
@@ -116,14 +115,12 @@ internal static class ImageCopy
     {
         if (total != expectedLength)
         {
-            throw new DocSightException(
-                DocSightErrorKind.InvalidPackage,
-                $"The image part has {total} bytes, but the zip directory declares {expectedLength}.");
+            throw ImageThrow.Mismatch($"The image part has {total} bytes, but the zip directory declares {expectedLength}.");
         }
 
         return crc == expectedCrc32
             ? total
-            : throw new DocSightException(DocSightErrorKind.InvalidPackage, "The image part does not match the checksum in the zip directory.");
+            : throw ImageThrow.Mismatch("The image part does not match the checksum in the zip directory.");
     }
 
     private static int Read(Stream source, Span<byte> buffer)
@@ -136,9 +133,9 @@ internal static class ImageCopy
         {
             throw Damaged(ex);
         }
-        catch (Exception ex) when (Defects.IsDefect(ex, null))
+        catch (Exception ex) when (ImageThrow.IsDefect(ex))
         {
-            throw Defects.Wrap(ex, CopyActivity);
+            throw ImageThrow.Defect(ex);
         }
     }
 
@@ -152,9 +149,9 @@ internal static class ImageCopy
         {
             throw Damaged(ex);
         }
-        catch (Exception ex) when (Defects.IsDefect(ex, null))
+        catch (Exception ex) when (ImageThrow.IsDefect(ex))
         {
-            throw Defects.Wrap(ex, CopyActivity);
+            throw ImageThrow.Defect(ex);
         }
     }
 
@@ -163,6 +160,6 @@ internal static class ImageCopy
         total += read;
         return total <= maxBytes
             ? total
-            : throw new DocSightException(DocSightErrorKind.LimitExceeded, $"The image inflates to more than the limit of {maxBytes} bytes.");
+            : throw ImageThrow.TooLarge($"The image inflates to more than the limit of {maxBytes} bytes.");
     }
 }

@@ -5,6 +5,7 @@ using System.Text;
 using DocSight.Internal;
 using DocSight.Internal.Conversion;
 using DocSight.Internal.Package;
+using Sight.Common.Images;
 using Sight.Common.Markdown;
 
 namespace DocSight;

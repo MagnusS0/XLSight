@@ -1,6 +1,6 @@
 using Microsoft.Win32.SafeHandles;
 
-namespace PptSight.Internal.Package;
+namespace Sight.Common.Archives;
 
 /// <summary>
 /// A read-only, seekable view of a file that reads with positional reads (<see cref="RandomAccess"/>). It keeps its own position and never moves

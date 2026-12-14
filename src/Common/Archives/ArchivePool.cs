@@ -1,10 +1,10 @@
 using System.IO.Compression;
 using Microsoft.Win32.SafeHandles;
 
-namespace DocSight.Internal.Package;
+namespace Sight.Common.Archives;
 
 /// <summary>
-/// Lends the zip archives that the operations of a <see cref="DocxDocument"/> read: the archive that the document opened, and on a file-backed
+/// Lends the zip archives that the operations of a document read: the archive that the document opened, and on a file-backed
 /// document more archives over the same file, so that operations of any kind can run at the same time.
 /// </summary>
 /// <remarks>
@@ -15,7 +15,7 @@ namespace DocSight.Internal.Package;
 /// </para>
 /// <para>
 /// Every rent of a file-backed document first checks that the file has the length it had at open. A new archive must then pass the zip
-/// directory limits of the document before it reads its directory (<see cref="ZipDirectoryGuard"/>), and must have the zip directory of the
+/// directory limits of the document before it reads its directory (<see cref="IPooledPackage{TPackage}.CheckDirectory"/>), and must have the zip directory of the
 /// first one, entry for entry. Each check fails the rent with <see cref="IOException"/>, as a file that changed after the document opened.
 /// </para>
 /// <para>
@@ -24,12 +24,13 @@ namespace DocSight.Internal.Package;
 /// or the handle.
 /// </para>
 /// </remarks>
-internal sealed class ArchivePool : IDisposable
+internal sealed class ArchivePool<TPackage> : IDisposable
+    where TPackage : class, IPooledPackage<TPackage>
 {
     private const int MaxIdleArchives = 4;
 
-    private readonly DocxPackage _root;
-    private readonly Stack<DocxPackage> _idle = new();
+    private readonly TPackage _root;
+    private readonly Stack<TPackage> _idle = new();
     private readonly Lock _lock = new();
     private readonly SafeFileHandle? _handle;
     private readonly long _length;
@@ -38,7 +39,7 @@ internal sealed class ArchivePool : IDisposable
 
     /// <summary>Initializes a pool for the package that a document opened.</summary>
     /// <param name="root">The package. The caller owns it.</param>
-    public ArchivePool(DocxPackage root)
+    public ArchivePool(TPackage root)
     {
         _root = root;
         IsFileBacked = root.IsPositionalFile;
@@ -75,23 +76,23 @@ internal sealed class ArchivePool : IDisposable
     /// <returns>The lease. Disposing it returns the archive.</returns>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another operation holds its archive.</exception>
     /// <exception cref="IOException">The file no longer has the length or the zip directory that the document read.</exception>
-    public ArchiveLease Rent()
+    public ArchiveLease<TPackage> Rent()
     {
         ThrowIfFileChanged();
         if (TryTake() is { } lent)
         {
-            return new ArchiveLease(this, lent);
+            return new ArchiveLease<TPackage>(this, lent);
         }
 
         var view = new FileHandleStream(_handle!);
         ZipArchive? zip = null;
         try
         {
-            ZipDirectoryGuard.Check(view, _root.Limits);
+            _root.CheckDirectory(view);
             zip = new ZipArchive(view, ZipArchiveMode.Read, leaveOpen: false);
-            return new ArchiveLease(this, Adopt(zip));
+            return new ArchiveLease<TPackage>(this, Adopt(zip));
         }
-        catch (Exception ex) when (ex is InvalidDataException or DocSightException || (ex is not OperationCanceledException && FileChanged()))
+        catch (Exception ex) when (ex is InvalidDataException || TPackage.IsProductException(ex) || (ex is not OperationCanceledException && FileChanged()))
         {
             Discard(view, zip);
             throw Changed(ex);
@@ -105,24 +106,24 @@ internal sealed class ArchivePool : IDisposable
 
     /// <inheritdoc cref="Rent"/>
     /// <param name="cancellationToken">A token that cancels the read of the zip directory of a new archive.</param>
-    public async ValueTask<ArchiveLease> RentAsync(CancellationToken cancellationToken)
+    public async ValueTask<ArchiveLease<TPackage>> RentAsync(CancellationToken cancellationToken)
     {
         ThrowIfFileChanged();
         if (TryTake() is { } lent)
         {
-            return new ArchiveLease(this, lent);
+            return new ArchiveLease<TPackage>(this, lent);
         }
 
         var view = new FileHandleStream(_handle!);
         ZipArchive? zip = null;
         try
         {
-            ZipDirectoryGuard.Check(view, _root.Limits);
+            _root.CheckDirectory(view);
             zip = await ZipArchive.CreateAsync(view, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken)
                 .ConfigureAwait(false);
-            return new ArchiveLease(this, Adopt(zip));
+            return new ArchiveLease<TPackage>(this, Adopt(zip));
         }
-        catch (Exception ex) when (ex is InvalidDataException or DocSightException || (ex is not OperationCanceledException && FileChanged()))
+        catch (Exception ex) when (ex is InvalidDataException || TPackage.IsProductException(ex) || (ex is not OperationCanceledException && FileChanged()))
         {
             Discard(view, zip);
             throw Changed(ex);
@@ -137,7 +138,7 @@ internal sealed class ArchivePool : IDisposable
     /// <summary>Disposes the idle archives. An archive that an operation holds is disposed when the operation returns it.</summary>
     public void Dispose()
     {
-        DocxPackage[] idle;
+        TPackage[] idle;
         lock (_lock)
         {
             if (_disposed)
@@ -150,13 +151,13 @@ internal sealed class ArchivePool : IDisposable
             _idle.Clear();
         }
 
-        foreach (DocxPackage view in idle)
+        foreach (TPackage view in idle)
         {
             view.Archive.Dispose();
         }
     }
 
-    internal void Return(DocxPackage package)
+    internal void Return(TPackage package)
     {
         lock (_lock)
         {
@@ -188,7 +189,7 @@ internal sealed class ArchivePool : IDisposable
     /// <summary>The error for an operation that starts while another one holds the only archive of a stream-backed document.</summary>
     /// <returns>The exception to throw.</returns>
     public static InvalidOperationException Busy() =>
-        new("A stream-backed DocxDocument does not support concurrent operations. Open it from a file path, or call it from one thread at a time.");
+        new(TPackage.ConcurrencyMessage);
 
     /// <summary>The error for a file that changed after the document opened.</summary>
     /// <param name="inner">The failure that the change caused, if any.</param>
@@ -209,7 +210,7 @@ internal sealed class ArchivePool : IDisposable
     }
 
     // The first archive when it is idle, else an idle archive. Null means that the caller opens a new archive over the handle.
-    private DocxPackage? TryTake()
+    private TPackage? TryTake()
     {
         lock (_lock)
         {
@@ -225,7 +226,7 @@ internal sealed class ArchivePool : IDisposable
                 throw Busy();
             }
 
-            if (_idle.TryPop(out DocxPackage? idle))
+            if (_idle.TryPop(out TPackage? idle))
             {
                 return idle;
             }
@@ -237,7 +238,7 @@ internal sealed class ArchivePool : IDisposable
     // A new archive must describe the same entries as the first one, so that a part name and an entry position mean the same entry in both.
     // The first archive read its directory when the document opened, and in read mode ZipArchive.Entries and the name, size and checksum
     // getters of an entry then only read fields (checked in the .NET 10 source), so this is safe while another operation reads that archive.
-    private DocxPackage Adopt(ZipArchive zip)
+    private TPackage Adopt(ZipArchive zip)
     {
         var expected = _root.Archive.Entries;
         var actual = zip.Entries;

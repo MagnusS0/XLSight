@@ -2,12 +2,12 @@
 // See THIRD-PARTY-NOTICES.txt in the package.
 using ArmCrc = System.Runtime.Intrinsics.Arm.Crc32;
 
-namespace DocSight.Internal.Hashing;
+namespace Sight.Common.Hashing;
 
 /// <summary>The CRC-32 of zip entries (ISO-HDLC, reflected polynomial 0xEDB88320), as System.IO.Hashing computes it.</summary>
 /// <remarks>
 /// <para>
-/// The BCL has no public CRC-32 without the System.IO.Hashing package, and DocSight takes no dependencies, so this is a port of that code.
+/// The BCL has no public CRC-32 without the System.IO.Hashing package, and the Sight packages take no dependencies, so this is a port of that code.
 /// Only the update steps and the table of System.IO.Hashing's Crc32 are kept, behind <see cref="Append"/>.
 /// </para>
 /// <para>

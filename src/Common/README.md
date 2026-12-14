@@ -1,6 +1,6 @@
 # Common
 
-Internal source shared by the Sight packages (XLSight, DocSight). This folder is **not a project
+Internal source shared by the Sight packages (XLSight, DocSight, PptSight). This folder is **not a project
 and not a package**: each consuming project compiles these files into its own assembly as
 `internal` types. A consumer links only the areas it uses, so a change in one area does not
 change the other packages:
@@ -27,6 +27,9 @@ Areas:
 | `Tables/` | `Sight.Common.Tables` | Table buffer, header promotion, table writer | DocSight |
 | `Equations/` | `Sight.Common.Equations` | OMML to LaTeX writer | DocSight, PptSight |
 | `Charts/` | `Sight.Common.Charts` | Chart part reader: title, series names, categories, values, scatter points, category levels and number formats into a buffer | DocSight, PptSight |
+| `Hashing/` | `Sight.Common.Hashing` | CRC-32 of zip entries, vectorized, ported from System.IO.Hashing (third-party notice) | DocSight, PptSight |
+| `Archives/` | `Sight.Common.Archives` | Part-name index, zip archive with lookup, file handle stream, and the pool that lends archives to concurrent operations | DocSight, PptSight |
+| `Images/` | `Sight.Common.Images` | Verified copy of an image entry (size, CRC-32, cap), part names, media types, destination lookup | DocSight, PptSight |
 | `Diagrams/` | `Sight.Common.Diagrams` | SmartArt data part reader: the text of each point, and optionally its id, type and connections, into a sink | DocSight, PptSight |
 
 XLSight links only `CommonThrow.cs` and `Packaging/*.cs` (the glob is not recursive). Put new areas in
@@ -46,6 +49,9 @@ call the matching members. These areas take their inputs through format-neutral 
 - `MathNamespace` tells `OmmlLatexWriter` which elements are math.
 - `ChartLimits` (rows, series, cell text bytes, and `ChartOptions`) bounds a `ChartBuffer`. `ChartOptions` switch on scatter tables, category levels, number formats (`ChartNumberFormat`), rows by value index, chart-title-only and a count of hidden series; the default is `None`, which keeps the reader as DocSight uses it. PptSight turns all of them on. `IChartXml` is the seam for `ChartReader`: a product wraps its own XML reader, with its namespace classes and its text cleaning, in a struct that implements it. The reader fills the buffer and writes nothing; the product writes the title and the table.
 - `DiagramLimits` (items, bytes of one item) and `IDiagramXml` are the seam for `DiagramReader`, like the chart seam. The reader streams the text of each point to an `IDiagramSink`. A sink that returns `WantsStructure` also gets every point with its `modelId` and `type`, and every connection, so that it can build the tree. DocSight does not ask for the structure and writes a flat list.
+
+- `IPooledPackage<TPackage>` is the seam for `ArchivePool<TPackage>`: a product's package type implements it (concurrency message, product exception test, directory check, view over another archive), and the product aliases the closed types (`global using ArchivePool = ...`).
+- `ImageThrow` is the seam for `ImageCopy`: each product implements the partial methods that make its own exception, with the `InvalidPackage` kind for a damaged entry or a size or CRC-32 mismatch and the `LimitExceeded` kind for a copy past the cap.
 
 `OutputGate` takes a `NoticeFormatter` that writes its truncation notice. The gate reserves the
 formatter's maximum length when it tests whether a unit fits, and a unit carries an integer tag

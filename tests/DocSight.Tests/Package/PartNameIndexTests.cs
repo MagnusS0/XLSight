@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using DocSight.Internal.Package;
+using Sight.Common.Archives;
 using Sight.Common.Packaging;
 using Xunit;
 

@@ -4,10 +4,10 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
-using static DocSight.Internal.Hashing.VectorHelper;
+using static Sight.Common.Hashing.VectorHelper;
 using ArmCrc = System.Runtime.Intrinsics.Arm.Crc32;
 
-namespace DocSight.Internal.Hashing;
+namespace Sight.Common.Hashing;
 
 internal static partial class Crc32
 {

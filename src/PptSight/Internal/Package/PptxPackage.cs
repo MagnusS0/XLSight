@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using Microsoft.Win32.SafeHandles;
 using Sight.Common;
+using Sight.Common.Archives;
 using Sight.Common.Office;
 using Sight.Common.Packaging;
 
@@ -30,7 +31,7 @@ namespace PptSight.Internal.Package;
 /// a path, and leaves a caller's stream open.
 /// </para>
 /// </remarks>
-internal sealed class PptxPackage : IDisposable, IAsyncDisposable
+internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackage<PptxPackage>
 {
     private const string FallbackMainPartPath = "ppt/presentation.xml";
     private const string PackageRelationshipsPath = "_rels/.rels";
@@ -206,6 +207,16 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable
 
     /// <summary>Gets the zip archive that the package reads.</summary>
     public ZipArchive Archive => _package.Archive;
+
+    /// <inheritdoc/>
+    static string IPooledPackage<PptxPackage>.ConcurrencyMessage =>
+        "A stream-backed PptxDocument does not support concurrent operations. Open it from a file path, or call it from one thread at a time.";
+
+    /// <inheritdoc/>
+    static bool IPooledPackage<PptxPackage>.IsProductException(Exception exception) => exception is PptSightException;
+
+    /// <inheritdoc/>
+    void IPooledPackage<PptxPackage>.CheckDirectory(Stream stream) => ZipDirectoryGuard.Check(stream, Limits);
 
     /// <summary>
     /// Creates a package that reads another archive of the same file, with the main part, the slide list and the limits of this

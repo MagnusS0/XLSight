@@ -42,11 +42,11 @@ Source:  https://github.com/dotnet/runtime, tag v10.0.16
 License: MIT
 
 Derived files (ported to C#):
-  src/libraries/System.IO.Hashing/src/System/IO/Hashing/Crc32.cs             ->  Internal/Hashing/Crc32.cs
-  src/libraries/System.IO.Hashing/src/System/IO/Hashing/Crc32.Arm.cs         ->  Internal/Hashing/Crc32.Arm.cs
-  src/libraries/System.IO.Hashing/src/System/IO/Hashing/Crc32.Table.cs       ->  Internal/Hashing/Crc32.Table.cs
-  src/libraries/System.IO.Hashing/src/System/IO/Hashing/Crc32.Vectorized.cs  ->  Internal/Hashing/Crc32.Vectorized.cs
-  src/libraries/System.IO.Hashing/src/System/IO/Hashing/VectorHelper.cs      ->  Internal/Hashing/VectorHelper.cs
+  src/libraries/System.IO.Hashing/src/System/IO/Hashing/Crc32.cs             ->  ../Common/Hashing/Crc32.cs
+  src/libraries/System.IO.Hashing/src/System/IO/Hashing/Crc32.Arm.cs         ->  ../Common/Hashing/Crc32.Arm.cs
+  src/libraries/System.IO.Hashing/src/System/IO/Hashing/Crc32.Table.cs       ->  ../Common/Hashing/Crc32.Table.cs
+  src/libraries/System.IO.Hashing/src/System/IO/Hashing/Crc32.Vectorized.cs  ->  ../Common/Hashing/Crc32.Vectorized.cs
+  src/libraries/System.IO.Hashing/src/System/IO/Hashing/VectorHelper.cs      ->  ../Common/Hashing/VectorHelper.cs
 
 The MIT License (MIT)
 

@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO.Compression;
 
-namespace DocSight.Internal.Package;
+namespace Sight.Common.Archives;
 
 /// <summary>
 /// The case-insensitive part names of a zip directory, built once on the first lookup that has no exact match, so a
@@ -15,6 +15,16 @@ namespace DocSight.Internal.Package;
 internal sealed class PartNameIndex
 {
     private Dictionary<string, int>? _folded;
+
+    /// <summary>Finds the position of a part in the zip directory by name, ignoring case. The first entry in directory order wins.</summary>
+    /// <param name="archive">An archive of the package.</param>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <returns>The position, or -1.</returns>
+    public int IndexOf(ZipArchive archive, string path)
+    {
+        Dictionary<string, int> folded = Volatile.Read(ref _folded) ?? Build(archive.Entries);
+        return folded.TryGetValue(path.Replace('\\', '/'), out int index) ? index : -1;
+    }
 
     /// <summary>Finds an entry as <c>OpcPackage.FindEntry</c> does: the name with <c>/</c>, then the name as given, then any name that differs only in case.</summary>
     /// <param name="archive">An archive of the package. Its directory is the one that the index describes.</param>
