@@ -68,4 +68,22 @@ public sealed class PackagingTests
 
         Assert.Contains("<None Include=\"README.md\" Pack=\"true\"", project, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Package_ContainsTheThirdPartyNotices()
+    {
+        string project = File.ReadAllText(RepoFile("src", "PptSight", "PptSight.csproj"));
+
+        Assert.Contains("<None Include=\"THIRD-PARTY-NOTICES.txt\" Pack=\"true\"", project, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PackWorkflow_PublishesPptSightFromItsOwnTagAfterCheckingTheVersion()
+    {
+        string workflow = File.ReadAllText(RepoFile(".github", "workflows", "pack.yml"));
+
+        Assert.Contains("- 'pptsight-v*'", workflow, StringComparison.Ordinal);
+        Assert.Contains("startsWith(github.ref_name, 'pptsight-v')", workflow, StringComparison.Ordinal);
+        Assert.Contains("dotnet pack src/PptSight/PptSight.csproj", workflow, StringComparison.Ordinal);
+    }
 }

@@ -10,9 +10,9 @@
 
   <PropertyGroup>
     <PackageId>PptSight</PackageId>
-    <Version>0.1.0-dev</Version>
+    <Version>0.1.0</Version>
     <Authors>Magnus Samuelsen</Authors>
-    <Description>Streaming PowerPoint (.pptx) to Markdown converter for .NET 10. Zero dependencies, AOT-compatible, ZipArchive based. In development.</Description>
+    <Description>Streaming PowerPoint (.pptx) to Markdown converter for .NET 10. Zero dependencies, AOT-compatible, ZipArchive based.</Description>
     <PackageTags>powerpoint;pptx;markdown;openxml;presentationml;dotnet;streaming</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/MagnusS0/XLSight</PackageProjectUrl>
