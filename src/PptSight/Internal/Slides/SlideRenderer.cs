@@ -151,7 +151,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         }
 
         string slidePath = _package.Archive.Entries[slide.EntryIndex].FullName.Replace('\\', '/');
-        RelationshipTable relationships = _package.ReadRelationships(slidePath, _budget);
+        RelationshipTable relationships = _layouts.Relationships.Get(slidePath);
         if (!relationships.TryGetFirst(RelationshipKind.NotesSlide, internalOnly: true, out Relationship relationship)
             || PartPath.Resolve(slidePath, Encoding.UTF8.GetString(relationship.Target)) is not { } notesPath)
         {
@@ -347,7 +347,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
             return;
         }
 
-        RelationshipTable relationships = _relationships ??= _package.ReadRelationships(_slidePath, _budget);
+        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
         if (!relationships.TryGet(id, out Relationship relationship))
         {
             return;
@@ -376,7 +376,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
     private void WriteMedia(MediaKind kind, ref TSink sink)
     {
         _altPending = false;
-        RelationshipTable relationships = _relationships ??= _package.ReadRelationships(_slidePath, _budget);
+        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
         int length = 0;
         ReadOnlySpan<byte> embed = _description.EmbedId;
         ReadOnlySpan<byte> link = _description.LinkId;
@@ -418,7 +418,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
             return;
         }
 
-        RelationshipTable relationships = _relationships ??= _package.ReadRelationships(_slidePath, _budget);
+        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
         if (TryBuildDestination(relationships, id, isMedia: false, out int length))
         {
             _altPending = false;
@@ -861,7 +861,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
             action = OoxmlValues.Decoded(rawAction);
         }
 
-        RelationshipTable relationships = _relationships ??= _package.ReadRelationships(_slidePath, _budget);
+        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
         if (!relationships.TryGet(OoxmlValues.Decoded(id), out Relationship relationship))
         {
             return;

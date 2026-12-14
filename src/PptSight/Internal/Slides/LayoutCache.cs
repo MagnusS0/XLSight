@@ -24,6 +24,9 @@ internal sealed class LayoutCache(PptxPackage package, InflateBudget budget)
     private readonly Dictionary<string, MasterStyles> _masters = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, LayoutPlaceholders> _notesMasters = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Gets the relationship tables of the slide that is read. The scanner, the renderer and this cache share them, so each <c>.rels</c> part is read once for a slide.</summary>
+    public RelationshipCache Relationships { get; } = new(package, budget);
+
     /// <summary>Gets the table of the layout of a slide. A layout that is missing or damaged gives an empty table.</summary>
     /// <param name="slidePart">The part name of the slide.</param>
     /// <returns>The table.</returns>
@@ -52,7 +55,7 @@ internal sealed class LayoutCache(PptxPackage package, InflateBudget budget)
 
     private bool TryFindRelated(string part, RelationshipKind kind, [NotNullWhen(true)] out string? path)
     {
-        RelationshipTable relationships = package.ReadRelationships(part, budget);
+        RelationshipTable relationships = Relationships.Get(part);
         if (relationships.TryGetFirst(kind, internalOnly: true, out Relationship relationship))
         {
             path = PartPath.Resolve(part, Encoding.UTF8.GetString(relationship.Target));
