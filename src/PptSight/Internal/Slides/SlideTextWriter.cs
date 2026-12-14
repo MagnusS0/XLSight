@@ -169,6 +169,20 @@ internal sealed class SlideTextWriter : IDisposable
         EndParagraph();
     }
 
+    /// <summary>Writes a statement of PptSight as a line of its own, set off by a blank line (PS-CHT-01).</summary>
+    public void WriteStatement(ReadOnlySpan<byte> line)
+    {
+        if (Stopped || !EnsureSection())
+        {
+            return;
+        }
+
+        if (!_writer.WriteMarkerLine(line))
+        {
+            Stopped = true;
+        }
+    }
+
     public void BeginTable()
     {
         if (EnsureSection())

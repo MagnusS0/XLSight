@@ -35,4 +35,10 @@ internal enum NsClass : byte
 
     /// <summary>The reserved <c>xml</c> prefix.</summary>
     Xml,
+
+    /// <summary>DrawingML chart (<c>c:</c>).</summary>
+    Chart,
+
+    /// <summary>Office extended charts (<c>cx:</c>), such as waterfall and funnel charts.</summary>
+    Cx,
 }

@@ -204,6 +204,7 @@ internal sealed class RelationshipTable
         _ when name.SequenceEqual("media"u8) => RelationshipKind.Media,
         _ when name.SequenceEqual("notesSlide"u8) => RelationshipKind.NotesSlide,
         _ when name.SequenceEqual("notesMaster"u8) => RelationshipKind.NotesMaster,
+        _ when name.SequenceEqual("chart"u8) => RelationshipKind.Chart,
         _ => RelationshipKind.Other,
     };
 

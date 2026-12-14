@@ -36,6 +36,24 @@ internal sealed record PptxLimits
     /// <summary>Gets the most bytes PptSight reads from a slide, layout or master part.</summary>
     public long MaxSlidePartBytes { get; init; } = 32L * 1024 * 1024;
 
+    /// <summary>
+    /// Gets the most bytes that the chart parts of one conversion are charged together. A chart is charged the size that the zip directory declares, and
+    /// at least <see cref="MinimumChartCharge"/>, each time a frame opens it. A chart that does not fit in what is left writes nothing, and the slide has the damage notice.
+    /// </summary>
+    public long MaxChartInflateBytes { get; init; } = 64L * 1024 * 1024;
+
+    /// <summary>Gets the least that a chart is charged, so that many frames of one small chart cannot make the conversion read the part without end.</summary>
+    public long MinimumChartCharge { get; init; } = 4 * 1024;
+
+    /// <summary>Gets the most series of a chart that become columns of its table. The chart line says how many series were left out (PS-CHT-01).</summary>
+    public int MaxChartSeries { get; init; } = 64;
+
+    /// <summary>Gets the most rows of a chart table. The chart line says how many rows were left out (PS-CHT-02).</summary>
+    public int MaxChartRows { get; init; } = 512;
+
+    /// <summary>Gets the bytes of text that all cells of a chart table share. A cell is also cut at 256 bytes.</summary>
+    public int MaxChartTextBytes { get; init; } = 256 * 1024;
+
     /// <summary>Gets the most bytes PptSight reads from the presentation part and from relationships and content-type parts.</summary>
     public long MaxAuxiliaryPartBytes { get; init; } = 4L * 1024 * 1024;
 

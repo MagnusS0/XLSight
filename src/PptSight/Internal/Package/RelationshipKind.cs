@@ -35,4 +35,7 @@ internal enum RelationshipKind : byte
 
     /// <summary>The notes master of a notes page (<c>notesMaster</c>).</summary>
     NotesMaster,
+
+    /// <summary>A chart part (<c>chart</c>).</summary>
+    Chart,
 }

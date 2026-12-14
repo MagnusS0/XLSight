@@ -244,6 +244,8 @@ internal sealed class PptxConversion : IDisposable
             damaged = true;
         }
 
+        // A chart that could not be read wrote nothing, and the rest of the slide is complete (PS-CHT-05).
+        damaged |= _renderer.TakeChartIncomplete();
         if (sink.Stopped || (damaged && !WriteDamageNotice(number)))
         {
             return false;
@@ -283,6 +285,15 @@ internal sealed class PptxConversion : IDisposable
                 {
                     return false;
                 }
+            }
+        }
+
+        if (_renderer.TakeChartIncomplete() && !damaged && !sink.Stopped)
+        {
+            damaged = true;
+            if (!WriteDamageNotice(number))
+            {
+                return false;
             }
         }
 

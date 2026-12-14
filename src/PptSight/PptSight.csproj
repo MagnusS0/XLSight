@@ -31,6 +31,6 @@
     Equations is not linked: PptSight reads math in a later milestone, and that code carries third-party notices.
   -->
   <ItemGroup>
-    <Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs;..\Common\Xml\*.cs;..\Common\Text\*.cs;..\Common\Office\*.cs;..\Common\Markdown\*.cs;..\Common\Tables\*.cs" LinkBase="Common" />
+    <Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs;..\Common\Xml\*.cs;..\Common\Text\*.cs;..\Common\Office\*.cs;..\Common\Markdown\*.cs;..\Common\Tables\*.cs;..\Common\Charts\*.cs" LinkBase="Common" />
   </ItemGroup>
 </Project>

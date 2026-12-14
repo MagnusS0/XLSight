@@ -52,6 +52,10 @@ internal interface IContentSink
     /// <summary>The click link of the shape that ends, as a line of its own. <see cref="LinkKind.SlideJump"/> has the destination <c>slide-N</c> (PS-EXC-18).</summary>
     public void LinkLine(ReadOnlySpan<byte> destination, LinkKind kind);
 
+    /// <summary>A statement of PptSight about a shape, as a line of its own, such as the line for the series that a chart table does not show (PS-CHT-01).</summary>
+    /// <param name="line">The whole line, as UTF-8, without a line end.</param>
+    public void Statement(ReadOnlySpan<byte> line);
+
     /// <summary>A table starts. Its grid, rows and cells follow, then <see cref="EndTable"/>.</summary>
     public void BeginTable();
 

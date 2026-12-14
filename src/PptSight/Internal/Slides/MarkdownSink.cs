@@ -38,6 +38,8 @@ internal readonly struct MarkdownSink(SlideTextWriter writer, int titleOrdinal) 
 
     public void LinkLine(ReadOnlySpan<byte> destination, LinkKind kind) => writer.WriteLinkLine(destination, kind);
 
+    public void Statement(ReadOnlySpan<byte> line) => writer.WriteStatement(line);
+
     public void BeginTable() => writer.BeginTable();
 
     public void SetGrid(int columns) => writer.SetGrid(columns);

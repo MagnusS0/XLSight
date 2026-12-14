@@ -39,7 +39,7 @@ namespace PptSight.Internal.Slides;
 /// <para>The renderer holds one reader and is not thread safe.</para>
 /// </remarks>
 /// <typeparam name="TSink">The sink type.</typeparam>
-internal sealed class SlideRenderer<TSink> : IDisposable
+internal sealed partial class SlideRenderer<TSink> : IDisposable
     where TSink : struct, IContentSink
 {
     private readonly PptxPackage _package;
@@ -351,6 +351,7 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         }
 
         _kind = header.Kind;
+        _frameData = NsClass.Unbound;
         _shape = header;
         _shape.IsPlaceholder &= header.Kind == ShapeKind.Shape;
         _imageDone = header.IsDecorative;
@@ -530,7 +531,12 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         return LinkDestination.IsUsable(_destination.AsSpan(0, length), isImage: prefix.IsEmpty);
     }
 
-    public void Dispose() => _cleaner.Dispose();
+    public void Dispose()
+    {
+        _cleaner.Dispose();
+        _chartCleaner?.Dispose();
+        _chartBuffer?.Dispose();
+    }
 
     private void ReadContent(ref TSink sink)
     {
@@ -566,6 +572,12 @@ internal sealed class SlideRenderer<TSink> : IDisposable
                 _reader.SkipChildren();
             }
 
+            return;
+        }
+
+        if (_reader.Namespace is NsClass.Chart or NsClass.Cx)
+        {
+            OnChartElementStart(ref sink);
             return;
         }
 
@@ -631,9 +643,15 @@ internal sealed class SlideRenderer<TSink> : IDisposable
     }
 
     // The elements of a graphic frame down to the table: a:graphic, a:graphicData, a:tbl with its properties, grid, rows and cells. Tables have no
-    // tables inside, and the text body of a cell is a:txBody. A frame without a table (a chart, a diagram, an object) has no text here.
+    // tables inside, and the text body of a cell is a:txBody. A frame without a table has no text here; a chart is read from its own part (PS-CHT-03).
     private void OnFrameStart(ReadOnlySpan<byte> name, ref TSink sink)
     {
+        if (name.SequenceEqual("graphicData"u8) && !_inTable)
+        {
+            BeginFrameData(ref sink);
+            return;
+        }
+
         if (name.SequenceEqual("graphic"u8) || name.SequenceEqual("graphicData"u8) || (_inTable && (name.SequenceEqual("tblGrid"u8) || name.SequenceEqual("txBody"u8))))
         {
             if (name.SequenceEqual("tblGrid"u8))
