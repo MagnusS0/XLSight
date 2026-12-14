@@ -2,7 +2,7 @@
 
 > **Status: in development.** PptSight writes a heading for each slide, with its number, its title and its flags, and
 > then its shapes in z-order (not a visual reading order): text, lists, tables, pictures and media links, the alt text and the click links of shapes, and the speaker notes. A slide that it cannot read completely
-> has a notice and does not stop the conversion. Charts, SmartArt diagrams and equations are written; objects are not written yet.
+> has a notice and does not stop the conversion. Charts, SmartArt diagrams, equations and the lines for embedded objects are written; the comments of slides are written on request.
 > Nothing here is released.
 
 PptSight converts a `.pptx` file to Markdown in one streaming pass. The API mirrors [DocSight](docsight-converting.md):
@@ -48,7 +48,7 @@ The presentation disposes a stream that it opened and leaves the stream of a cal
 
 ## Options
 
-`PptxMarkdownOptions` has these settings. `IncludeComments` is accepted and has no effect.
+`PptxMarkdownOptions` has these settings.
 
 | Property | Default | Meaning |
 |----------|---------|---------|
@@ -56,7 +56,7 @@ The presentation disposes a stream that it opened and leaves the stream of a cal
 | `ImageBaseUrl` | `null` | Text that is written before the part name of each picture and each media file, such as `https://host/deck-42/`. End it with `/`: PptSight adds nothing and encodes nothing. External pictures and links do not use it. A value with the scheme `javascript`, `vbscript` or `data` throws `ArgumentException`. See [Pictures](#pictures). |
 | `IncludeNotes` | `true` | Write the speaker notes of each slide under `## Notes`, after its shapes. `false` does not read the notes pages. See [Notes](#notes). |
 | `IncludeHiddenSlides` | `true` | Write hidden slides and flag them. `false` skips them without renumbering the other slides. |
-| `IncludeComments` | `false` | Has no effect: PptSight does not read comments. |
+| `IncludeComments` | `false` | Write the comments of each slide under `## Comments`, after its notes. `false` does not read the comments parts. See [Comments](#comments). |
 | `Slides` | `null` (every slide) | A `SlideRange` of slides to convert. |
 
 `SlideRange` is a struct with 1-based, inclusive slide numbers. `new SlideRange(3, 5)` selects the
@@ -69,9 +69,20 @@ slide selects no slides.
 The speaker notes of a slide follow its shapes under a `## Notes` heading. They are written as the text of the slide is: paragraphs, lists (with the bullets of the notes master), links, tables and pictures. The slide image, the slide number, the header, the footer and the
 date of the notes page are not written, and notes without text write no heading. The rules are [PS-NOT-01](pptsight-markdown.md#ps-not-01) to [PS-NOT-04](pptsight-markdown.md#ps-not-04). Notes belong to their slide: a range of slides, the truncation notice and `LastCompleteSlide` treat a slide with its notes as one piece.
 
+## Comments
+
+With `IncludeComments = true`, the comments of a slide follow its notes under a `## Comments` heading. Each comment is a list item `- Author: text`, and a reply is an item one level down, under the comment that starts its thread. PptSight reads the modern comments of PowerPoint
+and the legacy comments of older files, and a slide that has both gets the modern ones. A slide writes at most 256 comments, and a line counts the others. A comment whose author is not in the authors part has no name, and a comments part that is damaged gives the slide the damage notice ([Damaged slides](#damaged-slides)).
+The rules are [PS-CMT-01](pptsight-markdown.md#ps-cmt-01) to [PS-CMT-05](pptsight-markdown.md#ps-cmt-05). Comments belong to their slide, as notes do.
+
+## Embedded objects
+
+An embedded or linked object (OLE), such as a worksheet or a document that PowerPoint shows as a picture, is written as its alt text and one line that names its program identifier: `> **[PptSight: embedded object (Excel.Sheet.12) not read]**`. PptSight never reads the object, and it does not write the preview picture.
+The rule is [PS-OBJ-01](pptsight-markdown.md#ps-obj-01).
+
 ## Damaged slides
 
-A slide part or a notes page that is damaged does not stop the conversion. The slide has its heading, the text that PptSight read before the damage, and the notice `> **[PptSight: slide 7 could not be read completely]**`, and the conversion goes on with the next slide.
+A slide part, a notes page or a comments part that is damaged does not stop the conversion. The slide has its heading, the text that PptSight read before the damage, and the notice `> **[PptSight: slide 7 could not be read completely]**`, and the conversion goes on with the next slide.
 `DamagedSlideCount` counts these slides. Damage is a truncated or malformed part, a part with a DOCTYPE declaration, a part with another root element, and a zip entry that cannot be inflated. A limit, an encrypted file and a defect of PptSight still stop the conversion. The rules are
 [PS-ERR-02](pptsight-markdown.md#ps-err-02) and [PS-ERR-03](pptsight-markdown.md#ps-err-03).
 
@@ -116,7 +127,7 @@ A shape with a click link (`a:hlinkClick` on the shape, such as a button or a li
 | `LastCompleteSlide` | The number of the last slide written in full, with its notes. 0 if no slide was. A slide that is only a heading is complete, and so is a damaged slide with its notice. A cut leaves the slide that the truncation notice names incomplete. |
 | `DamagedSlideCount` | The written slides that carry the damage notice ([Damaged slides](#damaged-slides)). After a truncation, the slide that the cut names is not counted. |
 | `BytesWritten` | The bytes written, including a truncation notice. |
-| `BlockCount` | The blocks written. Each slide heading, paragraph, picture line, link line, notes heading, notice and table is one block. |
+| `BlockCount` | The blocks written. Each slide heading, paragraph, picture line, link line, notes heading, comments heading, comment, notice and table is one block. |
 | `IsTruncated` | `true` when `MaxOutputBytes` stopped the output. |
 
 After a truncation, continue with `Slides = SlideRange.From(S)`, where `S` is the slide that the truncation notice names. The rules are [PS-RES-01](pptsight-markdown.md#ps-res-01).
@@ -152,7 +163,7 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Presentation part, relationships parts | 4 MiB each | the open |
 | Relationships of the presentation part | 4,096 and 256 KiB of ids and targets | the open fails |
 | Start tag with readable attributes | 64 KiB | the presentation part fails the open; a larger tag in a slide has no attributes |
-| Slide, layout, notes page, master, chart part and diagram part | 32 MiB each | a conversion |
+| Slide, layout, notes page, master, chart part, diagram part and comments part | 32 MiB each | a conversion |
 | XML inflated by one conversion, all parts together | 128 MiB | a conversion. Media is never inflated. |
 | Inflate ratio | 512 times the compressed size, checked above 8 MiB | each XML part |
 | Element nesting | 256 levels | each XML part |
@@ -172,6 +183,9 @@ The size of a part, its inflate ratio and the inflate budget are checked against
 | Nodes of one SmartArt diagram | 1,024 | later nodes are not written, and a line counts them ([PS-SMA-04](pptsight-markdown.md#ps-sma-04)) |
 | Text of one SmartArt node | 1 KiB | the text is cut at a code point; an equation that the cut would split is not written |
 | One equation | 16 KiB of conversion buffer, 64 nested levels, 8 KiB of LaTeX | not an error. The equation is written as the text of its runs ([PS-MTH-04](pptsight-markdown.md#ps-mth-04)). |
+| Comments of one slide, replies included | 256, and 256 KiB of text | later comments are not written, and a line counts them ([PS-CMT-03](pptsight-markdown.md#ps-cmt-03)) |
+| Text of one comment | 8 KiB | the text is cut at a code point and `…` follows |
+| Comment authors of the deck | 1,024, and 128 bytes for a name | later authors have no name, and a line says so ([PS-CMT-04](pptsight-markdown.md#ps-cmt-04)); the name is cut at a code point |
 | Alt text | 4,096 bytes for the description and 4,096 for the title | the text is cut at a code point |
 | Paragraph buffer | 64 KiB of text, 4,096 items | not an error. A longer paragraph is written in pieces that form one block. |
 | Heading text | 1 KiB | the text is cut and `…` follows |

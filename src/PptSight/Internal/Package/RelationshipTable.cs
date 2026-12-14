@@ -184,10 +184,17 @@ internal sealed class RelationshipTable
         if (Utf8XmlText.NeedsDecoding(type))
         {
             Span<byte> decoded = type.Length <= 256 ? stackalloc byte[256] : new byte[type.Length];
-            return KindOfName(LastSegment(decoded[..Utf8XmlText.Decode(type, decoded)]));
+            return KindOfType(decoded[..Utf8XmlText.Decode(type, decoded)]);
         }
 
-        return KindOfName(LastSegment(type));
+        return KindOfType(type);
+    }
+
+    // The modern comments have the last segment of the legacy ones, and tell by the Office namespace of the type.
+    private static RelationshipKind KindOfType(ReadOnlySpan<byte> type)
+    {
+        RelationshipKind kind = KindOfName(LastSegment(type));
+        return kind == RelationshipKind.Comments && type.IndexOf("schemas.microsoft.com/office/"u8) >= 0 ? RelationshipKind.ModernComments : kind;
     }
 
     private static ReadOnlySpan<byte> LastSegment(ReadOnlySpan<byte> type) => type[(type.LastIndexOf((byte)'/') + 1)..];
@@ -206,6 +213,9 @@ internal sealed class RelationshipTable
         _ when name.SequenceEqual("notesMaster"u8) => RelationshipKind.NotesMaster,
         _ when name.SequenceEqual("chart"u8) => RelationshipKind.Chart,
         _ when name.SequenceEqual("diagramData"u8) => RelationshipKind.DiagramData,
+        _ when name.SequenceEqual("comments"u8) => RelationshipKind.Comments,
+        _ when name.SequenceEqual("commentAuthors"u8) => RelationshipKind.CommentAuthors,
+        _ when name.SequenceEqual("authors"u8) => RelationshipKind.Authors,
         _ => RelationshipKind.Other,
     };
 

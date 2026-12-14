@@ -31,6 +31,7 @@ internal sealed class SlideTextWriter : IDisposable
     private bool _hasText;
     private bool _stopped;
     private bool _sectionPending;
+    private bool _sectionIsComments;
     private readonly OutputGate _gate;
 
     // The equations of the open paragraph (PS-MTH-02). The LaTeX of the first one is kept, because a paragraph with that one equation and nothing else
@@ -67,6 +68,22 @@ internal sealed class SlideTextWriter : IDisposable
 
     /// <summary>Ends the notes of a slide.</summary>
     public void EndNotes() => _sectionPending = false;
+
+    /// <summary>
+    /// Starts the comments of a slide. The <c>## Comments</c> heading is written with the first item or line, so comments without an item write nothing (PS-CMT-01).
+    /// </summary>
+    public void BeginComments()
+    {
+        _sectionPending = true;
+        _sectionIsComments = true;
+    }
+
+    /// <summary>Ends the comments of a slide.</summary>
+    public void EndComments()
+    {
+        _sectionPending = false;
+        _sectionIsComments = false;
+    }
 
     /// <summary>Ends a shape, which is a story of its own: its lists do not continue in the next shape (PS-LST-05).</summary>
     public void EndShape()
@@ -377,7 +394,7 @@ internal sealed class SlideTextWriter : IDisposable
 
         _sectionPending = false;
         _sectionBuffer.Clear();
-        _sectionBuffer.AppendText("Notes"u8, EmphasisStyle.None, out _);
+        _sectionBuffer.AppendText(_sectionIsComments ? "Comments"u8 : "Notes"u8, EmphasisStyle.None, out _);
         _gate.HoldNextUnitWithFollowing();
         if (_writer.WriteParagraphEnd(_sectionBuffer, new ParagraphInfo(HeadingLevel: 2)))
         {

@@ -26,6 +26,8 @@ internal static class NamespaceClassifier
         ("http://purl.oclc.org/ooxml/drawingml/diagram"u8.ToArray(), NsClass.Dgm),
         ("http://schemas.openxmlformats.org/officeDocument/2006/math"u8.ToArray(), NsClass.Math),
         ("http://purl.oclc.org/ooxml/officeDocument/math"u8.ToArray(), NsClass.Math),
+        ("http://schemas.microsoft.com/office/powerpoint/2012/main"u8.ToArray(), NsClass.P15),
+        ("http://schemas.microsoft.com/office/powerpoint/2018/8/main"u8.ToArray(), NsClass.P188),
     ];
 
     // The extended charts have one namespace for each version of the schema: .../office/drawing/2014/chartex, .../office/drawing/2015/9/8/chartex and so on.

@@ -41,4 +41,16 @@ internal enum RelationshipKind : byte
 
     /// <summary>A SmartArt diagram data part (<c>diagramData</c>).</summary>
     DiagramData,
+
+    /// <summary>The comments of a slide in the legacy format (<c>comments</c>).</summary>
+    Comments,
+
+    /// <summary>The comments of a slide in the modern format: <c>comments</c> with a type URI of the 2018 Office namespace.</summary>
+    ModernComments,
+
+    /// <summary>The authors of the legacy comments (<c>commentAuthors</c>).</summary>
+    CommentAuthors,
+
+    /// <summary>The authors of the modern comments (<c>authors</c>).</summary>
+    Authors,
 }

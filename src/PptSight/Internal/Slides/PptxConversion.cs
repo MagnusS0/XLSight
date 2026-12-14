@@ -36,6 +36,7 @@ internal sealed class PptxConversion : IDisposable
     private readonly MarkdownBlockWriter _blockWriter;
     private readonly TableWriter _tables;
     private readonly SlideTextWriter _text;
+    private readonly SlideComments _comments;
     private readonly UnitBuffer _unit = new();
 
     // The deck numbers of the slides whose heading was offered to the gate, in order. The gate tags each unit with the number of its slide.
@@ -72,6 +73,7 @@ internal sealed class PptxConversion : IDisposable
             new TableLimits(_limits.TableBufferRows, _limits.TableBufferBytes, _limits.ParagraphBufferBytes),
             unwrapLayoutTables: false);
         _text = new SlideTextWriter(_blockWriter, _gate, _tables, _limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
+        _comments = new SlideComments(package, budget, layouts.Relationships, _text);
 
         int count = package.Presentation.Slides.Length;
         SlideRange? range = options.Slides;
@@ -164,6 +166,7 @@ internal sealed class PptxConversion : IDisposable
     public void Dispose()
     {
         _renderer.Dispose();
+        _comments.Dispose();
         _text.Dispose();
         _tables.Dispose();
         _blockWriter.Dispose();
@@ -258,7 +261,7 @@ internal sealed class PptxConversion : IDisposable
             return false;
         }
 
-        if (_options.IncludeNotes && !ConvertNotes(slide, number, ref damaged, cancellationToken))
+        if (!ConvertAfterBody(slide, number, ref damaged, cancellationToken))
         {
             return false;
         }
@@ -271,6 +274,11 @@ internal sealed class PptxConversion : IDisposable
         _inProgress = 0;
         return true;
     }
+
+    // Writes what follows the shapes of a slide: its notes, then its comments.
+    private bool ConvertAfterBody(in SlideEntry slide, int number, ref bool damaged, CancellationToken cancellationToken) =>
+        (!_options.IncludeNotes || ConvertNotes(slide, number, ref damaged, cancellationToken))
+        && (!_options.IncludeComments || ConvertComments(slide, number, ref damaged));
 
     // Writes the notes of a slide. A damaged notes page makes the slide damaged, and the slide has one notice.
     private bool ConvertNotes(in SlideEntry slide, int number, ref bool damaged, CancellationToken cancellationToken)
@@ -306,6 +314,19 @@ internal sealed class PptxConversion : IDisposable
 
         _text.EndNotes();
         return !sink.Stopped;
+    }
+
+    // Writes the comments of a slide after its notes. A damaged comments part makes the slide damaged, and the slide has one notice (PS-CMT-05).
+    private bool ConvertComments(in SlideEntry slide, int number, ref bool damaged)
+    {
+        bool complete = _comments.Write(slide, out bool partDamaged);
+        if (complete && partDamaged && !damaged)
+        {
+            damaged = true;
+            return WriteDamageNotice(number);
+        }
+
+        return complete;
     }
 
     // The notice of a slide that PptSight could not read completely (PS-ERR-02). It is a unit of the slide. Returns false when the gate cut the output.

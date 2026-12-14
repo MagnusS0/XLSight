@@ -47,4 +47,10 @@ internal enum NsClass : byte
 
     /// <summary>Office math (<c>m:</c>), the namespace of the equations inside <c>a14:m</c>.</summary>
     Math,
+
+    /// <summary>PowerPoint 2012 extensions (<c>p15</c>), the namespace of the thread of a legacy comment.</summary>
+    P15,
+
+    /// <summary>PowerPoint 2018 modern comments (<c>p188</c>).</summary>
+    P188,
 }

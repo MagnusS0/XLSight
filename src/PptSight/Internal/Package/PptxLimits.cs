@@ -60,6 +60,21 @@ internal sealed record PptxLimits
     /// <summary>Gets the most bytes of text of one SmartArt node. The text is cut at a code point.</summary>
     public int MaxDiagramNodeBytes { get; init; } = 1024;
 
+    /// <summary>Gets the most comments of one slide that PptSight keeps, replies included. The comments section says how many were left out (PS-CMT-03).</summary>
+    public int MaxSlideComments { get; init; } = 256;
+
+    /// <summary>Gets the bytes of text that the comments of one slide share. A comment past it is counted as left out. One comment is also cut at <see cref="MaxCommentTextBytes"/>.</summary>
+    public int MaxSlideCommentBytes { get; init; } = 256 * 1024;
+
+    /// <summary>Gets the most bytes of text of one comment. The text is cut at a code point and ends with an ellipsis (PS-CMT-03).</summary>
+    public int MaxCommentTextBytes { get; init; } = 8 * 1024;
+
+    /// <summary>Gets the most comment authors that PptSight reads from the authors parts together. The comments of later authors have no name (PS-CMT-04).</summary>
+    public int MaxCommentAuthors { get; init; } = 1024;
+
+    /// <summary>Gets the most bytes of the name of a comment author. The name is cut at a code point.</summary>
+    public int MaxAuthorNameBytes { get; init; } = 128;
+
     /// <summary>Gets the most bytes PptSight reads from the presentation part and from relationships and content-type parts.</summary>
     public long MaxAuxiliaryPartBytes { get; init; } = 4L * 1024 * 1024;
 

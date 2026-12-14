@@ -74,8 +74,13 @@ public sealed class PptxMarkdownOptions
 
     /// <summary>Gets or initializes a value indicating whether PptSight writes the comments of each slide. The default is <see langword="false"/>.</summary>
     /// <value>
-    /// <see langword="true"/> or <see langword="false"/>. PptSight does not read comments, so the value has no effect and the output of a slide never has a comments section.
+    /// <see langword="true"/> to write the comments of a slide under <c>## Comments</c>, after its notes. Each comment is a list item <c>- Author: text</c>, and a reply is an item one level down, under
+    /// the comment that starts its thread. <see langword="false"/> does not read the comments parts.
     /// </value>
+    /// <remarks>
+    /// PptSight reads the modern comments of PowerPoint (<c>modernComment_*.xml</c>, with the authors of <c>authors.xml</c>) and the legacy ones (<c>commentN.xml</c>, with <c>commentAuthors.xml</c>).
+    /// A slide that has both gets the modern comments. A slide writes at most 256 comments, and a line counts the others. The output of the section counts toward <see cref="MaxOutputBytes"/>.
+    /// </remarks>
     public bool IncludeComments { get; init; }
 
     /// <summary>Gets or initializes the slides to convert. The default, <see langword="null"/>, converts every slide.</summary>
