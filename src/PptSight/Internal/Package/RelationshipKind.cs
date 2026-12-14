@@ -39,6 +39,9 @@ internal enum RelationshipKind : byte
     /// <summary>A chart part (<c>chart</c>).</summary>
     Chart,
 
+    /// <summary>An extended chart part (<c>chartEx</c>).</summary>
+    ChartEx,
+
     /// <summary>A SmartArt diagram data part (<c>diagramData</c>).</summary>
     DiagramData,
 

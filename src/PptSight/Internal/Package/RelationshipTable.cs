@@ -212,6 +212,7 @@ internal sealed class RelationshipTable
         _ when name.SequenceEqual("notesSlide"u8) => RelationshipKind.NotesSlide,
         _ when name.SequenceEqual("notesMaster"u8) => RelationshipKind.NotesMaster,
         _ when name.SequenceEqual("chart"u8) => RelationshipKind.Chart,
+        _ when name.SequenceEqual("chartEx"u8) => RelationshipKind.ChartEx,
         _ when name.SequenceEqual("diagramData"u8) => RelationshipKind.DiagramData,
         _ when name.SequenceEqual("comments"u8) => RelationshipKind.Comments,
         _ when name.SequenceEqual("commentAuthors"u8) => RelationshipKind.CommentAuthors,

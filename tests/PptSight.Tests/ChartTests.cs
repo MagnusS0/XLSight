@@ -7,7 +7,7 @@ using Xunit;
 namespace PptSight.Tests;
 
 // Charts written as a title and a table: PS-CHT-01 to PS-CHT-06 and PS-EXC-20. Chart parts are built in code.
-public sealed class ChartTests
+public sealed partial class ChartTests
 {
     private const string ChartUri = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     private const string ChartNamespace = "http://schemas.openxmlformats.org/drawingml/2006/chart";
@@ -207,7 +207,7 @@ public sealed class ChartTests
 
         string markdown = Convert(Deck(ChartFrame(), chart), new PptxLimits { MaxChartRows = 3 });
 
-        Assert.Equal("# Slide 1\n\n|  | v |\n| --- | --- |\n| a | 1 |\n| b | 2 |\n| c | 3 |\n\n> **[PptSight: 5 more chart rows not written]**\n", markdown);
+        Assert.Equal("# Slide 1\n\n|  | v |\n| --- | --- |\n| a | 1 |\n| b | 2 |\n| c | 3 |\n\n> **[PptSight: 1 more chart rows not written]**\n", markdown);
     }
 
     [Fact]

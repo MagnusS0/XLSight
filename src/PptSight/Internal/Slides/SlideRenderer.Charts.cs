@@ -38,8 +38,8 @@ internal sealed partial class SlideRenderer<TSink>
         return incomplete;
     }
 
-    // The graphic data of a frame: its uri tells the kind of the content. An extended chart is not read, and the frame states that.
-    private void BeginFrameData(ref TSink sink)
+    // The graphic data of a frame: its uri tells the kind of the content.
+    private void BeginFrameData()
     {
         _frameData = NsClass.Unbound;
         _framePartDone = false;
@@ -47,23 +47,39 @@ internal sealed partial class SlideRenderer<TSink>
         {
             _frameData = NamespaceClassifier.FromRawValue(uri);
         }
+    }
 
-        if (_frameData == NsClass.Cx)
+    // The end of the graphic data of an extended chart that named no chart part: the frame states that the chart is not read.
+    private void EndFrameData(ref TSink sink)
+    {
+        if (_kind == ShapeKind.GraphicFrame && _frameData == NsClass.Cx && !_framePartDone)
         {
-            FlushAltText(ref sink);
-            sink.Statement(ExtendedChartLine);
+            _framePartDone = true;
+            WriteExtendedChartLine(ref sink);
         }
+    }
+
+    private void WriteExtendedChartLine(ref TSink sink)
+    {
+        FlushAltText(ref sink);
+        sink.Statement(ExtendedChartLine);
     }
 
     // c:chart in the graphic data of a chart frame. Another element of the chart namespaces carries nothing that the slide writes.
     private void OnChartElementStart(ref TSink sink)
     {
-        if (_kind == ShapeKind.GraphicFrame && _frameData == NsClass.Chart && !_framePartDone && _reader.Namespace == NsClass.Chart && _reader.LocalName.SequenceEqual("chart"u8))
+        bool isChart = _frameData == NsClass.Chart && _reader.Namespace == NsClass.Chart;
+        bool isExtended = _frameData == NsClass.Cx && _reader.Namespace == NsClass.Cx;
+        if (_kind == ShapeKind.GraphicFrame && (isChart || isExtended) && !_framePartDone && _reader.LocalName.SequenceEqual("chart"u8))
         {
             _framePartDone = true;
             if (_reader.TryGetAttribute(NsClass.R, "id"u8, out ReadOnlySpan<byte> id))
             {
-                WriteChartPart(id, ref sink);
+                WriteChartPart(id, isExtended, ref sink);
+            }
+            else if (isExtended)
+            {
+                WriteExtendedChartLine(ref sink);
             }
         }
 
@@ -72,22 +88,36 @@ internal sealed partial class SlideRenderer<TSink>
 
     // Writes the chart that the relationship names. A relationship that is not internal, is not of the chart kind or names no part writes nothing,
     // as a picture without a part does. A part that is damaged, or that the budget cannot take, writes nothing and marks the slide incomplete.
-    private void WriteChartPart(ReadOnlySpan<byte> rawId, ref TSink sink)
+    // An extended chart is read as far as its data maps onto the table of a chart (PS-CHT-06), and writes its line when it does not.
+    private void WriteChartPart(ReadOnlySpan<byte> rawId, bool extended, ref TSink sink)
     {
-        if (!TryReservePart(rawId, RelationshipKind.Chart, ref sink, out int index))
+        if (!TryReservePart(rawId, extended ? RelationshipKind.ChartEx : RelationshipKind.Chart, ref sink, out int index))
         {
+            if (extended)
+            {
+                WriteExtendedChartLine(ref sink);
+            }
+
             return;
         }
 
-        _chartBuffer ??= new ChartBuffer(new ChartLimits(_limits.MaxChartRows, _limits.MaxChartSeries, _limits.MaxChartTextBytes));
+        _chartBuffer ??= new ChartBuffer(new ChartLimits(_limits.MaxChartRows, _limits.MaxChartSeries, _limits.MaxChartTextBytes, ChartOptions.All));
         _chartBuffer.Reset();
-        if (ReadChartPart(index, _chartBuffer))
+        if (!ReadChartPart(index, _chartBuffer, extended))
         {
-            WriteChart(_chartBuffer, ref sink);
+            _partIncomplete = true;
+            if (extended)
+            {
+                WriteExtendedChartLine(ref sink);
+            }
+        }
+        else if (extended && !(_chartBuffer.Series > 0 && _chartBuffer.Rows > 0))
+        {
+            WriteExtendedChartLine(ref sink);
         }
         else
         {
-            _partIncomplete = true;
+            WriteChart(_chartBuffer, ref sink);
         }
     }
 
@@ -125,14 +155,23 @@ internal sealed partial class SlideRenderer<TSink>
     }
 
     // Reads the part to its end. A part that is damaged, or that ends inside an element, has cached values that can be partial: it is not a chart.
-    private bool ReadChartPart(int entryIndex, ChartBuffer chart)
+    private bool ReadChartPart(int entryIndex, ChartBuffer chart, bool extended)
     {
         try
         {
             using XmlPart part = _package.OpenEntry(entryIndex, _limits.MaxSlidePartBytes, _budget);
             OoxmlReader reader = _partReader ??= new OoxmlReader(_limits.MaxElementDepth);
             reader.Rebind(part);
-            ChartReader.Read(new ChartXml(reader, _partCleaner ??= new TextCleaner()), chart);
+            TextCleaner cleaner = _partCleaner ??= new TextCleaner();
+            if (extended)
+            {
+                ChartExReader.Read(reader, cleaner, chart);
+            }
+            else
+            {
+                ChartReader.Read(new ChartXml(reader, cleaner), chart);
+            }
+
             return !reader.IsTruncated && reader.UnclosedAtEndCount == 0 && !reader.HasDocumentTypeDeclaration;
         }
         catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)
@@ -147,7 +186,7 @@ internal sealed partial class SlideRenderer<TSink>
     {
         ReadOnlySpan<byte> title = chart.TitleText(0);
         bool table = chart.Series > 0 && chart.Rows > 0;
-        if (title.IsEmpty && !table)
+        if (title.IsEmpty && !table && !chart.HasXyTable)
         {
             return;
         }
@@ -159,6 +198,12 @@ internal sealed partial class SlideRenderer<TSink>
             WriteChartTable(chart, ref sink);
         }
 
+        if (chart.HasXyTable)
+        {
+            WriteXyTable(chart, ref sink);
+        }
+
+        WriteCountLine(chart.LevelsPast, "category levels"u8, ref sink);
         WriteCountLine(chart.SeriesPast, "series"u8, ref sink);
         WriteCountLine(chart.RowsPast, "rows"u8, ref sink);
     }
@@ -180,7 +225,7 @@ internal sealed partial class SlideRenderer<TSink>
     private static void WriteChartTable(ChartBuffer chart, ref TSink sink)
     {
         sink.BeginTable();
-        sink.SetGrid(chart.Series + 1);
+        sink.SetGrid(chart.Columns);
         for (int row = -1; row < chart.Rows; row++)
         {
             if (row >= 0 && !chart.RowHasText(row))
@@ -189,11 +234,11 @@ internal sealed partial class SlideRenderer<TSink>
             }
 
             sink.BeginRow(isHeader: row < 0);
-            for (int column = 0; column <= chart.Series; column++)
+            for (int column = 0; column < chart.Columns; column++)
             {
                 if (!sink.BeginCell(continuesRight: false, continuesDown: false))
                 {
-                    WriteChartParagraph(row >= 0 ? chart.Text(chart.Cell(column, row)) : column == 0 ? chart.TitleText(2) : chart.Text(chart.Cell(column, chart.NameRow)), RunFlags.None, ref sink);
+                    WriteChartParagraph(row >= 0 ? chart.CellText(row, column) : chart.HeaderText(column), RunFlags.None, ref sink);
                 }
 
                 sink.EndCell();
@@ -204,6 +249,43 @@ internal sealed partial class SlideRenderer<TSink>
 
         sink.EndTable();
     }
+
+    // The points of the scatter and bubble series: one row for each point, with the name of its series. A row without any text is not written (PS-CHT-07).
+    private static void WriteXyTable(ChartBuffer chart, ref TSink sink)
+    {
+        sink.BeginTable();
+        sink.SetGrid(chart.XyColumnCount);
+        for (int row = -1; row < chart.XyRows; row++)
+        {
+            if (row >= 0 && !chart.XyRowHasText(row))
+            {
+                continue;
+            }
+
+            sink.BeginRow(isHeader: row < 0);
+            for (int column = 0; column < chart.XyColumnCount; column++)
+            {
+                if (!sink.BeginCell(continuesRight: false, continuesDown: false))
+                {
+                    WriteChartParagraph(row >= 0 ? chart.XyCellText(row, column) : XyHeader(column), RunFlags.None, ref sink);
+                }
+
+                sink.EndCell();
+            }
+
+            sink.EndRow();
+        }
+
+        sink.EndTable();
+    }
+
+    private static ReadOnlySpan<byte> XyHeader(int column) => column switch
+    {
+        0 => "Series"u8,
+        1 => "x"u8,
+        2 => "y"u8,
+        _ => "size"u8,
+    };
 
     // "> **[PptSight: 16 more chart series not written]**" (PS-CHT-01), and the same for rows (PS-CHT-02).
     private static void WriteCountLine(int count, ReadOnlySpan<byte> what, ref TSink sink)
@@ -253,6 +335,13 @@ internal sealed partial class SlideRenderer<TSink>
         public bool TryGetIndex(out ReadOnlySpan<byte> value)
         {
             bool found = part.TryGetAttribute(NsClass.Unbound, "idx"u8, out ReadOnlySpan<byte> raw) || part.TryGetAttribute(NsClass.Chart, "idx"u8, out raw);
+            value = found ? OoxmlValues.Decoded(raw) : default;
+            return found;
+        }
+
+        public bool TryGetFormatCode(out ReadOnlySpan<byte> value)
+        {
+            bool found = part.TryGetAttribute(NsClass.Unbound, "formatCode"u8, out ReadOnlySpan<byte> raw);
             value = found ? OoxmlValues.Decoded(raw) : default;
             return found;
         }

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Text;
 using System.Runtime.InteropServices;
 using Sight.Common.Text;
 
@@ -20,11 +21,20 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>The most bytes of one title text.</summary>
     public const int MaxTitleBytes = 1024;
 
-    // Four title texts (title, its loose text, axis title, its loose text) come first, then the text of the cells.
+    /// <summary>The most category levels that become columns. A level past it is counted, not kept.</summary>
+    public const int MaxLevels = 8;
+
+    // The slots are: the grid of the category table, the names and cells of the scatter table, the outer levels of the categories, and last the four title texts
+    // (title, its loose text, axis title, its loose text). Only the title slots have a room of their own.
     private const int TitleSlots = 4;
+    private const int XyColumns = 3;
 
     private readonly int _capacity;
     private readonly int _cellsPerColumn;
+    private readonly int _gridSlots;
+    private readonly int _xyNameBase;
+    private readonly int _xyCellBase;
+    private readonly int _levelBase;
     private readonly int _cellSlots;
 
     [StructLayout(LayoutKind.Auto)]
@@ -35,8 +45,30 @@ internal sealed class ChartBuffer : IDisposable
     public int AxisDepth, TitleDepth, TitleBase, ParaDepth, ParaStart;
     public bool AxisSeen, TitleSeen, AxisTitleSeen, TitleBoth, ParaText, NameSeen;
 
+    // The depth of c:chart, of a c:lvl and of a c:formatCode; the level of the open c:lvl (-1 without one); the kind of the series: 0 for a category series,
+    // 1 for a scatter series, 2 for one that has both (its scatter parts are not read).
+    public int ChartDepth, LvlDepth, Level, FormatDepth, SerKind;
+
+    // The scatter series: the ordinal of the open series (-1 when it has none), the first row of its points, the rows its points reach, and the part whose points count.
+    public int XyOrdinal, XyBase, XyReach, XyCountPart;
+
+    // The value rows of a chart whose series have no categories: the rows, the points past the cap in the open series, and the most of those in one series.
+    public int ValueRows, ValuePast, SeriesValuePast;
+
+    // Whether the open part holds numbers (a numCache or numLit), and the format of the series and of the open point.
+    public bool Numeric, PointFormatSet;
+
     private byte[] _text;
     private Slot[] _slots;
+    private int[] _xyRowSeries = [];
+    private byte[] _seriesCode = [];
+    private byte[] _pointCode = [];
+    private int _seriesCodeLength;
+    private int _pointCodeLength;
+    private bool _codeOverflow;
+    private ChartNumberFormat _seriesFormat;
+    private ChartNumberFormat _pointFormat;
+    private int _levels;
     private int _used;
 
     /// <summary>Creates a buffer for the given limits.</summary>
@@ -45,20 +77,61 @@ internal sealed class ChartBuffer : IDisposable
     {
         Limits = limits;
         _cellsPerColumn = limits.MaxRows + 1;
-        _cellSlots = (limits.MaxSeries + 1) * _cellsPerColumn;
+        _gridSlots = (limits.MaxSeries + 1) * _cellsPerColumn;
+        _xyNameBase = _gridSlots;
+        _xyCellBase = _xyNameBase + (Has(ChartOptions.XyTable) ? limits.MaxSeries : 0);
+        _levelBase = _xyCellBase + (Has(ChartOptions.XyTable) ? XyColumns * limits.MaxRows : 0);
+        _cellSlots = _levelBase + (Has(ChartOptions.MultiLevel) ? (MaxLevels - 1) * limits.MaxRows : 0);
         _capacity = TitleSlots * MaxTitleBytes + limits.TextBytes;
         _text = ArrayPool<byte>.Shared.Rent(_capacity);
         _slots = ArrayPool<Slot>.Shared.Rent(_cellSlots + TitleSlots);
+        if (Has(ChartOptions.XyTable))
+        {
+            _xyRowSeries = ArrayPool<int>.Shared.Rent(limits.MaxRows);
+        }
+
+        if (Has(ChartOptions.NumberFormats))
+        {
+            (_seriesCode, _pointCode) = (new byte[ChartNumberFormat.MaxCodeBytes], new byte[ChartNumberFormat.MaxCodeBytes]);
+        }
     }
+
+    /// <summary>Tests whether the reader reads an option.</summary>
+    /// <param name="option">The option.</param>
+    public bool Has(ChartOptions option) => (Limits.Options & option) != ChartOptions.None;
 
     /// <summary>Gets the limits of the buffer.</summary>
     public ChartLimits Limits { get; }
 
-    /// <summary>Gets the number of series that have a column, at most <see cref="ChartLimits.MaxSeries"/>.</summary>
+    /// <summary>Gets the number of category series that have a column, at most <see cref="ChartLimits.MaxSeries"/>.</summary>
     public int Series { get; private set; }
 
     /// <summary>Gets the number of series after the first <see cref="ChartLimits.MaxSeries"/>, which have no column.</summary>
-    public int SeriesPast { get; private set; }
+    public int SeriesPast { get; set; }
+
+    /// <summary>Gets the number of scatter series that have a name slot, at most <see cref="ChartLimits.MaxSeries"/>.</summary>
+    public int XySeries { get; set; }
+
+    /// <summary>Gets the number of rows of the scatter table: the rows that the points of its series reach, at most <see cref="ChartLimits.MaxRows"/>.</summary>
+    public int XyRows { get; set; }
+
+    /// <summary>Gets or sets a value that tells whether a series has size points, so that the scatter table has a size column.</summary>
+    public bool XyHasSize { get; set; }
+
+    /// <summary>Gets the number of category levels past <see cref="MaxLevels"/>, which have no column.</summary>
+    public int LevelsPast { get; set; }
+
+    /// <summary>Gets a value that tells whether the scatter table has a row with text.</summary>
+    public bool HasXyTable { get; private set; }
+
+    /// <summary>Gets the number of category columns: the levels of the categories, the innermost last. It is 1 for a chart of a single level.</summary>
+    public int Levels => Math.Max(1, _levels);
+
+    /// <summary>Gets the number of columns of the category table: the category columns and one for each series.</summary>
+    public int Columns => Levels + Series;
+
+    /// <summary>Gets the number of columns of the scatter table: the series name, x, y, and size when a series has size points.</summary>
+    public int XyColumnCount => XyHasSize ? 4 : 3;
 
     /// <summary>Gets or sets the number of rows of the table: the highest category index plus one, at most <see cref="ChartLimits.MaxRows"/>.</summary>
     public int Rows { get; set; }
@@ -68,6 +141,15 @@ internal sealed class ChartBuffer : IDisposable
 
     /// <summary>The row of a column that holds the name of the series. It is the row after the last row of the table.</summary>
     public int NameRow => Limits.MaxRows;
+
+    /// <summary>The slot of the name of a scatter series.</summary>
+    public int XyName(int ordinal) => _xyNameBase + ordinal;
+
+    /// <summary>The slot of a cell of the scatter table. Column 0 holds x, 1 holds y and 2 holds the size.</summary>
+    public int XyCell(int column, int row) => _xyCellBase + (column * Limits.MaxRows) + row;
+
+    /// <summary>The slot of an outer level of the categories. Level 1 is the one next to the innermost, which has the slot of <see cref="Cell"/> column 0.</summary>
+    public int LevelCell(int level, int row) => _levelBase + ((level - 1) * Limits.MaxRows) + row;
 
     /// <summary>The slot of a title text. Index 0 and 1 are the chart title, 2 and 3 the axis title; the odd ones hold the text outside paragraphs.</summary>
     public int Title(int index) => _cellSlots + index;
@@ -79,30 +161,167 @@ internal sealed class ChartBuffer : IDisposable
     public void Reset()
     {
         _slots.AsSpan(0, _cellSlots).Fill(new Slot(0, -1));
+        (Series, SeriesPast, XySeries, XyRows, LevelsPast) = (0, 0, 0, 0, 0);
+        (XyHasSize, HasXyTable, Numeric, PointFormatSet) = (false, false, false, false);
+        (_levels, XyBase, XyOrdinal, XyReach, XyCountPart, ValueRows, ValuePast, SeriesValuePast, SerKind) = (0, 0, -1, 0, 0, 0, 0, 0, 0);
+        (_seriesFormat, _pointFormat, _seriesCodeLength, _pointCodeLength, _codeOverflow) = (default, default, 0, 0, false);
         for (int i = 0; i < TitleSlots; i++)
         {
             _slots[Title(i)] = new Slot(i * MaxTitleBytes, 0);
         }
 
         _used = TitleSlots * MaxTitleBytes;
-        Series = 0;
-        SeriesPast = 0;
         Rows = 0;
         RowsPast = 0;
         (SerDepth, PartDepth, PtDepth, ValueDepth, AxisDepth, TitleDepth, ParaDepth, Owner) = (-1, -1, -1, -1, -1, -1, -1, -1);
+        (ChartDepth, LvlDepth, Level, FormatDepth) = (-1, -1, -1, -1);
         AxisSeen = TitleSeen = AxisTitleSeen = false;
     }
 
-    /// <returns>The column of the series, or -1 when the chart has <see cref="ChartLimits.MaxSeries"/> series already.</returns>
-    public int AddSeries()
+    /// <summary>Gives the next column of the category table to a series.</summary>
+    /// <returns>The column, or -1 when the chart has <see cref="ChartLimits.MaxSeries"/> series already.</returns>
+    public int AddColumn()
     {
-        if (Series < Limits.MaxSeries)
+        int column = Series < Limits.MaxSeries ? ++Series : -1;
+        SeriesPast += column < 0 ? 1 : 0;
+        return column;
+    }
+
+    /// <summary>Starts a series: the series gets the next column, or none past the cap.</summary>
+    /// <param name="depth">The depth of the <c>c:ser</c>.</param>
+    public void BeginSeries(int depth)
+    {
+        int column = AddColumn();
+        (SerDepth, Column, Seen, NameSeen, SerKind, XyOrdinal, XyReach, XyCountPart, SeriesValuePast) = (depth, column, 0, false, 0, -1, 0, 0, 0);
+    }
+
+    /// <summary>
+    /// Makes the open series a scatter series: its name moves from the last column of the category table to a name slot of the scatter table,
+    /// and its points get the rows after the rows of the series before it.
+    /// </summary>
+    /// <returns><see langword="false"/> when the series has category points or values already: it stays a category series and its scatter parts are not read.</returns>
+    public bool BeginXySeries()
+    {
+        if (SerKind == 1)
         {
-            return ++Series;
+            return true;
         }
 
-        SeriesPast++;
-        return -1;
+        if ((Seen & 6) != 0 || SerKind == 2)
+        {
+            SerKind = 2;
+            return false;
+        }
+
+        SerKind = 1;
+        bool named = Column > 0;
+        SeriesPast -= Column < 0 ? 1 : 0;
+        Series -= named ? 1 : 0;
+        if (XySeries >= Limits.MaxSeries)
+        {
+            SeriesPast++;
+            return true;
+        }
+
+        XyOrdinal = XySeries++;
+        if (named)
+        {
+            _slots[XyName(XyOrdinal)] = _slots[Cell(Column, NameRow)];
+            _slots[Cell(Column, NameRow)] = new Slot(0, -1);
+        }
+
+        return true;
+    }
+
+    /// <summary>Ends a series: the points of the next scatter series start after the rows that this one reached.</summary>
+    public void EndSeries()
+    {
+        if (SerKind == 1 && XyOrdinal >= 0)
+        {
+            XyBase = Math.Min(XyBase + XyReach, Limits.MaxRows);
+        }
+    }
+
+    /// <summary>The slot of a point of a scatter series, or -1 when the point has no room.</summary>
+    /// <param name="column">0 for x, 1 for y and 2 for the size.</param>
+    /// <param name="index">The index of the point.</param>
+    public int XyPoint(int column, int index)
+    {
+        if (XyOrdinal < 0)
+        {
+            return -1;
+        }
+
+        int maxRows = Limits.MaxRows;
+        long row = (long)XyBase + index;
+        XyReach = Math.Max(XyReach, (int)Math.Min((long)index + 1, maxRows));
+        if (row >= maxRows)
+        {
+            RowsPast += Part == XyCountPart ? 1 : 0;
+            return -1;
+        }
+
+        XyRows = Math.Max(XyRows, (int)row + 1);
+        _xyRowSeries[(int)row] = XyOrdinal;
+        XyHasSize |= column == 2;
+        return XyCell(column, (int)row);
+    }
+
+    /// <summary>Notes a point of the values of a series, for a chart that has no categories.</summary>
+    /// <param name="index">The index of the point.</param>
+    public void CountValue(int index)
+    {
+        ValueRows = Math.Max(ValueRows, (int)Math.Min((long)index + 1, Limits.MaxRows));
+        if (index >= Limits.MaxRows)
+        {
+            ValuePast = Math.Max(ValuePast, ++SeriesValuePast);
+        }
+    }
+
+    /// <summary>The slot of a point of an outer level of the categories, or -1 when the level or the row has no room.</summary>
+    /// <param name="level">The level, 1 for the one next to the innermost.</param>
+    /// <param name="index">The index of the point.</param>
+    public int OuterPoint(int level, int index)
+    {
+        if (level >= MaxLevels)
+        {
+            LevelsPast = Math.Max(LevelsPast, level + 1 - MaxLevels);
+            return -1;
+        }
+
+        _levels = Math.Max(_levels, level + 1);
+        return index >= Limits.MaxRows ? -1 : LevelCell(level, index);
+    }
+
+    /// <summary>Ends the reading: the outer levels of the categories fill the rows that they cover, and a chart without categories gets its rows from the values.</summary>
+    public void Complete()
+    {
+        if (Rows == 0 && Has(ChartOptions.IndexedRows))
+        {
+            (Rows, RowsPast) = (ValueRows, RowsPast + ValuePast);
+        }
+
+        for (int level = 1; level < _levels; level++)
+        {
+            Slot last = new(0, -1);
+            for (int row = 0; row < Rows; row++)
+            {
+                ref Slot slot = ref _slots[LevelCell(level, row)];
+                if (slot.Length > 0)
+                {
+                    last = slot;
+                }
+                else if (last.Length > 0)
+                {
+                    slot = last;
+                }
+            }
+        }
+
+        for (int row = 0; row < XyRows && !HasXyTable; row++)
+        {
+            HasXyTable = XyRowHasText(row);
+        }
     }
 
     /// <summary>Starts the text of a cell.</summary>
@@ -120,6 +339,14 @@ internal sealed class ChartBuffer : IDisposable
 
     /// <summary>Gets the number of bytes that the slot can still take: the cap of the slot, and for a cell what is left of the text area.</summary>
     public int Room(int slot) => Math.Max(0, slot >= _cellSlots ? MaxTitleBytes - _slots[slot].Length : Math.Min(MaxCellBytes - _slots[slot].Length, _capacity - _used));
+
+    /// <summary>Replaces the text of the open cell, which is the last one that took text. The text is cut to the room of a cell.</summary>
+    private void Replace(int slot, ReadOnlySpan<byte> text)
+    {
+        _used -= _slots[slot].Length;
+        _slots[slot] = _slots[slot] with { Length = 0 };
+        Store(slot, text[..Utf8CodePoints.Boundary(text, Room(slot))]);
+    }
 
     /// <summary>
     /// Appends text to a slot and drops what does not fit in <see cref="Room"/>, so a slot never writes into the bytes of the next one.
@@ -151,7 +378,7 @@ internal sealed class ChartBuffer : IDisposable
         return Utf8WhiteSpace.HasNonWhiteSpace(text) ? text : default;
     }
 
-    /// <summary>Tests whether any cell of a row has text. A row without text, a gap of the category indexes, is not written.</summary>
+    /// <summary>Tests whether any cell of a row of the category table has text. A row without text, a gap of the category indexes, is not written.</summary>
     public bool RowHasText(int row)
     {
         for (int column = 0; column <= Series; column++)
@@ -165,6 +392,103 @@ internal sealed class ChartBuffer : IDisposable
         return false;
     }
 
+    /// <summary>Gets the text of a cell of the category table by its place in the written row: the levels of the categories, outermost first, and then the series.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="column">The column, below <see cref="Columns"/>.</param>
+    public ReadOnlySpan<byte> CellText(int row, int column) =>
+        column < Levels - 1 ? Text(LevelCell(Levels - 1 - column, row)) : Text(Cell(column - Levels + 1, row));
+
+    /// <summary>Gets the header of a column of the category table: the axis title for the innermost level, the name of the series, and nothing for an outer level.</summary>
+    /// <param name="column">The column, below <see cref="Columns"/>.</param>
+    public ReadOnlySpan<byte> HeaderText(int column) =>
+        column < Levels - 1 ? default : column == Levels - 1 ? TitleText(2) : Text(Cell(column - Levels + 1, NameRow));
+
+    /// <summary>Tests whether any cell of a row of the scatter table has text.</summary>
+    public bool XyRowHasText(int row)
+    {
+        for (int column = 0; column < XyColumns; column++)
+        {
+            if (!Text(XyCell(column, row)).IsEmpty)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Gets the text of a cell of the scatter table by its place in the written row: the name of the series, x, y and the size.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="column">The column, below <see cref="XyColumnCount"/>.</param>
+    public ReadOnlySpan<byte> XyCellText(int row, int column) =>
+        column == 0 ? Text(XyName(_xyRowSeries[row])) : Text(XyCell(column - 1, row));
+
+    /// <summary>Starts the text of a format code: the code of the series, which a <c>c:formatCode</c> gives.</summary>
+    public void BeginFormatCode() => (_seriesCodeLength, _codeOverflow) = (0, false);
+
+    /// <summary>Appends text to the format code that has begun. A code that is too long is not understood.</summary>
+    /// <param name="text">The text.</param>
+    public void AppendFormatCode(ReadOnlySpan<byte> text)
+    {
+        if (text.Length > _seriesCode.Length - _seriesCodeLength)
+        {
+            _codeOverflow = true;
+            return;
+        }
+
+        text.CopyTo(_seriesCode.AsSpan(_seriesCodeLength));
+        _seriesCodeLength += text.Length;
+    }
+
+    /// <summary>Ends the format code of the series.</summary>
+    public void EndFormatCode() => _seriesFormat = _codeOverflow ? default : ChartNumberFormat.Parse(_seriesCode.AsSpan(0, _seriesCodeLength));
+
+    /// <summary>Starts a number cache: its numbers have the format <c>General</c> until a format code names another.</summary>
+    public void BeginNumbers() => (Numeric, _seriesFormat, _seriesCodeLength, PointFormatSet) = (true, ChartNumberFormat.General, 0, false);
+
+    /// <summary>Starts a cache of numbers whose format code is known without reading an element.</summary>
+    /// <param name="code">The format code.</param>
+    public void BeginNumbers(ReadOnlySpan<byte> code)
+    {
+        BeginNumbers();
+        BeginFormatCode();
+        AppendFormatCode(code);
+        EndFormatCode();
+    }
+
+    /// <summary>Gives the point that opens the format of its own, or none.</summary>
+    /// <param name="code">The <c>formatCode</c> attribute of the point, or empty when it has none.</param>
+    public void SetPointFormat(ReadOnlySpan<byte> code)
+    {
+        PointFormatSet = !code.IsEmpty && code.Length <= _pointCode.Length;
+        if (PointFormatSet)
+        {
+            code.CopyTo(_pointCode);
+            (_pointCodeLength, _pointFormat) = (code.Length, ChartNumberFormat.Parse(code));
+        }
+    }
+
+    /// <summary>Writes the number of the open cell in its format, when the part holds numbers, the cell has text that is a number, and the format is understood.</summary>
+    public void FormatOpenCell()
+    {
+        if (!Numeric || Target < 0)
+        {
+            return;
+        }
+
+        ChartNumberFormat format = PointFormatSet ? _pointFormat : _seriesFormat;
+        ReadOnlySpan<byte> code = PointFormatSet ? _pointCode.AsSpan(0, _pointCodeLength) : _seriesCode.AsSpan(0, _seriesCodeLength);
+        ReadOnlySpan<byte> text = Text(Target);
+        Span<byte> formatted = stackalloc byte[MaxCellBytes * 2];
+        if (format.IsKnown
+            && Utf8Parser.TryParse(text, out double value, out int used)
+            && used == text.Length
+            && format.TryFormat(value, code, formatted, out int written))
+        {
+            Replace(Target, formatted[..written]);
+        }
+    }
+
     /// <summary>Cuts the text of a slot to <paramref name="length"/> bytes.</summary>
     public void Cut(int slot, int length) => _slots[slot] = _slots[slot] with { Length = length };
 
@@ -176,5 +500,6 @@ internal sealed class ChartBuffer : IDisposable
     {
         PooledArray.Release(ref _text);
         PooledArray.Release(ref _slots);
+        PooledArray.Release(ref _xyRowSeries);
     }
 }

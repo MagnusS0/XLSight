@@ -36,6 +36,11 @@ internal interface IChartXml
     /// <returns><see langword="false"/> when the element has no <c>idx</c>.</returns>
     public bool TryGetIndex(out ReadOnlySpan<byte> value);
 
+    /// <summary>Reads the <c>formatCode</c> attribute of the current start event, with entities decoded.</summary>
+    /// <param name="value">The value.</param>
+    /// <returns><see langword="false"/> when the element has no <c>formatCode</c>.</returns>
+    public bool TryGetFormatCode(out ReadOnlySpan<byte> value);
+
     /// <summary>Hides the children of the current start event.</summary>
     public void SkipChildren();
 }

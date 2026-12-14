@@ -182,7 +182,7 @@ internal sealed partial class BodyReader
     {
         EnsureAnchorsWritten();
         _tables.BeginTable();
-        _tables.SetGrid(chart.Series + 1);
+        _tables.SetGrid(chart.Columns);
         for (int row = -1; row < chart.Rows; row++)
         {
             if (row >= 0 && !chart.RowHasText(row))
@@ -196,11 +196,11 @@ internal sealed partial class BodyReader
                 _tables.MarkRowHeader();
             }
 
-            for (int column = 0; column <= chart.Series; column++)
+            for (int column = 0; column < chart.Columns; column++)
             {
                 _tables.BeginCell();
                 _tables.BeginCellContent();
-                WriteChartCell(row >= 0 ? chart.Text(chart.Cell(column, row)) : column == 0 ? chart.TitleText(2) : chart.Text(chart.Cell(column, chart.NameRow)));
+                WriteChartCell(row >= 0 ? chart.CellText(row, column) : chart.HeaderText(column));
                 _tables.EndCell();
             }
 
@@ -296,6 +296,13 @@ internal sealed partial class BodyReader
         public bool TryGetIndex(out ReadOnlySpan<byte> value)
         {
             bool found = part.TryGetAttribute(NsClass.Unbound, "idx"u8, out ReadOnlySpan<byte> raw) || part.TryGetAttribute(NsClass.Chart, "idx"u8, out raw);
+            value = found ? OoxmlValues.Decoded(raw) : default;
+            return found;
+        }
+
+        public bool TryGetFormatCode(out ReadOnlySpan<byte> value)
+        {
+            bool found = part.TryGetAttribute(NsClass.Unbound, "formatCode"u8, out ReadOnlySpan<byte> raw);
             value = found ? OoxmlValues.Decoded(raw) : default;
             return found;
         }

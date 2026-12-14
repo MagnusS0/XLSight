@@ -23,6 +23,11 @@ internal static class ChartReader
     // The slot of a chart text that is not kept: a point of another series, or one beyond a cap.
     private const int Ignore = -1;
 
+    // The parts of a series, as bits of ChartBuffer.Seen: the name, the categories, the values, and the three of a scatter or bubble series.
+    private const int XVal = 8;
+    private const int YVal = 16;
+    private const int BubbleSize = 32;
+
     /// <summary>Reads the part to its end, or until <see cref="IChartXml.Read"/> returns <see langword="false"/>.</summary>
     /// <typeparam name="TXml">The wrapper of the reader of the part.</typeparam>
     /// <param name="xml">The reader, positioned before the first event. The caller keeps ownership.</param>
@@ -37,7 +42,7 @@ internal static class ChartReader
                 case ChartEventKind.Start when xml.Namespace != ChartNamespace.Other:
                     Start(xml, chart);
                     break;
-                case ChartEventKind.Text when chart.ValueDepth >= 0 || chart.TitleDepth >= 0:
+                case ChartEventKind.Text when chart.ValueDepth >= 0 || chart.TitleDepth >= 0 || chart.FormatDepth >= 0:
                     StoreText(xml.CleanText(), chart);
                     chart.ParaText |= chart.ParaDepth >= 0 && Utf8WhiteSpace.HasNonWhiteSpace(xml.RawText);
                     break;
@@ -46,6 +51,8 @@ internal static class ChartReader
                     break;
             }
         }
+
+        chart.Complete();
     }
 
     private static bool Is(ReadOnlySpan<byte> local, ReadOnlySpan<byte> name) => local.SequenceEqual(name);
@@ -79,12 +86,14 @@ internal static class ChartReader
         else if (Is(local, "title"u8))
         {
             // The first title of the part is the chart title. The title of the first category axis is the axis title. One title can be both.
-            bool first = !chart.TitleSeen;
+            // With ChartTitleOnly the chart title is the title of c:chart, and an axis title is never promoted to it.
+            bool titleOnly = chart.Has(ChartOptions.ChartTitleOnly);
+            bool first = !chart.TitleSeen && (!titleOnly || (chart.ChartDepth >= 0 && depth == chart.ChartDepth + 1));
             bool axis = chart.AxisDepth >= 0 && depth == chart.AxisDepth + 1 && !chart.AxisTitleSeen;
             if (first || axis)
             {
                 (chart.TitleDepth, chart.TitleBase, chart.TitleBoth) = (depth, first ? 0 : 2, first && axis);
-                chart.TitleSeen = true;
+                chart.TitleSeen |= first || !titleOnly;
                 chart.AxisTitleSeen |= axis;
                 xml.ResetText();
             }
@@ -95,12 +104,65 @@ internal static class ChartReader
         }
         else if (Is(local, "ser"u8))
         {
-            (chart.SerDepth, chart.Column, chart.Seen, chart.NameSeen) = (depth, chart.AddSeries(), 0, false);
+            chart.BeginSeries(depth);
+        }
+        else if (Is(local, "chart"u8) && chart.ChartDepth < 0)
+        {
+            chart.ChartDepth = depth;
         }
         else if (Is(local, "catAx"u8) && !chart.AxisSeen)
         {
             (chart.AxisSeen, chart.AxisDepth) = (true, depth);
         }
+    }
+
+    // The part that an element of a series starts, or 0.
+    private static int SeriesPart(ReadOnlySpan<byte> local, ChartBuffer chart)
+    {
+        if (Is(local, "tx"u8))
+        {
+            return 1;
+        }
+
+        if (Is(local, "cat"u8))
+        {
+            return 2;
+        }
+
+        if (Is(local, "val"u8))
+        {
+            return 4;
+        }
+
+        if (!chart.Has(ChartOptions.XyTable))
+        {
+            return 0;
+        }
+
+        return Is(local, "xVal"u8) ? XVal : Is(local, "yVal"u8) ? YVal : Is(local, "bubbleSize"u8) ? BubbleSize : 0;
+    }
+
+    // A cache of numbers starts the format of the series, and its c:formatCode changes it. A cache of text holds no numbers. Returns whether the element was one of these.
+    private static bool StartNumberElement<TXml>(TXml xml, ChartBuffer chart)
+        where TXml : IChartXml
+    {
+        ReadOnlySpan<byte> local = xml.LocalName;
+        if (Is(local, "numCache"u8) || Is(local, "numLit"u8))
+        {
+            chart.BeginNumbers();
+        }
+        else if (chart.Numeric && chart.FormatDepth < 0 && Is(local, "formatCode"u8))
+        {
+            chart.FormatDepth = xml.Depth;
+            chart.BeginFormatCode();
+            xml.ResetText();
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
     }
 
     // Inside a series: its first tx, cat and val hold the name, the categories and the values. A point is a pt of a cat or a val, and its v is its text.
@@ -111,21 +173,37 @@ internal static class ChartReader
         ReadOnlySpan<byte> local = xml.LocalName;
         if (chart.PartDepth < 0)
         {
-            int kind = Is(local, "tx"u8) ? 1 : Is(local, "cat"u8) ? 2 : Is(local, "val"u8) ? 4 : 0;
+            int kind = SeriesPart(local, chart);
             if (depth == chart.SerDepth + 1 && kind != 0 && (chart.Seen & kind) == 0)
             {
-                (chart.PartDepth, chart.Part, chart.Ordinal) = (depth, kind, 0);
+                // A scatter part of a series that has categories or values already is not read.
+                bool read = kind < XVal || chart.BeginXySeries();
+                (chart.PartDepth, chart.Part, chart.Ordinal) = (read ? depth : -1, kind, 0);
                 chart.Seen |= kind;
+                chart.XyCountPart = chart.XyCountPart == 0 && kind >= XVal ? kind : chart.XyCountPart;
+                (chart.Level, chart.Numeric, chart.PointFormatSet) = (-1, false, false);
             }
+        }
+        else if (chart.Part != 1 && chart.PtDepth < 0 && chart.Has(ChartOptions.NumberFormats) && StartNumberElement(xml, chart))
+        {
+            // A cache of numbers, or the format code of one.
+        }
+        else if (chart.Part == 2 && chart.PtDepth < 0 && chart.LvlDepth < 0 && chart.Has(ChartOptions.MultiLevel) && Is(local, "lvl"u8))
+        {
+            (chart.LvlDepth, chart.Level) = (depth, chart.Level + 1);
         }
         else if (chart.Part != 1 && chart.PtDepth < 0 && Is(local, "pt"u8))
         {
             (chart.PtDepth, chart.Index) = (depth, PointIndex(xml, chart.Ordinal++));
+            if (chart.Numeric)
+            {
+                chart.SetPointFormat(xml.TryGetFormatCode(out ReadOnlySpan<byte> code) ? code : default);
+            }
         }
         else if (chart.ValueDepth < 0 && Is(local, "v"u8) && (chart.Part == 1 ? !chart.NameSeen : chart.PtDepth >= 0 && depth == chart.PtDepth + 1))
         {
             chart.NameSeen |= chart.Part == 1;
-            chart.Target = chart.Part == 1 ? SeriesSlot(chart, chart.Column, chart.NameRow) : PointSlot(chart);
+            chart.Target = chart.Part == 1 ? NameSlot(chart) : PointSlot(chart);
             chart.ValueDepth = depth;
             xml.ResetText();
             if (chart.Target >= 0 && !chart.Begin(chart.Target))
@@ -137,6 +215,10 @@ internal static class ChartReader
 
     private static int SeriesSlot(ChartBuffer chart, int column, int row) => column < 0 ? Ignore : chart.Cell(column, row);
 
+    // The name of a scatter series has a slot of its own, and one that has none is not kept.
+    private static int NameSlot(ChartBuffer chart) =>
+        chart.SerKind == 1 ? (chart.XyOrdinal < 0 ? Ignore : chart.XyName(chart.XyOrdinal)) : SeriesSlot(chart, chart.Column, chart.NameRow);
+
     // The index of a point, or its place in the list when the index is missing.
     private static int PointIndex<TXml>(TXml xml, int ordinal)
         where TXml : IChartXml =>
@@ -147,6 +229,22 @@ internal static class ChartReader
     {
         bool category = chart.Part == 2;
         int maxRows = chart.Limits.MaxRows;
+        if (chart.Part >= XVal)
+        {
+            return chart.XyPoint(chart.Part == XVal ? 0 : chart.Part == YVal ? 1 : 2, chart.Index);
+        }
+
+        if (chart.SerKind == 1)
+        {
+            return Ignore;
+        }
+
+        if (category && chart.Level > 0)
+        {
+            // An outer level of the categories gives a column next to the innermost one, which has been read before it.
+            return chart.Owner == chart.Column ? chart.OuterPoint(chart.Level, chart.Index) : Ignore;
+        }
+
         if (category)
         {
             chart.Owner = chart.Owner < 0 ? chart.Column : chart.Owner;
@@ -156,7 +254,11 @@ internal static class ChartReader
             }
 
             chart.Rows = Math.Max(chart.Rows, (int)Math.Min((long)chart.Index + 1, maxRows));
-            chart.RowsPast = Math.Max(chart.RowsPast, (int)Math.Max(0, (long)chart.Index + 1 - maxRows));
+            chart.RowsPast += chart.Index >= maxRows ? 1 : 0;
+        }
+        else if (chart.Has(ChartOptions.IndexedRows))
+        {
+            chart.CountValue(chart.Index);
         }
 
         return chart.Index >= maxRows ? Ignore : SeriesSlot(chart, category ? 0 : chart.Column, chart.Index);
@@ -165,6 +267,12 @@ internal static class ChartReader
     // Stores a chunk of text in the open slot, cut at the room of the slot.
     private static void StoreText(ReadOnlySpan<byte> cleaned, ChartBuffer chart)
     {
+        if (chart.FormatDepth >= 0)
+        {
+            chart.AppendFormatCode(cleaned);
+            return;
+        }
+
         int slot = chart.ValueDepth >= 0 ? chart.Target : chart.Title(chart.TitleBase + (chart.ParaDepth >= 0 ? 0 : 1));
         if (slot == Ignore)
         {
@@ -182,11 +290,26 @@ internal static class ChartReader
     {
         if (depth == chart.ValueDepth)
         {
+            if (chart.Part != 1 && chart.Has(ChartOptions.NumberFormats))
+            {
+                chart.FormatOpenCell();
+            }
+
             chart.ValueDepth = -1;
         }
         else if (depth == chart.PtDepth)
         {
             chart.PtDepth = -1;
+            chart.PointFormatSet = false;
+        }
+        else if (depth == chart.FormatDepth)
+        {
+            chart.FormatDepth = -1;
+            chart.EndFormatCode();
+        }
+        else if (depth == chart.LvlDepth)
+        {
+            chart.LvlDepth = -1;
         }
         else if (depth == chart.PartDepth)
         {
@@ -194,6 +317,7 @@ internal static class ChartReader
         }
         else if (depth == chart.SerDepth)
         {
+            chart.EndSeries();
             chart.SerDepth = -1;
         }
         else if (depth == chart.AxisDepth)

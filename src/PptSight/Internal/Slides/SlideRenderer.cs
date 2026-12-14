@@ -664,7 +664,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     {
         if (name.SequenceEqual("graphicData"u8) && !_inTable)
         {
-            BeginFrameData(ref sink);
+            BeginFrameData();
             return;
         }
 
@@ -794,7 +794,11 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
             return;
         }
 
-        if (name.SequenceEqual("rPr"u8))
+        if (name.SequenceEqual("graphicData"u8))
+        {
+            EndFrameData(ref sink);
+        }
+        else if (name.SequenceEqual("rPr"u8))
         {
             _inRunProperties = false;
         }
