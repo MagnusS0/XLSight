@@ -470,7 +470,7 @@ Nothing is dropped silently: every row names a default. Status: every row is imp
 | <a id="ps-exc-17"></a>PS-EXC-17 | Shapes outside the slide area | written, with no marker |
 | <a id="ps-exc-18"></a>PS-EXC-18 | Shape-level hyperlinks | a click link is written as a link line ([PS-TXT-11](#ps-txt-11)); a mouse-over link is ignored |
 | <a id="ps-exc-19"></a>PS-EXC-19 | Superscript and subscript | `<sup>` and `<sub>` |
-| <a id="ps-exc-20"></a>PS-EXC-20 | Chart axis titles beyond the first category axis, data labels, extra series and user shapes | the title of the first category axis is the header of the innermost category column ([PS-CHT-03](#ps-cht-03), [PS-CHT-08](#ps-cht-08)); data labels not written; series, rows and levels past the caps reported in a line ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02), [PS-CHT-08](#ps-cht-08)); the text of user shapes is not written |
+| <a id="ps-exc-20"></a>PS-EXC-20 | Chart axis titles beyond the first category axis, data labels, hidden series and user shapes | the title of the first category axis is the header of the innermost category column ([PS-CHT-03](#ps-cht-03), [PS-CHT-08](#ps-cht-08)); data labels not written; series, rows and levels past the caps reported in a line ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02), [PS-CHT-08](#ps-cht-08)); the text of user shapes is not written; the series of a filtered list (`c15:filteredBarSeries` and the like), which PowerPoint hides, are not read |
 | <a id="ps-exc-21"></a>PS-EXC-21 | Empty sections | not written |
 | <a id="ps-exc-22"></a>PS-EXC-22 | Static text of the notes master | dropped; the header, footer, date, slide number and slide image placeholders of a notes page are not written either ([PS-NOT-02](#ps-not-02)) |
 | <a id="ps-exc-23"></a>PS-EXC-23 | OLE payloads such as embedded workbooks and documents | not read; a line names the object ([PS-OBJ-01](#ps-obj-01)) |
@@ -537,7 +537,7 @@ The line is a block of its own, set off by blank lines, as the damage notice is.
 - The header cells are the English words `Series`, `x`, `y` and, when a series has size points, `size`. They are not text of the file.
 - Each point is a row. The first cell is the name of its series (empty when the series has none). The points of x, y and size that have the same `idx` in a series are one row, and a point that is missing leaves its cell empty: nothing moves to another row.
 - The series come in the order of the part, and the rows of a series come after the rows of the series before it. A row without any text is not written.
-- The series cap, the row cap, their count lines and the cell text limits are those of the category table ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02)). The rows of the series count together, and the count line counts the points of the first of x and y that a series has.
+- The series cap, the row cap, their count lines and the cell text limits are those of the category table ([PS-CHT-01](#ps-cht-01), [PS-CHT-02](#ps-cht-02)). The rows of the series count together, and the count line counts the points of the first of its scatter parts that a series has.
 - A series that also has categories or values stays a category series, and its scatter parts are not read. A name that comes after the scatter parts is kept. A scatter series that follows a full set of category series has no name.
 - Numbers are written as in [PS-CHT-09](#ps-cht-09).
 

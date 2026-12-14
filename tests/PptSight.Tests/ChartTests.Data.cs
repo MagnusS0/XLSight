@@ -224,6 +224,17 @@ public sealed partial class ChartTests
         Assert.Equal("# Slide 1\n\n|  | v |\n| --- | --- |\n| a | 1 |\n\n> **[PptSight: 1 more chart rows not written]**\n", markdown);
     }
 
+    [Fact]
+    public void PS_EXC_20_SeriesOfAFilteredListAreNotRead()
+    {
+        string hidden = $"<c:extLst><c:ext uri=\"{{x}}\"><c15:filteredBarSeries xmlns:c15=\"http://schemas.microsoft.com/office/drawing/2012/chart\"><c15:ser>{Name("Hidden")}<c:val><c:numRef><c:numCache>{Pt(0, "99")}</c:numCache></c:numRef></c:val></c15:ser></c15:filteredBarSeries></c:ext></c:extLst>";
+        string chart = ChartPart(null, null, Ser("Shown", Points(Pt(0, "a")), Points(Pt(0, "1"))) + hidden);
+
+        string markdown = Convert(Deck(ChartFrame(), chart));
+
+        Assert.Equal("# Slide 1\n\n|  | Shown |\n| --- | --- |\n| a | 1 |\n", markdown);
+    }
+
     // The part of an extended chart: the data blocks, and the chart with its series.
     private static string ExtendedPart(string data, string? title = "", string series = "<cx:series layoutId=\"waterfall\"><cx:dataId val=\"0\"/></cx:series>") =>
         $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><cx:chartSpace xmlns:a=\"{Pml.DrawingNamespace}\" xmlns:r=\"{Pml.RelationshipNamespace}\" xmlns:cx=\"{ExtendedNamespace}\">"
