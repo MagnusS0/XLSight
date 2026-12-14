@@ -6,6 +6,7 @@ using PptSight.Internal.Package;
 using PptSight.Internal.Xml;
 using Sight.Common.Markdown;
 using Sight.Common.Office;
+using Sight.Common.Text;
 
 namespace PptSight.Internal.Slides;
 
@@ -173,7 +174,9 @@ internal sealed class SlideRenderer<TSink> : IDisposable
                 OnEnd(ref sink);
                 break;
             case OoxmlEventKind.Text when _inText && !_inSlideNumberField:
-                sink.Text(_cleaner.Clean(_reader.Text, _reader.IsCData), _flags);
+                ReadOnlySpan<byte> text = _cleaner.Clean(_reader.Text, _reader.IsCData);
+                SyncLink(text, ref sink);
+                sink.Text(text, _flags);
                 break;
         }
     }
@@ -242,10 +245,6 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         {
             _inText = true;
             _cleaner.Reset();
-            if (!_inSlideNumberField)
-            {
-                SyncLink(ref sink);
-            }
         }
         else if (name.SequenceEqual("br"u8))
         {
@@ -278,9 +277,9 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         else if (name.SequenceEqual("fld"u8) && _inSlideNumberField)
         {
             _inSlideNumberField = false;
-            SyncLink(ref sink);
             Span<byte> digits = stackalloc byte[24];
             Utf8Formatter.TryFormat((long)_package.Presentation.FirstSlideNumber + _slideNumber - 1, digits, out int written);
+            SyncLink(digits[..written], ref sink);
             sink.Text(digits[..written], _flags);
         }
         else if (name.SequenceEqual("p"u8) && _inParagraph)
@@ -368,8 +367,9 @@ internal sealed class SlideRenderer<TSink> : IDisposable
         _hasPending = true;
     }
 
-    // Makes the open link the link of the run that has text now. Runs in a row that have the same destination share one link.
-    private void SyncLink(ref TSink sink)
+    // Makes the open link the link of the run whose text arrives now. Runs in a row that have the same destination share one link. A link
+    // opens with its first text that is not white space, so a link without visible text writes no link and no destination.
+    private void SyncLink(ReadOnlySpan<byte> text, ref TSink sink)
     {
         if (_hasPending)
         {
@@ -380,6 +380,11 @@ internal sealed class SlideRenderer<TSink> : IDisposable
             }
 
             CloseLink(ref sink);
+            if (!Utf8WhiteSpace.HasNonWhiteSpace(text))
+            {
+                return;
+            }
+
             sink.BeginLink(pending, _pendingKind);
             pending.CopyTo(_open);
             _openLength = _pendingLength;

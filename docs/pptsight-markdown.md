@@ -142,7 +142,7 @@ White space at the edge of an emphasised run stays outside the markers.
 PowerPoint shows, which is the position of the slide plus `firstSlideNum` minus 1. The heading keeps the position ([PS-SLD-04](#ps-sld-04)).
 
 <a id="ps-txt-06"></a>**PS-TXT-06 Links.** A run with a click link (`a:hlinkClick` in its run properties) that has an external relationship is written as `[text](url)`.
-Runs in a row with the same link are one link. A link without a relationship, a link whose `r:id` is empty, a link with an unusable scheme (`javascript:`, `vbscript:`,
+Runs in a row with the same link are one link. A link whose text is empty or only white space is not written, and neither is its destination. A link without a relationship, a link whose `r:id` is empty, a link with an unusable scheme (`javascript:`, `vbscript:`,
 `data:`), and a link with any `ppaction` other than a slide jump write the text only. The destination is escaped as in [MD-LNK-02](docsight-markdown.md). The mouse-over
 link (`a:hlinkMouseOver`) is ignored. Links on shapes are planned ([PS-EXC-18](#ps-exc-18)).
 

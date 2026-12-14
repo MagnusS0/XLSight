@@ -118,6 +118,21 @@ public sealed class SlideTextTests
         Assert.Equal("# Slide 1\n\ntext\n", Convert(deck));
     }
 
+    [Fact]
+    public void PS_TXT_06_LinkWithoutVisibleTextWritesNeitherLinkNorDestination()
+    {
+        DeckBuilder deck = WithRelationships(
+            new DeckBuilder().Slide(Pml.Box(Pml.P(
+                Pml.R("a"),
+                Pml.Run(string.Empty, children: Pml.HlinkClick("rId2")),
+                Pml.Run("  ", children: Pml.HlinkClick("rId2")),
+                Pml.R("b")))),
+            1,
+            Pml.ExternalRelationship("rId2", "https://example.com/"));
+
+        Assert.Equal("# Slide 1\n\na  b\n", Convert(deck));
+    }
+
     [Theory]
     [InlineData("ppaction://hlinkshowjump?jump=nextslide")]
     [InlineData("ppaction://hlinkfile")]
