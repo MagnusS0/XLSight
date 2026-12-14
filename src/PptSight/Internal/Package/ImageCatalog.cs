@@ -14,7 +14,7 @@ namespace PptSight.Internal.Package;
 /// <para>
 /// The owner parts are the slide parts in presentation order, each followed by its notes slide part, found as the converter finds them. A slide
 /// that two entries of the slide list name is read once. Within an owner the relationships keep their order. An image relationship counts when
-/// <see cref="PptxPackage.ResolveImagePart"/> accepts it, which is the rule the converter uses for a part destination (PS-IMG-03). The first
+/// <see cref="PptxPackage.ResolveImagePart(string, ReadOnlySpan{byte}, int)"/> accepts it, which is the rule the converter uses for a part destination (PS-IMG-03). The first
 /// relationship to a part name wins.
 /// </para>
 /// <para>

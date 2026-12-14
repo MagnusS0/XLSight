@@ -365,6 +365,23 @@ public sealed partial class ImageTests
         Assert.Equal(PptSightErrorKind.LimitExceeded, async.Kind);
     }
 
+    [Theory]
+    [InlineData(-1L)]
+    [InlineData(long.MaxValue)]
+    public void CopyImageTo_ThrowsInvalidPackageForAnImageWhoseZip64CompressedSizeCannotFitInThePackage(long compressedSize)
+    {
+        byte[] zip = ZipForge.SetZip64Sizes(OneImage().ToBytes(), "ppt/media/image1.png", uncompressedSize: 10, compressedSize);
+        using PptxDocument document = PptxDocument.Open(new MemoryStream(zip));
+        IReadOnlyList<PptxImage> images = document.GetImages();
+
+        Assert.NotEmpty(images);
+        foreach (PptxImage image in images)
+        {
+            PptSightException error = Assert.Throws<PptSightException>(() => document.CopyImageTo(image, Stream.Null));
+            Assert.Equal(PptSightErrorKind.InvalidPackage, error.Kind);
+        }
+    }
+
     [Fact]
     public void CopyImageTo_ThrowsForAnImageOfAnotherPresentationNullArgumentsAndACapThatIsNotPositive()
     {

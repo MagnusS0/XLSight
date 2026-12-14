@@ -358,6 +358,29 @@ public sealed class AbuseTests
         Assert.Contains(exception.Kind, new[] { PptSightErrorKind.LimitExceeded, PptSightErrorKind.InvalidPackage });
     }
 
+    [Theory]
+    [InlineData(-1L)]
+    [InlineData(long.MaxValue)]
+    [InlineData(1L << 40)]
+    public void PS_ERR_02_SlideWhoseZip64CompressedSizeCannotFitInThePackageIsADamagedSlide(long compressedSize)
+    {
+        byte[] bytes = ZipForge.SetZip64Sizes(Deck().ToBytes(), "ppt/slides/slide2.xml", uncompressedSize: 100, compressedSize);
+
+        string markdown = Converts(bytes);
+
+        Assert.Contains("# Slide 1: Slide 1\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("> **[PptSight: slide 2 could not be read completely]**\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("# Slide 3: Slide 3\n", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PS_ERR_01_PresentationPartWhoseZip64SizesAreNegativeFailsTheOpenAsAnInvalidPackage()
+    {
+        byte[] bytes = ZipForge.SetZip64Sizes(Deck().ToBytes(), "ppt/presentation.xml", uncompressedSize: -1, compressedSize: -1);
+
+        Assert.Equal(PptSightErrorKind.InvalidPackage, Fails(bytes).Kind);
+    }
+
     [Fact]
     public void PS_ERR_02_Utf16SlidePartWithAByteOrderMarkConvertsLikeUtf8()
     {
