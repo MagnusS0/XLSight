@@ -8,5 +8,4 @@ The fixtures come from anydoc 0.2.5 (MIT, see `NOTICE`). `Expected/` holds the M
 Every fixture also has the properties of `DeckProperties`: a slide range of one slide is the slice of the full output
 (PS-SLD-05), the read size of the lexer does not change the output, and parallel conversions of one handle agree.
 
-One output shows content that PptSight does not write yet: the embedded object of `handmade-order` (PS-OBJ-01). It changes
-when objects are written.
+`handmade-order` holds an embedded object: its expected output ends with the object line of PS-OBJ-01.

@@ -578,6 +578,11 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
             {
                 FlushAltText(ref sink);
             }
+            else if (_kind == ShapeKind.GraphicFrame && name.SequenceEqual("oleObj"u8))
+            {
+                WriteObjectLine(ref sink);
+                _reader.SkipChildren();
+            }
             else if (!((_kind == ShapeKind.Picture && name.SequenceEqual("blipFill"u8)) || (_kind == ShapeKind.Shape && name.SequenceEqual("spPr"u8))))
             {
                 _reader.SkipChildren();
