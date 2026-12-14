@@ -263,6 +263,10 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable
         }
     }
 
+    // A file stream reports its length with a system call, and the zip archive asks for it each time that it opens an entry.
+    private static Stream ArchiveStream(Stream stream) =>
+        stream is { CanRead: true, CanSeek: true } && stream.GetType() == typeof(FileStream) ? new FixedLengthStream(stream) : stream;
+
     private static PptxPackage Open(Stream stream, Stream? ownedStream, PptxLimits? limits)
     {
         limits ??= PptxLimits.Default;
@@ -276,7 +280,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable
             }
 
             ZipDirectoryGuard.Check(stream, limits);
-            archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+            archive = new ZipArchive(ArchiveStream(stream), ZipArchiveMode.Read, leaveOpen: true);
         }
         catch (InvalidDataException ex)
         {
@@ -295,7 +299,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable
         {
             // OpenAsync(Stream) copies a stream that cannot seek into memory first.
             ZipDirectoryGuard.Check(stream, limits);
-            archive = await ZipArchive.CreateAsync(stream, ZipArchiveMode.Read, leaveOpen: true, entryNameEncoding: null, cancellationToken)
+            archive = await ZipArchive.CreateAsync(ArchiveStream(stream), ZipArchiveMode.Read, leaveOpen: true, entryNameEncoding: null, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (InvalidDataException ex)
