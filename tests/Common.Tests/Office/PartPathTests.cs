@@ -1,7 +1,7 @@
-using DocSight.Internal.Package;
+using Sight.Common.Office;
 using Xunit;
 
-namespace DocSight.Tests.Package;
+namespace Common.Tests.Office;
 
 public sealed class PartPathTests
 {

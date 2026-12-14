@@ -1,11 +1,11 @@
-using System.Text;
-// Chart and SmartArt text follow the behavior of anydoc (MIT): https://github.com/firecrawl/anydoc/blob/0a6a4fd/src/shared/drawingml.rs. See THIRD-PARTY-NOTICES.txt in the package.
 using System.Buffers.Text;
 using System.Runtime.InteropServices;
+using System.Text;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
+// Chart and SmartArt text follow the behavior of anydoc (MIT): https://github.com/firecrawl/anydoc/blob/0a6a4fd/src/shared/drawingml.rs. See THIRD-PARTY-NOTICES.txt in the package.
 using static Sight.Common.Text.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;

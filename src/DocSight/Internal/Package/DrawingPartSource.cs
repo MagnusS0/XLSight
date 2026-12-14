@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using DocSight.Internal.Xml;
+using Sight.Common.Office;
 
 namespace DocSight.Internal.Package;
 

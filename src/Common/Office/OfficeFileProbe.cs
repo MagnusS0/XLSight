@@ -2,15 +2,15 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
 
-namespace DocSight.Internal.Package;
+namespace Sight.Common.Office;
 
 /// <summary>
-/// Recognizes a password-protected Office file. Word stores such a file as a Compound File Binary
+/// Recognizes a password-protected Office file. Office stores such a file as a Compound File Binary
 /// (CFB) container instead of a zip archive, with the encrypted package in a stream named
 /// <c>EncryptedPackage</c>.
 /// </summary>
 /// <remarks>
-/// DocSight has no CFB reader. The probe reads the CFB header and the directory entries, and looks for a
+/// This code is not a general CFB reader. The probe reads the CFB header and the directory entries, and looks for a
 /// stream entry named <c>EncryptedPackage</c> or <c>EncryptionInfo</c>. It follows the directory sector
 /// chain through the file allocation table that the header lists, and it reads at most
 /// <see cref="MaxDirectoryBytes"/> bytes of directory. Text with the same name in other parts of the
