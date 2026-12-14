@@ -377,6 +377,9 @@ internal sealed class InlineRenderer : IDisposable
             case InlineKind.Math:
                 WriteMath(run, buffer, context, ref state, unit);
                 return index;
+            case InlineKind.Tag:
+                WriteTag(run, ref state, unit);
+                return index;
             case InlineKind.NoteRef:
                 WriteReference(in run, index, count, ref state, unit, ref anchors);
 
@@ -1078,7 +1081,21 @@ internal sealed class InlineRenderer : IDisposable
         state.LineHasContent = true;
     }
 
-    private static bool IsObject(InlineKind kind) => kind is InlineKind.Image or InlineKind.Math;
+    private static bool IsObject(InlineKind kind) => kind is InlineKind.Image or InlineKind.Math or InlineKind.Tag;
+
+    // An HTML tag is written as it is. It counts as markup next to emphasis, so that a marker never touches it.
+    private static void WriteTag(in Run run, ref State state, UnitBuffer unit)
+    {
+        WriteDeferred(ref state, unit);
+        unit.Write((HtmlTag)run.AuxStart switch
+        {
+            HtmlTag.SuperscriptStart => "<sup>"u8,
+            HtmlTag.SuperscriptEnd => "</sup>"u8,
+            HtmlTag.SubscriptStart => "<sub>"u8,
+            _ => "</sub>"u8,
+        });
+        state.LineHasContent = true;
+    }
 
     // An equation: $latex$, with each bare '$' escaped (MD-MTH-04). The earlier block of a table cell may have left a '$' that opens, and the '$' of a span cannot
     // be escaped, so the cell gets the LaTeX as text (MD-MTH-06).
