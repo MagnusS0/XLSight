@@ -1,4 +1,4 @@
-namespace DocSight.Internal.Numbering;
+namespace Sight.Common.Markdown;
 
 /// <summary>How a list item or a numbered heading shows its number.</summary>
 internal enum MarkerKind : byte

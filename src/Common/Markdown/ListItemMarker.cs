@@ -1,17 +1,20 @@
-namespace DocSight.Internal.Numbering;
+namespace Sight.Common.Markdown;
 
 /// <summary>
-/// The list marker of one paragraph. <see cref="ListNumbering.Resolve"/> fills a marker that the caller owns, so the
-/// marker stays valid while other paragraphs are resolved.
+/// The list marker of one paragraph. The caller owns the marker and fills it, so the marker stays valid while other
+/// paragraphs are resolved.
 /// </summary>
 internal sealed class ListItemMarker
 {
     /// <summary>The most bytes of a label. A longer label is cut at a character boundary.</summary>
     public const int MaxLabelBytes = 64;
 
+    /// <summary>The number of list levels, 0 to <c>MaxLevels - 1</c>.</summary>
+    public const int MaxLevels = 9;
+
     /// <summary>
-    /// The <see cref="NumId"/> of the bullets of a SmartArt diagram (MD-SPC-09). A <c>w:numId</c> is never negative, so no list of the document has it, and
-    /// <see cref="ListNumbering"/> never resolves it.
+    /// The <see cref="NumId"/> of the bullets of a SmartArt diagram (MD-SPC-09). A list identifier of a document is never
+    /// negative, so no list of the document has this value.
     /// </summary>
     public const int SmartArtNumId = -1;
 

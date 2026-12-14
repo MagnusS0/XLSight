@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using DocSight.Internal.Numbering;
+using Sight.Common.Markdown;
 
 namespace DocSight.Internal.Markdown;
 

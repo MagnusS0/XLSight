@@ -1,6 +1,7 @@
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
+using Sight.Common.Markdown;
 
 namespace DocSight.Internal.Numbering;
 
@@ -25,7 +26,7 @@ namespace DocSight.Internal.Numbering;
 internal sealed class NumberingTable
 {
     /// <summary>The number of levels of a definition. A paragraph with a higher <c>ilvl</c> uses the last level.</summary>
-    public const int LevelCount = 9;
+    public const int LevelCount = ListItemMarker.MaxLevels;
 
     /// <summary>The most bytes of <c>w:lvlText</c> that the table keeps for a level. A longer text is cut at a character boundary.</summary>
     public const int MaxLevelTextBytes = 96;

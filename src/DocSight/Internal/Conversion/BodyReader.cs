@@ -6,6 +6,7 @@ using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Tables;
 using DocSight.Internal.Xml;
+using Sight.Common.Markdown;
 using Sight.Common.Text;
 using static Sight.Common.Text.Utf8WhiteSpace;
 

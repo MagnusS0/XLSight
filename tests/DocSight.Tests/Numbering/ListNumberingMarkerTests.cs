@@ -2,6 +2,7 @@ using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Tests.TestSupport;
+using Sight.Common.Markdown;
 using Xunit;
 using static DocSight.Tests.TestSupport.NumberingXml;
 

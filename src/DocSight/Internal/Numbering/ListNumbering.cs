@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using DocSight.Internal.Styles;
+using Sight.Common.Markdown;
 
 namespace DocSight.Internal.Numbering;
 

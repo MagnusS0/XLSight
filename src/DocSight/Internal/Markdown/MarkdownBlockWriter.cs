@@ -1,6 +1,6 @@
-using System.Runtime.InteropServices;
 using System.Buffers.Text;
-using DocSight.Internal.Numbering;
+using System.Runtime.InteropServices;
+using Sight.Common.Markdown;
 
 namespace DocSight.Internal.Markdown;
 
@@ -41,11 +41,11 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
 
     // The open list (MD-LST-05, MD-LST-09). Each depth holds the Word level, the list identity, the delimiter
     // parity and the width of the marker of its latest item.
-    private readonly int[] _listLevels = new int[NumberingTable.LevelCount];
-    private readonly int[] _listNumIds = new int[NumberingTable.LevelCount];
-    private readonly bool[] _listOrdered = new bool[NumberingTable.LevelCount];
-    private readonly bool[] _listAlternate = new bool[NumberingTable.LevelCount];
-    private readonly int[] _listWidths = new int[NumberingTable.LevelCount];
+    private readonly int[] _listLevels = new int[ListItemMarker.MaxLevels];
+    private readonly int[] _listNumIds = new int[ListItemMarker.MaxLevels];
+    private readonly bool[] _listOrdered = new bool[ListItemMarker.MaxLevels];
+    private readonly bool[] _listAlternate = new bool[ListItemMarker.MaxLevels];
+    private readonly int[] _listWidths = new int[ListItemMarker.MaxLevels];
 
     private bool _listOpen;
     // The top-level list that a story boundary ended with no block after it, so that the next list item is adjacent to it (MD-LST-09).
