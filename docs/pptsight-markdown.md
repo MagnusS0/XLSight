@@ -5,7 +5,9 @@ file. The variant never changes the output. Each rule has a permanent id (`PS-<a
 the id, so PptSight never renumbers, renames or drops a rule. PptSight ids never reuse an `MD-*` id of
 [DocSight](docsight-markdown.md), even when a rule matches.
 
-For the API, see [Converting PowerPoint presentations](pptsight-converting.md).
+This page is a reference for the exact output. You do not need it to use PptSight: the
+[README](../src/PptSight/README.md#what-it-writes) shows one converted slide, and
+[Converting PowerPoint presentations](pptsight-converting.md) describes the API. Ids are permanent, and sections are ordered by topic, not by id.
 
 ## Terms
 
