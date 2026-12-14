@@ -225,6 +225,7 @@ internal sealed class PptxConversion : IDisposable
         _gate.HoldNextUnitWithFollowing();
         if (!_gate.Submit(_unit.Written, endsLine: true, startsBlock: true))
         {
+            _scanner.ThrowIfPartExceedsLimits(slide);
             return false;
         }
 
@@ -246,7 +247,13 @@ internal sealed class PptxConversion : IDisposable
 
         // A chart that could not be read wrote nothing, and the rest of the slide is complete (PS-CHT-05).
         damaged |= _renderer.TakeDrawingPartIncomplete();
-        if (sink.Stopped || (damaged && !WriteDamageNotice(number)))
+        if (sink.Stopped)
+        {
+            _scanner.ThrowIfPartExceedsLimits(slide);
+            return false;
+        }
+
+        if (damaged && !WriteDamageNotice(number))
         {
             return false;
         }

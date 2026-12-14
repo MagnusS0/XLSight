@@ -432,6 +432,72 @@ internal sealed class XmlLexer : IDisposable
         return false;
     }
 
+    /// <summary>
+    /// Searches the rest of the input for an element with the given local name, without tokenizing it. The search starts at the
+    /// current read position and reads the stream on, so it costs about as much as inflating the input.
+    /// </summary>
+    /// <param name="localName">The local name to look for, such as <c>ph</c>. At least one byte.</param>
+    /// <returns>
+    /// <see langword="true"/> when the input holds <c>&lt;</c> or <c>:</c>, the name, and then a space, a tab, a line break, <c>/</c> or <c>&gt;</c>.
+    /// That is every start tag and end tag with the name, with or without a prefix. It is also a comment, a CDATA section, text or an attribute
+    /// value that holds the same bytes, so a <see langword="true"/> is a hint and not a proof. <see langword="false"/> is certain: the input
+    /// has no element with the name.
+    /// </returns>
+    /// <remarks>
+    /// The search does not check markup, so damage is not reported. The call moves the read position: call <see cref="TryRewind"/> afterwards,
+    /// which succeeds when <see cref="RetainForRewind"/> was called and the input found the name or ended within the first buffer of the lexer.
+    /// Memory stays bounded as for <see cref="Read"/>.
+    /// </remarks>
+    public bool ContainsElementName(ReadOnlySpan<byte> localName)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (localName.IsEmpty)
+        {
+            throw new ArgumentException("The name is empty.", nameof(localName));
+        }
+
+        while (true)
+        {
+            if (HasElementName(_buffer.AsSpan(_pos, _end - _pos), localName))
+            {
+                return true;
+            }
+
+            // Keep what may be the start of a match: the byte before the name and the name.
+            _pos = Math.Max(_pos, _end - localName.Length - 1);
+            if (!Fill())
+            {
+                _pos = _end;
+                return false;
+            }
+        }
+    }
+
+    private static bool HasElementName(ReadOnlySpan<byte> bytes, ReadOnlySpan<byte> name)
+    {
+        int offset = 0;
+        while (true)
+        {
+            int index = bytes[offset..].IndexOf(name);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            int at = offset + index;
+            int after = at + name.Length;
+            if (at > 0
+                && bytes[at - 1] is (byte)'<' or (byte)':'
+                && after < bytes.Length
+                && bytes[after] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)'/' or (byte)'>')
+            {
+                return true;
+            }
+
+            offset = at + 1;
+        }
+    }
+
     /// <inheritdoc/>
     public void Dispose()
     {

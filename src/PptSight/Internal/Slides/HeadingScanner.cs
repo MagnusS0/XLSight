@@ -25,6 +25,9 @@ internal sealed class HeadingScanner : IDisposable
 {
     private readonly PptxPackage _package;
     private readonly InflateBudget _budget;
+
+    // Charged when the scan opens a part again, which the baseline of the budget does not count: the part opened once for the scan, and the render pass opens it again.
+    private readonly InflateBudget _reopenBudget = new(long.MaxValue);
     private readonly PptxLimits _limits;
     private readonly OoxmlReader _slideReader;
     private readonly TextCleaner _cleaner = new();
@@ -32,6 +35,9 @@ internal sealed class HeadingScanner : IDisposable
     private readonly PlaceholderTypeResolver _resolver;
     private string _slidePath = string.Empty;
     private bool _hidden;
+
+    // True when the last scan ended without reading the shape tree, so the limits of the reader were not checked against the part.
+    private bool _unverified;
     private readonly LayoutCache _layouts;
     private LayoutPlaceholders? _layout;
     private XmlPart? _retained;
@@ -68,6 +74,7 @@ internal sealed class HeadingScanner : IDisposable
         _title.Clear();
         InflatedBytes = 0;
         _hidden = false;
+        _unverified = false;
         _retained?.Dispose();
         _retained = null;
         if (slide.EntryIndex < 0)
@@ -83,12 +90,8 @@ internal sealed class HeadingScanner : IDisposable
             bool keep = false;
             try
             {
-                if (retain)
-                {
-                    part.RetainForRewind();
-                }
-
-                HeadingScan result = ScanPart(part, stopIfHidden);
+                part.RetainForRewind();
+                HeadingScan result = ScanPart(slide, ref part, stopIfHidden);
                 keep = retain && !(result.IsHidden && stopIfHidden) && part.CanRewind;
                 if (keep)
                 {
@@ -128,7 +131,100 @@ internal sealed class HeadingScanner : IDisposable
         return part;
     }
 
-    private HeadingScan ScanPart(XmlPart part, bool stopIfHidden)
+    /// <summary>
+    /// Checks the part of the last <see cref="Scan"/> against the limits of the reader when that scan did not read it: an element nesting, a
+    /// namespace scope or a group nesting past its limit fails here, as it failed in the scan before the scan skipped slides without a placeholder.
+    /// The render pass finds the same limits when it reads the whole part, so a caller needs this only when it ends the slide before that.
+    /// </summary>
+    /// <param name="slide">The slide of the last scan.</param>
+    /// <exception cref="PptSightException">The part passes a limit (<see cref="PptSightErrorKind.LimitExceeded"/>).</exception>
+    public void ThrowIfPartExceedsLimits(in SlideEntry slide)
+    {
+        if (!_unverified)
+        {
+            return;
+        }
+
+        _unverified = false;
+        try
+        {
+            using XmlPart part = _package.OpenEntry(slide.EntryIndex, _limits.MaxSlidePartBytes, _reopenBudget);
+            if (ReadRoot(part, stopIfHidden: false) is null)
+            {
+                WalkShapes(part);
+            }
+        }
+        catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)
+        {
+            // Damage is not a limit, and the render pass reports it.
+        }
+    }
+
+    private HeadingScan ScanPart(in SlideEntry slide, ref XmlPart part, bool stopIfHidden)
+    {
+        if (ReadRoot(part, stopIfHidden) is { } early)
+        {
+            return early;
+        }
+
+        // A title is a placeholder, and a placeholder is an element named ph. A slide without one is untitled, whatever else it holds. Damage in it
+        // gives the same answer as the walk below (the catch in Scan), and the render pass reports it.
+        if (!part.Lexer.ContainsElementName("ph"u8))
+        {
+            _unverified = true;
+            return new HeadingScan(_hidden, HasTitle: false, TitleOrdinal: -1);
+        }
+
+        if (!part.TryRewind())
+        {
+            // The part is larger than the buffer of the lexer, and the name came late. The part opens again at no charge: the open that the render pass does is the second one.
+            part.Dispose();
+            part = _package.OpenEntry(slide.EntryIndex, _limits.MaxSlidePartBytes, _reopenBudget);
+            part.RetainForRewind();
+        }
+
+        ReadRoot(part, stopIfHidden);
+        return WalkShapes(part);
+    }
+
+    // Walks the shape tree of the part, whose root element the reader just read, to the first title with text or to the end of the part.
+    private HeadingScan WalkShapes(XmlPart part)
+    {
+        _slidePath = part.PartPath.Replace('\\', '/');
+        _layout = null;
+        var walker = new ShapeTreeWalker(_slideReader, ShapePolicy.Markdown, ShapeNeeds.None, _limits.MaxGroupDepth, _resolver);
+        while (true)
+        {
+            switch (walker.Read())
+            {
+                case WalkEvent.End:
+                    SlidePartChecks.ThrowIfDamaged(_slideReader, part.PartPath);
+                    return new HeadingScan(_hidden, HasTitle: false, TitleOrdinal: -1);
+                case WalkEvent.ShapeStart:
+                    ShapeHeader header = walker.Header;
+                    if (header.Kind != ShapeKind.Shape || !header.IsPlaceholder)
+                    {
+                        walker.SkipContent();
+                        break;
+                    }
+
+                    if (header.Type is not (PlaceholderType.Title or PlaceholderType.CtrTitle))
+                    {
+                        walker.SkipContent();
+                    }
+                    else if (ReadTitle(walker))
+                    {
+                        // The scan stops inflating here. The render pass reads the whole part and reports its damage.
+                        return new HeadingScan(_hidden, HasTitle: true, header.Ordinal);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    // Reads the root element and sets the hidden flag. Returns the result of the scan when the root ends it, else null.
+    private HeadingScan? ReadRoot(XmlPart part, bool stopIfHidden)
     {
         _slideReader.Rebind(part);
         if (!_slideReader.Read() || _slideReader.Kind != OoxmlEventKind.Start || !SlidePartChecks.IsRoot(_slideReader, "sld"u8))
@@ -149,37 +245,7 @@ internal sealed class HeadingScanner : IDisposable
             throw SlidePartChecks.Damaged(part.PartPath);
         }
 
-        _slidePath = part.PartPath.Replace('\\', '/');
-        _layout = null;
-        var walker = new ShapeTreeWalker(_slideReader, ShapePolicy.Markdown, ShapeNeeds.None, _limits.MaxGroupDepth, _resolver);
-        while (true)
-        {
-            switch (walker.Read())
-            {
-                case WalkEvent.End:
-                    SlidePartChecks.ThrowIfDamaged(_slideReader, part.PartPath);
-                    return new HeadingScan(hidden, HasTitle: false, TitleOrdinal: -1);
-                case WalkEvent.ShapeStart:
-                    ShapeHeader header = walker.Header;
-                    if (header.Kind != ShapeKind.Shape || !header.IsPlaceholder)
-                    {
-                        walker.SkipContent();
-                        break;
-                    }
-
-                    if (header.Type is not (PlaceholderType.Title or PlaceholderType.CtrTitle))
-                    {
-                        walker.SkipContent();
-                    }
-                    else if (ReadTitle(walker))
-                    {
-                        // The scan stops inflating here. The render pass reads the whole part and reports its damage.
-                        return new HeadingScan(hidden, HasTitle: true, header.Ordinal);
-                    }
-
-                    break;
-            }
-        }
+        return null;
     }
 
     public void Dispose()
