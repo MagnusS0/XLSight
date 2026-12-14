@@ -114,6 +114,9 @@ internal sealed class DocxConversion : IDisposable
     /// <param name="endnotes"><see langword="true"/> for the endnotes part.</param>
     internal bool ProbeStopped(bool endnotes) => _probeStopped[endnotes ? 1 : 0];
 
+    /// <summary>Gets the exception that the caller's writer threw, if it threw one. It passes through <see cref="Pump"/> unchanged.</summary>
+    public Exception? SinkFailure => _gate.SinkFailure;
+
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
     public DocxMarkdownResult Result => new() { BytesWritten = _gate.Committed, BlockCount = _gate.CommittedBlocks, IsTruncated = _gate.Truncated };
 

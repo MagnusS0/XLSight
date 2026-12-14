@@ -47,9 +47,11 @@ namespace DocSight;
 /// </para>
 /// <para>
 /// Lifetime: a document opened from a path holds one file handle, opened with <see cref="FileShare.Read"/>. On Windows that blocks writers
-/// and deletes of the file until the document is disposed. On Linux a replace by rename leaves the document reading the old file. A rewrite in
-/// place that changes the length of the file makes a later operation fail with <see cref="IOException"/>; one that keeps the length can make it
-/// fail with <see cref="DocSightException"/>. A document opened with
+/// and deletes of the file until the document is disposed. On Linux a replace by rename leaves the document reading the old file. A file-backed
+/// document detects two changes of its file and reports them with <see cref="IOException"/>: a length that differs from the length at open,
+/// which every operation checks when it starts, and a zip directory that differs from the one read at open, which an operation checks when it
+/// opens a new archive. A rewrite in place that keeps the length is not detected up front: an operation that reads changed bytes fails with
+/// <see cref="DocSightErrorKind.InvalidPackage"/>, or a copy fails its CRC-32 check. A document opened with
 /// <see cref="OpenAsync(Stream, CancellationToken)"/> from a stream that cannot seek holds a copy of up to 64 MiB until it is disposed. Open a
 /// document per request, or per batch of tool calls on one document, rather than keeping one open for each idle user.
 /// </para>
@@ -63,6 +65,7 @@ namespace DocSight;
 public sealed class DocxDocument : IDisposable, IAsyncDisposable
 {
     private const long DefaultMaxImageBytes = 16L * 1024 * 1024;
+    private const string DisposedDuringOperation = "The DocxDocument was disposed while the operation ran.";
 
     private readonly DocxPackage _package;
     private readonly ArchivePool _archives;
@@ -101,7 +104,8 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// <summary>Opens the document in a file, asynchronously.</summary>
     /// <param name="path">The path of a .docx, .docm or .dotx file.</param>
     /// <param name="cancellationToken">
-    /// A token that cancels the read of the zip directory. The check of the main part after that read is synchronous and is not canceled.
+    /// A token that cancels the asynchronous read of the end record of the zip directory. The entries of the directory are then read
+    /// synchronously, and the check of the main part after that is synchronous too; the token does not interrupt either step.
     /// </param>
     /// <returns>The open document. Dispose it to close the file.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
@@ -116,8 +120,9 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// The .docx bytes. A stream that cannot seek is copied into memory first, up to 64 MiB. The document leaves the stream open.
     /// </param>
     /// <param name="cancellationToken">
-    /// A token that cancels the copy of a stream that cannot seek and the read of the zip directory. The check of the main part after that read
-    /// is synchronous and is not canceled.
+    /// A token that cancels the copy of a stream that cannot seek and the asynchronous read of the end record of the zip directory. The entries
+    /// of the directory are then read synchronously, and the check of the main part after that is synchronous too; the token does not
+    /// interrupt either step.
     /// </param>
     /// <returns>The open document.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
@@ -154,20 +159,13 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(output);
         options = Resolve(options);
-        try
+        using ArchiveLease lease = Rent();
+        using DocxConversion conversion = OpenConversion(lease.Package, options);
+        while (Pump(conversion, output) == ConversionStatus.MoreOutput)
         {
-            using ArchiveLease lease = Rent();
-            using DocxConversion conversion = DocxConversion.Open(lease.Package, options);
-            while (conversion.Pump(output) == ConversionStatus.MoreOutput)
-            {
-            }
+        }
 
-            return conversion.Result;
-        }
-        catch (Exception ex) when (IsTranslated(ex))
-        {
-            throw Translate(ex);
-        }
+        return conversion.Result;
     }
 
     /// <summary>Converts the document and writes the Markdown to a stream.</summary>
@@ -186,27 +184,15 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(output);
         options = Resolve(options);
-        try
-        {
-            return ConvertCore(output, options);
-        }
-        catch (Exception ex) when (IsTranslated(ex))
-        {
-            throw Translate(ex);
-        }
-    }
-
-    private DocxMarkdownResult ConvertCore(Stream output, DocxMarkdownOptions options)
-    {
         using ArchiveLease lease = Rent();
-        using DocxConversion conversion = DocxConversion.Open(lease.Package, options);
+        using DocxConversion conversion = OpenConversion(lease.Package, options);
         using var buffer = new PooledByteBufferWriter();
         ConversionStatus status;
         do
         {
             try
             {
-                status = conversion.Pump(buffer);
+                status = Pump(conversion, buffer);
             }
             catch
             {
@@ -232,8 +218,9 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// </param>
     /// <returns>The bytes written, the block count, and whether <see cref="DocxMarkdownOptions.MaxOutputBytes"/> truncated the output.</returns>
     /// <remarks>
-    /// Reading the document parts is synchronous. The method is asynchronous when it writes the output, and when it reads the zip directory
-    /// of a new archive for a conversion that runs beside another operation. If the conversion fails, the output that DocSight completed before
+    /// Reading the document parts is synchronous. The method is asynchronous when it writes the output, and when it reads the end record of
+    /// the zip directory of a new archive for a conversion that runs beside another operation. The directory limits of that archive and its
+    /// entries are read synchronously. If the conversion fails, the output that DocSight completed before
     /// the error stays in <paramref name="output"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="output"/> is <see langword="null"/>.</exception>
@@ -252,20 +239,8 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(output);
         options = Resolve(options);
         cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            return await ConvertCoreAsync(output, options, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (IsTranslated(ex))
-        {
-            throw Translate(ex);
-        }
-    }
-
-    private async ValueTask<DocxMarkdownResult> ConvertCoreAsync(Stream output, DocxMarkdownOptions options, CancellationToken cancellationToken)
-    {
         using ArchiveLease lease = await RentAsync(cancellationToken).ConfigureAwait(false);
-        using DocxConversion conversion = DocxConversion.Open(lease.Package, options);
+        using DocxConversion conversion = OpenConversion(lease.Package, options);
         using var buffer = new PooledByteBufferWriter();
         ConversionStatus status;
         do
@@ -273,7 +248,7 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                status = conversion.Pump(buffer);
+                status = Pump(conversion, buffer);
             }
             catch
             {
@@ -405,16 +380,9 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     public long CopyImageTo(DocxImage image, Stream destination, long maxBytes = DefaultMaxImageBytes)
     {
         ValidateCopy(image, destination, maxBytes);
-        try
-        {
-            using ArchiveLease lease = Rent();
-            using Stream source = OpenImage(lease.Package, image);
-            return ImageCopy.Copy(source, destination, maxBytes, image.Length, image.Crc32);
-        }
-        catch (Exception ex) when (IsTranslated(ex))
-        {
-            throw Translate(ex);
-        }
+        using ArchiveLease lease = Rent();
+        using ImageReadStream source = OpenImage(lease.Package, image);
+        return ImageCopy.Copy(source, destination, maxBytes, image.Length, image.Crc32);
     }
 
     /// <summary>Copies the bytes of an image part to a stream, asynchronously.</summary>
@@ -422,8 +390,9 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     /// <param name="destination">The stream that receives the bytes. The method leaves it open and does not flush it.</param>
     /// <param name="maxBytes">The most bytes to copy. The default is 16 MiB.</param>
     /// <param name="cancellationToken">
-    /// A token that cancels the copy. DocSight checks it before each read and passes it to the read of a new zip directory, to the open of the
-    /// entry, to each read of the package and to each write to <paramref name="destination"/>. Inflating the bytes of one read is synchronous.
+    /// A token that cancels the copy. DocSight checks it before each read and passes it to the read of the end record of a new zip directory,
+    /// to the open of the entry, to each read of the package and to each write to <paramref name="destination"/>. The entries of a new zip
+    /// directory are read synchronously, and the token does not interrupt that step. Inflating the bytes of one read is synchronous.
     /// </param>
     /// <returns>The number of bytes written.</returns>
     /// <remarks>
@@ -447,20 +416,8 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
     {
         ValidateCopy(image, destination, maxBytes);
         cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            return await CopyCoreAsync(image, destination, maxBytes, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (IsTranslated(ex))
-        {
-            throw Translate(ex);
-        }
-    }
-
-    private async ValueTask<long> CopyCoreAsync(DocxImage image, Stream destination, long maxBytes, CancellationToken cancellationToken)
-    {
         using ArchiveLease lease = await RentAsync(cancellationToken).ConfigureAwait(false);
-        Stream source = await OpenImageAsync(lease.Package, image, cancellationToken).ConfigureAwait(false);
+        ImageReadStream source = await OpenImageAsync(lease.Package, image, cancellationToken).ConfigureAwait(false);
         await using (source.ConfigureAwait(false))
         {
             return await ImageCopy.CopyAsync(source, destination, maxBytes, image.Length, image.Crc32, cancellationToken).ConfigureAwait(false);
@@ -567,16 +524,59 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         return options;
     }
 
-    // An operation that fails after Dispose failed because of it: the archive or the stream it read was disposed under it. Such a failure is
-    // reported as ObjectDisposedException, whatever form it took. On a file-backed document whose file changed length after it opened, a
-    // DocSightException comes from the changed bytes, so it is reported as the IOException of a changed file. Cancellation passes through.
+    // A read of the package that fails after Dispose failed because of it: the archive or the stream it read was disposed under it. Such a
+    // failure is reported as ObjectDisposedException, whatever form it took. On a file-backed document whose file changed length after it
+    // opened, a DocSightException comes from the changed bytes, so it is reported as the IOException of a changed file. Cancellation passes
+    // through. Only reads of the package are translated, never a write to the caller's output, so its exceptions keep their type.
     private bool IsTranslated(Exception exception) =>
         exception is not OperationCanceledException
         && (IsDisposed ? exception is not ObjectDisposedException : exception is DocSightException && _archives.FileChanged());
 
+    // A read of an image entry fails with exceptions of System.IO.Compression or of the stream, not with DocSightException, so any failure
+    // after Dispose or after the file changed length is translated.
+    private bool IsReadInterrupted(Exception exception) =>
+        exception is not OperationCanceledException
+        && (IsDisposed ? exception is not ObjectDisposedException : _archives.FileChanged());
+
+    // An entry that ends early, because its stream was disposed or the file was cut short, fails as the reason, before the size check
+    // reports a short entry.
+    private void ThrowIfEndedEarly()
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (_archives.FileChanged())
+        {
+            throw ArchivePool.Changed();
+        }
+    }
+
+    private DocxConversion OpenConversion(DocxPackage package, DocxMarkdownOptions options)
+    {
+        try
+        {
+            return DocxConversion.Open(package, options);
+        }
+        catch (Exception ex) when (IsTranslated(ex))
+        {
+            throw Translate(ex);
+        }
+    }
+
+    // The exception that the caller's writer threw passes through Pump unchanged, and is not translated here.
+    private ConversionStatus Pump(DocxConversion conversion, IBufferWriter<byte> output)
+    {
+        try
+        {
+            return conversion.Pump(output);
+        }
+        catch (Exception ex) when (!ReferenceEquals(ex, conversion.SinkFailure) && IsTranslated(ex))
+        {
+            throw Translate(ex);
+        }
+    }
+
     private Exception Translate(Exception exception) =>
         IsDisposed
-            ? new ObjectDisposedException("The DocxDocument was disposed while the operation ran.", exception)
+            ? new ObjectDisposedException(DisposedDuringOperation, exception)
             : ArchivePool.Changed(exception);
 
     // The units that the conversion completed before an error are valid Markdown, so the caller keeps them. A failed write must not hide the
@@ -615,6 +615,10 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         {
             return _archives.Rent();
         }
+        catch (Exception ex) when (IsTranslated(ex))
+        {
+            throw Translate(ex);
+        }
         catch (Exception ex) when (ex is not InvalidOperationException && Defects.IsDefect(ex, null))
         {
             throw Defects.Wrap(ex, "opened the package");
@@ -627,6 +631,10 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         try
         {
             return await _archives.RentAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (IsTranslated(ex))
+        {
+            throw Translate(ex);
         }
         catch (Exception ex) when (ex is not InvalidOperationException && Defects.IsDefect(ex, null))
         {
@@ -654,12 +662,16 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         }
     }
 
-    private static Stream OpenImage(DocxPackage package, DocxImage image)
+    // The entry stream reads through an ImageReadStream, so that a read that Dispose or a changed file interrupts reports that cause.
+    private ImageReadStream OpenImage(DocxPackage package, DocxImage image)
     {
-        ZipArchiveEntry entry = FindEntry(package, image);
         try
         {
-            return entry.Open();
+            return new ImageReadStream(FindEntry(package, image).Open(), this);
+        }
+        catch (Exception ex) when (IsReadInterrupted(ex))
+        {
+            throw Translate(ex);
         }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
         {
@@ -671,12 +683,15 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         }
     }
 
-    private static async ValueTask<Stream> OpenImageAsync(DocxPackage package, DocxImage image, CancellationToken cancellationToken)
+    private async ValueTask<ImageReadStream> OpenImageAsync(DocxPackage package, DocxImage image, CancellationToken cancellationToken)
     {
-        ZipArchiveEntry entry = FindEntry(package, image);
         try
         {
-            return await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+            return new ImageReadStream(await FindEntry(package, image).OpenAsync(cancellationToken).ConfigureAwait(false), this);
+        }
+        catch (Exception ex) when (IsReadInterrupted(ex))
+        {
+            throw Translate(ex);
         }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
         {
@@ -696,5 +711,105 @@ public sealed class DocxDocument : IDisposable, IAsyncDisposable
         return (uint)image.EntryIndex < (uint)entries.Count && entries[image.EntryIndex] is var entry && image.Names(entry)
             ? entry
             : throw new IOException("The package file changed after the document was opened.");
+    }
+
+    /// <summary>
+    /// The entry stream of an image during a copy. A read that fails or ends early because the document was disposed or its file changed length
+    /// throws <see cref="ObjectDisposedException"/> or the <see cref="IOException"/> of a changed file. The copy writes to the caller's
+    /// destination outside this stream, so the exceptions of the destination keep their type.
+    /// </summary>
+    private sealed class ImageReadStream(Stream inner, DocxDocument owner) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            ValidateBufferArguments(buffer, offset, count);
+            return Read(buffer.AsSpan(offset, count));
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            int read;
+            try
+            {
+                read = inner.Read(buffer);
+            }
+            catch (Exception ex) when (owner.IsReadInterrupted(ex))
+            {
+                throw owner.Translate(ex);
+            }
+
+            return Checked(read, buffer.Length);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            ValidateBufferArguments(buffer, offset, count);
+            return ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            int read;
+            try
+            {
+                read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (owner.IsReadInterrupted(ex))
+            {
+                throw owner.Translate(ex);
+            }
+
+            return Checked(read, buffer.Length);
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync().ConfigureAwait(false);
+            await base.DisposeAsync().ConfigureAwait(false);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        private int Checked(int read, int requested)
+        {
+            if (read == 0 && requested > 0)
+            {
+                owner.ThrowIfEndedEarly();
+            }
+
+            return read;
+        }
     }
 }

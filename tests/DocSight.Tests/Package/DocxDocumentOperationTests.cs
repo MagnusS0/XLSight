@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;
 using static DocSight.Tests.TestSupport.ImagePackage;
@@ -513,6 +514,133 @@ public sealed class DocxDocumentOperationTests
         await Assert.ThrowsAsync<IOException>(() => copy);
     }
 
+    [Fact]
+    public void FileGrownByOneByteAfterOpen_MakesTheNextCopyAndConversionThrowIOException()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The open document blocks writers on Windows.");
+        (byte[] docx, Dictionary<string, byte[]> images) = Illustrated();
+        using var file = new TempFile(docx);
+        using DocxDocument document = DocxDocument.Open(file.Path);
+        DocxImage image = document.GetImages()[1];
+        Assert.Equal(images[image.PartName], Copy(document, image));
+
+        // The archive that the first copy used is idle again, and an idle archive must not read the changed file unnoticed.
+        using (var writer = new FileStream(file.Path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+        {
+            writer.WriteByte(0);
+        }
+
+        Assert.Throws<IOException>(() => Copy(document, image));
+        Assert.Throws<IOException>(() => document.ConvertToString());
+    }
+
+    [Fact]
+    public async Task FileRewrittenWithADirectoryOverTheLimits_FailsANewArchiveBeforeItReadsTheDirectory()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The open document blocks writers on Windows.");
+        (byte[] docx, _) = Illustrated();
+        int entries;
+        using (var original = new System.IO.Compression.ZipArchive(new MemoryStream(docx), System.IO.Compression.ZipArchiveMode.Read))
+        {
+            entries = original.Entries.Count;
+        }
+
+        DocxLimits limits = DocxLimits.Default with { MaxPackageEntries = entries + 2 };
+        using var file = new TempFile(docx);
+        using DocxDocument document = DocxDocument.Open(file.Path, limits);
+        DocxImage image = document.GetImages()[1];
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var output = new BlockingStream(entered, release);
+
+        // The copy holds the first archive. The rewrite keeps the length, so only the new archive's directory shows the change.
+        Task copy = Task.Run(() => document.CopyImageTo(image, output), TestContext.Current.CancellationToken);
+        entered.Wait(TestContext.Current.CancellationToken);
+        File.WriteAllBytes(file.Path, ZipOfLength(entries + 20, docx.Length));
+        IOException error = Assert.Throws<IOException>(() => document.ConvertToString());
+        release.Set();
+        await Record.ExceptionAsync(() => copy);
+
+        Assert.Contains("changed after the document was opened", error.Message, StringComparison.Ordinal);
+        DocSightException limit = Assert.IsType<DocSightException>(error.InnerException);
+        Assert.Equal(DocSightErrorKind.LimitExceeded, limit.Kind);
+    }
+
+    // A zip with the given entry count and exactly the given length: a stored filler entry takes up the rest.
+    private static byte[] ZipOfLength(int entryCount, int length)
+    {
+        byte[] Build(int filler)
+        {
+            var output = new MemoryStream();
+            using (var archive = new System.IO.Compression.ZipArchive(output, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            {
+                for (int i = 0; i < entryCount - 1; i++)
+                {
+                    archive.CreateEntry("e" + i.ToString(CultureInfo.InvariantCulture), System.IO.Compression.CompressionLevel.NoCompression);
+                }
+
+                using Stream stream = archive.CreateEntry("filler", System.IO.Compression.CompressionLevel.NoCompression).Open();
+                stream.Write(new byte[filler]);
+            }
+
+            return output.ToArray();
+        }
+
+        byte[] first = Build(0);
+        byte[] sized = Build(length - first.Length);
+        Assert.Equal(length, sized.Length);
+        return sized;
+    }
+
+    // ---- Exceptions of the caller's output ----
+
+    [Fact]
+    public async Task ConvertToMarkdown_AnOutputThatDisposesTheDocumentAndThrowsKeepsItsException()
+    {
+        (byte[] docx, _) = Illustrated();
+        using var file = new TempFile(docx);
+        var thrown = new InvalidDataException("The output failed.");
+
+        DocxDocument syncDocument = DocxDocument.Open(file.Path);
+        using (var output = new DisposingStream(syncDocument, thrown))
+        {
+            Assert.Same(thrown, Assert.Throws<InvalidDataException>(() => syncDocument.ConvertToMarkdown(output)));
+        }
+
+        DocxDocument asyncDocument = DocxDocument.Open(file.Path);
+        using (var output = new DisposingStream(asyncDocument, thrown))
+        {
+            Assert.Same(thrown, await Assert.ThrowsAsync<InvalidDataException>(
+                async () => await asyncDocument.ConvertToMarkdownAsync(output, cancellationToken: TestContext.Current.CancellationToken)));
+        }
+
+        DocxDocument writerDocument = DocxDocument.Open(file.Path);
+        Assert.Same(thrown, Assert.Throws<InvalidDataException>(() => writerDocument.ConvertToMarkdown(new DisposingWriter(writerDocument, thrown))));
+    }
+
+    [Fact]
+    public async Task CopyImageTo_ADestinationThatDisposesTheDocumentAndThrowsKeepsItsException()
+    {
+        (byte[] docx, _) = Illustrated();
+        using var file = new TempFile(docx);
+        var thrown = new InvalidDataException("The destination failed.");
+
+        DocxDocument syncDocument = DocxDocument.Open(file.Path);
+        DocxImage syncImage = syncDocument.GetImages()[1];
+        using (var destination = new DisposingStream(syncDocument, thrown))
+        {
+            Assert.Same(thrown, Assert.Throws<InvalidDataException>(() => syncDocument.CopyImageTo(syncImage, destination)));
+        }
+
+        DocxDocument asyncDocument = DocxDocument.Open(file.Path);
+        DocxImage asyncImage = asyncDocument.GetImages()[1];
+        using (var destination = new DisposingStream(asyncDocument, thrown))
+        {
+            Assert.Same(thrown, await Assert.ThrowsAsync<InvalidDataException>(
+                async () => await asyncDocument.CopyImageToAsync(asyncImage, destination, cancellationToken: TestContext.Current.CancellationToken)));
+        }
+    }
+
     // ---- Helpers ----
 
     private sealed class TempFile : IDisposable
@@ -584,6 +712,41 @@ public sealed class DocxDocumentOperationTests
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
             Armed ? throw exception : base.ReadAsync(buffer, cancellationToken);
+    }
+
+    // An output whose first write disposes the document and then throws, as a caller's stream might.
+    private sealed class DisposingStream(DocxDocument document, Exception exception) : MemoryStream
+    {
+        public override void Write(byte[] buffer, int offset, int count) => Fail();
+
+        public override void Write(ReadOnlySpan<byte> buffer) => Fail();
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Fail();
+            return ValueTask.CompletedTask;
+        }
+
+        private void Fail()
+        {
+            document.Dispose();
+            throw exception;
+        }
+    }
+
+    private sealed class DisposingWriter(DocxDocument document, Exception exception) : IBufferWriter<byte>
+    {
+        private readonly byte[] _buffer = new byte[64 * 1024];
+
+        public void Advance(int count)
+        {
+            document.Dispose();
+            throw exception;
+        }
+
+        public Memory<byte> GetMemory(int sizeHint = 0) => _buffer;
+
+        public Span<byte> GetSpan(int sizeHint = 0) => _buffer;
     }
 
     private sealed class NonSeekableStream(byte[] data) : MemoryStream(data)

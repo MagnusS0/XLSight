@@ -11,8 +11,12 @@ namespace DocSight.Internal.Package;
 /// <para>
 /// The first operation gets the archive that the document opened, so opening a document and converting it reads the zip directory once. An
 /// operation that starts while that archive is lent gets an idle archive, or a new one over a <see cref="FileHandleStream"/> of the same handle.
-/// Positional reads never move a position that another archive uses, and the pool never opens the file again by its path. A new archive must
-/// have the zip directory of the first one, entry for entry, or the rent fails with <see cref="IOException"/>.
+/// Positional reads never move a position that another archive uses, and the pool never opens the file again by its path.
+/// </para>
+/// <para>
+/// Every rent of a file-backed document first checks that the file has the length it had at open. A new archive must then pass the zip
+/// directory limits of the document before it reads its directory (<see cref="ZipDirectoryGuard"/>), and must have the zip directory of the
+/// first one, entry for entry. Each check fails the rent with <see cref="IOException"/>, as a file that changed after the document opened.
 /// </para>
 /// <para>
 /// A stream-backed document has only its first archive, so an operation that starts while it is lent throws
@@ -70,9 +74,10 @@ internal sealed class ArchivePool : IDisposable
     /// <summary>Lends a package over an archive that no other operation reads.</summary>
     /// <returns>The lease. Disposing it returns the archive.</returns>
     /// <exception cref="InvalidOperationException">The document is stream-backed and another operation holds its archive.</exception>
-    /// <exception cref="IOException">The file no longer has the zip directory that the document read.</exception>
+    /// <exception cref="IOException">The file no longer has the length or the zip directory that the document read.</exception>
     public ArchiveLease Rent()
     {
+        ThrowIfFileChanged();
         if (TryTake() is { } lent)
         {
             return new ArchiveLease(this, lent);
@@ -82,10 +87,11 @@ internal sealed class ArchivePool : IDisposable
         ZipArchive? zip = null;
         try
         {
+            ZipDirectoryGuard.Check(view, _root.Limits);
             zip = new ZipArchive(view, ZipArchiveMode.Read, leaveOpen: false);
             return new ArchiveLease(this, Adopt(zip));
         }
-        catch (Exception ex) when (ex is InvalidDataException || (ex is not OperationCanceledException && FileChanged()))
+        catch (Exception ex) when (ex is InvalidDataException or DocSightException || (ex is not OperationCanceledException && FileChanged()))
         {
             Discard(view, zip);
             throw Changed(ex);
@@ -101,6 +107,7 @@ internal sealed class ArchivePool : IDisposable
     /// <param name="cancellationToken">A token that cancels the read of the zip directory of a new archive.</param>
     public async ValueTask<ArchiveLease> RentAsync(CancellationToken cancellationToken)
     {
+        ThrowIfFileChanged();
         if (TryTake() is { } lent)
         {
             return new ArchiveLease(this, lent);
@@ -110,11 +117,12 @@ internal sealed class ArchivePool : IDisposable
         ZipArchive? zip = null;
         try
         {
+            ZipDirectoryGuard.Check(view, _root.Limits);
             zip = await ZipArchive.CreateAsync(view, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken)
                 .ConfigureAwait(false);
             return new ArchiveLease(this, Adopt(zip));
         }
-        catch (Exception ex) when (ex is InvalidDataException || (ex is not OperationCanceledException && FileChanged()))
+        catch (Exception ex) when (ex is InvalidDataException or DocSightException || (ex is not OperationCanceledException && FileChanged()))
         {
             Discard(view, zip);
             throw Changed(ex);
@@ -166,6 +174,15 @@ internal sealed class ArchivePool : IDisposable
         }
 
         package.Archive.Dispose();
+    }
+
+    // Every operation starts with the length check, whichever archive it gets: an idle archive would read a changed file without noticing.
+    private void ThrowIfFileChanged()
+    {
+        if (FileChanged())
+        {
+            throw Changed();
+        }
     }
 
     /// <summary>The error for an operation that starts while another one holds the only archive of a stream-backed document.</summary>
