@@ -40,15 +40,13 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
 
     private readonly ZipParts _package;
     private readonly Stream? _ownedStream;
-    private readonly long _archiveLength;
 
     // The stream that the package reads, or null for a view, which reads an archive that another package or a pool owns.
     private readonly Stream? _source;
 
-    private PptxPackage(ZipParts package, Stream? source, Stream? ownedStream, long archiveLength, PptxLimits limits, string mainPartPath, PresentationIndex? presentation)
+    private PptxPackage(ZipParts package, Stream? source, Stream? ownedStream, PptxLimits limits, string mainPartPath, PresentationIndex? presentation)
     {
         _package = package;
-        _archiveLength = archiveLength;
         _ownedStream = ownedStream;
         Limits = limits;
         MainPartPath = mainPartPath;
@@ -180,7 +178,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// <param name="budget">The inflate budget that the part charges.</param>
     /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
     /// <exception cref="PptSightException">The part is damaged or exceeds a limit.</exception>
-    public XmlPart? OpenPart(string path, long maxBytes, InflateBudget budget) => OpenPart(_package, _archiveLength, path, maxBytes, Limits, budget);
+    public XmlPart? OpenPart(string path, long maxBytes, InflateBudget budget) => OpenPart(_package, path, maxBytes, Limits, budget);
 
     /// <summary>Opens the zip entry at a position of the directory for reading as XML.</summary>
     /// <param name="entryIndex">The position, from <see cref="SlideEntry.EntryIndex"/>.</param>
@@ -191,7 +189,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     public XmlPart OpenEntry(int entryIndex, long maxBytes, InflateBudget budget)
     {
         ZipArchiveEntry entry = _package.Entries[entryIndex];
-        return OpenPart(entry, _archiveLength, entry.FullName, maxBytes, Limits, budget);
+        return OpenPart(entry, _package, entry.FullName, maxBytes, Limits, budget);
     }
 
     /// <summary>Gets a value indicating whether the package reads a seekable <see cref="FileStream"/>: the one that it opened for a path, or a caller's.</summary>
@@ -230,7 +228,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// <param name="archive">An archive over the same bytes.</param>
     /// <returns>The view.</returns>
     public PptxPackage CreateView(ZipArchive archive) =>
-        new(new ZipParts(archive, _package.Names), source: null, ownedStream: null, _archiveLength, Limits, MainPartPath, Presentation);
+        new(new ZipParts(archive, _package.Names, _package.ArchiveLength), source: null, ownedStream: null, Limits, MainPartPath, Presentation);
 
     /// <summary>Finds the position of the zip entry of a part.</summary>
     /// <param name="path">The part name, without a leading slash.</param>
@@ -287,7 +285,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// </returns>
     /// <exception cref="PptSightException">The part exceeds a limit.</exception>
     public RelationshipTable ReadRelationships(string ownerPartPath, InflateBudget budget) =>
-        ReadRelationshipsPart(_package, _archiveLength, OpcPackage.BuildRelationshipsPath(ownerPartPath), Limits, budget);
+        ReadRelationshipsPart(_package, OpcPackage.BuildRelationshipsPath(ownerPartPath), Limits, budget);
 
     /// <inheritdoc/>
     public void Dispose()
@@ -340,7 +338,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
             throw ClassifyNonZip(stream, ex);
         }
 
-        return Finish(new ZipParts(archive, new PartNameIndex()), stream, ownedStream, limits);
+        return Finish(new ZipParts(archive, new PartNameIndex(), stream.Length), stream, ownedStream, limits);
     }
 
     private static async ValueTask<PptxPackage> OpenAsync(Stream stream, Stream? ownedStream, PptxLimits? limits, CancellationToken cancellationToken)
@@ -360,7 +358,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
             throw ClassifyNonZip(stream, ex);
         }
 
-        return Finish(new ZipParts(archive, new PartNameIndex()), stream, ownedStream, limits);
+        return Finish(new ZipParts(archive, new PartNameIndex(), stream.Length), stream, ownedStream, limits);
     }
 
     // Disposes the package when no usable presentation exists, so a failed open leaks nothing.
@@ -369,9 +367,8 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
         try
         {
             var budget = new InflateBudget(limits.MaxInflateBytes);
-            long archiveLength = source.Length;
-            string mainPartPath = FindMainPart(package, archiveLength, limits, budget);
-            var result = new PptxPackage(package, source, ownedStream, archiveLength, limits, mainPartPath, presentation: null);
+            string mainPartPath = FindMainPart(package, limits, budget);
+            var result = new PptxPackage(package, source, ownedStream, limits, mainPartPath, presentation: null);
             result.Presentation = PresentationReader.Read(result, budget);
             return result;
         }
@@ -393,9 +390,9 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
             ? new PptSightException(PptSightErrorKind.Encrypted, "The file is encrypted or password-protected. PptSight cannot read it.", inner)
             : new PptSightException(PptSightErrorKind.InvalidPackage, "The input is not a zip-based Office Open XML package.", inner);
 
-    private static string FindMainPart(ZipParts package, long archiveLength, PptxLimits limits, InflateBudget budget)
+    private static string FindMainPart(ZipParts package, PptxLimits limits, InflateBudget budget)
     {
-        string? fromRelationship = ReadMainPartTarget(package, archiveLength, limits, budget);
+        string? fromRelationship = ReadMainPartTarget(package, limits, budget);
         if (fromRelationship is not null && package.GetEntry(fromRelationship) is not null)
         {
             return fromRelationship;
@@ -406,17 +403,17 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
             : throw new PptSightException(PptSightErrorKind.InvalidPackage, "The package has no presentation part.");
     }
 
-    private static string? ReadMainPartTarget(ZipParts package, long archiveLength, PptxLimits limits, InflateBudget budget) =>
-        ReadRelationshipsPart(package, archiveLength, PackageRelationshipsPath, limits, budget) is var table
+    private static string? ReadMainPartTarget(ZipParts package, PptxLimits limits, InflateBudget budget) =>
+        ReadRelationshipsPart(package, PackageRelationshipsPath, limits, budget) is var table
         && table.TryGetFirst(RelationshipKind.OfficeDocument, internalOnly: true, out Relationship relationship)
             ? PartPath.Resolve(string.Empty, System.Text.Encoding.UTF8.GetString(relationship.Target))
             : null;
 
-    private static RelationshipTable ReadRelationshipsPart(ZipParts package, long archiveLength, string relationshipsPath, PptxLimits limits, InflateBudget budget)
+    private static RelationshipTable ReadRelationshipsPart(ZipParts package, string relationshipsPath, PptxLimits limits, InflateBudget budget)
     {
         try
         {
-            using XmlPart? part = OpenPart(package, archiveLength, relationshipsPath, limits.MaxAuxiliaryPartBytes, limits, budget);
+            using XmlPart? part = OpenPart(package, relationshipsPath, limits.MaxAuxiliaryPartBytes, limits, budget);
             return part is null ? RelationshipTable.Empty : RelationshipTable.Read(part, limits);
         }
         catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)
@@ -426,28 +423,22 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
         }
     }
 
-    private static XmlPart? OpenPart(ZipParts package, long archiveLength, string path, long maxBytes, PptxLimits limits, InflateBudget budget)
+    private static XmlPart? OpenPart(ZipParts package, string path, long maxBytes, PptxLimits limits, InflateBudget budget)
     {
         ZipArchiveEntry? entry = package.GetEntry(path);
-        return entry is null ? null : OpenPart(entry, archiveLength, path, maxBytes, limits, budget);
+        return entry is null ? null : OpenPart(entry, package, path, maxBytes, limits, budget);
     }
 
-    /// <summary>
-    /// Gets a value indicating whether the sizes that the zip directory declares for an entry are possible: neither is negative, and the compressed
-    /// size fits in the file. A zip64 field can state any size, also a negative one, and <see cref="System.IO.Compression.ZipArchive"/> adds it to the start of the data without a check.
-    /// </summary>
+    /// <summary>Gets a value indicating whether the sizes that the zip directory declares for an entry are possible. See <see cref="ZipParts.EntryFits(ZipArchiveEntry)"/>.</summary>
     /// <param name="entry">The entry.</param>
     /// <returns><see langword="false"/> when the entry cannot be opened.</returns>
-    public bool EntryFits(ZipArchiveEntry entry) => EntryFits(entry, _archiveLength);
-
-    private static bool EntryFits(ZipArchiveEntry entry, long archiveLength) =>
-        entry.CompressedLength >= 0 && entry.CompressedLength <= archiveLength && entry.Length >= 0;
+    public bool EntryFits(ZipArchiveEntry entry) => _package.EntryFits(entry);
 
     // The zip directory declares the uncompressed size, and ZipArchive ends the entry there. The checks on the declared size make
     // the errors depend on the file alone, not on how far a reader inflates. The checks on the inflated bytes guard the rest.
-    private static XmlPart OpenPart(ZipArchiveEntry entry, long archiveLength, string path, long maxBytes, PptxLimits limits, InflateBudget budget)
+    private static XmlPart OpenPart(ZipArchiveEntry entry, ZipParts package, string path, long maxBytes, PptxLimits limits, InflateBudget budget)
     {
-        if (!EntryFits(entry, archiveLength))
+        if (!package.EntryFits(entry))
         {
             throw new PptSightException(PptSightErrorKind.InvalidPackage, $"The part '{path}' is larger than the package.");
         }

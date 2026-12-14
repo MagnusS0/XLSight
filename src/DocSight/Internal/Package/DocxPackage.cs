@@ -63,6 +63,11 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
 
     public DocxLimits Limits { get; }
 
+    /// <summary>Gets a value indicating whether the sizes that the zip directory declares for an entry are possible. See <see cref="ZipParts.EntryFits(ZipArchiveEntry)"/>.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns><see langword="false"/> when the entry cannot be opened.</returns>
+    public bool EntryFits(ZipArchiveEntry entry) => _package.EntryFits(entry);
+
     /// <summary>Opens the package at <paramref name="path"/>.</summary>
     /// <param name="path">The path of a .docx file.</param>
     /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="DocxLimits.Default"/>.</param>
@@ -221,7 +226,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// </summary>
     /// <param name="archive">An archive over the same bytes.</param>
     /// <returns>The view.</returns>
-    public DocxPackage CreateView(ZipArchive archive) => new(new ZipParts(archive, _package.Names), source: null, ownedStream: null, Limits, MainPartPath);
+    public DocxPackage CreateView(ZipArchive archive) => new(new ZipParts(archive, _package.Names, _package.ArchiveLength), source: null, ownedStream: null, Limits, MainPartPath);
 
     /// <summary>Gets the entries of the zip directory, in directory order.</summary>
     public IReadOnlyList<ZipArchiveEntry> Entries => _package.Entries;
@@ -537,7 +542,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
             throw ClassifyNonZip(stream, ex);
         }
 
-        return Finish(new ZipParts(archive, new PartNameIndex()), stream, ownedStream, limits);
+        return Finish(new ZipParts(archive, new PartNameIndex(), stream.Length), stream, ownedStream, limits);
     }
 
     private static async ValueTask<DocxPackage> OpenAsync(Stream stream, Stream? ownedStream, DocxLimits? limits, CancellationToken cancellationToken)
@@ -557,7 +562,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
             throw ClassifyNonZip(stream, ex);
         }
 
-        return Finish(new ZipParts(archive, new PartNameIndex()), stream, ownedStream, limits);
+        return Finish(new ZipParts(archive, new PartNameIndex(), stream.Length), stream, ownedStream, limits);
     }
 
     // Disposes the package when no usable main part exists, so a failed open leaks nothing.
@@ -635,6 +640,11 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
         if (entry is null)
         {
             return null;
+        }
+
+        if (!package.EntryFits(entry))
+        {
+            throw new DocSightException(DocSightErrorKind.InvalidPackage, $"The part '{path}' is larger than the package.");
         }
 
         Stream inflated;

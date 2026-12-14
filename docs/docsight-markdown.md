@@ -2339,6 +2339,9 @@ If the conversion fails because of a defect in DocSight and not because of the d
   supports no other encoding. A UTF-8 part that declares UTF-16, a UTF-16 part that declares UTF-8, and a declaration
   that names any other encoding are rejected. So is a declaration longer than 512 bytes, because DocSight cannot read
   its encoding. A part without a declaration is UTF-8, or UTF-16 if it has a byte order mark.
+- The zip directory declares an entry with a negative size, or with a compressed size that is larger than the file (a zip64
+  extra field can state any size). DocSight does not open such an entry. The main part fails the open with `InvalidPackage`,
+  and an auxiliary part is treated as damaged, as above.
 
 DocSight reports a typed error so that a caller can tell the cause.
 

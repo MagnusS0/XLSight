@@ -290,13 +290,14 @@ public sealed partial class PptxDocument
         }
     }
 
-    // The position finds the entry exactly, also among names that differ only in case or in the slash. The name, the sizes and the checksum
-    // confirm that the archive holds the entry that the presentation listed.
     // An entry whose declared compressed size passes the file is damaged, and ZipArchive would read it as an overflow.
     private static ZipArchiveEntry FindFittingEntry(PptxPackage package, PptxImage image) =>
         FindEntry(package, image) is var entry && package.EntryFits(entry)
             ? entry
             : throw new InvalidDataException("The compressed size of the image is larger than the package.");
+
+    // The position finds the entry exactly, also among names that differ only in case or in the slash. The name, the sizes and the checksum
+    // confirm that the archive holds the entry that the presentation listed.
 
     private static ZipArchiveEntry FindEntry(PptxPackage package, PptxImage image)
     {
