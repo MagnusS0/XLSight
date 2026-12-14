@@ -11,6 +11,9 @@ change the other packages:
 
 <!-- DocSight: every area. -->
 <Compile Include="..\Common\**\*.cs" LinkBase="Common" />
+
+<!-- PptSight: an explicit list of the areas it uses (Common/*/ folders). -->
+<Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs;..\Common\Xml\*.cs;..\Common\Text\*.cs;..\Common\Office\*.cs;..\Common\Markdown\*.cs;..\Common\Tables\*.cs;..\Common\Charts\*.cs;..\Common\Equations\*.cs;..\Common\Diagrams\*.cs;..\Common\Hashing\*.cs;..\Common\Archives\*.cs;..\Common\Images\*.cs" LinkBase="Common" />
 ```
 
 Every consumer gets its own copy of these internal types.
@@ -19,12 +22,12 @@ Areas:
 
 | Folder | Namespace | Content | Linked by |
 |--------|-----------|---------|-----------|
-| `CommonThrow.cs`, `Packaging/` | `Sight.Common`, `Sight.Common.Packaging` | Package opening, entry streams, seekable backing | XLSight, DocSight |
-| `Xml/` | `Sight.Common.Xml` | The streaming XML lexer and UTF-8 text helpers | DocSight |
-| `Text/` | `Sight.Common.Text` | Byte-level white space tests, pooled array growth | DocSight |
-| `Office/` | `Sight.Common.Office` | Encrypted-package probe, relationship target resolution | DocSight |
-| `Markdown/` | `Sight.Common.Markdown` | The inline buffer and renderer, escaping, block writer, output gate | DocSight |
-| `Tables/` | `Sight.Common.Tables` | Table buffer, header promotion, table writer | DocSight |
+| `CommonThrow.cs`, `Packaging/` | `Sight.Common`, `Sight.Common.Packaging` | Package opening, entry streams, seekable backing | XLSight, DocSight, PptSight |
+| `Xml/` | `Sight.Common.Xml` | The streaming XML lexer and UTF-8 text helpers | DocSight, PptSight |
+| `Text/` | `Sight.Common.Text` | Byte-level white space tests, pooled array growth | DocSight, PptSight |
+| `Office/` | `Sight.Common.Office` | Encrypted-package probe, relationship target resolution | DocSight, PptSight |
+| `Markdown/` | `Sight.Common.Markdown` | The inline buffer and renderer, escaping, block writer, output gate | DocSight, PptSight |
+| `Tables/` | `Sight.Common.Tables` | Table buffer, header promotion, table writer | DocSight, PptSight |
 | `Equations/` | `Sight.Common.Equations` | OMML to LaTeX writer | DocSight, PptSight |
 | `Charts/` | `Sight.Common.Charts` | Chart part reader: title, series names, categories, values, scatter points, category levels and number formats into a buffer | DocSight, PptSight |
 | `Hashing/` | `Sight.Common.Hashing` | CRC-32 of zip entries, vectorized, ported from System.IO.Hashing (third-party notice) | DocSight, PptSight |
@@ -63,7 +66,7 @@ Rules:
 - No format-specific concepts (workbooks, sheets, documents) in the packaging, XML, text and office
   areas. The Markdown areas are the exception described above. Throw through `CommonThrow`, which
   each consumer implements so callers keep their own exception types.
-- Only leaf product assemblies (XLSight, DocSight) link this folder. Satellite packages such as
+- Only leaf product assemblies (XLSight, DocSight, PptSight) link this folder. Satellite packages such as
   XLSight.Layout already see XLSight's copy through `InternalsVisibleTo`; linking again would
   raise CS0436.
 - No project may see the internals of two products, because both copies of a Common type would
