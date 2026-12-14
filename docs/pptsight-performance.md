@@ -2,7 +2,8 @@
 
 PptSight is in development. The numbers below come from a Release build on an Intel Core i9-14900K
 (32 logical cores, 64 GB) running Linux, with .NET SDK 10.0.116, runtime 10.0.16 and
-BenchmarkDotNet 0.15.8, measured on 2026-12-14. Peak RSS (resident set size) is the most physical
+BenchmarkDotNet 0.15.8, measured on 2026-12-14. The PptSight Native AOT and pptxboss rows of the comparison use one pinned core and the median of
+five timed passes. Peak RSS (resident set size) is the most physical
 memory the process held at one time. All numbers keep the package in the page cache, so they show CPU
 cost, not disk speed.
 
@@ -29,9 +30,9 @@ number of files and the size of the files by the total time. Peak RSS is for the
 
 | Library | OK files | Mean | p50 | p99 | Files/s | MB/s | Peak RSS |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| PptSight, Native AOT | 200 | 3.63 ms | 1.66 ms | 23.5 ms | 275 | 2,008 | 27 MiB |
+| PptSight, Native AOT | 200 | 2.97 ms | 1.27 ms | 14.3 ms | 336 | 2,455 | 27 MiB |
 | PptSight, JIT | 200 | 3.24 ms | 1.52 ms | 22.8 ms | 309 | 2,254 | 64 MiB |
-| pptxboss | 200 | 2.05 ms | 0.98 ms | 10.0 ms | 487 | 3,555 | 40 MiB |
+| pptxboss | 200 | 1.96 ms | 0.95 ms | 9.5 ms | 511 | 3,730 | 40 MiB |
 | office_oxide `to_markdown()` | 199 | 10.28 ms | 5.13 ms | 86.2 ms | 97 | 710 | 395 MiB |
 | anydoc | 196 | 13.75 ms | 5.24 ms | 91.8 ms | 73 | 531 | 319 MiB |
 
@@ -39,9 +40,9 @@ number of files and the size of the files by the total time. Peak RSS is for the
 
 | Library | OK files | Mean | p50 | p99 | Files/s | MB/s | Peak RSS |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| PptSight, Native AOT | 1,168 | 0.24 ms | 0.13 ms | 2.6 ms | 4,130 | 315 | 25 MiB |
+| PptSight, Native AOT | 1,168 | 0.20 ms | 0.11 ms | 2.3 ms | 5,026 | 383 | 27 MiB |
 | PptSight, JIT | 1,168 | 0.38 ms | 0.20 ms | 5.3 ms | 2,634 | 201 | 61 MiB |
-| pptxboss | 1,169 | 0.15 ms | 0.07 ms | 1.7 ms | 6,883 | 524 | 13 MiB |
+| pptxboss | 1,169 | 0.14 ms | 0.06 ms | 1.6 ms | 7,354 | 560 | 11 MiB |
 | office_oxide `to_markdown()` | 1,166 | 0.86 ms | 0.66 ms | 5.2 ms | 1,162 | 88 | 12 MiB |
 | anydoc | 930 | 0.74 ms | 0.45 ms | 9.1 ms | 1,356 | 103 | 77 MiB |
 
@@ -49,9 +50,9 @@ number of files and the size of the files by the total time. Peak RSS is for the
 
 | Library | OK files | Mean | p50 | p99 | Files/s | MB/s | Peak RSS |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| PptSight, Native AOT | 870 | 0.25 ms | 0.14 ms | 2.5 ms | 4,009 | 333 | 27 MiB |
+| PptSight, Native AOT | 870 | 0.20 ms | 0.11 ms | 2.2 ms | 4,903 | 408 | 25 MiB |
 | PptSight, JIT | 870 | 0.51 ms | 0.26 ms | 6.3 ms | 1,949 | 162 | 59 MiB |
-| pptxboss | 871 | 0.15 ms | 0.07 ms | 1.6 ms | 6,854 | 570 | 13 MiB |
+| pptxboss | 871 | 0.14 ms | 0.06 ms | 1.5 ms | 7,287 | 606 | 11 MiB |
 | office_oxide `to_markdown()` | 868 | 0.88 ms | 0.67 ms | 5.0 ms | 1,131 | 94 | 16 MiB |
 | anydoc | 691 | 0.77 ms | 0.44 ms | 9.0 ms | 1,302 | 108 | 77 MiB |
 
@@ -59,23 +60,26 @@ number of files and the size of the files by the total time. Peak RSS is for the
 
 | Library | OK files | Mean | p50 | p99 | Peak RSS |
 |---|---:|---:|---:|---:|---:|
-| PptSight, Native AOT | 10 | 5.98 ms | 5.89 ms | 10.2 ms | 24 MiB |
+| PptSight, Native AOT | 10 | 4.67 ms | 5.54 ms | 7.8 ms | 24 MiB |
 | PptSight, JIT | 10 | 31.18 ms | 30.09 ms | 53.9 ms | 58 MiB |
-| pptxboss | 10 | 3.80 ms | 3.83 ms | 6.5 ms | 8 MiB |
+| pptxboss | 10 | 3.47 ms | 3.60 ms | 5.5 ms | 6 MiB |
 | office_oxide `to_markdown()` | 10 | 47.09 ms | 51.34 ms | 84.7 ms | 281 MiB |
 | anydoc | 8 | 84.41 ms | 56.89 ms | 98.0 ms | 725 MiB |
 
-On the 195 real-world files that all five runs converted, office_oxide took 2.5 times and anydoc 3.6
-times the total time of PptSight with Native AOT, and pptxboss took 0.56 times. On the 8 large files
-that all five runs converted, the ratios are 6.3 (office_oxide), 10.1 (anydoc) and 0.64 (pptxboss).
+On the 200 real-world files, pptxboss took 0.66 times the total time of PptSight with Native AOT, and on
+the 10 large files 0.74 times. The PptSight JIT, office_oxide and anydoc rows were not measured again. On the 195 real-world
+files that all five libraries converted in the first run, office_oxide took 2.5 times and anydoc 3.6 times the total time of
+PptSight with Native AOT of that run.
 The two files that anydoc rejected exceed its limit for embedded assets. Read the numbers with these limits:
 
 - The libraries do not write the same output. pptxboss does not resolve placeholders from layouts and
   masters and does not write sections. anydoc and office_oxide differ again. The comparison measures time,
   not quality.
-- pptxboss reads each part whole and runs on one thread here. It is faster than PptSight on every set. On
-  the real-world sample the heading scan accounts for about 30% of the PptSight time
-  ([Heading scan](#heading-scan)).
+- pptxboss reads each part whole and runs on one thread here. It is faster than PptSight on every set. The
+  gap on small files is the cost of opening a part with `ZipArchive` and the BCL inflater, which PptSight pays
+  for several parts of each slide, and of the layout and master that PptSight reads for inheritance and
+  pptxboss does not. On the real-world sample the mean also carries the large slides that the heading scan
+  inflates twice ([Heading scan](#heading-scan)).
 - The library sample is mostly tiny files. Process start, tiering and fixed costs dominate there, and the
   JIT row of the large stratum includes tiering time, because 10 files with 3 passes do not warm it.
 - The sets are small. The MB/s of the large stratum is not shown: most of those bytes are media, which no
@@ -93,15 +97,14 @@ tenth slide.
 
 | Deck | Mean (writer) | Allocated (writer) | Mean (`ConvertToString`) | Allocated (`ConvertToString`) |
 |---|---:|---:|---:|---:|
-| Fixture of 2 slides | 210 μs | 93.6 KB | 212 μs | 94.3 KB |
-| Synthetic, 10 slides | 215 μs | 124 KB | 216 μs | 129 KB |
-| Synthetic, 100 slides | 1.98 ms | 782 KB | 1.97 ms | 830 KB |
-| Synthetic, 1,000 slides | 20.2 ms | 7.1 MB | 20.7 ms | 7.6 MB |
-| Real deck, 15 slides, 68 KB of slide XML | 0.93 ms | 238 KB | 0.93 ms | 247 KB |
-| Real deck, 28 slides, 34 MB of slide XML | 132 ms | 652 KB | 134 ms | 701 KB |
+| Fixture of 2 slides | 176 μs | 89.6 KB | 176 μs | 90.3 KB |
+| Synthetic, 10 slides | 161 μs | 104 KB | 164 μs | 109 KB |
+| Synthetic, 100 slides | 1.47 ms | 581 KB | 1.49 ms | 628 KB |
+| Synthetic, 1,000 slides | 15.3 ms | 5.2 MB | 15.0 ms | 5.6 MB |
+| Real deck, 24 slides, 1.0 MB file | 1.15 ms | 260 KB | 1.15 ms | 277 KB |
+| Real deck, 691 slides, 0.9 MB file | 10.7 ms | 4.1 MB | 11.1 ms | 4.9 MB |
 
-The time is about 20 μs for each synthetic slide. The large real deck has few slides and 34 MB of slide
-XML: PptSight converts it at 260 MB/s of slide XML. Allocation grows with the number of slides, at about 7 KB
+The time is about 15 μs for each synthetic slide. Allocation grows with the number of slides, at about 5 KB
 for each slide, because PptSight opens each slide part and inflates it through a pooled stream. It does not
 grow with the size of a slide, and the garbage collector reclaims it, as the next section shows.
 
@@ -138,8 +141,11 @@ conversions and no failure.
 
 PptSight finds the heading of each slide in a first pass over the slide part, and then converts the slide
 in a second pass ([PS-SLD-02](pptsight-markdown.md#ps-sld-02)). The first pass stops at the first title
-that has text, so a slide with a title near the top is not read to its end. A slide without a title is read
-to its end twice.
+that has text, so a slide with a title near the top is not read to its end. The lexer keeps the bytes
+that it read in its 64 KiB buffer, and the second pass starts again from that buffer. A slide part that fits the
+buffer is therefore inflated once. A part that fills the buffer, which is 1.4% of the real-world slides but 56% of
+their XML, is inflated again for the second pass when the first pass read past the buffer. The table below
+counts the bytes that a scan inflates on its own, and the share of the conversion that the scan takes when the second pass cannot reuse them.
 
 `--heading-scan` of the benchmark program times one whole conversion and one scan of every slide for each
 file (median of 7 passes), and counts the bytes that the scan inflates. The package open time is subtracted from
