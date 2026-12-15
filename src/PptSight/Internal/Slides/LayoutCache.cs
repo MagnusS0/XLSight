@@ -43,14 +43,19 @@ internal sealed class LayoutCache(PptxPackage package, InflateBudget budget)
             return cached;
         }
 
-        LayoutPlaceholders table = ReadLayout(layoutPath);
-        if (_tables.Count >= _limits.MaxLayoutCacheEntries)
+        return Remember(_tables, layoutPath, ReadLayout(layoutPath), _limits.MaxLayoutCacheEntries);
+    }
+
+    // A full cache is cleared before it takes a new entry.
+    private static T Remember<T>(Dictionary<string, T> cache, string key, T value, int capacity)
+    {
+        if (cache.Count >= capacity)
         {
-            _tables.Clear();
+            cache.Clear();
         }
 
-        _tables[layoutPath] = table;
-        return table;
+        cache[key] = value;
+        return value;
     }
 
     private bool TryFindRelated(string part, RelationshipKind kind, [NotNullWhen(true)] out string? path)
@@ -128,14 +133,7 @@ internal sealed class LayoutCache(PptxPackage package, InflateBudget budget)
             return cached;
         }
 
-        MasterStyles styles = ReadMaster(masterPath);
-        if (_masters.Count >= _limits.MaxMasterCacheEntries)
-        {
-            _masters.Clear();
-        }
-
-        _masters[masterPath] = styles;
-        return styles;
+        return Remember(_masters, masterPath, ReadMaster(masterPath), _limits.MaxMasterCacheEntries);
     }
 
     private MasterStyles ReadMaster(string masterPath)
@@ -185,14 +183,7 @@ internal sealed class LayoutCache(PptxPackage package, InflateBudget budget)
             return cached;
         }
 
-        LayoutPlaceholders table = ReadNotesMaster(masterPath);
-        if (_notesMasters.Count >= _limits.MaxMasterCacheEntries)
-        {
-            _notesMasters.Clear();
-        }
-
-        _notesMasters[masterPath] = table;
-        return table;
+        return Remember(_notesMasters, masterPath, ReadNotesMaster(masterPath), _limits.MaxMasterCacheEntries);
     }
 
     private LayoutPlaceholders ReadNotesMaster(string masterPath)
