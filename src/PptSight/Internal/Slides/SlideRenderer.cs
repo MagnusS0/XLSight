@@ -416,8 +416,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
             return 0;
         }
 
-        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
-        if (!relationships.TryGet(id, out Relationship relationship))
+        if (!Relationships.TryGet(id, out Relationship relationship))
         {
             return 0;
         }
@@ -425,36 +424,21 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         if (_description.ClickIsSlideJump)
         {
             kind = LinkKind.SlideJump;
-            return !relationship.IsExternal
-                && relationship.Kind == RelationshipKind.Slide
-                && PartPath.Resolve(_slidePath, Encoding.UTF8.GetString(relationship.Target)) is { } path
-                && _package.Presentation.TryGetSlideNumber(path, out int number)
-                && Utf8.TryWrite(_click, CultureInfo.InvariantCulture, $"slide-{number}", out int length)
-                    ? length
-                    : 0;
+            return TryWriteSlideJump(relationship, _click, out int jump) ? jump : 0;
         }
 
-        if (relationship.IsExternal
-            && relationship.Target.Length is > 0 and <= InlineBuffer.MaxDestinationBytes
-            && LinkDestination.IsUsable(relationship.Target, isImage: false))
-        {
-            relationship.Target.CopyTo(_click);
-            return relationship.Target.Length;
-        }
-
-        return 0;
+        return TryCopyExternalLink(relationship, _click, out int length) ? length : 0;
     }
 
     // A picture that plays media writes a link to the media file, never its poster. Without a usable target it writes its alt text (PS-IMG-05).
     private void WriteMedia(MediaKind kind, ref TSink sink)
     {
         _altPending = false;
-        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
         int length = 0;
         ReadOnlySpan<byte> embed = _description.EmbedId;
         ReadOnlySpan<byte> link = _description.LinkId;
-        bool found = !embed.IsEmpty && TryBuildDestination(relationships, embed, isMedia: true, out length);
-        found = found || (!link.IsEmpty && TryBuildDestination(relationships, link, isMedia: true, out length));
+        bool found = !embed.IsEmpty && TryBuildDestination(Relationships, embed, isMedia: true, out length);
+        found = found || (!link.IsEmpty && TryBuildDestination(Relationships, link, isMedia: true, out length));
         ReadOnlySpan<byte> alt = _description.Alt;
         if (!found)
         {
@@ -491,8 +475,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
             return;
         }
 
-        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
-        if (TryBuildDestination(relationships, id, isMedia: false, out int length))
+        if (TryBuildDestination(Relationships, id, isMedia: false, out int length))
         {
             _altPending = false;
             sink.Image(_description.Alt, _destination.AsSpan(0, length));
@@ -958,31 +941,47 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
             action = OoxmlValues.Decoded(rawAction);
         }
 
-        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
-        if (!relationships.TryGet(OoxmlValues.Decoded(id), out Relationship relationship))
+        if (!Relationships.TryGet(OoxmlValues.Decoded(id), out Relationship relationship))
         {
             return;
         }
 
         if (action.IsEmpty)
         {
-            if (relationship.IsExternal
-                && relationship.Target.Length is > 0 and <= InlineBuffer.MaxDestinationBytes
-                && LinkDestination.IsUsable(relationship.Target, isImage: false))
+            if (TryCopyExternalLink(relationship, _pending, out int length))
             {
-                relationship.Target.CopyTo(_pending);
-                SetPending(relationship.Target.Length, LinkKind.External);
+                SetPending(length, LinkKind.External);
             }
         }
-        else if (action.SequenceEqual("ppaction://hlinksldjump"u8) && !relationship.IsExternal && relationship.Kind == RelationshipKind.Slide)
+        else if (action.SequenceEqual("ppaction://hlinksldjump"u8) && TryWriteSlideJump(relationship, _pending, out int jump))
         {
-            string target = Encoding.UTF8.GetString(relationship.Target);
-            if (PartPath.Resolve(_slidePath, target) is { } path && _package.Presentation.TryGetSlideNumber(path, out int number))
-            {
-                Utf8.TryWrite(_pending, CultureInfo.InvariantCulture, $"slide-{number}", out int length);
-                SetPending(length, LinkKind.SlideJump);
-            }
+            SetPending(jump, LinkKind.SlideJump);
         }
+    }
+
+    // The destination of a link to a slide of the deck, written as slide-N. A relationship that is not a slide of the deck gives none.
+    private bool TryWriteSlideJump(in Relationship relationship, byte[] destination, out int length)
+    {
+        length = 0;
+        return !relationship.IsExternal
+            && relationship.Kind == RelationshipKind.Slide
+            && PartPath.Resolve(_slidePath, Encoding.UTF8.GetString(relationship.Target)) is { } path
+            && _package.Presentation.TryGetSlideNumber(path, out int number)
+            && Utf8.TryWrite(destination, CultureInfo.InvariantCulture, $"slide-{number}", out length);
+    }
+
+    // The destination of a link to an address outside the package, when the output can write it.
+    private static bool TryCopyExternalLink(in Relationship relationship, byte[] destination, out int length)
+    {
+        length = relationship.Target.Length;
+        if (!relationship.IsExternal || length is 0 or > InlineBuffer.MaxDestinationBytes || !LinkDestination.IsUsable(relationship.Target, isImage: false))
+        {
+            length = 0;
+            return false;
+        }
+
+        relationship.Target.CopyTo(destination);
+        return true;
     }
 
     private void SetPending(int length, LinkKind kind)
@@ -1031,6 +1030,9 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
             sink.EndLink();
         }
     }
+
+    // The relationships of the slide or notes page, read at first use.
+    private RelationshipTable Relationships => _relationships ??= _layouts.Relationships.Get(_slidePath);
 
     // The layout is read at the first placeholder without a type.
     private PlaceholderType ResolveType(in ShapeHeader header) => CurrentLayout().ResolveTypeless(header);
