@@ -248,14 +248,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     {
         if (_inParagraph)
         {
-            if (!_paragraphStarted)
-            {
-                StartParagraph(ref sink);
-            }
-
-            _inParagraph = false;
-            CloseLink(ref sink);
-            sink.EndParagraph();
+            EndParagraph(ref sink);
         }
 
         if (_cellOpen)
@@ -822,14 +815,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         }
         else if (name.SequenceEqual("p"u8) && _inParagraph)
         {
-            if (!_paragraphStarted)
-            {
-                StartParagraph(ref sink);
-            }
-
-            _inParagraph = false;
-            CloseLink(ref sink);
-            sink.EndParagraph();
+            EndParagraph(ref sink);
             if (_paragraphHasText)
             {
                 // A paragraph that writes nothing does not break a run of numbers.
@@ -877,6 +863,19 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         }
 
         _own = ListStyleReader.ReadLevel(_reader);
+    }
+
+    // A paragraph that has no child but a:pPr reaches the sink here, so that every paragraph has its start.
+    private void EndParagraph(ref TSink sink)
+    {
+        if (!_paragraphStarted)
+        {
+            StartParagraph(ref sink);
+        }
+
+        _inParagraph = false;
+        CloseLink(ref sink);
+        sink.EndParagraph();
     }
 
     private void StartParagraph(ref TSink sink)
