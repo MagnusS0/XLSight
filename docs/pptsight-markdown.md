@@ -417,13 +417,7 @@ The slide then has:
 
 4. the notes of the slide, as for any slide ([PS-NOT-01](#ps-not-01)), because the notes page is another part, and the comments with `IncludeComments` ([PS-CMT-01](#ps-cmt-01)).
 
-PptSight does not check the CRC-32 of a zip entry, so damaged compressed data does not always give the damage notice. Data that is damaged inside the compressed stream has three outcomes, and the damage decides which:
-
-1. the stream does not inflate: the slide has the damage notice;
-2. the stream still inflates, to other bytes: the slide has the text that those bytes give, with no notice, and nothing in the output or in the result shows the damage;
-3. the other bytes are XML that exceeds a limit, such as the nesting limit of 256 levels: the conversion fails with `LimitExceeded` ([PS-LIM-01](#ps-lim-01)).
-
-A stored CRC-32 that does not match intact data changes nothing.
+PptSight does not check the CRC-32 of zip entries. Accidental damage that still decompresses can give wrong text without a notice, and the size and depth limits ([PS-LIM-01](#ps-lim-01)) apply either way. A stored CRC-32 that does not match intact data changes nothing. Image copies check the CRC-32.
 
 The notice names the slide in deck numbers. A slide has one notice, also when its notes page is damaged too ([PS-ERR-03](#ps-err-03)). The conversion goes on with the next slide, and the result counts the slide ([PS-RES-01](#ps-res-01)).
 A hidden slide that `IncludeHiddenSlides = false` skips is not read past its root element, so damage after the root element of a skipped slide is not seen. A limit of a slide ([PS-LIM-01](#ps-lim-01)), an encrypted package and a defect of PptSight are not damage: they stop the conversion.

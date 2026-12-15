@@ -1,4 +1,5 @@
 #pragma warning disable CA2016 // The examples show the calls as the pages do.
+using System.Buffers;
 using Xunit;
 
 namespace PptSight.Tests;
@@ -21,41 +22,45 @@ public sealed class DocumentationExamples
         await Task.CompletedTask;
     }
 
-    private static async Task ConvertingExample3(string outputFolder, Stream stream, CancellationToken cancellationToken)
+    private static async Task OpenAndConvert(string outputFolder, Stream stream, CancellationToken cancellationToken)
     {
+        // From a file path (preferred; see Concurrency and lifetime)
         using PptxDocument deck = PptxDocument.Open("deck.pptx");
+
+        // To a string
         string markdown = deck.ConvertToString();
-        await Task.CompletedTask;
-    }
 
-    private static async Task ConvertingExample4(string outputFolder, Stream stream, CancellationToken cancellationToken)
-    {
-        using PptxDocument deck = PptxDocument.Open("deck.pptx");
+        // To a stream (fixed buffers; memory does not grow with the deck)
         using FileStream output = File.Create("deck.md");
-
-        PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptions { Slides = SlideRange.From(12) });
+        PptxMarkdownResult result = deck.ConvertToMarkdown(output);
         Console.WriteLine($"{result.SlidesWritten} slides, {result.BytesWritten} bytes");
+
+        // To an IBufferWriter<byte>
+        var writer = new ArrayBufferWriter<byte>();
+        deck.ConvertToMarkdown(writer);
         await Task.CompletedTask;
     }
 
-    private static async Task ConvertingExample5(string outputFolder, Stream stream, CancellationToken cancellationToken)
+    private static async Task OpenAndConvertAsync(string outputFolder, Stream stream, CancellationToken cancellationToken)
     {
-        await using PptxDocument deck = await PptxDocument.OpenAsync("deck.pptx", cancellationToken);
-        await using FileStream output = File.Create("deck.md");
-
-        PptxMarkdownResult result = await deck.ConvertToMarkdownAsync(output, cancellationToken: cancellationToken);
-        Console.WriteLine($"{result.SlidesWritten} slides, {result.BytesWritten} bytes");
-        await Task.CompletedTask;
+        await using PptxDocument asyncDeck = await PptxDocument.OpenAsync("deck.pptx", cancellationToken);
+        await using FileStream asyncOutput = File.Create("deck.md");
+        await asyncDeck.ConvertToMarkdownAsync(asyncOutput, cancellationToken: cancellationToken);
     }
 
-    private static async Task ConvertingExample6(string outputFolder, Stream stream, CancellationToken cancellationToken)
+    private static async Task SelectSlides(string outputFolder, Stream stream, CancellationToken cancellationToken)
     {
         using PptxDocument deck = PptxDocument.Open("deck.pptx");
-        string slideFive = deck.ConvertToString(new PptxMarkdownOptions { Slides = new SlideRange(5, 5) });
+
+        // Slides 3 to 5 (1-based, inclusive)
+        string part = deck.ConvertToString(new PptxMarkdownOptions { Slides = new SlideRange(3, 5) });
+
+        // Slide 12 and every slide after it
+        string tail = deck.ConvertToString(new PptxMarkdownOptions { Slides = SlideRange.From(12) });
         await Task.CompletedTask;
     }
 
-    private static async Task ConvertingExample6b(string outputFolder, Stream stream, CancellationToken cancellationToken)
+    private static async Task TruncateAndContinue(string outputFolder, Stream stream, CancellationToken cancellationToken)
     {
         using PptxDocument deck = PptxDocument.Open("deck.pptx");
         int start = 1;
@@ -77,7 +82,7 @@ public sealed class DocumentationExamples
         await Task.CompletedTask;
     }
 
-    private static async Task ConvertingExample7(string outputFolder, Stream stream, CancellationToken cancellationToken)
+    private static async Task ExtractImages(string outputFolder, Stream stream, CancellationToken cancellationToken)
     {
         using PptxDocument deck = PptxDocument.Open("deck.pptx");
         string markdown = deck.ConvertToString(new PptxMarkdownOptions { ImageBaseUrl = "https://files.example.com/deck-42/" });
@@ -88,53 +93,32 @@ public sealed class DocumentationExamples
             deck.CopyImageTo(image, file, maxBytes: 8 * 1024 * 1024);
         }
 
-        // A tool that returns one picture: path is the destination from the Markdown, without the base URL.
+        // One picture by the path the Markdown wrote, without the base URL
         if (deck.TryGetImage("ppt/media/image1.png", out PptxImage? found))
         {
             await deck.CopyImageToAsync(found, stream, cancellationToken: cancellationToken);
         }
-        await Task.CompletedTask;
     }
 
-    private static async Task ConvertingExample8(string outputFolder, Stream stream, CancellationToken cancellationToken)
+    private static async Task HandleErrors(string outputFolder, Stream stream, CancellationToken cancellationToken)
     {
-        static string ReadDeck(string path)
+        try
         {
-            var options = new PptxMarkdownOptions { MaxOutputBytes = 256 * 1024 };
-            using var output = new MemoryStream();
-            try
-            {
-                using PptxDocument deck = PptxDocument.Open(path);
-                PptxMarkdownResult result = deck.ConvertToMarkdown(output, options);
-                string markdown = System.Text.Encoding.UTF8.GetString(output.ToArray());
-                return result.IsTruncated
-                    ? markdown + $"\n(The deck has {result.SlideCount} slides. The excerpt ends before slide {result.NextSlide}.)"
-                    : markdown;
-            }
-            catch (IOException)
-            {
-                return "The file does not exist or cannot be read.";
-            }
-            catch (PptSightException ex)
-            {
-                return ex.Kind switch
-                {
-                    PptSightErrorKind.Encrypted => "The presentation is protected with a password.",
-                    PptSightErrorKind.LimitExceeded => "The presentation is too large or too complex to read.",
-                    PptSightErrorKind.InvalidPackage => "The file is not a readable PowerPoint presentation.",
-                    PptSightErrorKind.InternalError => ReportBug(ex),
-                    _ => "PptSight failed to read the presentation.",
-                };
-            }
+            using PptxDocument deck = PptxDocument.Open("upload.pptx");
+            string markdown = deck.ConvertToString();
         }
-
-        // An InternalError is a defect in PptSight, not a problem with the presentation.
-        static string ReportBug(PptSightException ex)
+        catch (IOException)
         {
-            Console.Error.WriteLine(ex.InnerException);
-            return "PptSight failed to read the presentation.";
+            // A missing or unreadable file (FileNotFoundException is an IOException)
         }
-        _ = ReadDeck(outputFolder);
+        catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.Encrypted)
+        {
+            // Password protected
+        }
+        catch (PptSightException ex)
+        {
+            Console.WriteLine($"{ex.Kind}: {ex.Message}");
+        }
         await Task.CompletedTask;
     }
 
