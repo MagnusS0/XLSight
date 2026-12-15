@@ -172,8 +172,15 @@ internal readonly struct ChartNumberFormat
             return false;
         }
 
-        // A conversion to decimal keeps 15 significant digits, as the cell of a worksheet does.
-        decimal number = (decimal)magnitude;
+        // Round to 15 significant digits first, as the cell of a worksheet does. A cast to decimal rounds so on .NET 10 but is exact
+        // from .NET 11, so the rounding is done here through the text.
+        Span<char> significant = stackalloc char[32];
+        if (!magnitude.TryFormat(significant, out int significantLength, "E14", CultureInfo.InvariantCulture)
+            || !decimal.TryParse(significant[..significantLength], NumberStyles.Float, CultureInfo.InvariantCulture, out decimal number))
+        {
+            return false;
+        }
+
         number = Math.Round(_percent ? number * 100m : number, _decimals, MidpointRounding.AwayFromZero);
         int length = 0;
         if (value < 0 && number != 0m)

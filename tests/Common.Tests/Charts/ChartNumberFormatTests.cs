@@ -42,6 +42,8 @@ public sealed class ChartNumberFormatTests
     [InlineData("0.0", "2.675", "2.7")]
     [InlineData("0.00", "2.675", "2.68")]
     [InlineData("0.00", "1.005", "1.01")]
+    [InlineData("0.00", "18.225", "18.23")]
+    [InlineData("0.0", "0.15", "0.2")]
     [InlineData("0.00", "-0.001", "0.00")]
     [InlineData("#,##0", "1234567.5", "1,234,568")]
     [InlineData("#,##0", "-1234", "-1,234")]
