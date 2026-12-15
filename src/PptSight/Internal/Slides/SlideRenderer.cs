@@ -430,8 +430,8 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         int length = 0;
         ReadOnlySpan<byte> embed = _description.EmbedId;
         ReadOnlySpan<byte> link = _description.LinkId;
-        bool found = !embed.IsEmpty && TryBuildDestination(Relationships, embed, isMedia: true, out length);
-        found = found || (!link.IsEmpty && TryBuildDestination(Relationships, link, isMedia: true, out length));
+        bool found = !embed.IsEmpty && TryBuildDestination(embed, isMedia: true, out length);
+        found = found || (!link.IsEmpty && TryBuildDestination(link, isMedia: true, out length));
         ReadOnlySpan<byte> alt = _description.Alt;
         if (!found)
         {
@@ -468,7 +468,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
             return;
         }
 
-        if (TryBuildDestination(Relationships, id, isMedia: false, out int length))
+        if (TryBuildDestination(id, isMedia: false, out int length))
         {
             _altPending = false;
             sink.Image(_description.Alt, _destination.AsSpan(0, length));
@@ -476,10 +476,10 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     }
 
     // The destination of the part or the external target that a relationship names, in the destination buffer (PS-IMG-03, PS-IMG-04).
-    private bool TryBuildDestination(RelationshipTable relationships, ReadOnlySpan<byte> rawId, bool isMedia, out int length)
+    private bool TryBuildDestination(ReadOnlySpan<byte> rawId, bool isMedia, out int length)
     {
         length = 0;
-        if (!relationships.TryGet(OoxmlValues.Decoded(rawId), out Relationship relationship))
+        if (!Relationships.TryGet(OoxmlValues.Decoded(rawId), out Relationship relationship))
         {
             return false;
         }

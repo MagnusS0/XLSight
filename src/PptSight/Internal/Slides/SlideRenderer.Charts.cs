@@ -126,9 +126,8 @@ internal sealed partial class SlideRenderer<TSink>
     private bool TryReservePart(ReadOnlySpan<byte> rawId, RelationshipKind kind, ref TSink sink, out int index)
     {
         index = -1;
-        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
         if (sink.Stopped
-            || !relationships.TryGet(OoxmlValues.Decoded(rawId), out Relationship relationship)
+            || !Relationships.TryGet(OoxmlValues.Decoded(rawId), out Relationship relationship)
             || relationship.IsExternal
             || relationship.Kind != kind
             || PartPath.Resolve(_slidePath, Encoding.UTF8.GetString(relationship.Target)) is not { } path)

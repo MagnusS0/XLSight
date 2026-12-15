@@ -1,5 +1,4 @@
 using Sight.Common.Text;
-using PptSight.Internal.Package;
 using PptSight.Internal.Xml;
 
 namespace PptSight.Internal.Slides;
@@ -80,8 +79,7 @@ internal sealed partial class SlideRenderer<TSink>
             return;
         }
 
-        RelationshipTable relationships = _relationships ??= _layouts.Relationships.Get(_slidePath);
-        if (TryBuildDestination(relationships, id, isMedia: false, out int length))
+        if (TryBuildDestination(id, isMedia: false, out int length))
         {
             sink.Image(description.Alt, _destination.AsSpan(0, length));
         }

@@ -86,7 +86,7 @@ internal sealed class ShapeDescription
     /// (any ASCII case), or it is a run of 200 bytes or more that has only base64 characters.
     /// </summary>
     /// <param name="text">The cleaned and trimmed text, before any cut.</param>
-    internal static bool IsPayload(ReadOnlySpan<byte> text)
+    private static bool IsPayload(ReadOnlySpan<byte> text)
     {
         if (StartsWithScheme(text, "data:"u8) || StartsWithScheme(text, "cid:"u8) || StartsWithScheme(text, "blob:"u8) || StartsWithScheme(text, "mk:@MSITStore:"u8))
         {
