@@ -45,29 +45,20 @@ if (document.TryGetImage("word/media/image1.png", out DocxImage? image))
 
 ## What it writes
 
-The start of the output for a small test document (`ReadmeSampleTests` fails when this sample drifts from
-the converter):
+| Word content | Markdown |
+|---|---|
+| Headings, including numbered headings | `#` to `######` |
+| Paragraphs, hard breaks, bold, italic, strikethrough | Paragraphs with escaped text |
+| Lists with bullet, numeric, roman, alphabetic, and composite markers | Nested lists with the Word markers |
+| Tables | GFM pipe tables |
+| Links, bookmarks, fields, table of contents entries | Links and anchors |
+| Footnotes and endnotes | `[^n]` references and definitions after the body |
+| Text boxes, check boxes, content controls | The text, at the position of the object |
+| Tracked changes | The accepted view: insertions stay, deletions go |
+| Quote and code styles, equations | Block quotes, fenced code blocks, LaTeX between `$` or `$$` |
+| Images, charts, SmartArt diagrams, embedded objects | `![alt](word/media/image1.png)`, a chart table, a bullet list, a one-line description |
 
-```markdown
-# Fixture Document
-
-Plain paragraph with **bold**, *italic*, and ~~struck~~ runs.
-
-**Style-bold paragraph with a NotBold-styled span inside.**
-
-## Lists
-
-1. First numbered
-2. Second numbered
-   - a) Alpha sub one
-   - b) Alpha sub two
-     - i. Roman sub sub
-3. Third numbered
-```
-
-Headings, lists, tables, links, footnotes, text boxes, tracked changes (accepted view), equations, charts,
-SmartArt and images each have a Markdown form. The
-[output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-markdown.md) defines every rule.
+The [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-markdown.md) defines each rule.
 
 ## Not supported
 
