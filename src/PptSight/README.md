@@ -6,8 +6,8 @@
 
 PptSight converts PowerPoint presentations (`.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm`) to
 GitHub-flavored Markdown in one streaming pass, for search, indexing and AI agents. Fixed buffers bound its
-memory, so memory does not grow with the presentation or its pictures. It has no dependencies, supports
-Native AOT and trimming, and is independent of the XLSight Excel packages.
+memory, so memory does not grow with the presentation or its pictures. It has no dependencies and supports
+Native AOT and trimming.
 
 ## Installation
 
