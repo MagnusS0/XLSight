@@ -1,12 +1,8 @@
 # PptSight performance
 
-Measured on 2026-12-14 on an Intel Core i9-14900K (32 logical cores, 64 GB) running Linux 7.0 (`7.0.0-44-generic`),
-using a Release build of commit 6a55844 with .NET SDK 10.0.116, runtime 10.0.16, BenchmarkDotNet 0.15.8 and rustc
-1.98.0. Peak RSS (resident set size) is the most physical memory the process held at one time, from `/usr/bin/time -v`
-or `VmHWM`. The package is in the page cache, so the numbers show CPU cost, not disk speed. They are one run on one
-machine: read differences of a few percent as noise.
-
-The real decks are not in the repository:
+Measured on 2026-12-14 on an Intel Core i9-14900K running Linux, using a Release build of commit 6a55844 with .NET
+10.0.16 (SDK 10.0.116). Peak RSS (resident set size) is the most physical memory the process held at one time. Files are
+in the page cache, so the numbers show CPU cost, not disk speed. The decks are not in the repository:
 
 | Set | Files | Content |
 |---|---:|---|
@@ -16,14 +12,11 @@ The real decks are not in the repository:
 
 ## Comparison with other converters
 
-Each library takes a file path and returns the whole Markdown. The method follows [the DocSight
-comparison](docsight-performance.md#comparison-with-other-converters): one process for each library and set, one thread
-pinned to one core (except the JIT row), one untimed pass, then 5 timed passes (3 for office_oxide and anydoc), and the
-median for each file. PptSight with JIT is the self-contained build with tiered compilation, run unpinned because the
-JIT compiles hot methods on a background thread. Process peak RSS covers the runtime, the file list and many
-conversions, not one conversion; see [One deck per process](#one-deck-per-process).
+Each library converts a file path to the whole Markdown: one process per library and set, one thread pinned to one core
+(the JIT build runs unpinned), one untimed pass, then the median of 5 timed passes per file (3 for office_oxide and
+anydoc). Process peak RSS covers many conversions; for one conversion see [One deck per process](#one-deck-per-process).
 
-> PptSight; [anydoc](https://github.com/firecrawl/anydoc) 0.2.5; [office_oxide](https://github.com/yfedoseev/office_oxide) 0.1.17 (`to_markdown()`, default features); [pptxboss](https://github.com/4thel00z/pptxboss) 2.4.0 (`with_threads(1)`, speaker notes on, as PptSight writes them by default).
+> Rust 1.98.0: [anydoc](https://github.com/firecrawl/anydoc) 0.2.5; [office_oxide](https://github.com/yfedoseev/office_oxide) 0.1.17 (`to_markdown()`, default features); [pptxboss](https://github.com/4thel00z/pptxboss) 2.4.0 (`with_threads(1)`, speaker notes on, as PptSight writes them by default).
 
 **Real-world sample (200 files)**
 
@@ -52,24 +45,18 @@ Total time on the files that all libraries converted, as a multiple of PptSight 
 | Library sample | 930 | 1.20 | 0.66 | 2.44 | 3.34 |
 | Large stratum | 8 | 4.99 | 0.81 | 7.36 | 12.78 |
 
-The libraries do not write the same output. PptSight reads the layouts and masters to resolve placeholders and bullets,
-and writes sections; pptxboss does neither. The comparison measures time, not quality. The JIT row of the large stratum
-includes tiering time, because 10 files with 5 passes do not warm the JIT.
+The comparison measures time, not quality: the outputs differ (PptSight resolves placeholders from layouts and masters
+and writes sections; pptxboss does neither). The JIT multiple on the large stratum includes tiering time.
 
-[^ok]: Files that converted without an error and wrote visible text. A file with no visible text
-(for example a presentation of pictures only) is "empty", and a file that fails is not counted. On the library sample
-PptSight returns a typed error for 9 files (8 `InvalidPackage`, 1 `Encrypted`) and converts 12 more as empty. anydoc
-rejects two files of the large stratum and one real-world file for its limit on embedded assets.
+[^ok]: Converted without an error and wrote visible text. On the library sample PptSight returns a typed error for the 9
+damaged or hostile files and converts 12 picture-only files without text.
 
 ## Memory
 
 ### One deck per process
 
-A minimal driver for each library opens one deck from its path, converts it, discards the Markdown and exits. The peak
-is the median of three runs (`/usr/bin/time -v`, pinned to one core), in MiB. PptSight uses Native AOT. "Floor" is the
-same binary started without an input. The real-world rows are the 20 decks of the real-world sample with the most slide
-XML (0.8 to 34.4 MB), not a random draw. anydoc rejected 3 of the 30 decks for its limit on total bytes, so those peaks
-are for a failed conversion.
+Each driver converts one deck and exits; median peak of three runs, in MiB, PptSight with Native AOT. "Real-world 20" are
+the 20 decks of the real-world sample with the most slide XML (0.8 to 34.4 MB). anydoc rejected 3 of the 30 decks.
 
 | | PptSight | pptxboss | office_oxide | anydoc |
 |---|---:|---:|---:|---:|
@@ -79,15 +66,14 @@ are for a failed conversion.
 | Real-world 20, median of 20 decks | 5.5 | 4.7 | 18.0 | 43.5 |
 | Real-world 20, range | 4.7 to 9.0 | 4.0 to 36.2 | 6.8 to 363 | 10.8 to 309 |
 
-PptSight reads each part through a buffer, so its peak follows the number of slides (the two highest are the decks with
-691 and 720 slides). pptxboss reads each part whole, so its peak follows the largest part: 36.2 MiB on the deck with 34
-MB of slide XML.
+PptSight streams each part, so its peak follows the slide count (the highest are the decks with 691 and 720
+slides). pptxboss reads each part
+whole, so its peak follows the largest part (36.2 MiB is the deck with 34 MB of slide XML).
 
 ### Memory does not grow with media
 
-One real deck (24 slides, 0.33 MB of slide XML, 0.96 MB of media) was rewritten with each media file replaced by random
-bytes, stored without compression. Each file was converted from its path with Native AOT in its own process, three runs
-each.
+One real deck (24 slides) with its media replaced by uncompressed random bytes at 1 to 400 times their size, Native AOT,
+one process per run.
 
 | Media | File | Peak RSS (three runs) |
 |---:|---:|---|
@@ -96,24 +82,15 @@ each.
 | 100x | 96 MB | 6.0, 6.3, 6.0 MiB |
 | 400x | 385 MB | 6.4, 6.2, 6.2 MiB |
 
-The spread between runs (0.4 MiB) is larger than any trend. On the large stratum (55 to 239 MB, mostly media) the peak
-is 5.4 to 8.2 MiB, and it follows the slide XML (correlation 0.88), not the file size (0.22).
-
 ### 64 concurrent conversions in 256 MiB
 
-The `--rss` mode of the benchmark program starts 64 threads and converts the 10 decks of the large stratum for 10
-rounds, with `PptxDocument.Open(path)` and a discarding writer. It runs in a cgroup scope with a hard limit of 256 MiB
-and no swap. Three runs gave a peak RSS of 187, 184 and 187 MiB (`VmHWM`, with the JIT runtime and the benchmark host),
-with 640 conversions, 0 typed errors and 0 failures in each run, in 1.6 to 1.7 s. Most of it is the runtime and the zip
-directories of the 64 open archives: `ZipArchive` keeps about 440 bytes for each entry and PptSight accepts up to 4,096
-entries, so the worst case is about 110 MiB of managed memory for 64 concurrent conversions. A real deck has about 5.5
-entries for each slide.
+64 threads convert the 10 decks of the large stratum for 10 rounds (JIT), in a cgroup with a hard 256 MiB limit and no
+swap. Three runs: peak RSS 187, 184 and 187 MiB, 640 conversions each, 0 failures, 1.6 to 1.7 s.
 
 ## Throughput and allocation
 
-BenchmarkDotNet (`ConvertBenchmarks`, 3 warmups and 8 iterations, `MemoryDiagnoser`) converts a deck from a
-`MemoryStream` with `PptxDocument.ConvertToMarkdown` into a discarding `IBufferWriter<byte>`. The synthetic decks have a
-title and five two-run paragraphs on every slide and a small table on every tenth slide.
+BenchmarkDotNet 0.15.8, 3 warmups and 8 iterations: `ConvertToMarkdown` from a `MemoryStream` into a discarding
+`IBufferWriter<byte>`. Synthetic slides have a title and five paragraphs, and every tenth a small table.
 
 | Deck | Mean | Allocated |
 |---|---:|---:|
@@ -122,13 +99,11 @@ title and five two-run paragraphs on every slide and a small table on every tent
 | Real deck, 24 slides, 1.0 MB file | 1.16 ms | 261 KB |
 | Real deck, 691 slides, 0.9 MB file | 11.0 ms | 4.1 MB |
 
-That is about 15 μs and 5 KB for each synthetic slide. `ConvertToString` allocates 1% to 22% more than the writer
-overload.
+> **Allocated** is total managed allocation (BenchmarkDotNet), not peak RSS. `ConvertToString` allocates 1% to 22% more.
 
 ## Contributors: reproduce the measurements
 
-`ConvertBenchmarks` runs the committed fixture and three synthetic decks, plus one case for each path in
-`PPTSIGHT_BENCH_PPTX` (separated by `:`). Run it from the project directory: BenchmarkDotNet looks for the project file there.
+`PPTSIGHT_BENCH_PPTX` adds real decks to `ConvertBenchmarks`. Run it from the project directory.
 
 ```bash
 dotnet build benchmarks/PptSight.Benchmarks -c Release
@@ -137,7 +112,7 @@ cd benchmarks/PptSight.Benchmarks
 dotnet bin/Release/net10.0/PptSight.Benchmarks.dll --filter "*ConvertBenchmarks*"
 ```
 
-`--rss` runs the concurrent test:
+The concurrent test:
 
 ```bash
 systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
@@ -146,18 +121,11 @@ systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
   --rss --parallel 64 --rounds 10
 ```
 
-`--heading-scan list.txt --passes 7` times the heading pass for each path in a list. No number on this page comes from it.
-
-The comparison uses `benchmarks/PptSight.Harness`, a port of the
-[DocSight benchmark harness](https://gist.github.com/MagnusS0/3b9c645fe234a955f0aefe95d6903166). It reads a file with one path on each line
-and writes one row for each file:
+The comparison harness reads a list with one path per line and writes one row per file:
 
 ```bash
 dotnet publish benchmarks/PptSight.Harness -c Release -p:AotBuild=true -o build/aot   # Native AOT
 /usr/bin/time -v taskset -c 4 build/aot/PptSight.Harness --files list.txt --out result.tsv --passes 5
 ```
 
-Publish without `-p:AotBuild=true` for the JIT build. The Rust drivers for anydoc and office_oxide are those of the
-DocSight benchmark gist; they detect the format and read .pptx unchanged. The pptxboss driver uses the same protocol with
-`pptxboss_core::Document::open(path).with_threads(1)` and `MarkdownOptions { notes: true }`. The one-deck-per-process run
-starts each driver three times for each deck with `/usr/bin/time -v taskset -c 4 driver path.pptx`.
+Publish without `-p:AotBuild=true` for the JIT build. The Rust drivers for the other libraries use the same protocol.
