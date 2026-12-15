@@ -24,7 +24,10 @@ namespace DocSight.Internal.Numbering;
 /// </remarks>
 internal sealed class NumberingTable
 {
-    /// <summary>The number of levels of a definition. A paragraph with a higher <c>ilvl</c> uses the last level.</summary>
+    /// <summary>
+    /// The number of levels of a definition, as WordprocessingML defines them. A paragraph with a higher <c>ilvl</c> uses
+    /// the last level. The Markdown writer holds at least this many levels.
+    /// </summary>
     public const int LevelCount = 9;
 
     /// <summary>The most bytes of <c>w:lvlText</c> that the table keeps for a level. A longer text is cut at a character boundary.</summary>

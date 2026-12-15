@@ -4,19 +4,22 @@ namespace DocSight.Tests;
 
 public sealed class PackagingTests
 {
-    private static string SourceFile(string name)
+    // Walks up to the folder that holds XLSight.slnx and stops there, so a checkout nested in another
+    // checkout never reads the files of the outer one.
+    private static string RepoFile(params string[] parts)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            string path = Path.Combine(directory.FullName, "src", "DocSight", name);
-            if (File.Exists(path))
+            if (File.Exists(Path.Combine(directory.FullName, "XLSight.slnx")))
             {
-                return path;
+                return Path.Combine([directory.FullName, .. parts]);
             }
         }
 
-        throw new FileNotFoundException(name);
+        throw new FileNotFoundException("XLSight.slnx");
     }
+
+    private static string SourceFile(string name) => RepoFile("src", "DocSight", name);
 
     [Fact]
     public void Package_ContainsTheThirdPartyNotices()
@@ -36,7 +39,7 @@ public sealed class PackagingTests
         foreach (string file in new[] { "OmmlLatexWriter.cs", "OmmlKind.cs", "MathMode.cs", "LatexSymbols.cs", "MathVariant.cs" })
         {
             Assert.Contains(file, notices, StringComparison.Ordinal);
-            string source = File.ReadAllText(SourceFile(Path.Combine("Internal", "Equations", file)));
+            string source = File.ReadAllText(RepoFile("src", "Common", "Equations", file));
             Assert.Contains("THIRD-PARTY-NOTICES.txt", source, StringComparison.Ordinal);
         }
     }

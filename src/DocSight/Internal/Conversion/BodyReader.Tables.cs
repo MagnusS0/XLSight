@@ -1,5 +1,5 @@
-using DocSight.Internal.Tables;
 using DocSight.Internal.Xml;
+using Sight.Common.Tables;
 
 namespace DocSight.Internal.Conversion;
 

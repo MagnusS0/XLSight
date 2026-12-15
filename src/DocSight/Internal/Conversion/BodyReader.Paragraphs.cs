@@ -1,6 +1,5 @@
-using DocSight.Internal.Markdown;
-using DocSight.Internal.Numbering;
 using DocSight.Internal.Styles;
+using Sight.Common.Markdown;
 
 namespace DocSight.Internal.Conversion;
 

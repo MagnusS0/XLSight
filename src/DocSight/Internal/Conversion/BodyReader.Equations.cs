@@ -1,7 +1,7 @@
-using DocSight.Internal.Equations;
-using DocSight.Internal.Markdown;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
+using Sight.Common.Equations;
+using Sight.Common.Markdown;
 using Sight.Common.Xml;
 
 namespace DocSight.Internal.Conversion;
@@ -80,7 +80,7 @@ internal sealed partial class BodyReader
             length = Utf8XmlText.Decode(raw[..Math.Min(raw.Length, MaxMathValueBytes)], value);
         }
 
-        _math!.StartElement(_reader.Namespace, _reader.LocalName, value[..length]);
+        _math!.StartElement(ToMathNamespace(_reader.Namespace), _reader.LocalName, value[..length]);
         CheckMathOverflow(default);
         return _reader.Namespace == NsClass.M && Is(_reader.LocalName, "t"u8) ? Mode.MathText : Mode.Math;
     }
@@ -248,4 +248,11 @@ internal sealed partial class BodyReader
             }
         }
     }
+
+    private static MathNamespace ToMathNamespace(NsClass ns) => ns switch
+    {
+        NsClass.M => MathNamespace.Math,
+        NsClass.W => MathNamespace.HostProperties,
+        _ => MathNamespace.Other,
+    };
 }

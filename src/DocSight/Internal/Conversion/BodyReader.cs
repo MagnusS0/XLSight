@@ -1,12 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Text;
-using DocSight.Internal.Markdown;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
-using DocSight.Internal.Tables;
 using DocSight.Internal.Xml;
-using static DocSight.Internal.Xml.Utf8WhiteSpace;
+using Sight.Common.Markdown;
+using Sight.Common.Tables;
+using Sight.Common.Text;
+using static Sight.Common.Text.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
 
@@ -120,7 +121,7 @@ internal sealed partial class BodyReader : IDisposable
         _maxLinkTargets = limits.MaxLinkTargets;
         _para.Reset();
         _run.Reset();
-        _tables = new TableWriter(writer, limits);
+        _tables = new TableWriter(writer, new TableLimits(limits.TableBufferRows, limits.TableBufferBytes, limits.ParagraphBufferBytes));
         _destination = System.Buffers.ArrayPool<byte>.Shared.Rent(InlineBuffer.MaxDestinationBytes);
     }
 
@@ -1048,14 +1049,14 @@ internal sealed partial class BodyReader : IDisposable
             }
         }
 
-        RunToggles style = alt != AltKind.None ? RunToggles.None : (_para.HeadingLevel > 0 ? _run.Value.BeyondParagraphStyle : _run.Value.Effective) & EmphasisMask;
+        EmphasisStyle style = alt != AltKind.None ? EmphasisStyle.None : (EmphasisStyle)((_para.HeadingLevel > 0 ? _run.Value.BeyondParagraphStyle : _run.Value.Effective) & EmphasisMask);
         OpenPlaceholderMarker(cleaned);
         SeparateAltText(cleaned, alt);
         StoreText(cleaned, style);
     }
 
     // Stores the text in the paragraph buffer, and writes a piece when the buffer is full. A space that a w:tab left gets a mark.
-    private void StoreText(ReadOnlySpan<byte> cleaned, RunToggles style)
+    private void StoreText(ReadOnlySpan<byte> cleaned, EmphasisStyle style)
     {
         while (!cleaned.IsEmpty)
         {

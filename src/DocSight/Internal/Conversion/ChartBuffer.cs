@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
+using Sight.Common.Text;
 
 namespace DocSight.Internal.Conversion;
 

@@ -1,8 +1,7 @@
 using System.Text;
-using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
-using DocSight.Internal.Styles;
 using DocSight.Tests.TestSupport;
+using Sight.Common.Markdown;
 using Xunit;
 using static DocSight.Tests.TestSupport.Md;
 using static DocSight.Tests.TestSupport.NotesXml;
@@ -179,7 +178,7 @@ public sealed class InlineMathTests
     {
         using var buffer = new InlineBuffer(256);
         buffer.AppendLinkStart("https://e.com/long/destination"u8, InlineFlags.None);
-        buffer.AppendText("text"u8, RunToggles.None, out _);
+        buffer.AppendText("text"u8, EmphasisStyle.None, out _);
         buffer.AppendLinkEnd();
 
         Assert.True(buffer.AppendMath("x^{2}"u8));

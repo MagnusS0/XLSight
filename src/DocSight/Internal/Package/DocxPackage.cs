@@ -2,9 +2,10 @@ using System.IO.Compression;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
-using Sight.Common;
-using Sight.Common.Packaging;
 using Microsoft.Win32.SafeHandles;
+using Sight.Common;
+using Sight.Common.Office;
+using Sight.Common.Packaging;
 using Sight.Common.Xml;
 
 namespace DocSight.Internal.Package;

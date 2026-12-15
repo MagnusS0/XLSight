@@ -9,16 +9,47 @@ change the other packages:
 <!-- XLSight: packaging only; it keeps its own worksheet scanner. -->
 <Compile Include="..\Common\CommonThrow.cs;..\Common\Packaging\*.cs" LinkBase="Common" />
 
-<!-- DocSight: packaging and the XML lexer. -->
+<!-- DocSight: every area. -->
 <Compile Include="..\Common\**\*.cs" LinkBase="Common" />
 ```
 
 Every consumer gets its own copy of these internal types.
 
+Areas:
+
+| Folder | Namespace | Content | Linked by |
+|--------|-----------|---------|-----------|
+| `CommonThrow.cs`, `Packaging/` | `Sight.Common`, `Sight.Common.Packaging` | Package opening, entry streams, seekable backing | XLSight, DocSight |
+| `Xml/` | `Sight.Common.Xml` | The streaming XML lexer and UTF-8 text helpers | DocSight |
+| `Text/` | `Sight.Common.Text` | Byte-level white space tests, pooled array growth | DocSight |
+| `Office/` | `Sight.Common.Office` | Encrypted-package probe, relationship target resolution | DocSight |
+| `Markdown/` | `Sight.Common.Markdown` | The inline buffer and renderer, escaping, block writer, output gate | DocSight |
+| `Tables/` | `Sight.Common.Tables` | Table buffer, header promotion, table writer | DocSight |
+| `Equations/` | `Sight.Common.Equations` | OMML to LaTeX writer | DocSight |
+
+XLSight links only `CommonThrow.cs` and `Packaging/*.cs` (the glob is not recursive). Put new areas in
+their own folder, and never add to `CommonThrow.cs` or `Packaging/`. A hook that a new area needs goes
+in its own partial class, such as an `OfficeThrow` partial, that the linking products implement.
+
+The Markdown, Tables and Equations areas came from DocSight. They keep the features that its Word
+input needed, as generic Markdown facilities: bookmark anchors and link targets, comment blocks, field
+and internal-link flags, and `MD-*` rule ids in comments. A consumer that has no such concept does not
+call the matching members. These areas take their inputs through format-neutral types:
+
+- `EmphasisStyle` (bold, italic, strike) is the style of a text run. A product casts its own flags
+  to it.
+- `ListItemMarker.MaxLevels` is the number of list levels.
+- `TableLimits` bounds the memory of a `TableWriter`.
+- `MathNamespace` tells `OmmlLatexWriter` which elements are math.
+
+`OutputGate` still writes a truncation notice that names DocSight. A second consumer must replace
+that text first.
+
 Rules:
 
 - Namespace `Sight.Common.<Area>`; nothing here is public.
-- No format-specific concepts (workbooks, sheets, documents). Throw through `CommonThrow`, which
+- No format-specific concepts (workbooks, sheets, documents) in the packaging, XML, text and office
+  areas. The Markdown areas are the exception described above. Throw through `CommonThrow`, which
   each consumer implements so callers keep their own exception types.
 - Only leaf product assemblies (XLSight, DocSight) link this folder. Satellite packages such as
   XLSight.Layout already see XLSight's copy through `InternalsVisibleTo`; linking again would

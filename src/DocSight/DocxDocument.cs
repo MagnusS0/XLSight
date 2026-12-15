@@ -4,8 +4,8 @@ using System.IO.Compression;
 using System.Text;
 using DocSight.Internal;
 using DocSight.Internal.Conversion;
-using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
+using Sight.Common.Markdown;
 
 namespace DocSight;
 

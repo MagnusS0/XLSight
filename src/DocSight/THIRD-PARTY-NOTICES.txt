@@ -7,8 +7,8 @@ Source:  https://github.com/firecrawl/anydoc, commit 0a6a4fd (v0.2.5)
 License: MIT
 
 Derived files (ported to C#):
-  src/shared/math/omml.rs  ->  Internal/Equations/OmmlLatexWriter.cs, OmmlKind.cs, MathMode.cs
-  src/shared/math/tex.rs   ->  Internal/Equations/OmmlLatexWriter.cs, LatexSymbols.cs, MathVariant.cs
+  src/shared/math/omml.rs  ->  ../Common/Equations/OmmlLatexWriter.cs, OmmlKind.cs, MathMode.cs
+  src/shared/math/tex.rs   ->  ../Common/Equations/OmmlLatexWriter.cs, LatexSymbols.cs, MathVariant.cs
 
 Rules that follow the behavior of anydoc, written independently:
   src/shared/drawingml.rs  ->  Internal/Conversion/BodyReader.DrawingParts.cs (chart and SmartArt text)

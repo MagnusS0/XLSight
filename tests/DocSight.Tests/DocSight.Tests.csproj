@@ -6,6 +6,6 @@
     <ProjectReference Include="../../src/DocSight/DocSight.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="Golden/Fixtures/*.docx;Golden/Expected/*.md;Equations/*.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Golden/Fixtures/*.docx;Golden/Expected/*.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

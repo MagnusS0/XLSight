@@ -3,6 +3,10 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="Equations/*.tsv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Compiles the shared source directly, so these tests reference no product assembly. -->
   <ItemGroup>
     <Compile Include="..\..\src\Common\**\*.cs" LinkBase="Common" />

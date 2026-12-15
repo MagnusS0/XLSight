@@ -3,6 +3,7 @@ using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Tests.TestSupport;
+using Sight.Common.Markdown;
 using Xunit;
 using static DocSight.Tests.TestSupport.NumberingXml;
 
@@ -26,6 +27,12 @@ public sealed class NumberingTableTests
 
     private static NumberFormat FormatOf(NumberingTable table, int numId, int level) =>
         table.Level(FindNum(table, numId), level, out _).Format;
+
+    [Fact]
+    public void LevelCount_FitsInTheMarkdownWriterListLevels()
+    {
+        Assert.True(ListItemMarker.MaxLevels >= NumberingTable.LevelCount);
+    }
 
     [Fact]
     public void Read_KeepsTheLevelsOfEachDefinitionAndResolvesTheNumsToThem()

@@ -1,9 +1,9 @@
 using System.Buffers;
 using System.Text;
 using DocSight.Internal.Conversion;
-using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
+using Sight.Common.Markdown;
 using Xunit;
 using static DocSight.Tests.Markdown.TruncationTests;
 using static DocSight.Tests.TestSupport.Md;

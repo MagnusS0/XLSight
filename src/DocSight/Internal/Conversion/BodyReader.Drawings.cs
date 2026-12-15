@@ -1,10 +1,9 @@
 using System.Buffers;
 using System.Text;
-using DocSight.Internal.Markdown;
 using DocSight.Internal.Package;
-using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
-using static DocSight.Internal.Xml.Utf8WhiteSpace;
+using Sight.Common.Markdown;
+using static Sight.Common.Text.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
 
@@ -388,7 +387,7 @@ internal sealed partial class BodyReader
             return;
         }
 
-        while (_buffer.AppendText(" "u8, RunToggles.None, out bool itemCapReached) == 0)
+        while (_buffer.AppendText(" "u8, EmphasisStyle.None, out bool itemCapReached) == 0)
         {
             if (!Overflow(itemCapReached))
             {
