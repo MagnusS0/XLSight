@@ -60,11 +60,11 @@ the 20 decks of the real-world sample with the most slide XML (0.8 to 34.4 MB). 
 
 | | PptSight | pptxboss | office_oxide | anydoc |
 |---|---:|---:|---:|---:|
-| Floor (no input) | 4.0 | 2.0 | 2.0 | 3.1 |
-| Large stratum, median of 10 decks | 5.3 | 4.1 | 118 | 202 |
-| Large stratum, range | 4.8 to 6.1 | 2.7 to 5.5 | 6.9 to 256 | 92 to 495 |
+| Floor (no input) | 3.9 | 2.0 | 2.0 | 3.1 |
+| Large stratum, median of 10 decks | 5.3 | 4.1 | 118 | 201 |
+| Large stratum, range | 4.8 to 6.1 | 2.7 to 5.5 | 6.9 to 256 | 91.8 to 495 |
 | Real-world 20, median of 20 decks | 5.5 | 4.7 | 18.0 | 43.5 |
-| Real-world 20, range | 4.7 to 9.0 | 4.0 to 36.2 | 6.8 to 363 | 10.8 to 309 |
+| Real-world 20, range | 4.7 to 9.0 | 4.0 to 36.2 | 6.8 to 363 | 10.5 to 309 |
 
 PptSight streams each part, so its peak follows the slide count (the highest are the decks with 691 and 720
 slides). pptxboss reads each part
