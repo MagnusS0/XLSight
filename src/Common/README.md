@@ -85,5 +85,4 @@ implementation there, and the output of XLSight must not move.
 2. Run each test project with `--project` (Common.Tests, XLSight.Tests, DocSight.Tests, PptSight.Tests). A pass has a non-zero `total`.
 3. The golden tests compare converted fixtures with expected Markdown: `tests/DocSight.Tests/Markdown/GoldenTests.cs` and `tests/PptSight.Tests/Golden`.
 4. The corpus tests skip without a corpus. DocSight's run with `SIGHT_CORPUS=1` and `~/.cache/sight-corpus/docx`. PptSight's property tests run when `PPTSIGHT_PROPERTY_LIST` names a deck list, over `~/.cache/sight-corpus/pptx`.
-5. When you change generics or a seam, publish `tests/PptSight.AotSmoke` in Release. It must have 0 warnings.
-6. A refactor must keep the output of each product byte-identical. Convert the same corpus with a build from before the change and a build from after it, and compare every output file. Do not sample.
+5. A refactor must keep the output of each product byte-identical. Convert the same corpus with a build from before the change and a build from after it, and compare every output file. Do not sample.

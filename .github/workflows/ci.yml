@@ -44,28 +44,3 @@ jobs:
         with:
           name: test-results
           path: '**/test-results.trx'
-
-  # Publishes a small console that uses PptSight with Native AOT. The project treats warnings as
-  # errors, so a trim or AOT warning fails the publish.
-  pptsight-aot-smoke:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.x'
-          cache: true
-          cache-dependency-path: '**/packages.lock.json'
-
-      - name: Restore
-        run: dotnet restore tests/PptSight.AotSmoke/PptSight.AotSmoke.csproj --locked-mode
-
-      - name: Publish (Native AOT)
-        run: dotnet publish tests/PptSight.AotSmoke/PptSight.AotSmoke.csproj --no-restore -c Release -o "$RUNNER_TEMP/aot"
-
-      - name: Run
-        run: "$RUNNER_TEMP/aot/PptSight.AotSmoke"

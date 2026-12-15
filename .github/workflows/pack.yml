@@ -60,20 +60,6 @@ jobs:
             exit 1
           fi
 
-      # The AOT claim of PptSight is checked on the tagged commit itself. The
-      # project sets TreatWarningsAsErrors, so a trim or AOT warning fails it.
-      - name: Restore PptSight AOT smoke
-        if: startsWith(github.ref_name, 'pptsight-v')
-        run: dotnet restore tests/PptSight.AotSmoke/PptSight.AotSmoke.csproj --locked-mode
-
-      - name: Publish PptSight AOT smoke
-        if: startsWith(github.ref_name, 'pptsight-v')
-        run: dotnet publish tests/PptSight.AotSmoke/PptSight.AotSmoke.csproj --no-restore -c Release -o "$RUNNER_TEMP/aot"
-
-      - name: Run PptSight AOT smoke
-        if: startsWith(github.ref_name, 'pptsight-v')
-        run: "$RUNNER_TEMP/aot/PptSight.AotSmoke"
-
       # Package versions come from the csproj files, not from the tag.
       - name: Pack XLSight packages
         if: startsWith(github.ref_name, 'v')

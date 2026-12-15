@@ -121,11 +121,4 @@ systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
   --rss --parallel 64 --rounds 10
 ```
 
-The comparison harness reads a list with one path per line and writes one row per file:
-
-```bash
-dotnet publish benchmarks/PptSight.Harness -c Release -p:AotBuild=true -o build/aot   # Native AOT
-/usr/bin/time -v taskset -c 4 build/aot/PptSight.Harness --files list.txt --out result.tsv --passes 5
-```
-
-Publish without `-p:AotBuild=true` for the JIT build. The Rust drivers for the other libraries use the same protocol.
+The comparison harness and the drivers for the other libraries are in a separate benchmark gist.
