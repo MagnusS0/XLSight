@@ -182,7 +182,8 @@ catch (PptSightException ex)
 
 ## Limits
 
-The limits are fixed and checked against the zip directory before a part is read. A file that passes one fails with `LimitExceeded`.
+The reading limits are fixed. Only `MaxOutputBytes` and the `maxBytes` of an image copy are settable. A file that passes a reading
+limit fails with `LimitExceeded`.
 
 | Limit | Value | Fails |
 |-------|-------|-------|
