@@ -145,8 +145,18 @@ public sealed partial class PptxDocument : IDisposable, IAsyncDisposable
     /// <exception cref="IOException">The package cannot be read, or the file of a file-backed presentation changed after it was opened.</exception>
     /// <exception cref="InvalidOperationException">The presentation is stream-backed and another operation on it is running.</exception>
     /// <exception cref="ObjectDisposedException">The presentation is disposed, or was disposed while the operation ran.</exception>
-    public PptxMarkdownResult ConvertToMarkdown(IBufferWriter<byte> output, PptxMarkdownOptions? options = null) =>
-        ConvertCore(output, options, CancellationToken.None);
+    public PptxMarkdownResult ConvertToMarkdown(IBufferWriter<byte> output, PptxMarkdownOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        options ??= PptxMarkdownOptions.Default;
+        using ArchiveLease lease = Rent();
+        using PptxConversion conversion = OpenConversion(lease.Package, options);
+        while (Pump(conversion, output, CancellationToken.None) == ConversionStatus.MoreOutput)
+        {
+        }
+
+        return conversion.Result;
+    }
 
     /// <summary>Converts the presentation and writes the Markdown to a stream.</summary>
     /// <param name="output">The stream that receives the UTF-8 Markdown. The method leaves it open and does not flush it.</param>
@@ -291,19 +301,6 @@ public sealed partial class PptxDocument : IDisposable, IAsyncDisposable
 
         _archives.Dispose();
         await _package.DisposeAsync().ConfigureAwait(false);
-    }
-
-    private PptxMarkdownResult ConvertCore(IBufferWriter<byte> output, PptxMarkdownOptions? options, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(output);
-        options ??= PptxMarkdownOptions.Default;
-        using ArchiveLease lease = Rent();
-        using PptxConversion conversion = OpenConversion(lease.Package, options);
-        while (Pump(conversion, output, cancellationToken) == ConversionStatus.MoreOutput)
-        {
-        }
-
-        return conversion.Result;
     }
 
     // A read of the package that fails after Dispose failed because of it: the archive or the stream it read was disposed under it. Such a
