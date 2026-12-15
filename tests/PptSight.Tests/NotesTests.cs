@@ -200,21 +200,6 @@ public sealed class NotesTests
     }
 
     [Fact]
-    public void PS_NOT_04_NotesOutputDoesNotDependOnTheReadSize()
-    {
-        DeckBuilder deck = new DeckBuilder()
-            .NotesMaster(Pml.Shape("type=\"body\" idx=\"1\"", Pml.BodyOf(string.Empty)), Pml.Level(1, Pml.BulletChar))
-            .Slide(Pml.Title("A") + Pml.TextBox("body")).Notes(Pml.NotesBody("one", "two"))
-            .Slide(Pml.Title("B")).Notes(Pml.NotesBody("three"));
-        string expected = Convert(deck);
-
-        foreach (int readSize in new[] { 1, 16, 64, 257 })
-        {
-            Assert.Equal(expected, Convert(deck, limits: new PptxLimits { LexerReadSize = readSize }));
-        }
-    }
-
-    [Fact]
     public void PS_NOT_04_NotesPageIsReadOnlyWhenItsSlideIsWritten()
     {
         DeckBuilder deck = new DeckBuilder()

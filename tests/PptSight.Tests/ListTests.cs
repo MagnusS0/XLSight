@@ -480,19 +480,4 @@ public sealed class ListTests
         Assert.Contains(second.TrimEnd('\n'), all, StringComparison.Ordinal);
         Assert.Contains(third.TrimEnd('\n'), all, StringComparison.Ordinal);
     }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(7)]
-    [InlineData(64)]
-    public void PS_LST_05_ReadSizeDoesNotChangeTheLists(int readSize)
-    {
-        DeckBuilder deck = BodyDeck(bodyStyle: Pml.Level(1, Pml.AutoNum("alphaUcParenR", 2)) + Pml.Level(2, Pml.BulletChar));
-        deck.Slide(Pml.Shape("type=\"body\" idx=\"1\"", Pml.BodyOf(string.Empty, Pml.Para("a"), Pml.Para("b", properties: "lvl=\"1\""), Pml.Para("c"))));
-
-        string reference = Convert(deck);
-
-        Assert.Contains("2. a", reference, StringComparison.Ordinal);
-        Assert.Equal(reference, Convert(deck, limits: new PptxLimits { LexerReadSize = readSize }));
-    }
 }

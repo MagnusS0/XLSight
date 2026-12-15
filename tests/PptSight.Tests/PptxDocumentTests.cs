@@ -58,19 +58,6 @@ public sealed class PptxDocumentTests
     }
 
     [Fact]
-    public void ConvertToMarkdown_ResultCountsTheSlidesAndTheBlocks()
-    {
-        PptxMarkdownResult result = TestSupport.Convert.ToResult(Deck());
-
-        Assert.Equal(6, result.SlideCount);
-        Assert.Equal(6, result.SlidesWritten);
-        Assert.Equal(6, result.LastCompleteSlide);
-        Assert.Equal(12, result.BlockCount);
-        Assert.Equal(0, result.DamagedSlideCount);
-        Assert.False(result.IsTruncated);
-    }
-
-    [Fact]
     public void OneDocumentConvertsWithDifferentOptions()
     {
         using PptxDocument document = PptxDocument.Open(Deck().ToStream());

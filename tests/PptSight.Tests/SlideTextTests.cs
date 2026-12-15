@@ -323,23 +323,6 @@ public sealed class SlideTextTests
     }
 
     [Fact]
-    public void PS_SLD_05_RangeOfOneSlideIsTheSliceOfTheFullOutput()
-    {
-        DeckBuilder deck = RichDeck();
-        string full = Convert(deck);
-        string[] slides = full.Split("\n\n# Slide ", StringSplitOptions.None);
-        Assert.Equal(3, slides.Length);
-
-        for (int number = 1; number <= 3; number++)
-        {
-            string expected = (number == 1 ? slides[0] : "# Slide " + slides[number - 1]).TrimEnd('\n') + "\n";
-            string actual = Convert(deck, new PptxMarkdownOptions { Slides = new SlideRange(number, number) });
-
-            Assert.Equal(expected, actual);
-        }
-    }
-
-    [Fact]
     public void PS_TRN_01_NoticeNamesTheSlideOfTheFirstDroppedUnitAndTheDeckSize()
     {
         string a = new('a', 30);

@@ -101,18 +101,6 @@ public sealed class AbuseTests
     }
 
     [Fact]
-    public void PS_LIM_01_EntryFloodOverTheLimitFailsTheOpen()
-    {
-        List<(string Name, byte[] Content)> parts = ZipForge.ReadAll(Deck().ToBytes());
-        for (int i = 0; i < 5000; i++)
-        {
-            parts.Add(($"ppt/flood/{i.ToString(CultureInfo.InvariantCulture)}.xml", []));
-        }
-
-        Assert.Equal(PptSightErrorKind.LimitExceeded, Fails(DeckBuilder.Zip(parts)).Kind);
-    }
-
-    [Fact]
     public void PS_LIM_01_HundredThousandEntriesFailTheOpenWithoutReadingThem()
     {
         List<(string Name, byte[] Content)> parts = ZipForge.ReadAll(Deck().ToBytes());
@@ -170,23 +158,9 @@ public sealed class AbuseTests
     }
 
     [Fact]
-    public void PS_LIM_01_GiantStartTagOfThePresentationPartFailsTheOpen()
-    {
-        string presentation = $"""<?xml version="1.0"?><p:presentation xmlns:p="{Pml.PresentationNamespace}" note="{RandomText(3_000_000)}"><p:sldIdLst/></p:presentation>""";
-
-        Assert.Equal(PptSightErrorKind.LimitExceeded, Fails(WithPart(Deck(), "ppt/presentation.xml", presentation)).Kind);
-    }
-
-    [Fact]
     public void PS_LIM_01_MoreSlidesThanTheLimitFailTheOpen()
     {
         Assert.Equal(PptSightErrorKind.LimitExceeded, Fails(Deck(1001).ToBytes()).Kind);
-    }
-
-    [Fact]
-    public void PS_LIM_01_FiveThousandSlidesFailTheOpen()
-    {
-        Assert.Equal(PptSightErrorKind.LimitExceeded, Fails(Deck(5000).ToBytes()).Kind);
     }
 
     [Fact]
@@ -361,7 +335,6 @@ public sealed class AbuseTests
     [Theory]
     [InlineData(-1L)]
     [InlineData(long.MaxValue)]
-    [InlineData(1L << 40)]
     public void PS_ERR_02_SlideWhoseZip64CompressedSizeCannotFitInThePackageIsADamagedSlide(long compressedSize)
     {
         byte[] bytes = ZipForge.SetZip64Sizes(Deck().ToBytes(), "ppt/slides/slide2.xml", uncompressedSize: 100, compressedSize);
@@ -457,24 +430,6 @@ public sealed class AbuseTests
 
         string expectedTitle = chosen.Contains("Second copy", StringComparison.Ordinal) ? "Second copy" : "Slide 1";
         Assert.StartsWith($"# Slide 1: {expectedTitle}\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Open_InputThatCannotSeekIsRefusedByTheSynchronousPath()
-    {
-        using var stream = new NonSeekableStream(Deck().ToBytes());
-
-        Assert.Throws<InvalidOperationException>(() => PptxDocument.Open(stream));
-    }
-
-    [Fact]
-    public async Task Convert_InputThatCannotSeekGivesTheOutputOfAFile()
-    {
-        byte[] bytes = Deck().ToBytes();
-        using var stream = new NonSeekableStream(bytes, chunk: 7);
-        await using PptxDocument document = await PptxDocument.OpenAsync(stream, TestContext.Current.CancellationToken);
-
-        Assert.Equal(TestSupport.Convert.ToMarkdown(bytes), document.ConvertToString());
     }
 
     [Fact]

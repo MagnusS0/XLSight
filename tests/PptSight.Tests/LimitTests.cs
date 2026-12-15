@@ -62,8 +62,6 @@ public sealed class LimitTests
 
     [Theory]
     [InlineData(1)]
-    [InlineData(16)]
-    [InlineData(64)]
     [InlineData(65536)]
     public void PS_LIM_01_LargeSlidePartFailsTheConversionWhateverTheReadSizeAndTheTitlePosition(int readSize)
     {

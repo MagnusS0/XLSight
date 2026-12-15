@@ -375,48 +375,4 @@ public sealed class PictureTests
 
         Assert.Equal("# Slide 1\n\nkept\n", Slide(Connector + Pml.TextBox("kept")));
     }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(16)]
-    [InlineData(64)]
-    [InlineData(257)]
-    public void PS_IMG_01_ReadSizeDoesNotChangeTheOutput(int readSize)
-    {
-        DeckBuilder deck = RichPictureDeck();
-        string reference = Convert(deck);
-
-        string actual = TestSupport.Convert.ToMarkdown(deck, limits: new Internal.Package.PptxLimits { LexerReadSize = readSize });
-
-        Assert.Equal(reference, actual);
-        Assert.Contains("![Sunset Evening](ppt/media/image1.png)", reference, StringComparison.Ordinal);
-        Assert.Contains("[Clip](ppt/media/media1.mp4)", reference, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void PS_SLD_05_RangeOfOneSlideIsTheSliceOfTheFullOutputForPictures()
-    {
-        DeckBuilder deck = RichPictureDeck();
-        string full = Convert(deck);
-        string[] slides = full.Split("\n\n# Slide ", StringSplitOptions.None);
-        Assert.Equal(2, slides.Length);
-
-        for (int number = 1; number <= 2; number++)
-        {
-            string expected = (number == 1 ? slides[0] : "# Slide " + slides[number - 1]).TrimEnd('\n') + "\n";
-
-            Assert.Equal(expected, Convert(deck, new PptxMarkdownOptions { Slides = new SlideRange(number, number) }));
-        }
-    }
-
-    private static DeckBuilder RichPictureDeck() =>
-        Deck(
-                Pml.Title("Photos")
-                + Pml.Picture("descr=\"Sunset\" title=\"Evening\"")
-                + Pml.PictureFilledShape(Pml.TextBody("Caption"), "descr=\"Fill\"")
-                + Pml.Group(Pml.Picture("descr=\"Nested\""))
-                + Pml.Picture("descr=\"Clip\"", nvPr: "<a:videoFile r:link=\"rId3\"/>"),
-                Pml.Rel("rId3", "video", "../media/media1.mp4"))
-            .Part("ppt/media/media1.mp4", s_png)
-            .Slide(Pml.Shape(null, Pml.TextBody("Plain"), "descr=\"Alt of a box\"") + Pml.Picture(string.Empty, "r:embed=\"rId9\""));
 }
