@@ -655,45 +655,44 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         }
     }
 
-    // The elements of a graphic frame down to the table: a:graphic, a:graphicData, a:tbl with its properties, grid, rows and cells. Tables have no
-    // tables inside, and the text body of a cell is a:txBody. A frame without a table has no text here; a chart is read from its own part (PS-CHT-03).
+    // The elements of a graphic frame down to the table: a:graphic, a:graphicData, a:tbl. A frame without a table has no text here; a chart is read
+    // from its own part (PS-CHT-03).
     private void OnFrameStart(ReadOnlySpan<byte> name, ref TSink sink)
     {
-        if (name.SequenceEqual("graphicData"u8) && !_inTable)
+        if (_inTable)
+        {
+            OnTableStart(name, ref sink);
+        }
+        else if (name.SequenceEqual("graphicData"u8))
         {
             BeginFrameData();
-            return;
         }
-
-        if (name.SequenceEqual("graphic"u8) || name.SequenceEqual("graphicData"u8) || (_inTable && (name.SequenceEqual("tblGrid"u8) || name.SequenceEqual("txBody"u8))))
-        {
-            if (name.SequenceEqual("tblGrid"u8))
-            {
-                _gridColumns = 0;
-            }
-
-            return;
-        }
-
-        if (name.SequenceEqual("tbl"u8) && !_inTable)
+        else if (name.SequenceEqual("tbl"u8))
         {
             FlushAltText(ref sink);
             _inTable = true;
             _firstRowIsHeader = false;
             _gridColumns = _rows = _cells = 0;
             sink.BeginTable();
-            return;
         }
+        else if (!name.SequenceEqual("graphic"u8))
+        {
+            _reader.SkipChildren();
+        }
+    }
 
-        if (_inTable && name.SequenceEqual("tblPr"u8))
+    // The elements of a table: its properties, grid, rows and cells. Tables have no tables inside, and the text body of a cell is a:txBody.
+    private void OnTableStart(ReadOnlySpan<byte> name, ref TSink sink)
+    {
+        if (name.SequenceEqual("tblPr"u8))
         {
             _firstRowIsHeader = _reader.TryGetAttribute(NsClass.Unbound, "firstRow"u8, out ReadOnlySpan<byte> firstRow) && OoxmlValues.IsOn(firstRow);
         }
-        else if (_inTable && name.SequenceEqual("gridCol"u8))
+        else if (name.SequenceEqual("gridCol"u8))
         {
             _gridColumns++;
         }
-        else if (_inTable && name.SequenceEqual("tr"u8))
+        else if (name.SequenceEqual("tr"u8))
         {
             if (++_rows > _limits.MaxTableRows)
             {
@@ -704,9 +703,18 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
             sink.BeginRow(_firstRowIsHeader && _rows == 1);
             return;
         }
-        else if (_inTable && name.SequenceEqual("tc"u8))
+        else if (name.SequenceEqual("tc"u8))
         {
             StartCell(ref sink);
+            return;
+        }
+        else if (name.SequenceEqual("tblGrid"u8))
+        {
+            _gridColumns = 0;
+            return;
+        }
+        else if (name.SequenceEqual("graphic"u8) || name.SequenceEqual("graphicData"u8) || name.SequenceEqual("txBody"u8))
+        {
             return;
         }
 
