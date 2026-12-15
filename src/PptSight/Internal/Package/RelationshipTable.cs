@@ -47,9 +47,6 @@ internal sealed class RelationshipTable
     /// <returns>The table.</returns>
     public static RelationshipTable Read(XmlPart part, PptxLimits limits)
     {
-        ArgumentNullException.ThrowIfNull(part);
-        ArgumentNullException.ThrowIfNull(limits);
-
         var records = new List<Record>();
         byte[] arena = new byte[256];
         int arenaLength = 0;
@@ -99,8 +96,7 @@ internal sealed class RelationshipTable
     {
         if (IdIndex.TryFind(_arena, _records, _index, id, out int found))
         {
-            ref readonly Record entry = ref _records[found];
-            relationship = new Relationship(entry.Kind, entry.IsExternal, _arena.AsSpan(entry.TargetStart, entry.TargetLength));
+            relationship = At(found);
             return true;
         }
 
@@ -124,11 +120,11 @@ internal sealed class RelationshipTable
     /// <returns><see langword="true"/> when one exists.</returns>
     public bool TryGetFirst(RelationshipKind kind, bool internalOnly, out Relationship relationship)
     {
-        foreach (ref readonly Record record in _records.AsSpan())
+        for (int i = 0; i < _records.Length; i++)
         {
-            if (record.Kind == kind && !(internalOnly && record.IsExternal))
+            if (_records[i].Kind == kind && !(internalOnly && _records[i].IsExternal))
             {
-                relationship = new Relationship(record.Kind, record.IsExternal, _arena.AsSpan(record.TargetStart, record.TargetLength));
+                relationship = At(i);
                 return true;
             }
         }
