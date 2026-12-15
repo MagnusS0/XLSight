@@ -404,8 +404,8 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     private static string? ReadMainPartTarget(ZipParts package, PptxLimits limits, InflateBudget budget) =>
-        ReadRelationshipsPart(package, PackageRelationshipsPath, limits, budget) is var table
-        && table.TryGetFirst(RelationshipKind.OfficeDocument, internalOnly: true, out Relationship relationship)
+        ReadRelationshipsPart(package, PackageRelationshipsPath, limits, budget)
+            .TryGetFirst(RelationshipKind.OfficeDocument, internalOnly: true, out Relationship relationship)
             ? PartPath.Resolve(string.Empty, System.Text.Encoding.UTF8.GetString(relationship.Target))
             : null;
 
