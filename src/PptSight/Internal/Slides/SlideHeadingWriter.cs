@@ -56,7 +56,7 @@ internal static class SlideHeadingWriter
         unit.Write(" -->\n"u8);
     }
 
-    private static void WriteNumber(UnitBuffer unit, int number)
+    internal static void WriteNumber(UnitBuffer unit, int number)
     {
         Span<byte> digits = stackalloc byte[11];
         Utf8Formatter.TryFormat(number, digits, out int written);

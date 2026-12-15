@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Buffers.Text;
 using PptSight.Internal.Package;
 using System.Text;
 using Sight.Common.Markdown;
@@ -287,6 +286,7 @@ internal sealed class PptxConversion : IDisposable
         // A notes page has no title shape that a heading wrote.
         var sink = new MarkdownSink(_text, titleOrdinal: -1);
         _text.BeginNotes();
+        bool notesDamaged = false;
         try
         {
             _renderer.RenderNotes(slide, number, ref sink, cancellationToken);
@@ -294,17 +294,11 @@ internal sealed class PptxConversion : IDisposable
         catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)
         {
             _renderer.CloseOpenConstructs(ref sink);
-            if (!damaged && !sink.Stopped)
-            {
-                damaged = true;
-                if (!WriteDamageNotice(number))
-                {
-                    return false;
-                }
-            }
+            notesDamaged = true;
         }
 
-        if (_renderer.TakeDrawingPartIncomplete() && !damaged && !sink.Stopped)
+        notesDamaged |= _renderer.TakeDrawingPartIncomplete();
+        if (notesDamaged && !damaged && !sink.Stopped)
         {
             damaged = true;
             if (!WriteDamageNotice(number))
@@ -336,9 +330,7 @@ internal sealed class PptxConversion : IDisposable
         _unit.Clear();
         _unit.WriteByte((byte)'\n');
         _unit.Write("> **[PptSight: slide "u8);
-        Span<byte> digits = stackalloc byte[11];
-        Utf8Formatter.TryFormat(number, digits, out int written);
-        _unit.Write(digits[..written]);
+        SlideHeadingWriter.WriteNumber(_unit, number);
         _unit.Write(" could not be read completely]**\n"u8);
         _text.BreakList();
         return _gate.Submit(_unit.Written, endsLine: true, startsBlock: true);
