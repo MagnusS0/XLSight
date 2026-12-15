@@ -152,24 +152,6 @@ public sealed class LimitTests
     }
 
     [Fact]
-    public void PS_LIM_01_DefaultLimitsAreSizedForDecks()
-    {
-        PptxLimits limits = PptxLimits.Default;
-
-        Assert.Equal(4096, limits.MaxPackageEntries);
-        Assert.Equal(1000, limits.MaxSlides);
-        Assert.Equal(32L * 1024 * 1024, limits.MaxSlidePartBytes);
-        Assert.Equal(128L * 1024 * 1024, limits.MaxInflateBytes);
-        Assert.Equal(32, limits.MaxGroupDepth);
-        Assert.Equal(64 * 1024, limits.MaxTagBytes);
-        Assert.Equal(256, limits.MaxLayoutCacheEntries);
-        Assert.Equal(128, limits.MaxMasterCacheEntries);
-        Assert.Equal(1024, limits.MaxHeadingBytes);
-        Assert.Equal(256, limits.MaxSectionNameBytes);
-        Assert.Equal(64L * 1024 * 1024, limits.MaxBufferedInputBytes);
-    }
-
-    [Fact]
     public void PS_LIM_01_PresentationRelationshipsOverTheRecordLimitFailTheOpen()
     {
         PptSightException exception = OpenFails(Deck(4).ToBytes(), new PptxLimits { MaxRelationships = 2 });

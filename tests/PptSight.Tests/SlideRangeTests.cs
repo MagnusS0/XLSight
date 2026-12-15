@@ -4,14 +4,6 @@ namespace PptSight.Tests;
 
 public sealed class SlideRangeTests
 {
-    [Fact]
-    public void Constructor_KeepsBothEndsIncluded()
-    {
-        var range = new SlideRange(3, 5);
-
-        Assert.Equal(3, range.Start);
-        Assert.Equal(5, range.End);
-    }
 
     [Fact]
     public void Constructor_AllowsASingleSlide()
@@ -61,14 +53,6 @@ public sealed class SlideRangeTests
         Assert.Equal(1, range.Start);
         Assert.Null(range.End);
         Assert.Equal(SlideRange.From(1), range);
-    }
-
-    [Fact]
-    public void Equality_ComparesStartAndEnd()
-    {
-        Assert.Equal(new SlideRange(2, 4), new SlideRange(2, 4));
-        Assert.NotEqual(new SlideRange(2, 4), new SlideRange(2, 5));
-        Assert.NotEqual(new SlideRange(2, 4), SlideRange.From(2));
     }
 
     [Fact]

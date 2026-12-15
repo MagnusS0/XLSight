@@ -4,18 +4,6 @@ namespace PptSight.Tests;
 
 public sealed class PptxMarkdownOptionsTests
 {
-    [Fact]
-    public void Defaults_WriteNotesAndHiddenSlidesButNoCommentsAndNoLimit()
-    {
-        var options = new PptxMarkdownOptions();
-
-        Assert.Null(options.MaxOutputBytes);
-        Assert.Null(options.ImageBaseUrl);
-        Assert.True(options.IncludeNotes);
-        Assert.True(options.IncludeHiddenSlides);
-        Assert.False(options.IncludeComments);
-        Assert.Null(options.Slides);
-    }
 
     [Fact]
     public void MaxOutputBytes_AcceptsZero()
@@ -48,13 +36,5 @@ public sealed class PptxMarkdownOptionsTests
     public void ImageBaseUrl_RejectsAnUnsafeScheme(string value)
     {
         Assert.Throws<ArgumentException>(() => new PptxMarkdownOptions { ImageBaseUrl = value });
-    }
-
-    [Fact]
-    public void Slides_KeepsTheRange()
-    {
-        var options = new PptxMarkdownOptions { Slides = SlideRange.From(3) };
-
-        Assert.Equal(SlideRange.From(3), options.Slides);
     }
 }

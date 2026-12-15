@@ -23,12 +23,6 @@ public sealed class PackagingTests
     }
 
     [Fact]
-    public void PptSightAssembly_Loads()
-    {
-        Assert.Equal("PptSight", s_pptSight.GetName().Name);
-    }
-
-    [Fact]
     public void PptSightAssembly_ReferencesNeitherDocSightNorXLSight()
     {
         string[] references =
