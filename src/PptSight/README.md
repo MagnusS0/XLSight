@@ -92,7 +92,8 @@ A conversion never opens a picture. It writes the alt text and the path inside t
 
 ## Limits
 
-The limits are fixed. A file that passes one fails with `PptSightException` of kind `LimitExceeded`. See
+The reading limits are fixed. Only `MaxOutputBytes` and the `maxBytes` of an image copy are settable.
+A file that passes a reading limit fails with `PptSightException` of kind `LimitExceeded`. See
 [Limits](https://github.com/MagnusS0/XLSight/blob/master/docs/pptsight-converting.md#limits).
 
 ## Documentation
