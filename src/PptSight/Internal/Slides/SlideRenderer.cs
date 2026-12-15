@@ -865,7 +865,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         _own = ListStyleReader.ReadLevel(_reader);
     }
 
-    // A paragraph that has no child but a:pPr reaches the sink here, so that every paragraph has its start.
+    // Ends the open paragraph, at its end tag or when a cut closes it. One that has no child but a:pPr gets its start here first.
     private void EndParagraph(ref TSink sink)
     {
         if (!_paragraphStarted)

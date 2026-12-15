@@ -280,7 +280,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// <param name="ownerPartPath">The part name of the owner of the relationships.</param>
     /// <param name="budget">The inflate budget that the relationships part charges.</param>
     /// <returns>
-    /// The table. It is empty when the owner has no relationships part, and also when the part is damaged, because the slide can
+    /// The table. It is empty when the owner has no relationships part, and also when the part cannot be read, because the slide can
     /// still be read without its relationships.
     /// </returns>
     /// <exception cref="PptSightException">The part exceeds a limit.</exception>

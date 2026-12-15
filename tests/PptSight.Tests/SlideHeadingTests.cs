@@ -272,6 +272,24 @@ public sealed class SlideHeadingTests
     }
 
     [Fact]
+    public void PS_SLD_02_LayoutCacheSizeDoesNotChangeTheHeadings()
+    {
+        // Two layouts alternate, so a cache of one entry reads each layout again for every slide.
+        var deck = new DeckBuilder()
+            .Layout(2, Pml.Body("Click").Replace("idx=\"1\"", "idx=\"0\"", StringComparison.Ordinal))
+            .Slide(Pml.Shape("idx=\"0\"", Pml.TextBody("A")), layout: 1)
+            .Slide(Pml.Shape("idx=\"0\"", Pml.TextBody("B")), layout: 2)
+            .Slide(Pml.Shape("idx=\"0\"", Pml.TextBody("C")), layout: 1)
+            .Slide(Pml.Shape("idx=\"0\"", Pml.TextBody("D")), layout: 2);
+
+        string normal = TestSupport.Convert.ToHeadings(deck);
+        string tiny = TestSupport.Convert.ToHeadings(deck, limits: new Internal.Package.PptxLimits { MaxLayoutCacheEntries = 1 });
+
+        Assert.Equal("# Slide 1: A\n\n# Slide 2\n\n# Slide 3: C\n\n# Slide 4\n", normal);
+        Assert.Equal(normal, tiny);
+    }
+
+    [Fact]
     public void PS_SLD_02_MissingLayoutLeavesATypelessPlaceholderUntyped()
     {
         var deck = new DeckBuilder()
