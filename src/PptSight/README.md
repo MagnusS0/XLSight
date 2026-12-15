@@ -17,24 +17,30 @@ dotnet add package PptSight
 
 The package targets .NET 10 and later. It cannot be used from .NET 8 or 9 projects.
 
-## Example
+## Quick start
 
 ```csharp
 using PptSight;
 
 using PptxDocument deck = PptxDocument.Open("deck.pptx");
 string markdown = deck.ConvertToString();
-```
 
-To read a long deck in pieces, write to a stream with `MaxOutputBytes`. After a truncation, `NextSlide` is
-the slide to continue from (`SlideRange.From(result.NextSlide)`):
-
-```csharp
+// Or write to a stream, and stop at 1 MB
 using FileStream output = File.Create("deck.md");
 PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptions { MaxOutputBytes = 1_000_000 });
+Console.WriteLine($"{result.SlidesWritten} slides, truncated: {result.IsTruncated}");
+
+// After a truncation, continue from NextSlide
 if (result.IsTruncated)
 {
-    Console.WriteLine($"The output reached MaxOutputBytes. Continue from slide {result.NextSlide}.");
+    string rest = deck.ConvertToString(new PptxMarkdownOptions { Slides = SlideRange.From(result.NextSlide) });
+}
+
+// Copy an image that the Markdown links to
+if (deck.TryGetImage("ppt/media/image1.png", out PptxImage? image))
+{
+    using FileStream file = File.Create("image1.png");
+    deck.CopyImageTo(image, file);
 }
 ```
 

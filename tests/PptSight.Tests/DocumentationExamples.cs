@@ -8,16 +8,27 @@ namespace PptSight.Tests;
 // line of a block in those pages is a line of this file, so an example in the docs cannot drift from the API.
 public sealed class DocumentationExamples
 {
-    private static async Task ReadmeExample1(string outputFolder, Stream stream, CancellationToken cancellationToken)
+    private static async Task ReadmeQuickStart(string outputFolder, Stream stream, CancellationToken cancellationToken)
     {
         using PptxDocument deck = PptxDocument.Open("deck.pptx");
         string markdown = deck.ConvertToString();
 
+        // Or write to a stream, and stop at 1 MB
         using FileStream output = File.Create("deck.md");
         PptxMarkdownResult result = deck.ConvertToMarkdown(output, new PptxMarkdownOptions { MaxOutputBytes = 1_000_000 });
+        Console.WriteLine($"{result.SlidesWritten} slides, truncated: {result.IsTruncated}");
+
+        // After a truncation, continue from NextSlide
         if (result.IsTruncated)
         {
-            Console.WriteLine($"The output reached MaxOutputBytes. Continue from slide {result.NextSlide}.");
+            string rest = deck.ConvertToString(new PptxMarkdownOptions { Slides = SlideRange.From(result.NextSlide) });
+        }
+
+        // Copy an image that the Markdown links to
+        if (deck.TryGetImage("ppt/media/image1.png", out PptxImage? image))
+        {
+            using FileStream file = File.Create("image1.png");
+            deck.CopyImageTo(image, file);
         }
         await Task.CompletedTask;
     }
