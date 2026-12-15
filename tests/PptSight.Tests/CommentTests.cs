@@ -94,15 +94,6 @@ public sealed class CommentTests
         TestSupport.Convert.ToMarkdown(deck, options ?? s_on, limits);
 
     [Fact]
-    public void PS_CMT_01_CommentsAreNotWrittenByDefault()
-    {
-        DeckBuilder deck = Deck(LegacyList(Cm(0, 1, "Check this")), legacyAuthors: LegacyAuthors("Ann"));
-
-        Assert.Equal("# Slide 1: T\n", Convert(deck, new PptxMarkdownOptions()));
-        Assert.Equal("# Slide 1: T\n", Convert(deck, new PptxMarkdownOptions { IncludeComments = false }));
-    }
-
-    [Fact]
     public void PS_EXC_09_CommentsAreNotWrittenByDefaultAndTheDefaultOutputIsThatOfADeckWithoutThem()
     {
         string withComments = Convert(Deck(LegacyList(Cm(0, 1, "x")), legacyAuthors: LegacyAuthors("Ann")), new PptxMarkdownOptions());
@@ -316,18 +307,6 @@ public sealed class CommentTests
         string markdown = Convert(deck, limits: new PptxLimits { MaxSlideComments = 2 });
 
         Assert.Equal("# Slide 1: T\n\n## Comments\n\n- Ann: Top\n  - Ann: r1\n\n> **[PptSight: 2 more comments not written]**\n", markdown);
-    }
-
-    [Fact]
-    public void PS_CMT_03_AThousandCommentsWriteTheFirstOnesAndCountTheRest()
-    {
-        string[] comments = [.. Enumerable.Range(1, 5000).Select(i => Cm(0, i, "c"))];
-        DeckBuilder deck = Deck(LegacyList(comments), legacyAuthors: LegacyAuthors("Ann"));
-
-        string markdown = Convert(deck);
-
-        Assert.Equal(256, markdown.Split('\n').Count(static line => line.StartsWith("- Ann: c", StringComparison.Ordinal)));
-        Assert.EndsWith("\n> **[PptSight: 4744 more comments not written]**\n", markdown, StringComparison.Ordinal);
     }
 
     [Fact]

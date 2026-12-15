@@ -23,18 +23,6 @@ public sealed class PackagingTests
     }
 
     [Fact]
-    public void PptSightAssembly_ReferencesNeitherDocSightNorXLSight()
-    {
-        string[] references =
-        [
-            .. s_pptSight.GetReferencedAssemblies().Select(static name => name.Name ?? string.Empty),
-        ];
-
-        Assert.DoesNotContain(references, static name => name.StartsWith("XLSight", StringComparison.Ordinal));
-        Assert.DoesNotContain(references, static name => name.StartsWith("DocSight", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void PptSightAssembly_ReferencesOnlyTheFramework()
     {
         string[] references =

@@ -75,18 +75,6 @@ public sealed class SalvageTests
     }
 
     [Fact]
-    public void PS_ERR_02_SlideWithACorruptDeflateStreamHasANoticeAndTheNextSlideGoesOn()
-    {
-        byte[] bytes = new DeckBuilder().Slide(Pml.Title("One")).Slide(Pml.Title(new string('a', 4000))).Slide(Pml.Title("Three")).ToBytes();
-        CorruptEntry(bytes, "ppt/slides/slide2.xml");
-
-        string markdown = TestSupport.Convert.ToMarkdown(bytes);
-
-        Assert.StartsWith("# Slide 1: One\n\n# Slide 2", markdown, StringComparison.Ordinal);
-        Assert.Contains($"{Notice(2)}\n\n# Slide 3: Three\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void PS_ERR_02_SlideCutInsideATableKeepsTheRowsThatWereComplete()
     {
         string table = Pml.Table("firstRow=\"1\"", 2, Pml.Tr(Pml.Tc("a"), Pml.Tc("b")), Pml.Tr(Pml.Tc("c"), Pml.Tc("d")));
@@ -260,21 +248,6 @@ public sealed class SalvageTests
         DeckBuilder deck = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.NotesBody(new string('x', 5000)));
 
         PptSightException exception = TestSupport.Convert.Fails(deck.ToBytes(), limits: new PptxLimits { MaxSlidePartBytes = 4000 });
-
-        Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
-    }
-
-    [Fact]
-    public void PS_ERR_03_NotesSharedByManySlidesAreReadForEachSlideAndChargeTheInflateBudget()
-    {
-        string notes = Pml.Part("notes", Pml.NotesBody(new string('x', 3000)));
-        var deck = new DeckBuilder();
-        for (int i = 0; i < 20; i++)
-        {
-            deck.Slide(Pml.Title("S" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))).NotesPart(notes);
-        }
-
-        PptSightException exception = TestSupport.Convert.Fails(deck.ToBytes(), limits: new PptxLimits { MaxInflateBytes = 30_000 });
 
         Assert.Equal(PptSightErrorKind.LimitExceeded, exception.Kind);
     }

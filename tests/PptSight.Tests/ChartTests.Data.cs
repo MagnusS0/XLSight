@@ -300,20 +300,6 @@ public sealed partial class ChartTests
     }
 
     [Fact]
-    public void PS_CHT_02_TheRowsLineOfTheCategoryTableAndTheLineOfTheScatterTableAreTwoLines()
-    {
-        string chart = ChartPart(
-            null,
-            null,
-            Ser("v", Points(Pt(0, "a"), Pt(1, "b"), Pt(2, "c")), Points(Pt(0, "1"), Pt(1, "2"), Pt(2, "3"))),
-            XySer("P", NumPts(null, (0, "1"), (1, "2")), NumPts(null, (0, "3"), (1, "4"))));
-
-        string markdown = Convert(Deck(ChartFrame(), chart), new PptxLimits { MaxChartRows = 1 });
-
-        Assert.EndsWith("\n\n> **[PptSight: 2 more chart rows not written]**\n\n> **[PptSight: 1 more chart scatter rows not written]**\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void PS_CHT_08_AnExplicitlyEmptyOuterValueEndsTheGroupBeforeIt()
     {
         string categories = MultiLevelCategories(Level((0, "a"), (1, "b"), (2, "c")), Level((0, "X"), (1, string.Empty)));

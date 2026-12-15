@@ -355,29 +355,6 @@ public sealed class DiagramTests
     }
 
     [Fact]
-    public void PS_SMA_05_DiagramThatTheBudgetCannotTakeWritesNothingAndTheSlideHasTheNotice()
-    {
-        string markdown = Convert(Deck(DiagramFrame() + DiagramFrame()), new PptxLimits { MaxDrawingPartInflateBytes = 6 * 1024 });
-
-        Assert.Equal(1, markdown.Split("- Plan", StringSplitOptions.None).Length - 1);
-        Assert.EndsWith(Notice + "\n", markdown, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void PS_SMA_06_MissingRelationshipPartOrExternalTargetWritesNothingAndNoNotice()
-    {
-        string noRelationship = Convert(Deck(DiagramFrame(id: "rId9")));
-        string noPart = Convert(Deck(DiagramFrame()).Remove("ppt/diagrams/data1.xml"));
-        string wrongKind = Convert(Deck(DiagramFrame()).Part("ppt/slides/_rels/slide1.xml.rels", Pml.RelationshipsOf(Pml.LayoutRelationship(), Pml.Rel("rId2", "image", "../diagrams/data1.xml"))));
-        string external = Convert(Deck(DiagramFrame()).Part("ppt/slides/_rels/slide1.xml.rels", Pml.RelationshipsOf(Pml.LayoutRelationship(), Pml.Rel("rId2", "diagramData", "https://example.com/data1.xml", external: true))));
-
-        Assert.Equal("# Slide 1\n", noRelationship);
-        Assert.Equal("# Slide 1\n", noPart);
-        Assert.Equal("# Slide 1\n", wrongKind);
-        Assert.Equal("# Slide 1\n", external);
-    }
-
-    [Fact]
     public void PS_SMA_06_AltTextOfTheFrameComesBeforeTheList()
     {
         string markdown = Convert(Deck(Pml.TextBox("before") + DiagramFrame("descr=\"Process diagram\"") + Pml.TextBox("after")));

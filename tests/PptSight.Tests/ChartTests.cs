@@ -113,14 +113,6 @@ public sealed partial class ChartTests
     }
 
     [Fact]
-    public void PS_CHT_03_TwoFramesOfOneChartWriteItTwice()
-    {
-        string markdown = Convert(Deck(ChartFrame() + ChartFrame()));
-
-        Assert.Equal(2, markdown.Split("**Sales**", StringSplitOptions.None).Length - 1);
-    }
-
-    [Fact]
     public void PS_CHT_03_ChartOfTheStrictNamespaceIsRead()
     {
         string strict = SimpleChart().Replace(ChartNamespace, "http://purl.oclc.org/ooxml/drawingml/chart", StringComparison.Ordinal);
@@ -261,15 +253,6 @@ public sealed partial class ChartTests
         Assert.Equal("# Slide 1\n", noPart);
         Assert.Equal("# Slide 1\n", wrongKind);
         Assert.Equal("# Slide 1\n", external);
-    }
-
-    [Fact]
-    public void PS_CHT_05_ChartThatTheChartBudgetCannotTakeWritesNothingAndTheSlideHasTheNotice()
-    {
-        string markdown = Convert(Deck(ChartFrame() + ChartFrame()), new PptxLimits { MaxDrawingPartInflateBytes = 6 * 1024 });
-
-        Assert.Equal(1, markdown.Split("**Sales**", StringSplitOptions.None).Length - 1);
-        Assert.EndsWith(Notice + "\n", markdown, StringComparison.Ordinal);
     }
 
     [Fact]

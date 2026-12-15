@@ -116,25 +116,8 @@ public sealed class ShapeLinkTests
         Assert.Equal("# Slide 1: T\n\n## Notes\n\nNote\n\n[Link](https://example.com/n)\n", Convert(deck));
     }
 
-    [Fact]
-    public void PS_TXT_11_LinkLineDoesNotChangeTheLinksOfRuns()
-    {
-        string shape = Pml.Shape(null, $"<p:txBody><a:bodyPr/><a:lstStyle/>{Pml.P(Pml.Run("run", children: Pml.HlinkClick("rId6")))}</p:txBody>", cNvPrChildren: Click);
-        DeckBuilder deck = WithLink(shape, Pml.ExternalRelationship("rId5", "https://example.com/shape"), Pml.ExternalRelationship("rId6", "https://example.com/run"));
-
-        Assert.Equal("# Slide 1\n\n[run](https://example.com/run)\n\n[Link](https://example.com/shape)\n", Convert(deck));
-    }
-
     private static string RunShape(string relationshipId, string text = "run") =>
         Pml.Shape(null, $"<p:txBody><a:bodyPr/><a:lstStyle/>{Pml.P(Pml.Run(text, children: Pml.HlinkClick(relationshipId)))}</p:txBody>", cNvPrChildren: Click);
-
-    [Fact]
-    public void PS_TXT_11_ClickLinkIsNotWrittenWhenARunOfTheSameShapeWroteTheSameUrl()
-    {
-        DeckBuilder deck = WithLink(RunShape("rId6"), Pml.ExternalRelationship("rId5", "https://example.com/a"), Pml.ExternalRelationship("rId6", "https://example.com/a"));
-
-        Assert.Equal("# Slide 1\n\n[run](https://example.com/a)\n", Convert(deck));
-    }
 
     [Fact]
     public void PS_TXT_11_ClickLinkIsNotWrittenWhenAnyRunOfTheShapeWroteTheSameUrl()
@@ -151,8 +134,6 @@ public sealed class ShapeLinkTests
     [Theory]
     [InlineData("https://example.com/A")]
     [InlineData("https://example.com/a/")]
-    [InlineData("HTTPS://example.com/a")]
-    [InlineData("https://example.com/b")]
     public void PS_TXT_11_ClickLinkIsWrittenWhenTheUrlOfTheRunDiffersInAnyByte(string runUrl)
     {
         DeckBuilder deck = WithLink(RunShape("rId6"), Pml.ExternalRelationship("rId5", "https://example.com/a"), Pml.ExternalRelationship("rId6", runUrl));

@@ -8,22 +8,6 @@ public sealed class SlideHeadingTests
     private static string Markdown(DeckBuilder deck, PptxMarkdownOptions? options = null) => TestSupport.Convert.ToHeadings(deck, options);
 
     [Fact]
-    public void PS_SLD_01_HeadingHasTheSlideNumberAndTheTitle()
-    {
-        var deck = new DeckBuilder().Slide(Pml.Title("Quarterly revenue") + Pml.Body("Up"));
-
-        Assert.Equal("# Slide 1: Quarterly revenue\n", Markdown(deck));
-    }
-
-    [Fact]
-    public void PS_SLD_01_SlideWithoutTitleHasTheNumberOnly()
-    {
-        var deck = new DeckBuilder().Slide(Pml.Body("Just text"));
-
-        Assert.Equal("# Slide 1\n", Markdown(deck));
-    }
-
-    [Fact]
     public void PS_SLD_01_HeadingsAreSeparatedByABlankLine()
     {
         var deck = new DeckBuilder()

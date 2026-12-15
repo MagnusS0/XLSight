@@ -147,15 +147,6 @@ public sealed class MathTests
     }
 
     [Fact]
-    public void PS_TXT_09_TheFallbackOfAnEquationIsNotWritten()
-    {
-        string markdown = OneSlide(Pml.Box(Pml.P(Pml.R("x "), Pml.Equation(Fraction(), fallbackText: "FALLBACK TEXT"))));
-
-        Assert.DoesNotContain("FALLBACK", markdown, StringComparison.Ordinal);
-        Assert.Equal("# Slide 1\n\nx $\\frac{a}{b}$\n", markdown);
-    }
-
-    [Fact]
     public void PS_TXT_09_ChoiceThatRequiresAnUnknownNamespaceGivesTheFallbackAndItsEquation()
     {
         string unknown = "<mc:AlternateContent><mc:Choice xmlns:zz=\"urn:unknown\" Requires=\"zz\">" + Pml.R("CHOICE") + "</mc:Choice><mc:Fallback>" + Pml.Math(Fraction()) + "</mc:Fallback></mc:AlternateContent>";

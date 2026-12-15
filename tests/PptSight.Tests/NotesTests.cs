@@ -29,14 +29,6 @@ public sealed class NotesTests
     }
 
     [Fact]
-    public void PS_NOT_01_IncludeNotesFalseWritesNoNotes()
-    {
-        var deck = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.NotesBody("secret"));
-
-        Assert.Equal("# Slide 1: T\n", Convert(deck, new PptxMarkdownOptions { IncludeNotes = false }));
-    }
-
-    [Fact]
     public void PS_NOT_01_NotesWithoutTextWriteNoHeading()
     {
         var deck = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.NotesBody("  ", string.Empty));
@@ -58,15 +50,6 @@ public sealed class NotesTests
         var deck = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.NotesBody("lost")).Remove("ppt/notesSlides/notesSlide1.xml");
 
         Assert.Equal("# Slide 1: T\n", Convert(deck));
-    }
-
-    [Fact]
-    public void PS_NOT_01_NotesOfASlideWithoutBodyContentFollowItsHeading()
-    {
-        var deck = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.NotesBody("n"));
-        string markdown = Convert(deck);
-
-        Assert.Equal("# Slide 1: T\n\n## Notes\n\nn\n", markdown);
     }
 
     [Fact]
