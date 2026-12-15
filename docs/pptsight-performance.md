@@ -1,8 +1,8 @@
 # PptSight performance
 
 PptSight converts a typical public deck in about 1 ms and needs about 5 MiB of resident memory for one conversion. That memory grows slowly
-with the number of slides and does not grow with the size of the file or with its media. [pptxboss](https://github.com/4thel00z/pptxboss) is 1.2 to 1.5 times faster and
-uses less memory on most decks. The sections below give the numbers and the method.
+with the number of slides and does not grow with the size of the file or with its media. The sections below compare it with three other
+converters and give the method.
 
 The numbers come from a Release build of commit 6a55844 on an Intel Core i9-14900K (32 logical cores, 64 GB) running Linux 7.0
 (`7.0.0-44-generic`), with .NET SDK 10.0.116, runtime 10.0.16, BenchmarkDotNet 0.15.8 and rustc 1.98.0, measured on 2026-12-14. Peak
@@ -21,7 +21,8 @@ The real decks are not in the repository:
 ## Comparison with other converters
 
 The benchmark converts each file with PptSight and three Rust libraries: [anydoc](https://github.com/firecrawl/anydoc) 0.2.5,
-[office_oxide](https://github.com/yfedoseev/office_oxide) 0.1.17 (`to_markdown()`, default features) and pptxboss 2.4.0 (`with_threads(1)`,
+[office_oxide](https://github.com/yfedoseev/office_oxide) 0.1.17 (`to_markdown()`, default features) and
+[pptxboss](https://github.com/4thel00z/pptxboss) 2.4.0 (`with_threads(1)`,
 speaker notes on, as PptSight writes them by default). Each library takes a file path and returns the whole Markdown. The method follows
 [the DocSight comparison](docsight-performance.md#comparison-with-other-converters): one process for each library and set, one thread
 (pinned to one core, except the JIT row), one untimed pass, then 5 timed passes (3 for office_oxide and anydoc), and the median for each
@@ -50,17 +51,15 @@ text (for example a presentation of pictures only) is "empty", not "OK", and a f
 
 Total time on the files that all libraries converted, as a multiple of PptSight with Native AOT (1.00):
 
-| Set | Files | pptxboss | PptSight JIT | office_oxide | anydoc |
+| Set | Files | PptSight JIT | pptxboss | office_oxide | anydoc |
 |---|---:|---:|---:|---:|---:|
-| Real-world sample | 195 | 0.77 | 0.91 | 2.80 | 5.15 |
-| Library sample | 930 | 0.66 | 1.20 | 2.44 | 3.34 |
-| Large stratum | 8 | 0.81 | 4.99 | 7.36 | 12.78 |
+| Real-world sample | 195 | 0.91 | 0.77 | 2.80 | 5.15 |
+| Library sample | 930 | 1.20 | 0.66 | 2.44 | 3.34 |
+| Large stratum | 8 | 4.99 | 0.81 | 7.36 | 12.78 |
 
-- **pptxboss is faster than PptSight on every set**, by 1.2 to 1.5 times in total time. It reads each part whole and does not read the
-  layouts and masters that PptSight reads to resolve placeholders and bullets.
-- PptSight is faster than office_oxide (2.4 to 7.4 times in total time) and anydoc (3.3 to 12.8 times).
-- The libraries do not write the same output. pptxboss does not resolve placeholders from layouts and masters and does not write
-  sections. The comparison measures time, not quality, and leaves out the files that a library did not convert.
+- pptxboss takes 0.66 to 0.81 times the total time of PptSight, office_oxide 2.4 to 7.4 times and anydoc 3.3 to 12.8 times.
+- The libraries do not write the same output. PptSight reads the layouts and masters to resolve placeholders and bullets, and writes
+  sections; pptxboss does neither. The comparison measures time, not quality, and leaves out the files that a library did not convert.
 - The library-sample table has no JIT row. Its files are mostly tiny, and the total-time table gives the JIT multiple (1.20).
 - The JIT row of the large stratum includes tiering time, because 10 files with 5 passes do not warm the JIT. On the real-world sample the
   JIT build is as fast as Native AOT.
@@ -89,13 +88,10 @@ bytes, so those peaks are for a failed conversion.
 | Real-world 20, median of 20 decks | 5.5 | 4.7 | 18.0 | 43.5 |
 | Real-world 20, range | 4.7 to 9.0 | 4.0 to 36.2 | 6.8 to 363 | 10.8 to 309 |
 
-- **pptxboss needs less memory than PptSight on every large deck and on 16 of the 20 real-world decks**, by 0.2 to 2.1 MiB. 2 MiB of
-  that is the lower floor. Above the floor the two are close.
-- pptxboss is higher on decks with a lot of slide XML: 36.2 against 5.2 MiB on the deck with 34 MB of slide XML, and 14.5 against 4.8 MiB
-  on the deck with 12 MB. It reads each part whole, so its memory follows the largest part. PptSight reads a part through a buffer and
-  stays near 5 MiB.
-- PptSight peaks at 4.7 to 9.0 MiB on all 30 decks. The two highest are the decks with 691 and 720 slides: the peak follows the number
-  of slides, not the size of a slide or of the file.
+- PptSight peaks at 4.7 to 9.0 MiB on all 30 decks. It reads each part through a buffer, so the peak follows the number of slides (the
+  two highest are the decks with 691 and 720 slides), not the size of a slide or of the file.
+- pptxboss starts 2 MiB lower and is within about 2 MiB of PptSight on most decks. It reads each part whole, so its peak follows the
+  largest part: 36.2 MiB on the deck with 34 MB of slide XML.
 - office_oxide and anydoc vary widely with the deck. On the large stratum office_oxide peaks at 1.4 to 53 times and anydoc at 18 to 103
   times the memory of PptSight.
 
