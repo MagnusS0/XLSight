@@ -280,8 +280,8 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// <param name="ownerPartPath">The part name of the owner of the relationships.</param>
     /// <param name="budget">The inflate budget that the relationships part charges.</param>
     /// <returns>
-    /// The table. It is empty when the owner has no relationships part. A damaged relationships part gives an empty table with
-    /// <see cref="RelationshipTable.IsIncomplete"/> set, because the slide can still be read without its relationships.
+    /// The table. It is empty when the owner has no relationships part, and also when the part is damaged, because the slide can
+    /// still be read without its relationships.
     /// </returns>
     /// <exception cref="PptSightException">The part exceeds a limit.</exception>
     public RelationshipTable ReadRelationships(string ownerPartPath, InflateBudget budget) =>
@@ -419,7 +419,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
         catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)
         {
             // A presentation without its relationships still opens: its slides are then dangling, and each one still has its heading.
-            return RelationshipTable.Unreadable;
+            return RelationshipTable.Empty;
         }
     }
 

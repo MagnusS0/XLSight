@@ -15,7 +15,7 @@ namespace PptSight.Internal.Package;
 /// <para>
 /// Ids and targets share one byte array, and records hold offsets into it, so the table size grows
 /// with the number of kept relationships and nothing else. Limits bound the record count and the
-/// array size. Relationships after a limit are dropped and <see cref="IsIncomplete"/> is set. When
+/// array size. Relationships after a limit are dropped and <see cref="DroppedByLimit"/> is set. When
 /// two relationships have the same id, the first one wins.
 /// </para>
 /// <para>The reader matches elements by local name and does not resolve namespaces.</para>
@@ -26,29 +26,19 @@ internal sealed class RelationshipTable
     private readonly Record[] _records;
     private readonly int[] _index;
 
-    private RelationshipTable(byte[] arena, Record[] records, bool isIncomplete, bool droppedByLimit = false)
+    private RelationshipTable(byte[] arena, Record[] records, bool droppedByLimit)
     {
         DroppedByLimit = droppedByLimit;
         _arena = arena;
         _records = records;
-        IsIncomplete = isIncomplete;
         _index = IdIndex.Build(arena, records);
     }
 
-    public static RelationshipTable Empty { get; } = new([], [], isIncomplete: false);
-
-    /// <summary>Gets an empty table for a part that could not be read.</summary>
-    public static RelationshipTable Unreadable { get; } = new([], [], isIncomplete: true);
+    public static RelationshipTable Empty { get; } = new([], [], droppedByLimit: false);
 
     public int Count => _records.Length;
 
-    /// <summary>
-    /// Gets a value indicating whether relationships may be missing, because a limit dropped some,
-    /// the part ended inside markup, or the part could not be read.
-    /// </summary>
-    public bool IsIncomplete { get; }
-
-    /// <summary>Gets a value indicating whether a record or size limit dropped relationships. A table that is only damaged does not set it.</summary>
+    /// <summary>Gets a value indicating whether a record or size limit dropped relationships.</summary>
     public bool DroppedByLimit { get; }
 
     /// <summary>Reads the relationships from a <c>.rels</c> part.</summary>
@@ -96,12 +86,9 @@ internal sealed class RelationshipTable
             records.Add(new Record(idStart, idLength, targetStart, arenaLength - targetStart, kind, isExternal));
         }
 
-        if (records.Count == 0 && !dropped && !lexer.IsTruncated)
-        {
-            return Empty;
-        }
-
-        return new RelationshipTable(arena.AsSpan(0, arenaLength).ToArray(), [.. records], dropped || lexer.IsTruncated, dropped);
+        return records.Count == 0 && !dropped
+            ? Empty
+            : new RelationshipTable(arena.AsSpan(0, arenaLength).ToArray(), [.. records], dropped);
     }
 
     /// <summary>Looks up a relationship by id. The comparison is case-sensitive, as OPC requires.</summary>
