@@ -196,7 +196,7 @@ internal sealed class SlideComments : IDisposable
         if (reader.TryGetAttribute(NsClass.Unbound, "name"u8, out ReadOnlySpan<byte> rawName))
         {
             _cleaner.Reset();
-            ReadOnlySpan<byte> clean = Trim(_cleaner.Clean(rawName, isCData: false));
+            ReadOnlySpan<byte> clean = _cleaner.Clean(rawName, isCData: false).Trim((byte)' ');
             name = clean[..Utf8CodePoints.Boundary(clean, _limits.MaxAuthorNameBytes)].ToArray();
         }
 
@@ -271,13 +271,21 @@ internal sealed class SlideComments : IDisposable
         ReadOnlySpan<byte> name = reader.LocalName;
         if (name.SequenceEqual("cm"u8) && _root < 0)
         {
-            _target = AddEntry(reader, reply: false, root: -1);
-            _root = _target < 0 ? Dropped : _target;
-            _separatorPending = false;
+            BeginComment(reader);
         }
         else if (name.SequenceEqual("reply"u8) && _root != -1)
         {
-            _target = _root == Dropped ? DropReply() : AddEntry(reader, reply: true, _root);
+            // A reply of a comment that the table could not take is left out too.
+            if (_root == Dropped)
+            {
+                _dropped++;
+                _target = -1;
+            }
+            else
+            {
+                _target = AddEntry(reader, reply: true, _root);
+            }
+
             _separatorPending = false;
         }
         else if (name.SequenceEqual("txBody"u8) && _target >= 0 && _entries[_target].TextStart < 0)
@@ -355,9 +363,7 @@ internal sealed class SlideComments : IDisposable
         ReadOnlySpan<byte> name = reader.LocalName;
         if (name.SequenceEqual("cm"u8) && _root < 0)
         {
-            _target = AddEntry(reader, reply: false, root: -1);
-            _root = _target < 0 ? Dropped : _target;
-            _separatorPending = false;
+            BeginComment(reader);
             if (_target >= 0)
             {
                 _entries[_target].Key = KeyOf(reader);
@@ -377,16 +383,12 @@ internal sealed class SlideComments : IDisposable
 
     private void OnThreadStart(OoxmlReader reader)
     {
-        if (reader.LocalName.SequenceEqual("parentCm"u8))
+        if (reader.LocalName.SequenceEqual("parentCm"u8) && _target >= 0)
         {
-            if (_target >= 0)
-            {
-                _entries[_target].Parent = KeyOf(reader);
-            }
-
-            reader.SkipChildren();
+            _entries[_target].Parent = KeyOf(reader);
         }
-        else if (!reader.LocalName.SequenceEqual("threadingInfo"u8))
+
+        if (!reader.LocalName.SequenceEqual("threadingInfo"u8))
         {
             reader.SkipChildren();
         }
@@ -445,11 +447,12 @@ internal sealed class SlideComments : IDisposable
         return index;
     }
 
-    // A reply of a comment that the table could not take is left out too.
-    private int DropReply()
+    // A top-level comment starts: the table takes it, or counts it as left out and drops its replies.
+    private void BeginComment(OoxmlReader reader)
     {
-        _dropped++;
-        return -1;
+        _target = AddEntry(reader, reply: false, root: -1);
+        _root = _target < 0 ? Dropped : _target;
+        _separatorPending = false;
     }
 
     private void AppendText(int target, ReadOnlySpan<byte> text, bool withSeparator)
@@ -622,8 +625,6 @@ internal sealed class SlideComments : IDisposable
             _text.WriteStatement(line[..length]);
         }
     }
-
-    private static ReadOnlySpan<byte> Trim(ReadOnlySpan<byte> text) => text.Trim((byte)' ');
 
     [StructLayout(LayoutKind.Auto)]
     private struct Entry

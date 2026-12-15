@@ -30,9 +30,6 @@ internal sealed class LayoutPlaceholders
         _other = other;
     }
 
-    /// <summary>Gets the number of placeholders in the table.</summary>
-    public int Count => _entries.Length;
-
     /// <summary>
     /// Finds the type of a slide placeholder that has no <c>type</c> attribute: it takes the type of the layout placeholder with
     /// the same index. A placeholder whose index is the sentinel value or cannot be read, one that no layout placeholder matches, and a layout placeholder
