@@ -340,7 +340,7 @@ Speaker text, with its own lists.
 ```
 
 - `IncludeNotes` is `true` by default. With `false`, PptSight does not read the notes pages.
-- The heading `## Notes` is a unit of its own. PptSight writes it before the first paragraph, picture, media line or table of the notes that has content. Notes without content write nothing, not even the heading: this is the case for a slide without a notes page,
+- The heading `## Notes` is one block of its own, and it counts as one block in `BlockCount` whatever the notes start with. PptSight writes it before the first paragraph, picture, media line or table of the notes that has content. When a table comes first, the heading is written with the first unit of the table, so a cut keeps or drops the two together. Notes without content write nothing, not even the heading: this is the case for a slide without a notes page,
   a relationship that names no part of the package, a page that has only the placeholders that [PS-NOT-02](#ps-not-02) leaves out, and a page whose paragraphs have no text.
 - The body of a slide never writes a heading ([PS-SLD-01](#ps-sld-01)), so a line that starts with `## Notes` is the section. Every slide has at most one.
 - The notes of a hidden slide are written with the slide. A hidden slide that `IncludeHiddenSlides = false` skips has no notes in the output.

@@ -18,6 +18,39 @@ public sealed class NotesTests
         Assert.Equal("# Slide 1: T\n\nBody\n\n## Notes\n\nSay hello\n\nThen wait\n", Convert(deck));
     }
 
+    private static PptxMarkdownResult Result(DeckBuilder deck, long maxOutputBytes = 1_000_000)
+    {
+        using PptxDocument document = PptxDocument.Open(deck.ToStream());
+        using var output = new MemoryStream();
+        return document.ConvertToMarkdown(output, new PptxMarkdownOptions { MaxOutputBytes = maxOutputBytes });
+    }
+
+    [Fact]
+    public void PS_NOT_01_NotesHeadingCountsAsOneBlockWhetherATableOrAParagraphFollows()
+    {
+        DeckBuilder table = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.Table(string.Empty, 1, Pml.Tr(Pml.Tc("cell"))));
+        DeckBuilder paragraph = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.NotesBody("cell"));
+
+        Assert.Equal(3, Result(table).BlockCount);
+        Assert.Equal(3, Result(paragraph).BlockCount);
+    }
+
+    [Fact]
+    public void PS_NOT_01_NotesHeadingAndTableAreCutTogetherAndCountNoBlockWhenTheyDoNotFit()
+    {
+        string text = new('x', 300);
+        DeckBuilder table = new DeckBuilder().Slide(Pml.Title("T") + Pml.TextBox("Body")).Notes(Pml.Table(string.Empty, 1, Pml.Tr(Pml.Tc(text))));
+        DeckBuilder paragraph = new DeckBuilder().Slide(Pml.Title("T") + Pml.TextBox("Body")).Notes(Pml.NotesBody(text));
+
+        PptxMarkdownResult cutTable = Result(table, 150);
+        PptxMarkdownResult cutParagraph = Result(paragraph, 150);
+
+        Assert.True(cutTable.IsTruncated);
+        Assert.True(cutParagraph.IsTruncated);
+        Assert.Equal(2, cutParagraph.BlockCount);
+        Assert.Equal(2, cutTable.BlockCount);
+    }
+
     [Fact]
     public void PS_NOT_01_NextSlideHeadingFollowsTheNotes()
     {

@@ -270,7 +270,7 @@ internal sealed class SlideTextWriter : IDisposable
         {
             // Whether the table writes anything is known only when it ends. The heading goes to the gate as a prefix of the first unit that the table writes, so a table
             // that writes nothing leaves no heading (PS-NOT-01).
-            _gate.BeginLinePrefix("## Notes\n\n"u8, indent: 0);
+            _gate.BeginLinePrefix("## Notes\n\n"u8, indent: 0, countsAsBlock: true);
             _sectionPending = false;
             _sectionPrefixed = true;
         }

@@ -87,6 +87,7 @@ internal sealed class OutputGate : IDisposable
     private int _prefixIndent;
     private bool _prefixActive;
     private bool _prefixPending;
+    private bool _prefixCountsAsBlock;
     private bool _prefixAtLineStart;
 
     /// <summary>Creates a gate with a byte limit.</summary>
@@ -159,7 +160,8 @@ internal sealed class OutputGate : IDisposable
     /// <summary>Starts a line prefix: the units that follow get <paramref name="first"/> before the first byte of their first non-empty line, and <paramref name="indent"/> spaces before each later non-empty line.</summary>
     /// <param name="first">The text of the first line, at most <see cref="MaxPrefixBytes"/> bytes.</param>
     /// <param name="indent">The number of spaces before a later line.</param>
-    public void BeginLinePrefix(ReadOnlySpan<byte> first, int indent)
+    /// <param name="countsAsBlock">Whether the first text of the prefix is a block of its own, such as a heading: the unit that takes it then counts one more block.</param>
+    public void BeginLinePrefix(ReadOnlySpan<byte> first, int indent, bool countsAsBlock = false)
     {
         if (first.Length > MaxPrefixBytes)
         {
@@ -169,6 +171,7 @@ internal sealed class OutputGate : IDisposable
         first.CopyTo(_prefixFirst);
         _prefixFirstLength = first.Length;
         _prefixIndent = indent;
+        _prefixCountsAsBlock = countsAsBlock;
         _prefixActive = true;
         _prefixPending = true;
         _prefixAtLineStart = true;
@@ -333,6 +336,7 @@ internal sealed class OutputGate : IDisposable
         }
 
         int length = _prefixActive ? ExpandPrefix(unit, default) : unit.Length;
+        bool prefixPending = _prefixActive && _prefixPending;
         int needed = _heldLength + length;
         if (_heldStart + needed > _heldBytes.Length)
         {
@@ -357,8 +361,9 @@ internal sealed class OutputGate : IDisposable
             unit.CopyTo(_heldBytes.AsSpan(_heldStart + _heldLength));
         }
 
+        int blocks = (startsBlock ? 1 : 0) + (prefixPending && !_prefixPending && _prefixCountsAsBlock ? 1 : 0);
         int closingLength = _closing is null ? 0 : (endsLine ? 0 : 1) + ClosingIndent() + _closing.Length;
-        _held[_heldFirst + _heldCount++] = new HeldUnit(length, endsLine, startsBlock, opensCell, _closing, closingLength, _unitTag, _holdNext);
+        _held[_heldFirst + _heldCount++] = new HeldUnit(length, endsLine, blocks, opensCell, _closing, closingLength, _unitTag, _holdNext);
         _holdNext = false;
         _heldLength = needed;
     }
@@ -446,10 +451,7 @@ internal sealed class OutputGate : IDisposable
         _heldCount--;
         _committedClosing = unit.Closing;
         LastCommittedTag = unit.Tag;
-        if (unit.StartsBlock)
-        {
-            CommittedBlocks++;
-        }
+        CommittedBlocks += unit.Blocks;
 
         Write(_heldBytes.AsSpan(_heldStart, unit.Length));
         _midLine = !unit.EndsLine;
@@ -531,5 +533,5 @@ internal sealed class OutputGate : IDisposable
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct HeldUnit(int Length, bool EndsLine, bool StartsBlock, bool OpenCell, byte[]? Closing, int ClosingLength, int Tag, bool HoldsNext);
+    private readonly record struct HeldUnit(int Length, bool EndsLine, int Blocks, bool OpenCell, byte[]? Closing, int ClosingLength, int Tag, bool HoldsNext);
 }
