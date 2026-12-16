@@ -37,6 +37,53 @@ public sealed class NotesTests
     }
 
     [Fact]
+    public void PS_NOT_01_NotesWithOnlyAnEmptyTableWriteNoHeading()
+    {
+        var deck = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.Table(string.Empty, 2, Pml.Tr(Pml.Tc(string.Empty), Pml.Tc(string.Empty))));
+
+        Assert.Equal("# Slide 1: T\n", Convert(deck));
+    }
+
+    [Fact]
+    public void PS_NOT_01_NotesWithOnlyATableWithoutRowsWriteNoHeading()
+    {
+        var deck = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.Table(string.Empty, 2));
+
+        Assert.Equal("# Slide 1: T\n", Convert(deck));
+    }
+
+    [Fact]
+    public void PS_NOT_01_NotesWithATableThatHasTextWriteTheHeadingBeforeTheTable()
+    {
+        var deck = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.Table(string.Empty, 1, Pml.Tr(Pml.Tc("cell"))));
+
+        Assert.StartsWith("# Slide 1: T\n\n## Notes\n\n", Convert(deck), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PS_NOT_01_NotesWithAOneColumnLayoutTableWriteTheHeadingOnceBeforeItsText()
+    {
+        var deck = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.Table(string.Empty, 1, Pml.Tr(Pml.Tc("first")), Pml.Tr(Pml.Tc("second"))));
+
+        string markdown = Convert(deck);
+
+        Assert.StartsWith("# Slide 1: T\n\n## Notes\n\n", markdown, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(markdown, "## Notes", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void PS_NOT_01_NotesWithALongTableWriteTheHeadingOnceBeforeTheFirstRow()
+    {
+        string[] rows = [.. Enumerable.Range(0, 900).Select(static i => Pml.Tr(Pml.Tc("r" + i), Pml.Tc("value " + i + new string((char)120, 200))))];
+        var deck = new DeckBuilder().Slide(Pml.Title("T")).Notes(Pml.Table("firstRow=\"1\"", 2, rows));
+
+        string markdown = Convert(deck);
+
+        Assert.StartsWith("# Slide 1: T\n\n## Notes\n\n| r0 |", markdown, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(markdown, "## Notes", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
     public void PS_NOT_01_SlideWithoutANotesPageWritesNoHeading()
     {
         var deck = new DeckBuilder().Slide(Pml.Title("T")).Slide(Pml.Title("U")).Notes(Pml.NotesBody("only the second"));

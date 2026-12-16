@@ -32,6 +32,8 @@ internal sealed class SlideTextWriter : IDisposable
     private bool _stopped;
     private bool _sectionPending;
     private bool _sectionIsComments;
+    private bool _sectionPrefixed;
+    private int _tableDepth;
     private readonly OutputGate _gate;
 
     // The equations of the open paragraph (PS-MTH-02). The LaTeX of the first one is kept, because a paragraph with that one equation and nothing else
@@ -67,7 +69,17 @@ internal sealed class SlideTextWriter : IDisposable
     public void BeginNotes() => _sectionPending = true;
 
     /// <summary>Ends the notes of a slide.</summary>
-    public void EndNotes() => _sectionPending = false;
+    public void EndNotes()
+    {
+        _sectionPending = false;
+        if (_sectionPrefixed)
+        {
+            _sectionPrefixed = false;
+            _gate.EndLinePrefix();
+        }
+
+        _tableDepth = 0;
+    }
 
     /// <summary>
     /// Starts the comments of a slide. The <c>## Comments</c> heading is written with the first item or line, so comments without an item write nothing (PS-CMT-01).
@@ -254,10 +266,21 @@ internal sealed class SlideTextWriter : IDisposable
 
     public void BeginTable()
     {
-        if (EnsureSection())
+        if (_sectionPending && !_sectionIsComments && _tableDepth == 0)
         {
-            _tables.BeginTable();
+            // Whether the table writes anything is known only when it ends. The heading goes to the gate as a prefix of the first unit that the table writes, so a table
+            // that writes nothing leaves no heading (PS-NOT-01).
+            _gate.BeginLinePrefix("## Notes\n\n"u8, indent: 0);
+            _sectionPending = false;
+            _sectionPrefixed = true;
         }
+        else if (!EnsureSection())
+        {
+            return;
+        }
+
+        _tableDepth++;
+        _tables.BeginTable();
     }
 
     public void SetGrid(int columns) => _tables.SetGrid(columns);
@@ -291,7 +314,17 @@ internal sealed class SlideTextWriter : IDisposable
 
     public void EndRow() => _tables.EndRow();
 
-    public void EndTable() => _tables.EndTable();
+    public void EndTable()
+    {
+        _tables.EndTable();
+        if (_tableDepth > 0 && --_tableDepth == 0 && _sectionPrefixed)
+        {
+            _sectionPrefixed = false;
+
+            // The prefix is still unwritten when the table wrote nothing. The notes then wait for their first content again.
+            _sectionPending = _gate.EndLinePrefix();
+        }
+    }
 
     // The tags of a script are written around the text of the runs that have it, so that adjacent runs with the same baseline share one pair.
     // A run that carries a script and no text writes no tag, because the tag opens with the first text.
