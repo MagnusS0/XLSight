@@ -299,7 +299,7 @@ public sealed class AbuseTests
             (byte[] bytes, string text) = DeckWithSecondSlideText(seed);
             ZipForge.CorruptDataInTheMiddle(bytes, "ppt/slides/slide2.xml");
             string? inflated = TryInflateSlideTwo(bytes);
-            if (inflated is not null && inflated != text)
+            if (inflated is not null && !inflated.Contains(text, StringComparison.Ordinal))
             {
                 return (bytes, text);
             }
