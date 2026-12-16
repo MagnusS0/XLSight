@@ -150,9 +150,10 @@ internal sealed class PptxConversion : IDisposable
         {
             return Convert(cancellationToken);
         }
-        catch (Exception ex) when (ex is PptSightException or OperationCanceledException || (ex is IOException && !ReferenceEquals(ex, _gate.SinkFailure)))
+        catch (Exception ex) when (!ReferenceEquals(ex, _gate.SinkFailure) && ex is PptSightException or OperationCanceledException or IOException)
         {
             // The input failed or the token was canceled. The writer still works, so the units that are complete go to it before the exception passes on unchanged.
+            // An exception of the writer itself, of any type, is not recovered here: the writer is not called again.
             EndAfterError();
             throw;
         }

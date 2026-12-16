@@ -281,6 +281,63 @@ public sealed class PptxDocumentTests
         Assert.Throws<NotSupportedException>(() => document.ConvertToMarkdown(new ThrowingWriter()));
     }
 
+    [Fact]
+    public void CancellationFromTheCallersWriterReachesTheCallerAndTheWriterIsNotCalledAgain()
+    {
+        using PptxDocument document = PptxDocument.Open(Deck().ToStream());
+        var failure = new OperationCanceledException("the writer gave up");
+        var writer = new FailingWriter(failure);
+
+        OperationCanceledException thrown = Assert.Throws<OperationCanceledException>(() => document.ConvertToMarkdown(writer));
+
+        Assert.Same(failure, thrown);
+        Assert.Equal(1, writer.Advances);
+        Assert.Equal(writer.CallsAtFailure, writer.Calls);
+    }
+
+    [Fact]
+    public void IOExceptionFromTheCallersWriterReachesTheCallerAndTheWriterIsNotCalledAgain()
+    {
+        using PptxDocument document = PptxDocument.Open(Deck().ToStream());
+        var failure = new IOException("the writer failed");
+        var writer = new FailingWriter(failure);
+
+        IOException thrown = Assert.Throws<IOException>(() => document.ConvertToMarkdown(writer));
+
+        Assert.Same(failure, thrown);
+        Assert.Equal(1, writer.Advances);
+        Assert.Equal(writer.CallsAtFailure, writer.Calls);
+    }
+
+    private sealed class FailingWriter(Exception failure) : IBufferWriter<byte>
+    {
+        public int Calls { get; private set; }
+
+        public int Advances { get; private set; }
+
+        public int CallsAtFailure { get; private set; }
+
+        public void Advance(int count)
+        {
+            Calls++;
+            Advances++;
+            CallsAtFailure = Calls;
+            throw failure;
+        }
+
+        public Memory<byte> GetMemory(int sizeHint = 0)
+        {
+            Calls++;
+            return new byte[Math.Max(sizeHint, 16)];
+        }
+
+        public Span<byte> GetSpan(int sizeHint = 0)
+        {
+            Calls++;
+            return new byte[Math.Max(sizeHint, 16)];
+        }
+    }
+
     private sealed class ThrowingWriter : IBufferWriter<byte>
     {
         public void Advance(int count) => throw new NotSupportedException();
