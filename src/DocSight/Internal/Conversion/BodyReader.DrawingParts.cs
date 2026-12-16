@@ -352,6 +352,12 @@ internal sealed partial class BodyReader
 
         public ReadOnlySpan<byte> CleanText() => owner._cleaner.Clean(part.Text, part.IsCData);
 
+        public ReadOnlySpan<byte> CleanLiteral(ReadOnlySpan<byte> text)
+        {
+            owner._cleaner.Reset();
+            return owner._cleaner.Clean(text, isCData: true);
+        }
+
         public void ResetText() => owner._cleaner.Reset();
 
         public bool TryGetIndex(out ReadOnlySpan<byte> value)

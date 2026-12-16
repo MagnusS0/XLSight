@@ -335,6 +335,12 @@ internal sealed partial class SlideRenderer<TSink>
 
         public ReadOnlySpan<byte> CleanText() => cleaner.Clean(part.Text, part.IsCData);
 
+        public ReadOnlySpan<byte> CleanLiteral(ReadOnlySpan<byte> text)
+        {
+            cleaner.Reset();
+            return cleaner.Clean(text, isCData: true);
+        }
+
         public void ResetText() => cleaner.Reset();
 
         public bool TryGetIndex(out ReadOnlySpan<byte> value)

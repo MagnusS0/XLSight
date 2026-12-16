@@ -40,7 +40,7 @@ internal sealed class ChartBuffer : IDisposable
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Slot(int Offset, int Length);
 
-    // Where the reader of the part is. Seen has the bits of the tx, cat and val of the series (1, 2, 4). Each other field is set when its depth opens.
+    // Where the reader of the part is. Seen has the bits of the parts of the series: tx, cat and val (1, 2, 4), and xVal, yVal and bubbleSize (8, 16, 32). Each other field is set when its depth opens.
     public int SerDepth, Column, Seen, Part, PartDepth, PtDepth, Index, Ordinal, ValueDepth, Target, Owner;
     public int AxisDepth, TitleDepth, TitleBase, ParaDepth, ParaStart;
     public bool AxisSeen, TitleSeen, AxisTitleSeen, TitleBoth, ParaText, NameSeen;
@@ -581,6 +581,9 @@ internal sealed class ChartBuffer : IDisposable
         _seriesCodeLength += text.Length;
     }
 
+    /// <summary>Gets the number of bytes that the format code that has begun can still take.</summary>
+    public int FormatCodeRoom => _seriesCode.Length - _seriesCodeLength;
+
     /// <summary>Marks the format code that has begun as no format: its text has a character that is not allowed in a code.</summary>
     public void RejectFormatCode() => _codeOverflow = true;
 
@@ -619,6 +622,9 @@ internal sealed class ChartBuffer : IDisposable
 
         (_pointCodeLength, _pointFormat) = fits ? (code.Length, ChartNumberFormat.Parse(code)) : (0, default);
     }
+
+    /// <summary>Gives the point that opens a format of its own that is no format: the cell keeps its stored text, whatever the code of the series is.</summary>
+    public void RejectPointFormat() => (PointFormatSet, _pointCodeLength, _pointFormat) = (true, 0, default);
 
     /// <summary>Writes the number of the open cell in its format, when the part holds numbers, the cell has text that is a number, and the format is understood.</summary>
     public void FormatOpenCell()

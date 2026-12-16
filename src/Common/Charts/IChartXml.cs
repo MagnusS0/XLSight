@@ -31,6 +31,10 @@ internal interface IChartXml
     /// <summary>Gets the cleaned text of the current text event (entities decoded, control characters removed).</summary>
     public ReadOnlySpan<byte> CleanText();
 
+    /// <summary>Gets the cleaned form of a text that has no entities left, such as the value of an attribute. It starts a new text.</summary>
+    /// <param name="text">The text.</param>
+    public ReadOnlySpan<byte> CleanLiteral(ReadOnlySpan<byte> text);
+
     /// <summary>Starts the cleaning of a new text, so that state which spans chunks, such as a split line end, does not carry over.</summary>
     public void ResetText();
 

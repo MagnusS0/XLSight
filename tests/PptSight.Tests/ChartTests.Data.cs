@@ -444,6 +444,31 @@ public sealed partial class ChartTests
     }
 
     [Fact]
+    public void PS_CHT_09_AFormatCodeOfAPointThatCleaningWouldChangeIsNoFormatAndKeepsTheStoredText()
+    {
+        // A C1 control and a no-break space inside the quotes: the element of a series rejects both, so the attribute of a point rejects them too.
+        string cache = NumPts("0.00", (0, "1.7"), (1, "1.74"), (2, "1.234"))
+            .Replace("<c:pt idx=\"0\">", "<c:pt idx=\"0\" formatCode=\"0&quot;&#133;kg&quot;\">", StringComparison.Ordinal)
+            .Replace("<c:pt idx=\"1\">", "<c:pt idx=\"1\" formatCode=\"0.0&quot;&#160;kg&quot;\">", StringComparison.Ordinal);
+        string chart = ChartPart(null, null, ValueSer("v", Points(Pt(0, "a"), Pt(1, "b"), Pt(2, "c")), cache));
+
+        string markdown = Convert(Deck(ChartFrame(), chart));
+
+        Assert.Equal("# Slide 1\n\n|  | v |\n| --- | --- |\n| a | 1.7 |\n| b | 1.74 |\n| c | 1.23 |\n", markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_07_PointIndexIsAnUnsignedIntegerWithSurroundingWhiteSpaceAndAMinusBeforeZeros()
+    {
+        string categories = PtAt(" 2\n", "c") + PtAt("1", "b") + PtAt("-0", "a");
+        string values = PtAt(" 2\n", "3") + PtAt("1", "2") + PtAt("-0", "1");
+
+        string markdown = Convert(Deck(ChartFrame(), ChartPart(null, null, Ser("v", categories, values))));
+
+        Assert.Equal("# Slide 1\n\n|  | v |\n| --- | --- |\n| a | 1 |\n| b | 2 |\n| c | 3 |\n", markdown);
+    }
+
+    [Fact]
     public void PS_CHT_09_AFormatCodeOfAPointOver128BytesGivesTheStoredTextAndNotTheCodeOfTheSeries()
     {
         string longCode = "0.00" + new string(' ', 140);

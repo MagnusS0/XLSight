@@ -23,6 +23,7 @@ internal static class ChartReader
 {
     // The slot of a chart text that is not kept: a point of another series, or one beyond a cap.
     private const int Ignore = -1;
+    private const int MaxEntityExpansion = 6;
 
     // The parts of a series, as bits of ChartBuffer.Seen: the name, the categories, the values, and the three of a scatter or bubble series.
     private const int XVal = 8;
@@ -228,7 +229,15 @@ internal static class ChartReader
             (chart.PtDepth, chart.Index) = (depth, PointIndex(xml, chart.Ordinal++));
             if (chart.Numeric)
             {
-                chart.SetPointFormat(xml.TryGetFormatCode(out ReadOnlySpan<byte> code) ? code : default);
+                ReadOnlySpan<byte> code = xml.TryGetFormatCode(out ReadOnlySpan<byte> attribute) ? attribute : default;
+                if (IsPlain(code, xml.CleanLiteral(code)))
+                {
+                    chart.SetPointFormat(code);
+                }
+                else
+                {
+                    chart.RejectPointFormat();
+                }
             }
         }
         else if (chart.ValueDepth < 0 && Is(local, "v"u8) && (chart.Part == 1 ? !chart.NameSeen : chart.PtDepth >= 0 && depth == chart.PtDepth + 1))
@@ -256,8 +265,11 @@ internal static class ChartReader
             return ordinal;
         }
 
-        ReadOnlySpan<byte> digits = raw.StartsWith("+"u8) ? raw[1..] : raw;
-        if (digits.IsEmpty || digits.IndexOfAnyExceptInRange((byte)'0', (byte)'9') >= 0)
+        // The lexical form of an xsd:unsignedInt: white space around it, a plus sign, or a minus sign before zeros only.
+        ReadOnlySpan<byte> digits = raw.Trim(" \t\r\n"u8);
+        bool minus = digits.StartsWith("-"u8);
+        digits = minus || digits.StartsWith("+"u8) ? digits[1..] : digits;
+        if (digits.IsEmpty || digits.IndexOfAnyExceptInRange((byte)'0', (byte)'9') >= 0 || (minus && digits.IndexOfAnyExcept((byte)'0') >= 0))
         {
             return ordinal;
         }
@@ -305,12 +317,18 @@ internal static class ChartReader
     private static void AppendFormatCode<TXml>(TXml xml, ChartBuffer chart)
         where TXml : IChartXml
     {
-        ReadOnlySpan<byte> cleaned = xml.CleanText();
         ReadOnlySpan<byte> raw = xml.RawText;
-        Span<byte> buffer = raw.Length <= 256 ? stackalloc byte[256] : new byte[raw.Length];
-        ReadOnlySpan<byte> decoded = !xml.IsCData && Utf8XmlText.NeedsDecoding(raw) ? buffer[..Utf8XmlText.Decode(raw, buffer)] : raw;
 
-        if (decoded.SequenceEqual(cleaned))
+        // An entity is at least a sixth of the bytes that it spells, so a text of more than six times the room cannot fit. This keeps the buffer small.
+        if (raw.Length > chart.FormatCodeRoom * MaxEntityExpansion)
+        {
+            chart.RejectFormatCode();
+            return;
+        }
+
+        Span<byte> buffer = stackalloc byte[ChartNumberFormat.MaxCodeBytes * MaxEntityExpansion];
+        ReadOnlySpan<byte> decoded = !xml.IsCData && Utf8XmlText.NeedsDecoding(raw) ? buffer[..Utf8XmlText.Decode(raw, buffer)] : raw;
+        if (IsPlain(decoded, xml.CleanText()))
         {
             chart.AppendFormatCode(decoded);
         }
@@ -319,6 +337,9 @@ internal static class ChartReader
             chart.RejectFormatCode();
         }
     }
+
+    // The one test of a format code, for the element and for the attribute of a point: the text that its characters spell is the text that cleaning leaves.
+    private static bool IsPlain(ReadOnlySpan<byte> decoded, ReadOnlySpan<byte> cleaned) => decoded.SequenceEqual(cleaned);
 
     // Stores a chunk of text in the open slot, cut at the room of the slot. The text is cleaned only when the slot can take it.
     private static void StoreText<TXml>(TXml xml, ChartBuffer chart)

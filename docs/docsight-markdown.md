@@ -1996,8 +1996,9 @@ its format code. This holds for values, and for categories, x, y and size that a
 - Other codes that are applied: `0` and `0.0` with any number of zeros after the point (up to 15), `#,##0` and
   `#,##0.00` with any number of decimals, each with a `%` after the number, and each with quoted text before or
   after (`"$"#,##0.00`, `0.0" kg"`, `0%" of total"`). The code is the text that its entities spell, at most 128 bytes,
-  and quoted text has no control character. A code that has one, also one that a character reference spells
-  (`&#10;`), is not applied.
+  and the text rules leave the code as it is: a code with a control character, a no-break space, a soft hyphen, a
+  zero-width character, a byte order mark or invalid UTF-8 is not applied, also when a character reference spells it
+  (`&#10;`). This holds for the `c:formatCode` element and for the `formatCode` attribute of a point.
 - A value is rounded to 15 significant digits, and then half away from zero to the decimals. A percent format
   multiplies by 100 first. The minus sign comes first, before quoted text before the number. A value that rounds to
   zero has no sign. Groups have a comma and the point is a full stop, whatever the culture of the machine.

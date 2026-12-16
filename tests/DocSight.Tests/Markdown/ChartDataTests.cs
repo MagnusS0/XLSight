@@ -170,6 +170,25 @@ public sealed class ChartDataTests
     }
 
     [Fact]
+    public void MD_SPC_14_AFormatCodeOfAPointThatCleaningWouldChangeIsNoFormatAndKeepsTheStoredText()
+    {
+        string cache = Num("0.00", (0, "1.7"), (1, "1.74"), (2, "1.234"))
+            .Replace("<c:pt idx=\"0\">", "<c:pt idx=\"0\" formatCode=\"0&quot;&#133;kg&quot;\">", StringComparison.Ordinal)
+            .Replace("<c:pt idx=\"1\">", "<c:pt idx=\"1\" formatCode=\"0.0&quot;&#160;kg&quot;\">", StringComparison.Ordinal);
+
+        Assert.Equal("|  | v |\n| --- | --- |\n| a | 1.7 |\n| b | 1.74 |\n| c | 1.23 |\n", Out(Part("", "", Ser("v", Points("a", "b", "c"), cache))));
+    }
+
+    [Fact]
+    public void MD_SPC_15_APointIndexWithSurroundingWhiteSpaceOrAMinusBeforeZerosIsAnUnsignedIndex()
+    {
+        string categories = "<c:pt idx=\" 2\"><c:v>c</c:v></c:pt><c:pt idx=\"1\"><c:v>b</c:v></c:pt><c:pt idx=\"-0\"><c:v>a</c:v></c:pt>";
+        string values = "<c:pt idx=\" 2\"><c:v>3</c:v></c:pt><c:pt idx=\"1\"><c:v>2</c:v></c:pt><c:pt idx=\"-0\"><c:v>1</c:v></c:pt>";
+
+        Assert.Equal("|  | v |\n| --- | --- |\n| a | 1 |\n| b | 2 |\n| c | 3 |\n", Out(Part("", "", Ser("v", categories, values))));
+    }
+
+    [Fact]
     public void MD_SPC_14_AFormatCodeThatNeedsACharacterReferenceForAControlCharacterIsNotAFormatAndKeepsTheStoredText()
     {
         string chart = Part("", "", Ser("v", Points("a"), "<c:formatCode>0\"&#10;kg\"</c:formatCode>" + Points("1.7")));
