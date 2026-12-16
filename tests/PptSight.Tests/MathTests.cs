@@ -177,6 +177,17 @@ public sealed class MathTests
     }
 
     [Fact]
+    public void PS_MTH_06_EquationAfterAFullHeadingBufferStillKeepsTheTitleOutOfTheHeading()
+    {
+        string title = Pml.Shape("type=\"title\"", "<p:txBody><a:bodyPr/><a:lstStyle/>" + Pml.P(Pml.R(new string('a', 1025)), Pml.Equation(Pml.OMath(Pml.MathRun("x")))) + "</p:txBody>");
+
+        string markdown = OneSlide(title);
+
+        Assert.StartsWith("# Slide 1\n\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("$x$", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PS_MTH_06_ATitleWithoutAnEquationAfterOneWithItIsTheHeading()
     {
         string withMath = Pml.Shape("type=\"title\"", "<p:txBody><a:bodyPr/><a:lstStyle/>" + Pml.P(Pml.Equation(Einstein())) + "</p:txBody>");

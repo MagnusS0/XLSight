@@ -287,8 +287,8 @@ internal sealed class HeadingScanner : IDisposable
     // The layout of the slide is read at the first placeholder without a type.
     private PlaceholderType ResolveType(in ShapeHeader header) => (_layout ??= _layouts.Load(_slidePath)).ResolveTypeless(header);
 
-    // Reads the text of the title shape that the walker just opened, up to the end of the shape or the limit of the heading.
-    // Returns true when the title has text. The walker is not driven to the end of the shape in that case, so the part is abandoned.
+    // Reads the text of the title shape that the walker just opened, to the end of the shape. The heading keeps the text up to its limit.
+    // Returns true when the title has text and no equation.
     private bool ReadTitle(ShapeTreeWalker walker)
     {
         _title.Clear();
@@ -328,10 +328,10 @@ internal sealed class HeadingScanner : IDisposable
 
                     break;
                 case OoxmlEventKind.Text when inText:
-                    _title.Append(_cleaner.Clean(reader.Text, reader.IsCData));
-                    if (_title.IsFull)
+                    // A full heading takes no more text, but the shape is read to its end: an equation after the cut still keeps the title out of the heading.
+                    if (!_title.IsFull)
                     {
-                        return true;
+                        _title.Append(_cleaner.Clean(reader.Text, reader.IsCData));
                     }
 
                     break;
