@@ -23,7 +23,6 @@ internal static class ChartReader
 {
     // The slot of a chart text that is not kept: a point of another series, or one beyond a cap.
     private const int Ignore = -1;
-    private const int MaxEntityExpansion = 6;
 
     // The parts of a series, as bits of ChartBuffer.Seen: the name, the categories, the values, and the three of a scatter or bubble series.
     private const int XVal = 8;
@@ -319,14 +318,15 @@ internal static class ChartReader
     {
         ReadOnlySpan<byte> raw = xml.RawText;
 
-        // An entity is at least a sixth of the bytes that it spells, so a text of more than six times the room cannot fit. This keeps the buffer small.
-        if (raw.Length > chart.FormatCodeRoom * MaxEntityExpansion)
+        // The decoder turns a reference of at most MaxReferenceBytes into at least one byte, so a text of more than that many bytes for each byte of room cannot fit.
+        // This keeps the buffer small, and no other rule says what the reader accepts.
+        if (raw.Length > chart.FormatCodeRoom * Utf8XmlText.MaxReferenceBytes)
         {
             chart.RejectFormatCode();
             return;
         }
 
-        Span<byte> buffer = stackalloc byte[ChartNumberFormat.MaxCodeBytes * MaxEntityExpansion];
+        Span<byte> buffer = stackalloc byte[ChartNumberFormat.MaxCodeBytes * Utf8XmlText.MaxReferenceBytes];
         ReadOnlySpan<byte> decoded = !xml.IsCData && Utf8XmlText.NeedsDecoding(raw) ? buffer[..Utf8XmlText.Decode(raw, buffer)] : raw;
         if (IsPlain(decoded, xml.CleanText()))
         {

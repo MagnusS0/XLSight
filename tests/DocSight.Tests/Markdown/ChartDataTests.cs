@@ -205,6 +205,15 @@ public sealed class ChartDataTests
     }
 
     [Fact]
+    public void MD_SPC_14_AFormatCodeWhoseCharacterReferencesHaveLeadingZerosIsAppliedWhenItsDecodedTextFits()
+    {
+        string code = $"<c:formatCode>0\"{string.Concat(Enumerable.Repeat("&#00000000097;", 70))}\"</c:formatCode>";
+        string chart = Part("", "", Ser("v", Points("a"), code + Points("1.7")));
+
+        Assert.Equal($"|  | v |\n| --- | --- |\n| a | 2{new string('a', 70)} |\n", Out(chart));
+    }
+
+    [Fact]
     public void MD_SPC_14_NumbersAreWrittenByTheirFormatCodeAndAnyOtherCodeKeepsTheStoredText()
     {
         string chart = Part(

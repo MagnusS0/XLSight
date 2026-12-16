@@ -433,6 +433,17 @@ public sealed partial class ChartTests
     }
 
     [Fact]
+    public void PS_CHT_09_AFormatCodeWhoseCharacterReferencesHaveLeadingZerosIsAppliedWhenItsDecodedTextFits()
+    {
+        string cache = $"<c:formatCode>0\"{string.Concat(Enumerable.Repeat("&#00000000097;", 70))}\"</c:formatCode>" + Pt(0, "1.7");
+        string chart = ChartPart(null, null, ValueSer("v", Points(Pt(0, "a")), cache));
+
+        string markdown = Convert(Deck(ChartFrame(), chart));
+
+        Assert.Equal($"# Slide 1\n\n|  | v |\n| --- | --- |\n| a | 2{new string('a', 70)} |\n", markdown);
+    }
+
+    [Fact]
     public void PS_CHT_08_AnExplicitlyEmptyOuterValueEndsTheGroupBeforeIt()
     {
         string categories = MultiLevelCategories(Level((0, "a"), (1, "b"), (2, "c")), Level((0, "X"), (1, string.Empty)));
