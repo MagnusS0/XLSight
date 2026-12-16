@@ -299,6 +299,104 @@ public sealed partial class ChartTests
         Assert.Equal("# Slide 1\n\n| Series | x | y |\n| --- | --- | --- |\n| A | 1 | 10 |\n| A | 2 | 20 |\n| B | 3 | 30 |\n| B | 4 | 40 |\n| B | 5 | 50 |\n", markdown);
     }
 
+    // A point whose idx is spelled as the test gives it.
+    private static string PtAt(string idx, string text) => $"<c:pt idx=\"{idx}\"><c:v>{Pml.Xml(text)}</c:v></c:pt>";
+
+    [Fact]
+    public void PS_CHT_07_AScatterSeriesPastTheCapDoesNotGiveItsNameToTheNextCategorySeries()
+    {
+        string chart = ChartPart(
+            null,
+            null,
+            XySer("Plot A", NumPts(null, (0, "1")), NumPts(null, (0, "2"))),
+            XySer("Plot B", NumPts(null, (0, "3")), NumPts(null, (0, "4"))),
+            XySer("Dropped", NumPts(null, (0, "5")), NumPts(null, (0, "6"))),
+            Ser("Revenue", Points(Pt(0, "US")), Points(Pt(0, "5"))));
+
+        string markdown = Convert(Deck(ChartFrame(), chart), new PptxLimits { MaxChartSeries = 2 });
+
+        Assert.Equal(
+            "# Slide 1\n\n|  | Revenue |\n| --- | --- |\n| US | 5 |\n\n| Series | x | y |\n| --- | --- | --- |\n| Plot A | 1 | 2 |\n| Plot B | 3 | 4 |\n\n> **[PptSight: 1 more chart series not written]**\n",
+            markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_07_ASeriesWhoseScatterPartsComeFirstStaysACategorySeriesWhenCategoriesAndValuesFollow()
+    {
+        string reversed = $"<c:ser>{Name("S")}<c:xVal><c:numRef><c:numCache>{Pt(0, "1")}{Pt(1, "2")}</c:numCache></c:numRef></c:xVal><c:yVal><c:numRef><c:numCache>{Pt(0, "10")}</c:numCache></c:numRef></c:yVal>"
+            + $"<c:cat><c:strRef><c:strCache>{Pt(0, "US")}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache>{Pt(0, "5")}</c:numCache></c:numRef></c:val></c:ser>";
+
+        string markdown = Convert(Deck(ChartFrame(), ChartPart(null, null, reversed, XySer("P", NumPts(null, (0, "7")), NumPts(null, (0, "8"))))));
+
+        Assert.Equal("# Slide 1\n\n|  | S |\n| --- | --- |\n| US | 5 |\n\n| Series | x | y |\n| --- | --- | --- |\n| P | 7 | 8 |\n", markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_07_TheNameOfASeriesIsKeptWhateverTheOrderOfItsNameAndItsParts()
+    {
+        string name = Name("N");
+        string cat = $"<c:cat><c:strRef><c:strCache>{Pt(0, "US")}</c:strCache></c:strRef></c:cat>";
+        string val = $"<c:val><c:numRef><c:numCache>{Pt(0, "5")}</c:numCache></c:numRef></c:val>";
+        string xy = $"<c:xVal><c:numRef><c:numCache>{Pt(0, "1")}</c:numCache></c:numRef></c:xVal><c:yVal><c:numRef><c:numCache>{Pt(0, "2")}</c:numCache></c:numRef></c:yVal>";
+        string[] orders = [$"{xy}{name}{cat}{val}", $"{xy}{cat}{val}{name}", $"{cat}{xy}{val}{name}", $"{val}{name}{cat}{xy}"];
+
+        foreach (string order in orders)
+        {
+            string markdown = Convert(Deck(ChartFrame(), ChartPart(null, null, $"<c:ser>{order}</c:ser>")));
+
+            Assert.Equal("# Slide 1\n\n|  | N |\n| --- | --- |\n| US | 5 |\n", markdown);
+        }
+
+        string scatter = Convert(Deck(ChartFrame(), ChartPart(null, null, $"<c:ser>{xy}{name}</c:ser>")));
+
+        Assert.Equal("# Slide 1\n\n| Series | x | y |\n| --- | --- | --- |\n| N | 1 | 2 |\n", scatter);
+    }
+
+    [Fact]
+    public void PS_CHT_04_APointIndexPastTheSignedRangeNamesARowPastTheCapAndOnlyAMalformedIndexTakesItsPlaceInTheList()
+    {
+        string categories = Points(Pt(0, "A"), PtAt("2147483648", "B"), PtAt("4294967295", "C"), PtAt("99999999999999999999", "D"), PtAt("x", "E"), PtAt("-1", "F"));
+        string values = Points(Pt(0, "100"), PtAt("2147483648", "200"), PtAt("4294967295", "300"), PtAt("99999999999999999999", "400"), PtAt("x", "500"), PtAt("-1", "600"));
+
+        string markdown = Convert(Deck(ChartFrame(), ChartPart(null, null, Ser("v", categories, values))));
+
+        Assert.Equal(
+            "# Slide 1\n\n|  | v |\n| --- | --- |\n| A | 100 |\n| E | 500 |\n| F | 600 |\n\n> **[PptSight: 3 more chart rows not written]**\n",
+            markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_07_AScatterPointIndexPastTheSignedRangeIsPastTheRowCapAndIsCounted()
+    {
+        string chart = ChartPart(null, null, XySer("S", NumPts(null, (0, "1"), (1, "2")).Replace("idx=\"1\"", "idx=\"2147483648\"", StringComparison.Ordinal), NumPts(null, (0, "10"), (1, "20")).Replace("idx=\"1\"", "idx=\"2147483648\"", StringComparison.Ordinal)));
+
+        string markdown = Convert(Deck(ChartFrame(), chart));
+
+        Assert.Equal("# Slide 1\n\n| Series | x | y |\n| --- | --- | --- |\n| S | 1 | 10 |\n\n> **[PptSight: 1 more chart scatter rows not written]**\n", markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_09_AFormatCodeThatNeedsACharacterReferenceForAControlCharacterIsNotAFormatAndKeepsTheStoredText()
+    {
+        string cache = "<c:formatCode>0\"&#10;kg\"</c:formatCode>" + Pt(0, "1.7");
+        string chart = ChartPart(null, null, ValueSer("v", Points(Pt(0, "a")), cache));
+
+        string markdown = Convert(Deck(ChartFrame(), chart));
+
+        Assert.Equal("# Slide 1\n\n|  | v |\n| --- | --- |\n| a | 1.7 |\n", markdown);
+    }
+
+    [Fact]
+    public void PS_CHT_09_AFormatCodeWithACharacterReferenceForAnAllowedCharacterIsApplied()
+    {
+        string cache = "<c:formatCode>0.0&quot; kg&quot;</c:formatCode>" + Pt(0, "1.74");
+        string chart = ChartPart(null, null, ValueSer("v", Points(Pt(0, "a")), cache));
+
+        string markdown = Convert(Deck(ChartFrame(), chart));
+
+        Assert.Equal("# Slide 1\n\n|  | v |\n| --- | --- |\n| a | 1.7 kg |\n", markdown);
+    }
+
     [Fact]
     public void PS_CHT_08_AnExplicitlyEmptyOuterValueEndsTheGroupBeforeIt()
     {

@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using Sight.Common.Text;
+using Sight.Common.Xml;
 
 namespace Sight.Common.Charts;
 
@@ -43,7 +44,7 @@ internal static class ChartReader
                     Start(xml, chart);
                     break;
                 case ChartEventKind.Text when chart.ValueDepth >= 0 || chart.TitleDepth >= 0 || chart.FormatDepth >= 0:
-                    StoreText(xml.CleanText(), chart);
+                    StoreText(xml, chart);
                     chart.ParaText |= chart.ParaDepth >= 0 && Utf8WhiteSpace.HasNonWhiteSpace(xml.RawText);
                     break;
                 case ChartEventKind.End:
@@ -198,11 +199,19 @@ internal static class ChartReader
             int kind = SeriesPart(local, chart);
             if (depth == chart.SerDepth + 1 && kind != 0 && (chart.Seen & kind) == 0)
             {
-                // A scatter part of a series that has categories or values already is not read.
-                bool read = kind < XVal || chart.BeginXySeries();
+                // The first category or value part makes a category series, whatever came before it. A scatter part of a category series is not read.
+                bool read = true;
+                if (kind >= XVal)
+                {
+                    read = chart.ChooseScatter(kind);
+                }
+                else if (kind != 1)
+                {
+                    chart.ChooseCategory();
+                }
+
                 (chart.PartDepth, chart.Part, chart.Ordinal) = (read ? depth : -1, kind, 0);
                 chart.Seen |= kind;
-                chart.XyCountPart = chart.XyCountPart == 0 && kind >= XVal ? kind : chart.XyCountPart;
                 (chart.Level, chart.Numeric, chart.PointFormatSet) = (-1, false, false);
             }
         }
@@ -225,7 +234,7 @@ internal static class ChartReader
         else if (chart.ValueDepth < 0 && Is(local, "v"u8) && (chart.Part == 1 ? !chart.NameSeen : chart.PtDepth >= 0 && depth == chart.PtDepth + 1))
         {
             chart.NameSeen |= chart.Part == 1;
-            chart.Target = chart.Part == 1 ? NameSlot(chart) : PointSlot(chart);
+            chart.Target = chart.Part == 1 ? chart.NameSlot() : PointSlot(chart);
             chart.ValueDepth = depth;
             xml.ResetText();
             if (chart.Target >= 0 && !chart.Begin(chart.Target))
@@ -237,14 +246,24 @@ internal static class ChartReader
 
     private static int SeriesSlot(ChartBuffer chart, int column, int row) => column < 0 ? Ignore : chart.Cell(column, row);
 
-    // The name of a scatter series has a slot of its own, and one that has none is not kept.
-    private static int NameSlot(ChartBuffer chart) =>
-        chart.SerKind == 1 ? (chart.XyOrdinal < 0 ? Ignore : chart.XyName(chart.XyOrdinal)) : SeriesSlot(chart, chart.Column, chart.NameRow);
-
-    // The index of a point, or its place in the list when the index is missing.
+    // The index of a point, or its place in the list when the index is missing or is no unsigned number. An index past the range of an int names a row past any cap,
+    // so it becomes int.MaxValue, which the rows compare with their cap before they use it.
     private static int PointIndex<TXml>(TXml xml, int ordinal)
-        where TXml : IChartXml =>
-        xml.TryGetIndex(out ReadOnlySpan<byte> raw) && Utf8Parser.TryParse(raw, out int index, out int used) && used == raw.Length && index >= 0 ? index : ordinal;
+        where TXml : IChartXml
+    {
+        if (!xml.TryGetIndex(out ReadOnlySpan<byte> raw))
+        {
+            return ordinal;
+        }
+
+        ReadOnlySpan<byte> digits = raw.StartsWith("+"u8) ? raw[1..] : raw;
+        if (digits.IsEmpty || digits.IndexOfAnyExceptInRange((byte)'0', (byte)'9') >= 0)
+        {
+            return ordinal;
+        }
+
+        return Utf8Parser.TryParse(digits, out uint index, out int used) && used == digits.Length ? (int)Math.Min(index, int.MaxValue) : int.MaxValue;
+    }
 
     // The slot of a point. Only the first series with a category point gives the categories, and they give the rows. Rows beyond the cap are dropped.
     private static int PointSlot(ChartBuffer chart)
@@ -254,11 +273,6 @@ internal static class ChartReader
         if (chart.Part >= XVal)
         {
             return chart.XyPoint(chart.Part == XVal ? 0 : chart.Part == YVal ? 1 : 2, chart.Index);
-        }
-
-        if (chart.SerKind == 1)
-        {
-            return Ignore;
         }
 
         if (category && chart.Level > 0)
@@ -286,25 +300,47 @@ internal static class ChartReader
         return chart.Index >= maxRows ? Ignore : SeriesSlot(chart, category ? 0 : chart.Column, chart.Index);
     }
 
-    // Stores a chunk of text in the open slot, cut at the room of the slot.
-    private static void StoreText(ReadOnlySpan<byte> cleaned, ChartBuffer chart)
+    // A format code is what the entities of its text spell, not the cleaned text. A code that cleaning would change has a control character, or another that the
+    // text rules remove, and it is no format: the cells keep their stored text.
+    private static void AppendFormatCode<TXml>(TXml xml, ChartBuffer chart)
+        where TXml : IChartXml
+    {
+        ReadOnlySpan<byte> cleaned = xml.CleanText();
+        ReadOnlySpan<byte> raw = xml.RawText;
+        Span<byte> buffer = raw.Length <= 256 ? stackalloc byte[256] : new byte[raw.Length];
+        ReadOnlySpan<byte> decoded = !xml.IsCData && Utf8XmlText.NeedsDecoding(raw) ? buffer[..Utf8XmlText.Decode(raw, buffer)] : raw;
+
+        if (decoded.SequenceEqual(cleaned))
+        {
+            chart.AppendFormatCode(decoded);
+        }
+        else
+        {
+            chart.RejectFormatCode();
+        }
+    }
+
+    // Stores a chunk of text in the open slot, cut at the room of the slot. The text is cleaned only when the slot can take it.
+    private static void StoreText<TXml>(TXml xml, ChartBuffer chart)
+        where TXml : IChartXml
     {
         if (chart.FormatDepth >= 0)
         {
-            chart.AppendFormatCode(cleaned);
+            AppendFormatCode(xml, chart);
             return;
         }
 
         int slot = chart.ValueDepth >= 0 ? chart.Target : chart.Title(chart.TitleBase + (chart.ParaDepth >= 0 ? 0 : 1));
-        if (slot == Ignore)
+        if (slot == Ignore || chart.Room(slot) == 0)
         {
             return;
         }
 
-        int length = Utf8CodePoints.Boundary(cleaned, chart.Room(slot));
+        ReadOnlySpan<byte> text = xml.CleanText();
+        int length = Utf8CodePoints.Boundary(text, chart.Room(slot));
         if (length > 0)
         {
-            chart.Store(slot, cleaned[..length]);
+            chart.Store(slot, text[..length]);
         }
     }
 

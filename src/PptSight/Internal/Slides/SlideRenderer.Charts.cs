@@ -329,6 +329,8 @@ internal sealed partial class SlideRenderer<TSink>
 
         public ReadOnlySpan<byte> RawText => part.Text;
 
+        public bool IsCData => part.IsCData;
+
         public bool Read() => part.Read();
 
         public ReadOnlySpan<byte> CleanText() => cleaner.Clean(part.Text, part.IsCData);

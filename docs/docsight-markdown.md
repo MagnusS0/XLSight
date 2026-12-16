@@ -1968,10 +1968,14 @@ It has the same position, header marking and limits as the table of [MD-SPC-08](
 - The series come in the order of the part. The rows of a series come after the rows of the series before it, and
   the rows that no point of a series reaches are closed up, so a series with a gap in its indexes or a huge index
   does not use the rows of the next series. A row without any text is not written.
-- A series that also has categories or values stays a category series, and its scatter parts are not read.
-- The table has at most 128 rows for all its series, and 32 series; the cell and text limits of
-  [MD-SPC-08](#md-spc-08) hold for it. A point whose row is past the 128th is dropped and counted by
-  [MD-SPC-15](#md-spc-15).
+- A series that also has categories or values is a category series, whatever the order of its parts, and its
+  scatter parts are not read. The name of a series is kept in whatever place its `c:tx` is.
+- The row of a point is its `idx`, counted from the first row of its series. The table has at most 128 rows for
+  all its series, and 32 series; the cell and text limits of [MD-SPC-08](#md-spc-08) hold for it. A point whose row
+  is past the 128th, by its `idx` before the rows of a series are closed up, is dropped and counted by
+  [MD-SPC-15](#md-spc-15). A point at idx 0 and one at idx 2,000,000,000 use one row, and the second is counted.
+- The points of the first scatter part that a series has in the part (`c:xVal`, `c:yVal` or `c:bubbleSize`) are the
+  ones that [MD-SPC-15](#md-spc-15) counts. Points past the cap only in a later part are dropped without a count.
 - DocSight does not read category levels (`c:multiLvlStrCache`): a chart with several levels is written as before.
 
 ```markdown
@@ -1991,8 +1995,9 @@ its format code. This holds for values, and for categories, x, y and size that a
   digits (`6.98914497899174E-05` is `0.0000698914497899174`), and any other exponent stays as it is.
 - Other codes that are applied: `0` and `0.0` with any number of zeros after the point (up to 15), `#,##0` and
   `#,##0.00` with any number of decimals, each with a `%` after the number, and each with quoted text before or
-  after (`"$"#,##0.00`, `0.0" kg"`, `0%" of total"`). The code is at most 128 bytes, and quoted text has no control
-  character.
+  after (`"$"#,##0.00`, `0.0" kg"`, `0%" of total"`). The code is the text that its entities spell, at most 128 bytes,
+  and quoted text has no control character. A code that has one, also one that a character reference spells
+  (`&#10;`), is not applied.
 - A value is rounded to 15 significant digits, and then half away from zero to the decimals. A percent format
   multiplies by 100 first. The minus sign comes first, before quoted text before the number. A value that rounds to
   zero has no sign. Groups have a comma and the point is a full stop, whatever the culture of the machine.
@@ -2008,8 +2013,9 @@ paragraph in bold, in the form of the notice of a cut output ([MD-DOC-06](#md-do
 **\[DocSight: 72 more chart rows not written]**
 ```
 
-- The count is the number of category points whose index names a row past the 128th, plus the points of scatter
-  series that have no row. A point at a huge index counts once, not by its distance.
+- The count is the number of category points whose index names a row past the 128th, plus the points of the first
+  scatter part of each scatter series that have no row ([MD-SPC-13](#md-spc-13)). A point at a huge index counts
+  once, not by its distance. An index past 2,147,483,647 names a row past the cap.
 - The line follows the tables of the chart, inside the blocks of [MD-SPC-08](#md-spc-08), and is written only when
   the count is not zero. A chart that fits its cap has no line.
 - Series past the cap of 32 are dropped without a line.

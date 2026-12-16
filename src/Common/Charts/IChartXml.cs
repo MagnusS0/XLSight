@@ -21,6 +21,9 @@ internal interface IChartXml
     /// <summary>Gets the raw bytes of the current text event.</summary>
     public ReadOnlySpan<byte> RawText { get; }
 
+    /// <summary>Gets a value that tells whether the current text event is a CDATA section, whose text has no entities.</summary>
+    public bool IsCData { get; }
+
     /// <summary>Moves to the next event.</summary>
     /// <returns><see langword="false"/> at the end of the part, or when the caller wants no more.</returns>
     public bool Read();

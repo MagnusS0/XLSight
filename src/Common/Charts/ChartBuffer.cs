@@ -45,9 +45,11 @@ internal sealed class ChartBuffer : IDisposable
     public int AxisDepth, TitleDepth, TitleBase, ParaDepth, ParaStart;
     public bool AxisSeen, TitleSeen, AxisTitleSeen, TitleBoth, ParaText, NameSeen;
 
-    // The depth of c:chart, of a c:lvl and of a c:formatCode; the level of the open c:lvl (-1 without one); the kind of the series: 0 for a category series,
-    // 1 for a scatter series, 2 for one that has both (its scatter parts are not read).
-    public int ChartDepth, LvlDepth, Level, FormatDepth, SerKind;
+    // The depth of c:chart, of a c:lvl and of a c:formatCode; the level of the open c:lvl (-1 without one).
+    public int ChartDepth, LvlDepth, Level, FormatDepth;
+
+    // The kind of the open series. The column of a category series, and the name slot of a scatter series, are given when the kind is known.
+    public SeriesKind Kind;
 
     // The scatter series: the ordinal of the open series (-1 when it has none), the first row of its points, the rows its points reach, and the part whose points count.
     public int XyOrdinal, XyBase, XyReach, XyCountPart;
@@ -73,6 +75,10 @@ internal sealed class ChartBuffer : IDisposable
     private ChartNumberFormat _pointFormat;
     private int _levels;
     private int _used;
+
+    // The scatter counters when the open series became a scatter series, so that a category part that follows can give them back.
+    private int _xyRowsPastBefore;
+    private bool _xyHasSizeBefore;
 
     /// <summary>Creates a buffer for the given limits.</summary>
     /// <param name="limits">The sizes of the table.</param>
@@ -105,6 +111,9 @@ internal sealed class ChartBuffer : IDisposable
 
     /// <summary>Gets the limits of the buffer.</summary>
     public ChartLimits Limits { get; }
+
+    /// <summary>The slot of the name of the open series until its kind is known. The row <see cref="NameRow"/> of column 0 holds no other text.</summary>
+    public int PendingName => Cell(0, NameRow);
 
     /// <summary>Gets the number of category series that have a column, at most <see cref="ChartLimits.MaxSeries"/>.</summary>
     public int Series { get; private set; }
@@ -172,7 +181,7 @@ internal sealed class ChartBuffer : IDisposable
         _slots.AsSpan(0, _cellSlots).Fill(new Slot(0, -1));
         (Series, SeriesPast, XySeries, XyRows, LevelsPast, HiddenSeries, XyRowsPast) = (0, 0, 0, 0, 0, 0, 0);
         (XyHasSize, HasXyTable, Numeric, PointFormatSet) = (false, false, false, false);
-        (_levels, XyBase, XyOrdinal, XyReach, XyCountPart, ValueRows, ValuePast, SeriesValuePast, SerKind) = (0, 0, -1, 0, 0, 0, 0, 0, 0);
+        (_levels, XyBase, XyOrdinal, XyReach, XyCountPart, ValueRows, ValuePast, SeriesValuePast, Kind) = (0, 0, -1, 0, 0, 0, 0, 0, SeriesKind.Undetermined);
         (_seriesFormat, _pointFormat, _seriesCodeLength, _pointCodeLength, _codeOverflow) = (default, default, 0, 0, false);
         for (int i = 0; i < TitleSlots; i++)
         {
@@ -196,50 +205,102 @@ internal sealed class ChartBuffer : IDisposable
         return column;
     }
 
-    /// <summary>Starts a series: the series gets the next column, or none past the cap.</summary>
+    /// <summary>Starts a series. It has no column and no scatter slot until its first category, value or scatter part says which it needs.</summary>
     /// <param name="depth">The depth of the <c>c:ser</c>.</param>
     public void BeginSeries(int depth)
     {
-        int column = AddColumn();
-        (SerDepth, Column, Seen, NameSeen, SerKind, XyOrdinal, XyReach, XyCountPart, SeriesValuePast) = (depth, column, 0, false, 0, -1, 0, 0, 0);
+        (SerDepth, Column, Seen, NameSeen, Kind, XyOrdinal, XyReach, XyCountPart, SeriesValuePast) = (depth, -1, 0, false, SeriesKind.Undetermined, -1, 0, 0, 0);
+        _slots[PendingName] = new Slot(0, -1);
     }
 
-    /// <summary>
-    /// Makes the open series a scatter series: its name moves from the last column of the category table to a name slot of the scatter table,
-    /// and its points get the rows after the rows of the series before it.
-    /// </summary>
-    /// <returns><see langword="false"/> when the series has category points or values already: it stays a category series and its scatter parts are not read.</returns>
-    public bool BeginXySeries()
+    /// <summary>The slot that takes the name of the open series, or -1 when the name has no place: the name waits until the kind is known, and then goes where the series goes.</summary>
+    public int NameSlot() => Kind switch
     {
-        if (SerKind == 1)
+        SeriesKind.Category => Column < 0 ? -1 : Cell(Column, NameRow),
+        SeriesKind.Scatter => XyOrdinal < 0 ? -1 : XyName(XyOrdinal),
+        _ => Series >= Limits.MaxSeries && (!Has(ChartOptions.XyTable) || XySeries >= Limits.MaxSeries) ? -1 : PendingName,
+    };
+
+    /// <summary>
+    /// The open series has a category or a value part: it is a category series and gets the next column. A series that began as a scatter series gives
+    /// back its scatter slot and its points, because category data wins whatever the order of the parts.
+    /// </summary>
+    public void ChooseCategory()
+    {
+        if (Kind == SeriesKind.Category)
         {
-            return true;
+            return;
         }
 
-        if ((Seen & 6) != 0 || SerKind == 2)
+        Slot name = _slots[PendingName];
+        if (Kind == SeriesKind.Scatter)
         {
-            SerKind = 2;
+            name = XyOrdinal < 0 ? name : _slots[XyName(XyOrdinal)];
+            DropScatter();
+        }
+
+        Kind = SeriesKind.Category;
+        Column = AddColumn();
+        if (Column > 0)
+        {
+            _slots[Cell(Column, NameRow)] = name;
+        }
+
+        _slots[PendingName] = new Slot(0, -1);
+    }
+
+    /// <summary>The open series has a scatter part.</summary>
+    /// <param name="part">The part that starts: the bit of x, y or size.</param>
+    /// <returns><see langword="false"/> when the series is a category series already: its scatter parts are not read.</returns>
+    public bool ChooseScatter(int part)
+    {
+        if (Kind == SeriesKind.Category)
+        {
             return false;
         }
 
-        SerKind = 1;
-        bool named = Column > 0;
-        SeriesPast -= Column < 0 ? 1 : 0;
-        Series -= named ? 1 : 0;
-        if (XySeries >= Limits.MaxSeries)
+        if (Kind == SeriesKind.Undetermined)
         {
-            SeriesPast++;
-            return true;
+            Kind = SeriesKind.Scatter;
+            (_xyRowsPastBefore, _xyHasSizeBefore) = (XyRowsPast, XyHasSize);
+            if (XySeries >= Limits.MaxSeries)
+            {
+                SeriesPast++;
+            }
+            else
+            {
+                XyOrdinal = XySeries++;
+                _slots[XyName(XyOrdinal)] = _slots[PendingName];
+                _slots[PendingName] = new Slot(0, -1);
+            }
         }
 
-        XyOrdinal = XySeries++;
-        if (named)
-        {
-            _slots[XyName(XyOrdinal)] = _slots[Cell(Column, NameRow)];
-            _slots[Cell(Column, NameRow)] = new Slot(0, -1);
-        }
-
+        XyCountPart = XyCountPart == 0 ? part : XyCountPart;
         return true;
+    }
+
+    // Takes back what the scatter parts of the open series gave: the slot of the name, the points, and the counts. The bytes of their text stay used.
+    private void DropScatter()
+    {
+        for (int row = XyBase; row < XyBase + XyReach; row++)
+        {
+            for (int column = 0; column < XyColumns; column++)
+            {
+                _slots[XyCell(column, row)] = new Slot(0, -1);
+            }
+        }
+
+        if (XyOrdinal >= 0)
+        {
+            _slots[XyName(XyOrdinal)] = new Slot(0, -1);
+            XySeries--;
+        }
+        else
+        {
+            SeriesPast--;
+        }
+
+        (XyRows, XyRowsPast, XyHasSize, XyOrdinal, XyReach, XyCountPart) = (XyBase, _xyRowsPastBefore, _xyHasSizeBefore, -1, 0, 0);
     }
 
     /// <summary>
@@ -248,7 +309,12 @@ internal sealed class ChartBuffer : IDisposable
     /// </summary>
     public void EndSeries()
     {
-        if (SerKind != 1 || XyOrdinal < 0)
+        if (Kind == SeriesKind.Undetermined)
+        {
+            ChooseCategory();
+        }
+
+        if (Kind != SeriesKind.Scatter || XyOrdinal < 0)
         {
             return;
         }
@@ -484,6 +550,9 @@ internal sealed class ChartBuffer : IDisposable
         text.CopyTo(_seriesCode.AsSpan(_seriesCodeLength));
         _seriesCodeLength += text.Length;
     }
+
+    /// <summary>Marks the format code that has begun as no format: its text has a character that is not allowed in a code.</summary>
+    public void RejectFormatCode() => _codeOverflow = true;
 
     /// <summary>Ends the format code of the series.</summary>
     public void EndFormatCode() => _seriesFormat = _codeOverflow ? default : ChartNumberFormat.Parse(_seriesCode.AsSpan(0, _seriesCodeLength));

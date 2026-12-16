@@ -68,6 +68,94 @@ public sealed class ChartDataTests
     }
 
     [Fact]
+    public void MD_SPC_13_AScatterSeriesPastTheCapDoesNotGiveItsNameToTheNextCategorySeries()
+    {
+        string[] scatter = [.. Enumerable.Range(0, 33).Select(static i => XySer(i == 32 ? "Dropped" : "Plot", Num(null, (0, "1")), Num(null, (0, "2"))))];
+        string chart = Part("", "", [.. scatter, Ser("Revenue", Points("US"), Points("5"))]);
+
+        string markdown = Out(chart);
+
+        Assert.StartsWith("|  | Revenue |\n| --- | --- |\n| US | 5 |\n\n| Series | x | y |", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MD_SPC_13_ASeriesWhoseScatterPartsComeFirstStaysACategorySeriesWhenCategoriesAndValuesFollow()
+    {
+        string reversed = $"<c:ser><c:xVal><c:numRef><c:numCache>{Points("1", "2")}</c:numCache></c:numRef></c:xVal><c:yVal><c:numRef><c:numCache>{Points("10")}</c:numCache></c:numRef></c:yVal>"
+            + $"<c:cat><c:strRef><c:strCache>{Points("US")}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache>{Points("5")}</c:numCache></c:numRef></c:val>"
+            + $"<c:tx><c:strRef><c:strCache>{Points("S")}</c:strCache></c:strRef></c:tx></c:ser>";
+
+        string markdown = Out(Part("", "", reversed, XySer("P", Num(null, (0, "7")), Num(null, (0, "8")))));
+
+        Assert.Equal("|  | S |\n| --- | --- |\n| US | 5 |\n\n| Series | x | y |\n| --- | --- | --- |\n| P | 7 | 8 |\n", markdown);
+    }
+
+    [Fact]
+    public void MD_SPC_13_ASparseSeriesDoesNotUseTheRowsOfTheSeriesAfterItAndAPointPastTheCapIsCounted()
+    {
+        string chart = Part(
+            "",
+            "",
+            XySer("A", Num(null, (0, "1"), (2000000000, "2")), Num(null, (0, "10"), (2000000000, "20"))),
+            XySer("B", Num(null, (0, "3"), (1, "4")), Num(null, (0, "30"), (1, "40"))));
+
+        Assert.Equal("| Series | x | y |\n| --- | --- | --- |\n| A | 1 | 10 |\n| B | 3 | 30 |\n| B | 4 | 40 |\n\n**\\[DocSight: 1 more chart rows not written]**\n", Out(chart));
+    }
+
+    [Fact]
+    public void MD_SPC_13_RowsThatNoPointReachesAreClosedUpAndAMissingXValueLeavesItsCellEmpty()
+    {
+        string chart = Part(
+            "",
+            "",
+            XySer("A", Num(null, (0, "1"), (3, "3")), Num(null, (0, "10"), (1, "20"))),
+            XySer("B", Num(null, (0, "5")), Num(null, (0, "50"))));
+
+        Assert.Equal("| Series | x | y |\n| --- | --- | --- |\n| A | 1 | 10 |\n| A |  | 20 |\n| A | 3 |  |\n| B | 5 | 50 |\n", Out(chart));
+    }
+
+    [Fact]
+    public void MD_SPC_15_PointsPastTheCapOnlyInTheYValuesAreNotCountedButThoseOfTheXValuesAre()
+    {
+        string many = Num(null, [.. Enumerable.Range(0, 131).Select(static i => (i, i.ToString(CultureInfo.InvariantCulture)))]);
+
+        string onlyY = Out(Part("", "", XySer("P", Num(null, (0, "1"), (1, "2")), many)));
+        string onlyX = Out(Part("", "", XySer("P", many, Num(null, (0, "1"), (1, "2")))));
+
+        Assert.DoesNotContain("DocSight:", onlyY, StringComparison.Ordinal);
+        Assert.EndsWith("\n\n**\\[DocSight: 3 more chart rows not written]**\n", onlyX, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MD_SPC_15_APointIndexPastTheSignedRangeNamesARowPastTheCapAndOnlyAMalformedIndexTakesItsPlaceInTheList()
+    {
+        string categories = string.Concat(
+            Points("A"),
+            "<c:pt idx=\"2147483648\"><c:v>B</c:v></c:pt><c:pt idx=\"99999999999999999999\"><c:v>C</c:v></c:pt><c:pt idx=\"x\"><c:v>D</c:v></c:pt>");
+        string values = string.Concat(
+            Points("100"),
+            "<c:pt idx=\"2147483648\"><c:v>200</c:v></c:pt><c:pt idx=\"99999999999999999999\"><c:v>300</c:v></c:pt><c:pt idx=\"x\"><c:v>400</c:v></c:pt>");
+
+        Assert.Equal("|  | v |\n| --- | --- |\n| A | 100 |\n| D | 400 |\n\n**\\[DocSight: 2 more chart rows not written]**\n", Out(Part("", "", Ser("v", categories, values))));
+    }
+
+    [Fact]
+    public void MD_SPC_14_AFormatCodeThatNeedsACharacterReferenceForAControlCharacterIsNotAFormatAndKeepsTheStoredText()
+    {
+        string chart = Part("", "", Ser("v", Points("a"), "<c:formatCode>0\"&#10;kg\"</c:formatCode>" + Points("1.7")));
+
+        Assert.Equal("|  | v |\n| --- | --- |\n| a | 1.7 |\n", Out(chart));
+    }
+
+    [Fact]
+    public void MD_SPC_14_AFormatCodeWithACharacterReferenceForAnAllowedCharacterIsApplied()
+    {
+        string chart = Part("", "", Ser("v", Points("a"), "<c:formatCode>0.0&quot; kg&quot;</c:formatCode>" + Points("1.74")));
+
+        Assert.Equal("|  | v |\n| --- | --- |\n| a | 1.7 kg |\n", Out(chart));
+    }
+
+    [Fact]
     public void MD_SPC_14_NumbersAreWrittenByTheirFormatCodeAndAnyOtherCodeKeepsTheStoredText()
     {
         string chart = Part(

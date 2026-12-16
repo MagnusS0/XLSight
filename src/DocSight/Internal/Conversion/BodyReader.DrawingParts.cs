@@ -346,6 +346,8 @@ internal sealed partial class BodyReader
 
         public ReadOnlySpan<byte> RawText => part.Text;
 
+        public bool IsCData => part.IsCData;
+
         public bool Read() => part.Read() && !owner.Stopped;
 
         public ReadOnlySpan<byte> CleanText() => owner._cleaner.Clean(part.Text, part.IsCData);
