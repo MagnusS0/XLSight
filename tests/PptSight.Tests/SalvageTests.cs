@@ -53,6 +53,24 @@ public sealed class SalvageTests
     }
 
     [Fact]
+    public void PS_ERR_02_SlideCutInsideAShapeAfterATitleTheLayoutTypedKeepsThatTitleAsTheHeading()
+    {
+        string typeless = Pml.Shape("idx=\"0\"", Pml.TextBody("Hello"));
+        string xml = Cut(typeless + Pml.TextBox("before") + Pml.TextBox("Tail"), "<a:t>Tail");
+
+        Assert.Equal($"# Slide 1: One\n\nfirst\n\n# Slide 2: Hello\n\nbefore\n\n{Notice(2)}\n\n# Slide 3: Three\n\nthird\n", Convert(ThreeSlides(xml)));
+    }
+
+    [Fact]
+    public void PS_ERR_02_SlideCutAfterTheLastShapeAfterATitleTheLayoutTypedKeepsThatTitleAsTheHeading()
+    {
+        string typeless = Pml.Shape("idx=\"0\"", Pml.TextBody("Hello"));
+        string xml = Cut(typeless + Pml.TextBox("before"), "</p:spTree>");
+
+        Assert.Equal($"# Slide 1: One\n\nfirst\n\n# Slide 2: Hello\n\nbefore\n\n{Notice(2)}\n\n# Slide 3: Three\n\nthird\n", Convert(ThreeSlides(xml)));
+    }
+
+    [Fact]
     public void PS_ERR_02_SlideWithADocumentTypeDeclarationHasOnlyItsHeadingAndTheNotice()
     {
         string xml = Pml.Slide(Pml.Title("Hello")).Replace("?><p:sld", "?><!DOCTYPE p:sld [<!ENTITY e \"x\">]><p:sld", StringComparison.Ordinal);

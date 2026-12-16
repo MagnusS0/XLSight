@@ -120,10 +120,8 @@ internal sealed class HeadingScanner : IDisposable
         }
         catch (PptSightException ex) when (ex.Kind == PptSightErrorKind.InvalidPackage)
         {
-            // A damaged slide part keeps its number and the flag that its root element gave. The render pass finds the same damage and reports it.
-            _title.Clear();
-            _resolvedTitle.Clear();
-            return new HeadingScan(_hidden, HasTitle: false, TitleOrdinal: -1);
+            // A damaged slide part keeps its number, the flag that its root element gave and a complete title that the layout typed. The render pass finds the same damage and reports it.
+            return PickFallbackTitle();
         }
     }
 
@@ -208,14 +206,7 @@ internal sealed class HeadingScanner : IDisposable
             {
                 case WalkEvent.End:
                     SlidePartChecks.ThrowIfDamaged(_slideReader, part.PartPath);
-                    if (_resolvedOrdinal >= 0)
-                    {
-                        // No placeholder with a type of its own had text, so the first title that the layout typed stands.
-                        (_title, _resolvedTitle) = (_resolvedTitle, _title);
-                        return new HeadingScan(_hidden, HasTitle: true, _resolvedOrdinal);
-                    }
-
-                    return new HeadingScan(_hidden, HasTitle: false, TitleOrdinal: -1);
+                    return PickFallbackTitle();
                 case WalkEvent.ShapeStart:
                     ShapeHeader header = walker.Header;
                     if (header.Kind != ShapeKind.Shape || !header.IsPlaceholder)
@@ -251,6 +242,21 @@ internal sealed class HeadingScanner : IDisposable
                     break;
             }
         }
+    }
+
+    // No placeholder with a type of its own had text, so the first title that the layout typed stands, when the walk recorded a complete one.
+    // The walk ends here at its end and at damage, so a damaged slide keeps such a title too. Else the slide has no title.
+    private HeadingScan PickFallbackTitle()
+    {
+        if (_resolvedOrdinal >= 0)
+        {
+            (_title, _resolvedTitle) = (_resolvedTitle, _title);
+            return new HeadingScan(_hidden, HasTitle: true, _resolvedOrdinal);
+        }
+
+        _title.Clear();
+        _resolvedTitle.Clear();
+        return new HeadingScan(_hidden, HasTitle: false, TitleOrdinal: -1);
     }
 
     // Reads the root element and sets the hidden flag. Returns the result of the scan when the root ends it, else null.
