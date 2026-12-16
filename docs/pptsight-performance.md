@@ -1,6 +1,6 @@
 # PptSight performance
 
-Measured on 2026-12-14 on an Intel Core i9-14900K running Linux, using a Release build of commit 6a55844 with .NET
+Measured on 2026-12-16 on an Intel Core i9-14900K running Linux, using a Release build of commit d24f663 with .NET
 10.0.16 (SDK 10.0.116). Peak RSS (resident set size) is the most physical memory the process held at one time. Files are
 in the page cache, so the numbers show CPU cost, not disk speed. The decks are not in the repository:
 
@@ -22,28 +22,28 @@ anydoc). Process peak RSS covers many conversions; for one conversion see [One d
 
 | Library | OK files[^ok] | Mean | p50 | p99 | Files/s | Process peak RSS |
 |---|---:|---:|---:|---:|---:|---:|
-| PptSight, Native AOT | 200 | 2.68 ms | 1.27 ms | 13.7 ms | 373 | 28 MiB |
-| PptSight, JIT | 200 | 2.46 ms | 1.25 ms | 12.2 ms | 407 | 71 MiB |
-| pptxboss | 200 | 2.06 ms | 1.00 ms | 10.3 ms | 485 | 40 MiB |
-| office_oxide | 199 | 8.77 ms | 3.45 ms | 83.9 ms | 114 | 495 MiB |
-| anydoc | 196 | 14.49 ms | 5.15 ms | 113.7 ms | 69 | 335 MiB |
+| PptSight, Native AOT | 200 | 2.59 ms | 1.25 ms | 13.1 ms | 386 | 27 MiB |
+| PptSight, JIT | 200 | 2.75 ms | 1.39 ms | 15.6 ms | 364 | 74 MiB |
+| pptxboss | 200 | 1.97 ms | 0.96 ms | 9.7 ms | 509 | 40 MiB |
+| office_oxide | 199 | 8.67 ms | 3.32 ms | 81.7 ms | 115 | 449 MiB |
+| anydoc | 196 | 13.59 ms | 4.89 ms | 103.0 ms | 74 | 327 MiB |
 
 **Library sample (1,189 files)**
 
 | Library | OK files[^ok] | Mean | p50 | p99 | Files/s | Process peak RSS |
 |---|---:|---:|---:|---:|---:|---:|
-| PptSight, Native AOT | 1,168 | 0.22 ms | 0.11 ms | 2.2 ms | 4,574 | 28 MiB |
-| pptxboss | 1,169 | 0.14 ms | 0.06 ms | 1.7 ms | 6,942 | 11 MiB |
-| office_oxide | 1,166 | 0.57 ms | 0.43 ms | 4.0 ms | 1,759 | 16 MiB |
-| anydoc | 930 | 0.75 ms | 0.42 ms | 7.2 ms | 1,343 | 53 MiB |
+| PptSight, Native AOT | 1,168 | 0.21 ms | 0.11 ms | 2.1 ms | 4,735 | 28 MiB |
+| pptxboss | 1,169 | 0.14 ms | 0.06 ms | 1.6 ms | 7,282 | 11 MiB |
+| office_oxide | 1,166 | 0.56 ms | 0.41 ms | 4.0 ms | 1,800 | 17 MiB |
+| anydoc | 930 | 0.72 ms | 0.41 ms | 6.8 ms | 1,391 | 54 MiB |
 
 Total time on the files that all libraries converted, as a multiple of PptSight with Native AOT (1.00):
 
 | Set | Files | PptSight JIT | pptxboss | office_oxide | anydoc |
 |---|---:|---:|---:|---:|---:|
-| Real-world sample | 195 | 0.91 | 0.77 | 2.80 | 5.15 |
-| Library sample | 930 | 1.20 | 0.66 | 2.44 | 3.34 |
-| Large stratum | 8 | 4.99 | 0.81 | 7.36 | 12.78 |
+| Real-world sample | 195 | 1.06 | 0.76 | 2.85 | 5.03 |
+| Library sample | 930 | 1.54 | 0.65 | 2.47 | 3.33 |
+| Large stratum | 8 | 5.13 | 0.80 | 8.72 | 13.60 |
 
 The comparison measures time, not quality: the outputs differ (PptSight resolves placeholders from layouts and masters
 and writes sections; pptxboss does neither). The JIT multiple on the large stratum includes tiering time.
@@ -60,11 +60,11 @@ the 20 decks of the real-world sample with the most slide XML (0.8 to 34.4 MB). 
 
 | | PptSight | pptxboss | office_oxide | anydoc |
 |---|---:|---:|---:|---:|
-| Floor (no input) | 3.9 | 2.0 | 2.0 | 3.1 |
-| Large stratum, median of 10 decks | 5.3 | 4.1 | 118 | 201 |
-| Large stratum, range | 4.8 to 6.1 | 2.7 to 5.5 | 6.9 to 256 | 91.8 to 495 |
-| Real-world 20, median of 20 decks | 5.5 | 4.7 | 18.0 | 43.5 |
-| Real-world 20, range | 4.7 to 9.0 | 4.0 to 36.2 | 6.8 to 363 | 10.5 to 309 |
+| Floor (no input) | 4.0 | 1.9 | 1.9 | 3.3 |
+| Large stratum, median of 10 decks | 5.2 | 4.0 | 118 | 201 |
+| Large stratum, range | 4.8 to 6.1 | 2.8 to 5.5 | 6.9 to 256 | 92.0 to 495 |
+| Real-world 20, median of 20 decks | 5.5 | 4.7 | 18.0 | 43.7 |
+| Real-world 20, range | 4.7 to 9.0 | 4.0 to 36.2 | 6.8 to 363 | 10.7 to 309 |
 
 PptSight streams each part, so its peak follows the slide count (the highest are the decks with 691 and 720
 slides). pptxboss reads each part
