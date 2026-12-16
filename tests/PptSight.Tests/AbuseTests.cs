@@ -259,37 +259,52 @@ public sealed class AbuseTests
         }, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
     }
 
-    // Inflates the damaged entry the way a plain zip reader does, to show which of the outcomes a seed gives.
-    private static string SlideTwoXmlAfterInflating(byte[] bytes)
+    // Inflates the damaged entry the way a plain zip reader does, to show which of the outcomes a seed gives: null for a deflate error.
+    private static string? TryInflateSlideTwo(byte[] bytes)
     {
         using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(bytes));
         using var reader = new StreamReader(archive.GetEntry("ppt/slides/slide2.xml")!.Open());
-        return reader.ReadToEnd();
+        try
+        {
+            return reader.ReadToEnd();
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
     }
 
-    // The text is the same for a seed, so the damage and its outcome are the same on every run. PptSight does not check the CRC-32, so damaged
-    // deflate data has three outcomes that depend on the damage: a deflate error (a notice), text that is wrong with no notice, and a limit
-    // that the garbage XML exceeds (PS-ERR-02). The first two are pinned here.
-    private static (byte[] Bytes, string Text) DeckWithCorruptSecondSlide(int seed)
+    // PptSight does not check the CRC-32, so damaged deflate data has three outcomes that depend on the damage: a deflate error (a notice),
+    // text that is wrong with no notice, and a limit that the garbage XML exceeds (PS-ERR-02). The first two are pinned here. The compressed
+    // bytes depend on the CPU the deck is built on, so each test searches the seeds for one that gives its outcome on this machine.
+    private static (byte[] Bytes, string Text) DeckWithCorruptSecondSlide(bool stillInflates)
     {
-        byte[] raw = new byte[150_000];
-        new Random(seed).NextBytes(raw);
-        string text = System.Convert.ToBase64String(raw);
-        byte[] bytes = new DeckBuilder()
-            .Slide(FixedShapeIds(Pml.Title("One")))
-            .Slide(FixedShapeIds(Pml.Title("Two") + Pml.TextBox(text)))
-            .Slide(FixedShapeIds(Pml.Title("Three")))
-            .ToBytes();
-        ZipForge.CorruptDataInTheMiddle(bytes, "ppt/slides/slide2.xml");
-        return (bytes, text);
+        for (int seed = 1; seed <= 500; seed++)
+        {
+            byte[] raw = new byte[150_000];
+            new Random(seed).NextBytes(raw);
+            string text = System.Convert.ToBase64String(raw);
+            byte[] bytes = new DeckBuilder()
+                .Slide(FixedShapeIds(Pml.Title("One")))
+                .Slide(FixedShapeIds(Pml.Title("Two") + Pml.TextBox(text)))
+                .Slide(FixedShapeIds(Pml.Title("Three")))
+                .ToBytes();
+            ZipForge.CorruptDataInTheMiddle(bytes, "ppt/slides/slide2.xml");
+
+            string? inflated = TryInflateSlideTwo(bytes);
+            if (stillInflates ? inflated is not null && inflated != text : inflated is null)
+            {
+                return (bytes, text);
+            }
+        }
+
+        throw new InvalidOperationException("No seed gave the damage outcome the test needs.");
     }
 
     [Fact]
     public void PS_ERR_02_CorruptDataThatDoesNotInflateGivesANoticeAndLeavesTheOtherSlidesWhole()
     {
-        (byte[] bytes, string text) = DeckWithCorruptSecondSlide(seed: 2);
-
-        Assert.ThrowsAny<InvalidDataException>(() => SlideTwoXmlAfterInflating(bytes));
+        (byte[] bytes, string text) = DeckWithCorruptSecondSlide(stillInflates: false);
 
         string markdown = Converts(bytes);
 
@@ -301,10 +316,7 @@ public sealed class AbuseTests
     [Fact]
     public void PS_ERR_02_CorruptDataThatStillInflatesGivesWrongTextWithoutANotice()
     {
-        (byte[] bytes, string text) = DeckWithCorruptSecondSlide(seed: 1);
-
-        // The case must stay "damaged but still inflates": the package reads without error and slide 2 is damaged.
-        Assert.NotEqual(text, SlideTwoXmlAfterInflating(bytes));
+        (byte[] bytes, string text) = DeckWithCorruptSecondSlide(stillInflates: true);
 
         string markdown = Converts(bytes);
 
