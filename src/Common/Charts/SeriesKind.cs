@@ -9,6 +9,6 @@ internal enum SeriesKind
     /// <summary>The series has categories or values, or ends without any part: it has a column of the category table. Its scatter parts are not read.</summary>
     Category,
 
-    /// <summary>The series has scatter parts and no category or value part so far. A category or value part that follows makes it a <see cref="Category"/> series.</summary>
+    /// <summary>The series has scatter parts and no category or value part so far. A category or value part that follows makes it a <see cref="Category"/> series. Its name waits in <see cref="ChartBuffer.PendingName"/> until the series ends.</summary>
     Scatter,
 }

@@ -367,6 +367,32 @@ public sealed partial class ChartTests
     }
 
     [Fact]
+    public void PS_CHT_07_TheNameOfASeriesThatBecomesACategorySeriesIsKeptWhenTheScatterCapIsFull()
+    {
+        string cat = $"<c:cat><c:strRef><c:strCache>{Pt(0, "US")}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache>{Pt(0, "5")}</c:numCache></c:numRef></c:val>";
+        string mixed = $"<c:ser><c:xVal><c:numRef><c:numCache>{Pt(0, "1")}</c:numCache></c:numRef></c:xVal><c:yVal><c:numRef><c:numCache>{Pt(0, "2")}</c:numCache></c:numRef></c:yVal>{Name("Revenue")}{cat}</c:ser>";
+        string[] scatter = [.. Enumerable.Range(0, 2).Select(static i => XySer("Plot" + i, NumPts(null, (0, "1")), NumPts(null, (0, "2"))))];
+
+        string markdown = Convert(Deck(ChartFrame(), ChartPart(null, null, [.. scatter, mixed])), new PptxLimits { MaxChartSeries = 2 });
+
+        Assert.Contains("|  | Revenue |\n| --- | --- |\n| US | 5 |\n", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PS_CHT_07_TheNameOfASeriesThatBecomesACategorySeriesIsKeptWhenItsScatterPointsUsedUpTheText()
+    {
+        string filler = new('x', 250);
+        string points = NumPts(null, [.. Enumerable.Range(0, 512).Select(i => (i, filler))]);
+        string mixed = $"<c:ser><c:xVal><c:numRef><c:numCache>{points}</c:numCache></c:numRef></c:xVal><c:yVal><c:numRef><c:numCache>{points}</c:numCache></c:numRef></c:yVal>"
+            + $"<c:bubbleSize><c:numRef><c:numCache>{points}</c:numCache></c:numRef></c:bubbleSize>{Name("Revenue")}"
+            + $"<c:cat><c:strRef><c:strCache>{Pt(0, "US")}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache>{Pt(0, "5")}</c:numCache></c:numRef></c:val></c:ser>";
+
+        string markdown = Convert(Deck(ChartFrame(), ChartPart(null, null, mixed)));
+
+        Assert.Equal("# Slide 1\n\n|  | Revenue |\n| --- | --- |\n| US | 5 |\n", markdown);
+    }
+
+    [Fact]
     public void PS_CHT_07_TheNameOfASeriesIsKeptWhateverTheOrderOfItsNameAndItsParts()
     {
         string name = Name("N");

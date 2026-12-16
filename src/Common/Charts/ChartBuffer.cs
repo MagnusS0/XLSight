@@ -24,8 +24,8 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>The most category levels that become columns. A level past it is counted, not kept.</summary>
     public const int MaxLevels = 8;
 
-    // The slots are: the grid of the category table, the names and cells of the scatter table, the outer levels of the categories, and last the four title texts
-    // (title, its loose text, axis title, its loose text). Only the title slots have a room of their own.
+    // The slots are: the grid of the category table, the names and cells of the scatter table, the outer levels of the categories, the four title texts
+    // (title, its loose text, axis title, its loose text), and last the pending name. The title slots and the pending name have a room of their own.
     private const int TitleSlots = 4;
     private const int XyColumns = 3;
 
@@ -36,6 +36,8 @@ internal sealed class ChartBuffer : IDisposable
     private readonly int _xyCellBase;
     private readonly int _levelBase;
     private readonly int _cellSlots;
+    private readonly int _pendingSlot;
+    private readonly int _pendingOffset;
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Slot(int Offset, int Length);
@@ -92,9 +94,11 @@ internal sealed class ChartBuffer : IDisposable
         _xyCellBase = _xyNameBase + (Has(ChartOptions.XyTable) ? limits.MaxSeries : 0);
         _levelBase = _xyCellBase + (Has(ChartOptions.XyTable) ? XyColumns * limits.MaxRows : 0);
         _cellSlots = _levelBase + (Has(ChartOptions.MultiLevel) ? (MaxLevels - 1) * limits.MaxRows : 0);
-        _capacity = TitleSlots * MaxTitleBytes + limits.TextBytes;
+        _pendingSlot = _cellSlots + TitleSlots;
+        _pendingOffset = TitleSlots * MaxTitleBytes;
+        _capacity = _pendingOffset + MaxCellBytes + limits.TextBytes;
         _text = ArrayPool<byte>.Shared.Rent(_capacity);
-        _slots = ArrayPool<Slot>.Shared.Rent(_cellSlots + TitleSlots);
+        _slots = ArrayPool<Slot>.Shared.Rent(_pendingSlot + 1);
         if (Has(ChartOptions.XyTable))
         {
             _xyRowSeries = ArrayPool<int>.Shared.Rent(limits.MaxRows);
@@ -113,8 +117,11 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>Gets the limits of the buffer.</summary>
     public ChartLimits Limits { get; }
 
-    /// <summary>The slot of the name of the open series until its kind is known. The row <see cref="NameRow"/> of column 0 holds no other text.</summary>
-    public int PendingName => Cell(0, NameRow);
+    /// <summary>
+    /// The slot of the name of the open series until its kind is final. It has a room of its own, so the name waits whatever the caps and the text left are, and the
+    /// text budget is charged when the name goes to its column or its scatter slot.
+    /// </summary>
+    public int PendingName => _pendingSlot;
 
     /// <summary>Gets the number of category series that have a column, at most <see cref="ChartLimits.MaxSeries"/>.</summary>
     public int Series { get; private set; }
@@ -189,7 +196,9 @@ internal sealed class ChartBuffer : IDisposable
             _slots[Title(i)] = new Slot(i * MaxTitleBytes, 0);
         }
 
-        _used = TitleSlots * MaxTitleBytes;
+        _slots[PendingName] = new Slot(_pendingOffset, -1);
+
+        _used = _pendingOffset + MaxCellBytes;
         Rows = 0;
         RowsPast = 0;
         (SerDepth, PartDepth, PtDepth, ValueDepth, AxisDepth, TitleDepth, ParaDepth, Owner) = (-1, -1, -1, -1, -1, -1, -1, -1);
@@ -211,16 +220,14 @@ internal sealed class ChartBuffer : IDisposable
     public void BeginSeries(int depth)
     {
         (SerDepth, Column, Seen, NameSeen, Kind, XyOrdinal, XyReach, XyCountPart, SeriesValuePast) = (depth, -1, 0, false, SeriesKind.Undetermined, -1, 0, 0, 0);
-        _slots[PendingName] = new Slot(0, -1);
+        _slots[PendingName] = new Slot(_pendingOffset, -1);
     }
 
-    /// <summary>The slot that takes the name of the open series, or -1 when the name has no place: the name waits until the kind is known, and then goes where the series goes.</summary>
-    public int NameSlot() => Kind switch
-    {
-        SeriesKind.Category => Column < 0 ? -1 : Cell(Column, NameRow),
-        SeriesKind.Scatter => XyOrdinal < 0 ? -1 : XyName(XyOrdinal),
-        _ => Series >= Limits.MaxSeries && (!Has(ChartOptions.XyTable) || XySeries >= Limits.MaxSeries) ? -1 : PendingName,
-    };
+    /// <summary>
+    /// The slot that takes the name of the open series, or -1 when the name has no place. The name of a category series goes to its column. Any other name waits in
+    /// <see cref="PendingName"/>, because later parts can still change the kind, and it goes where the series goes when the kind is final.
+    /// </summary>
+    public int NameSlot() => Kind == SeriesKind.Category ? (Column < 0 ? -1 : Cell(Column, NameRow)) : PendingName;
 
     /// <summary>
     /// The open series has a category or a value part: it is a category series and gets the next column. A series that began as a scatter series gives
@@ -233,24 +240,15 @@ internal sealed class ChartBuffer : IDisposable
             return;
         }
 
-        Slot name = _slots[PendingName];
         if (Kind == SeriesKind.Scatter)
         {
-            name = DropScatter(name);
+            DropScatter();
         }
 
         Kind = SeriesKind.Category;
         Column = AddColumn();
-        if (Column > 0)
-        {
-            _slots[Cell(Column, NameRow)] = name;
-        }
-        else
-        {
-            GiveBack(name);
-        }
-
-        _slots[PendingName] = new Slot(0, -1);
+        CommitName(Column > 0 ? Cell(Column, NameRow) : -1);
+        _slots[PendingName] = new Slot(_pendingOffset, -1);
     }
 
     /// <summary>The open series has a scatter part.</summary>
@@ -274,8 +272,6 @@ internal sealed class ChartBuffer : IDisposable
             else
             {
                 XyOrdinal = XySeries++;
-                _slots[XyName(XyOrdinal)] = _slots[PendingName];
-                _slots[PendingName] = new Slot(0, -1);
             }
         }
 
@@ -283,30 +279,26 @@ internal sealed class ChartBuffer : IDisposable
         return true;
     }
 
-    // Gives the bytes of a text back when it is the last that the text area took, so a text that is dropped costs nothing.
-    private void GiveBack(Slot text)
+    // Moves the pending name to the slot of its final place and charges its bytes to the text budget. A name without a place, or without text, costs nothing.
+    private void CommitName(int slot)
     {
-        if (text.Length > 0 && text.Offset + text.Length == _used)
+        Slot name = _slots[PendingName];
+        if (slot < 0 || name.Length <= 0 || !Begin(slot))
         {
-            _used = text.Offset;
+            return;
         }
+
+        ReadOnlySpan<byte> text = _text.AsSpan(name.Offset, name.Length);
+        Store(slot, text[..Utf8CodePoints.Boundary(text, Room(slot))]);
     }
 
-    // Takes back what the scatter parts of the open series gave: the slot of the name, the points, the counts, and the bytes of their text. The text of the
-    // scatter parts is all after the point where the kind became scatter, except a name that came later, which moves down to that point. Returns the name.
-    private Slot DropScatter(Slot pendingName)
+    // Takes back what the scatter parts of the open series gave: the slot of the name, the points, the counts, and the bytes of their text. The name is not
+    // among them: it waits in the pending slot until the kind is final.
+    private void DropScatter()
     {
-        Slot name = pendingName;
         if (XyOrdinal >= 0)
         {
-            name = _slots[XyName(XyOrdinal)];
-            if (name.Length > 0 && name.Offset >= _xyUsedBefore)
-            {
-                _text.AsSpan(name.Offset, name.Length).CopyTo(_text.AsSpan(_xyUsedBefore));
-                name = new Slot(_xyUsedBefore, name.Length);
-            }
-
-            _used = name.Offset == _xyUsedBefore && name.Length > 0 ? _xyUsedBefore + name.Length : _xyUsedBefore;
+            _used = _xyUsedBefore;
         }
 
         for (int row = XyBase; row < XyBase + XyReach; row++)
@@ -319,7 +311,6 @@ internal sealed class ChartBuffer : IDisposable
 
         if (XyOrdinal >= 0)
         {
-            _slots[XyName(XyOrdinal)] = new Slot(0, -1);
             XySeries--;
         }
         else
@@ -328,7 +319,6 @@ internal sealed class ChartBuffer : IDisposable
         }
 
         (XyRows, XyRowsPast, XyHasSize, XyOrdinal, XyReach, XyCountPart) = (XyBase, _xyRowsPastBefore, _xyHasSizeBefore, -1, 0, 0);
-        return name;
     }
 
     /// <summary>
@@ -344,10 +334,10 @@ internal sealed class ChartBuffer : IDisposable
 
         if (Kind != SeriesKind.Scatter || XyOrdinal < 0)
         {
-            // A scatter series past the cap keeps no name: the name that waited gives its bytes back.
-            GiveBack(Kind == SeriesKind.Scatter ? _slots[PendingName] : default);
             return;
         }
+
+        CommitName(XyName(XyOrdinal));
 
         int end = XyBase + XyReach;
         int target = XyBase;
@@ -474,12 +464,12 @@ internal sealed class ChartBuffer : IDisposable
             return false;
         }
 
-        _slots[slot] = new Slot(_used, 0);
+        _slots[slot] = new Slot(slot == _pendingSlot ? _pendingOffset : _used, 0);
         return true;
     }
 
     /// <summary>Gets the number of bytes that the slot can still take: the cap of the slot, and for a cell what is left of the text area.</summary>
-    public int Room(int slot) => Math.Max(0, slot >= _cellSlots ? MaxTitleBytes - _slots[slot].Length : Math.Min(MaxCellBytes - _slots[slot].Length, _capacity - _used));
+    public int Room(int slot) => Math.Max(0, slot >= _cellSlots ? (slot == _pendingSlot ? MaxCellBytes : MaxTitleBytes) - _slots[slot].Length : Math.Min(MaxCellBytes - _slots[slot].Length, _capacity - _used));
 
     /// <summary>Replaces the text of the open cell, which is the last one that took text. The text is cut to the room of a cell.</summary>
     private void Replace(int slot, ReadOnlySpan<byte> text)

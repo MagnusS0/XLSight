@@ -121,6 +121,28 @@ public sealed class ChartDataTests
     }
 
     [Fact]
+    public void MD_SPC_13_TheNameOfASeriesThatBecomesACategorySeriesIsKeptWhenTheScatterCapIsFull()
+    {
+        string mixed = $"<c:ser><c:xVal><c:numRef><c:numCache>{Points("1")}</c:numCache></c:numRef></c:xVal><c:yVal><c:numRef><c:numCache>{Points("2")}</c:numCache></c:numRef></c:yVal>"
+            + $"<c:tx><c:strRef><c:strCache>{Points("Revenue")}</c:strCache></c:strRef></c:tx>"
+            + $"<c:cat><c:strRef><c:strCache>{Points("US")}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache>{Points("5")}</c:numCache></c:numRef></c:val></c:ser>";
+        string[] scatter = [.. Enumerable.Range(0, 32).Select(static _ => XySer("Plot", Num(null, (0, "1")), Num(null, (0, "2"))))];
+
+        Assert.StartsWith("|  | Revenue |\n| --- | --- |\n| US | 5 |\n", Out(Part("", "", [.. scatter, mixed])), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MD_SPC_13_TheNameOfASeriesThatBecomesACategorySeriesIsKeptWhenItsScatterPointsUsedUpTheText()
+    {
+        string points = Points([.. Enumerable.Range(0, 128).Select(static i => new string('x', 250))]);
+        string mixed = $"<c:ser><c:xVal><c:numRef><c:numCache>{points}</c:numCache></c:numRef></c:xVal><c:yVal><c:numRef><c:numCache>{points}</c:numCache></c:numRef></c:yVal>"
+            + $"<c:bubbleSize><c:numRef><c:numCache>{points}</c:numCache></c:numRef></c:bubbleSize><c:tx><c:strRef><c:strCache>{Points("Revenue")}</c:strCache></c:strRef></c:tx>"
+            + $"<c:cat><c:strRef><c:strCache>{Points("US")}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache>{Points("5")}</c:numCache></c:numRef></c:val></c:ser>";
+
+        Assert.Equal("|  | Revenue |\n| --- | --- |\n| US | 5 |\n", Out(Part("", "", mixed)));
+    }
+
+    [Fact]
     public void MD_SPC_13_ASparseSeriesDoesNotUseTheRowsOfTheSeriesAfterItAndAPointPastTheCapIsCounted()
     {
         string chart = Part(
