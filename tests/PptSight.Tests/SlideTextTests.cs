@@ -218,6 +218,19 @@ public sealed class SlideTextTests
     }
 
     [Fact]
+    public void PS_TXT_08_FractionalPercentageBaselineKeepsItsSign()
+    {
+        string markdown = OneSlide(Pml.Box(Pml.P(
+            Pml.Run("a", "baseline=\"12.5%\""),
+            Pml.Run("b", "baseline=\"-12.5%\""),
+            Pml.Run("c", "baseline=\"0.0%\""),
+            Pml.Run("d", "baseline=\"-0%\""),
+            Pml.Run("e", "baseline=\"x%\""))));
+
+        Assert.Equal("# Slide 1\n\n<sup>a</sup><sub>b</sub>cde\n", markdown);
+    }
+
+    [Fact]
     public void PS_TXT_08_RunsWithTheSameBaselineShareOnePairOfTags()
     {
         string markdown = OneSlide(Pml.Box(Pml.P(Pml.Run("a", "baseline=\"30000\""), Pml.Run("b", "baseline=\"30000\" b=\"1\""))));

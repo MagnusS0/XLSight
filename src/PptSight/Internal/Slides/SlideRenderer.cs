@@ -925,12 +925,25 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         if (_reader.TryGetAttribute(NsClass.Unbound, "baseline"u8, out ReadOnlySpan<byte> baseline))
         {
             // ST_Percentage: an integer in thousandths of a percent, or a number with a percent sign in the Strict schema. Only the sign matters.
-            ReadOnlySpan<byte> text = OoxmlValues.Decoded(baseline).TrimEnd((byte)'%');
-            if (int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int value) && value != 0)
+            int sign = BaselineSign(OoxmlValues.Decoded(baseline));
+            if (sign != 0)
             {
-                _flags |= value > 0 ? RunFlags.Superscript : RunFlags.Subscript;
+                _flags |= sign > 0 ? RunFlags.Superscript : RunFlags.Subscript;
             }
         }
+    }
+
+    // The sign of a baseline: an integer, or a signed decimal number with a percent sign. Anything else, and zero, gives 0.
+    private static int BaselineSign(ReadOnlySpan<byte> text)
+    {
+        if (text.EndsWith("%"u8))
+        {
+            return decimal.TryParse(text[..^1], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal percent)
+                ? Math.Sign(percent)
+                : 0;
+        }
+
+        return int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int value) ? Math.Sign(value) : 0;
     }
 
     // a:hlinkClick of a run: an external URL, or a jump to a slide of the presentation. Every other action writes the text only (PS-TXT-06, PS-TXT-07).
