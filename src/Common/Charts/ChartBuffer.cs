@@ -79,6 +79,7 @@ internal sealed class ChartBuffer : IDisposable
     // The scatter counters when the open series became a scatter series, so that a category part that follows can give them back.
     private int _xyRowsPastBefore;
     private bool _xyHasSizeBefore;
+    private int _xyUsedBefore;
 
     /// <summary>Creates a buffer for the given limits.</summary>
     /// <param name="limits">The sizes of the table.</param>
@@ -235,8 +236,7 @@ internal sealed class ChartBuffer : IDisposable
         Slot name = _slots[PendingName];
         if (Kind == SeriesKind.Scatter)
         {
-            name = XyOrdinal < 0 ? name : _slots[XyName(XyOrdinal)];
-            DropScatter();
+            name = DropScatter(name);
         }
 
         Kind = SeriesKind.Category;
@@ -244,6 +244,10 @@ internal sealed class ChartBuffer : IDisposable
         if (Column > 0)
         {
             _slots[Cell(Column, NameRow)] = name;
+        }
+        else
+        {
+            GiveBack(name);
         }
 
         _slots[PendingName] = new Slot(0, -1);
@@ -262,7 +266,7 @@ internal sealed class ChartBuffer : IDisposable
         if (Kind == SeriesKind.Undetermined)
         {
             Kind = SeriesKind.Scatter;
-            (_xyRowsPastBefore, _xyHasSizeBefore) = (XyRowsPast, XyHasSize);
+            (_xyRowsPastBefore, _xyHasSizeBefore, _xyUsedBefore) = (XyRowsPast, XyHasSize, _used);
             if (XySeries >= Limits.MaxSeries)
             {
                 SeriesPast++;
@@ -279,9 +283,32 @@ internal sealed class ChartBuffer : IDisposable
         return true;
     }
 
-    // Takes back what the scatter parts of the open series gave: the slot of the name, the points, and the counts. The bytes of their text stay used.
-    private void DropScatter()
+    // Gives the bytes of a text back when it is the last that the text area took, so a text that is dropped costs nothing.
+    private void GiveBack(Slot text)
     {
+        if (text.Length > 0 && text.Offset + text.Length == _used)
+        {
+            _used = text.Offset;
+        }
+    }
+
+    // Takes back what the scatter parts of the open series gave: the slot of the name, the points, the counts, and the bytes of their text. The text of the
+    // scatter parts is all after the point where the kind became scatter, except a name that came later, which moves down to that point. Returns the name.
+    private Slot DropScatter(Slot pendingName)
+    {
+        Slot name = pendingName;
+        if (XyOrdinal >= 0)
+        {
+            name = _slots[XyName(XyOrdinal)];
+            if (name.Length > 0 && name.Offset >= _xyUsedBefore)
+            {
+                _text.AsSpan(name.Offset, name.Length).CopyTo(_text.AsSpan(_xyUsedBefore));
+                name = new Slot(_xyUsedBefore, name.Length);
+            }
+
+            _used = name.Offset == _xyUsedBefore && name.Length > 0 ? _xyUsedBefore + name.Length : _xyUsedBefore;
+        }
+
         for (int row = XyBase; row < XyBase + XyReach; row++)
         {
             for (int column = 0; column < XyColumns; column++)
@@ -301,6 +328,7 @@ internal sealed class ChartBuffer : IDisposable
         }
 
         (XyRows, XyRowsPast, XyHasSize, XyOrdinal, XyReach, XyCountPart) = (XyBase, _xyRowsPastBefore, _xyHasSizeBefore, -1, 0, 0);
+        return name;
     }
 
     /// <summary>
@@ -316,6 +344,8 @@ internal sealed class ChartBuffer : IDisposable
 
         if (Kind != SeriesKind.Scatter || XyOrdinal < 0)
         {
+            // A scatter series past the cap keeps no name: the name that waited gives its bytes back.
+            GiveBack(Kind == SeriesKind.Scatter ? _slots[PendingName] : default);
             return;
         }
 

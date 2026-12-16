@@ -88,6 +88,41 @@ public sealed partial class ChartTests
     }
 
     [Fact]
+    public void PS_CHT_07_NamesOfCategorySeriesPastTheCapGiveTheirTextBackSoALaterScatterSeriesIsWritten()
+    {
+        var series = new List<string> { Ser("A", Points(Pt(0, "US")), Points(Pt(0, "1"))), Ser("B", Points(Pt(0, "US")), Points(Pt(0, "2"))) };
+        for (int i = 0; i < 8; i++)
+        {
+            series.Add(Ser(new string('n', 250) + i, Points(Pt(0, "US")), Points(Pt(0, "3"))));
+        }
+
+        series.Add(XySer("P", NumPts(null, (0, "7")), NumPts(null, (0, "8"))));
+
+        string markdown = Convert(Deck(ChartFrame(), ChartPart(null, null, [.. series])), new PptxLimits { MaxChartSeries = 2, MaxChartTextBytes = 1024 });
+
+        Assert.Contains("| P | 7 | 8 |", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PS_CHT_07_ScatterPartsOfASeriesThatBecomesACategorySeriesGiveTheirTextBack()
+    {
+        string digits = new('1', 250);
+        var series = new List<string> { Ser("A", Points(Pt(0, "US")), Points(Pt(0, "1"))), Ser("B", Points(Pt(0, "US")), Points(Pt(0, "2"))) };
+        for (int i = 0; i < 6; i++)
+        {
+            series.Add(
+                $"<c:ser>{Name(new string('n', 250) + i)}<c:xVal><c:numRef><c:numCache>{NumPts(null, (0, digits), (1, digits))}</c:numCache></c:numRef></c:xVal>"
+                + $"<c:cat><c:strRef><c:strCache>{Pt(0, "US")}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache>{Pt(0, "3")}</c:numCache></c:numRef></c:val></c:ser>");
+        }
+
+        series.Add(XySer("P", NumPts(null, (0, "7")), NumPts(null, (0, "8"))));
+
+        string markdown = Convert(Deck(ChartFrame(), ChartPart(null, null, [.. series])), new PptxLimits { MaxChartSeries = 2, MaxChartTextBytes = 1024 });
+
+        Assert.Contains("| P | 7 | 8 |", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PS_CHT_07_ChartWithCategorySeriesAndScatterSeriesWritesTheCategoryTableFirst()
     {
         string chart = ChartPart(

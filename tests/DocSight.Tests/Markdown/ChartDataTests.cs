@@ -79,6 +79,36 @@ public sealed class ChartDataTests
     }
 
     [Fact]
+    public void MD_SPC_13_NamesOfCategorySeriesPastTheCapGiveTheirTextBackSoALaterScatterSeriesIsWritten()
+    {
+        string[] series =
+        [
+            .. Enumerable.Range(0, 32).Select(static i => Ser("s" + i.ToString(CultureInfo.InvariantCulture), Points("US"), Points("1"))),
+            .. Enumerable.Range(0, 300).Select(static i => Ser(new string('n', 250) + i.ToString(CultureInfo.InvariantCulture), Points("US"), Points("3"))),
+            XySer("P", Num(null, (0, "7")), Num(null, (0, "8"))),
+        ];
+
+        Assert.Contains("| P | 7 | 8 |", Out(Part("", "", series)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MD_SPC_13_ScatterPartsOfASeriesThatBecomesACategorySeriesGiveTheirTextBack()
+    {
+        string digits = new('1', 250);
+        string[] series =
+        [
+            .. Enumerable.Range(0, 32).Select(static i => Ser("s" + i.ToString(CultureInfo.InvariantCulture), Points("US"), Points("1"))),
+            .. Enumerable.Range(0, 300).Select(i =>
+                $"<c:ser><c:tx><c:strRef><c:strCache>{Points(new string('n', 250) + i.ToString(CultureInfo.InvariantCulture))}</c:strCache></c:strRef></c:tx>"
+                + $"<c:xVal><c:numRef><c:numCache>{Points(digits, digits)}</c:numCache></c:numRef></c:xVal>"
+                + $"<c:cat><c:strRef><c:strCache>{Points("US")}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache>{Points("3")}</c:numCache></c:numRef></c:val></c:ser>"),
+            XySer("P", Num(null, (0, "7")), Num(null, (0, "8"))),
+        ];
+
+        Assert.Contains("| P | 7 | 8 |", Out(Part("", "", series)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MD_SPC_13_ASeriesWhoseScatterPartsComeFirstStaysACategorySeriesWhenCategoriesAndValuesFollow()
     {
         string reversed = $"<c:ser><c:xVal><c:numRef><c:numCache>{Points("1", "2")}</c:numCache></c:numRef></c:xVal><c:yVal><c:numRef><c:numCache>{Points("10")}</c:numCache></c:numRef></c:yVal>"
