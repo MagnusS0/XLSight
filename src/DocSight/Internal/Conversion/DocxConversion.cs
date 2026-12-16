@@ -523,8 +523,9 @@ internal sealed class DocxConversion : IDisposable
         {
             return Convert();
         }
-        catch (DocSightException)
+        catch (DocSightException ex) when (!ReferenceEquals(ex, _gate.SinkFailure))
         {
+            // An exception of the caller's writer, even of this type, is not recovered here: the writer is not called again.
             EndAfterError();
             throw;
         }
