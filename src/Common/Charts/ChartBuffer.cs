@@ -271,7 +271,9 @@ internal sealed class ChartBuffer : IDisposable
             }
             else
             {
+                // The name that came first is copied to its scatter slot now, after the mark, so that it goes back with the points. The pending copy stays.
                 XyOrdinal = XySeries++;
+                CommitName(XyName(XyOrdinal));
             }
         }
 
@@ -279,7 +281,29 @@ internal sealed class ChartBuffer : IDisposable
         return true;
     }
 
-    // Moves the pending name to the slot of its final place and charges its bytes to the text budget. A name without a place, or without text, costs nothing.
+    /// <summary>Ends the text of a <c>c:v</c>: the name of the series is placed, and the number of a point gets its format.</summary>
+    public void EndValue()
+    {
+        if (Part == 1)
+        {
+            EndName();
+        }
+        else if (Has(ChartOptions.NumberFormats))
+        {
+            FormatOpenCell();
+        }
+    }
+
+    // Ends the name of the open series. The name of a scatter series that came after its first scatter part is copied to its scatter slot and charged now.
+    private void EndName()
+    {
+        if (Kind == SeriesKind.Scatter && XyOrdinal >= 0)
+        {
+            CommitName(XyName(XyOrdinal));
+        }
+    }
+
+    // Copies the pending name to the slot of its final place and charges its bytes to the text budget. A name without a place, or without text, costs nothing.
     private void CommitName(int slot)
     {
         Slot name = _slots[PendingName];
@@ -292,8 +316,8 @@ internal sealed class ChartBuffer : IDisposable
         Store(slot, text[..Utf8CodePoints.Boundary(text, Room(slot))]);
     }
 
-    // Takes back what the scatter parts of the open series gave: the slot of the name, the points, the counts, and the bytes of their text. The name is not
-    // among them: it waits in the pending slot until the kind is final.
+    // Takes back what the scatter parts of the open series gave: the slot of the name, the points, the counts, and the bytes of their text. The pending name
+    // stays, so a category series gets it.
     private void DropScatter()
     {
         if (XyOrdinal >= 0)
@@ -311,6 +335,7 @@ internal sealed class ChartBuffer : IDisposable
 
         if (XyOrdinal >= 0)
         {
+            _slots[XyName(XyOrdinal)] = new Slot(0, -1);
             XySeries--;
         }
         else
@@ -336,8 +361,6 @@ internal sealed class ChartBuffer : IDisposable
         {
             return;
         }
-
-        CommitName(XyName(XyOrdinal));
 
         int end = XyBase + XyReach;
         int target = XyBase;

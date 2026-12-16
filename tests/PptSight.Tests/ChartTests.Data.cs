@@ -393,6 +393,17 @@ public sealed partial class ChartTests
     }
 
     [Fact]
+    public void PS_CHT_07_TheNameOfAScatterSeriesThatComesBeforeItsPointsIsKeptWhenThePointsUseUpTheText()
+    {
+        string filler = new('x', 250);
+        string points = NumPts(null, [.. Enumerable.Range(0, 512).Select(i => (i, filler))]);
+
+        string markdown = Convert(Deck(ChartFrame(), ChartPart(null, null, XySer("Revenue", points, points, points))));
+
+        Assert.Contains("\n| Revenue | ", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PS_CHT_07_TheNameOfASeriesIsKeptWhateverTheOrderOfItsNameAndItsParts()
     {
         string name = Name("N");

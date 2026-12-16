@@ -143,6 +143,16 @@ public sealed class ChartDataTests
     }
 
     [Fact]
+    public void MD_SPC_13_TheNameOfAScatterSeriesThatComesBeforeItsPointsIsKeptWhenThePointsUseUpTheText()
+    {
+        string points = Points([.. Enumerable.Range(0, 128).Select(static i => new string('x', 250))]);
+
+        string markdown = Out(Part("", "", XySer("Revenue", points, points, points)));
+
+        Assert.Contains("\n| Revenue | ", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MD_SPC_13_ASparseSeriesDoesNotUseTheRowsOfTheSeriesAfterItAndAPointPastTheCapIsCounted()
     {
         string chart = Part(

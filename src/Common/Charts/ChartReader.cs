@@ -369,10 +369,7 @@ internal static class ChartReader
     {
         if (depth == chart.ValueDepth)
         {
-            if (chart.Part != 1 && chart.Has(ChartOptions.NumberFormats))
-            {
-                chart.FormatOpenCell();
-            }
+            chart.EndValue();
 
             chart.ValueDepth = -1;
         }
