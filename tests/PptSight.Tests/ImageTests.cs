@@ -322,7 +322,7 @@ public sealed partial class ImageTests
             .Part("ppt/slides/_rels/slide1.xml.rels", SlideRels(Pml.Rel("rId2", "image", "../media/large.png")))
             .Part("ppt/media/large.png", large)
             .ToBytes();
-        ZipForge.CorruptDataInTheMiddle(zip, "ppt/media/large.png");
+        ZipForge.CorruptFirstDeflateBlockHeader(zip, "ppt/media/large.png");
         using PptxDocument document = PptxDocument.Open(new MemoryStream(zip));
         PptxImage image = Get(document, "ppt/media/large.png");
 

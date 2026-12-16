@@ -274,25 +274,32 @@ public sealed class AbuseTests
         }
     }
 
+    private static (byte[] Bytes, string Text) DeckWithSecondSlideText(int seed)
+    {
+        byte[] raw = new byte[150_000];
+        new Random(seed).NextBytes(raw);
+        string text = System.Convert.ToBase64String(raw);
+        byte[] bytes = new DeckBuilder()
+            .Slide(FixedShapeIds(Pml.Title("One")))
+            .Slide(FixedShapeIds(Pml.Title("Two") + Pml.TextBox(text)))
+            .Slide(FixedShapeIds(Pml.Title("Three")))
+            .ToBytes();
+        return (bytes, text);
+    }
+
     // PptSight does not check the CRC-32, so damaged deflate data has three outcomes that depend on the damage: a deflate error (a notice),
-    // text that is wrong with no notice, and a limit that the garbage XML exceeds (PS-ERR-02). The first two are pinned here. The compressed
-    // bytes depend on the CPU the deck is built on, so each test searches the seeds for one that gives its outcome on this machine.
-    private static (byte[] Bytes, string Text) DeckWithCorruptSecondSlide(bool stillInflates)
+    // text that is wrong with no notice, and a limit that the garbage XML exceeds (PS-ERR-02). A deflate error is pinned by a reserved block type, which
+    // no inflater accepts. Whether flipped bytes still inflate depends on the compressor, and the compressed bytes depend on the CPU the deck is built on.
+    // The still-inflates case therefore searches the seeds for one that gives that outcome on this machine; that outcome is the one a plain
+    // reader also reports, so it is checked against ZipArchive.
+    private static (byte[] Bytes, string Text) DeckWithCorruptSecondSlideThatStillInflates()
     {
         for (int seed = 1; seed <= 500; seed++)
         {
-            byte[] raw = new byte[150_000];
-            new Random(seed).NextBytes(raw);
-            string text = System.Convert.ToBase64String(raw);
-            byte[] bytes = new DeckBuilder()
-                .Slide(FixedShapeIds(Pml.Title("One")))
-                .Slide(FixedShapeIds(Pml.Title("Two") + Pml.TextBox(text)))
-                .Slide(FixedShapeIds(Pml.Title("Three")))
-                .ToBytes();
+            (byte[] bytes, string text) = DeckWithSecondSlideText(seed);
             ZipForge.CorruptDataInTheMiddle(bytes, "ppt/slides/slide2.xml");
-
             string? inflated = TryInflateSlideTwo(bytes);
-            if (stillInflates ? inflated is not null && inflated != text : inflated is null)
+            if (inflated is not null && inflated != text)
             {
                 return (bytes, text);
             }
@@ -304,19 +311,21 @@ public sealed class AbuseTests
     [Fact]
     public void PS_ERR_02_CorruptDataThatDoesNotInflateGivesANoticeAndLeavesTheOtherSlidesWhole()
     {
-        (byte[] bytes, string text) = DeckWithCorruptSecondSlide(stillInflates: false);
+        (byte[] bytes, string text) = DeckWithSecondSlideText(seed: 1);
+        ZipForge.CorruptFirstDeflateBlockHeader(bytes, "ppt/slides/slide2.xml");
+        Assert.Null(TryInflateSlideTwo(bytes));
 
         string markdown = Converts(bytes);
 
-        Assert.StartsWith("# Slide 1: One\n\n# Slide 2: Two\n", markdown, StringComparison.Ordinal);
-        Assert.Contains("> **[PptSight: slide 2 could not be read completely]**\n\n# Slide 3: Three\n", markdown, StringComparison.Ordinal);
+        // The damage is in the first block, so the part gives no title.
+        Assert.StartsWith("# Slide 1: One\n\n# Slide 2\n\n> **[PptSight: slide 2 could not be read completely]**\n\n# Slide 3: Three\n", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain(text, markdown, StringComparison.Ordinal);
     }
 
     [Fact]
     public void PS_ERR_02_CorruptDataThatStillInflatesGivesWrongTextWithoutANotice()
     {
-        (byte[] bytes, string text) = DeckWithCorruptSecondSlide(stillInflates: true);
+        (byte[] bytes, string text) = DeckWithCorruptSecondSlideThatStillInflates();
 
         string markdown = Converts(bytes);
 

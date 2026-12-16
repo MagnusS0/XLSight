@@ -25,7 +25,27 @@ internal static class ZipForge
         BinaryPrimitives.WriteUInt32LittleEndian(zip.AsSpan(LocalHeader(zip, central) + 14), crc);
     }
 
-    /// <summary>Flips bytes in the middle of the compressed data of an entry.</summary>
+    /// <summary>
+    /// Sets the block type of the first deflate block of an entry to the reserved value 3, which no inflater accepts, so that the entry fails to inflate
+    /// whatever the compressor wrote.
+    /// </summary>
+    public static void CorruptFirstDeflateBlockHeader(byte[] zip, string name)
+    {
+        int central = FindCentralRecord(zip, name);
+        int local = LocalHeader(zip, central);
+        if (BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(local + 8)) != 8)
+        {
+            throw new InvalidOperationException($"The entry '{name}' is not deflated.");
+        }
+
+        int nameLength = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(local + 26));
+        int extraLength = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(local + 28));
+
+        // The first three bits of the data are BFINAL and the two bits of BTYPE, least significant bit first.
+        zip[local + 30 + nameLength + extraLength] |= 0b110;
+    }
+
+    /// <summary>Flips bytes in the middle of the compressed data of an entry. Whether the data still inflates depends on the compressor, so a test that needs a failure uses <see cref="CorruptFirstDeflateBlockHeader"/>.</summary>
     public static void CorruptDataInTheMiddle(byte[] zip, string name)
     {
         int central = FindCentralRecord(zip, name);
