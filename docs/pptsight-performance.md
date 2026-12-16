@@ -121,4 +121,4 @@ systemd-run --user --scope -p MemoryMax=256M -p MemorySwapMax=0 \
   --rss --parallel 64 --rounds 10
 ```
 
-The comparison harness and the drivers for the other libraries are in a separate benchmark gist.
+The comparison harness, the drivers for the other libraries, the corpus manifest and the raw results are in the [PptSight benchmark gist](https://gist.github.com/MagnusS0/579fc6fe21ee322742707a06ab3c1106).
