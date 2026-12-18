@@ -120,7 +120,9 @@ internal sealed class DocxConversion : IDisposable
     /// <summary>Gets the totals so far: bytes written, blocks written and whether the output was cut.</summary>
     public DocxMarkdownResult Result => new() { BytesWritten = _gate.Committed, BlockCount = _gate.CommittedBlocks, IsTruncated = _gate.Truncated };
 
-    /// <summary>Starts a conversion. The conversion borrows <paramref name="package"/>; the caller disposes it after the conversion.</summary>
+    /// <summary>Starts a conversion.</summary>
+    /// <param name="package">The open package. The conversion borrows it, and the caller disposes it after the conversion.</param>
+    /// <param name="options">The options.</param>
     /// <exception cref="DocSightException">The package has a damaged part, or a part exceeds a limit.</exception>
     public static DocxConversion Open(DocxPackage package, DocxMarkdownOptions options)
     {

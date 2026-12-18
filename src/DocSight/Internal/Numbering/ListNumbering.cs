@@ -73,11 +73,11 @@ internal sealed class ListNumbering
         _savedApplied.CopyTo(_applied, 0);
     }
 
-    /// <summary>
-    /// Resolves the numbering of a paragraph and steps the counters. <paramref name="directNumId"/> and <paramref name="directLevel"/> are -1
-    /// when the paragraph has no <c>numPr</c> of its own; <paramref name="paragraphStyle"/> is the style that applies (MD-BLK-13), or -1. The
-    /// caller keeps one <paramref name="marker"/> for each paragraph that is still open, so a call does not overwrite the marker of another paragraph.
-    /// </summary>
+    /// <summary>Resolves the numbering of a paragraph and steps the counters.</summary>
+    /// <param name="directNumId">The <c>numId</c> of the paragraph's own <c>numPr</c>, or -1 when it has none.</param>
+    /// <param name="directLevel">The <c>ilvl</c> of the paragraph's own <c>numPr</c>, or -1 when it has none.</param>
+    /// <param name="paragraphStyle">The index of the style that applies to the paragraph (MD-BLK-13), or -1.</param>
+    /// <param name="marker">The marker to fill, or <see langword="null"/> to create it. The caller keeps one marker for each paragraph that is still open, so the next call does not overwrite the marker of another paragraph.</param>
     /// <returns>
     /// The filled <paramref name="marker"/>, or <see langword="null"/> when the paragraph is not numbered: it has no
     /// <c>numPr</c>, its <c>numId</c> is 0 or names no list, or its level has the format <c>none</c>.

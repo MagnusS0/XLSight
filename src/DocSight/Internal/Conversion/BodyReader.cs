@@ -136,9 +136,11 @@ internal sealed partial class BodyReader : IDisposable
     /// of its links. The styles, the numbering counters, the output and the buffers stay. The state that belongs to one part is
     /// reset, so a bound reader behaves like a new reader over the same part. Bind only after the reader has read the end of the
     /// previous part, which writes the held paragraphs, or after a probe that <see cref="AbandonProbe"/> ended.
-    /// A probe (<paramref name="probe"/>) writes no output and steps no counter. It records what the part shows: note records for a notes or
-    /// comments part, <see cref="ProbeHasContent"/> and <see cref="ProbeFingerprint"/> for a header or footer part. The main part cannot be probed.
     /// </summary>
+    /// <param name="reader">The OOXML reader of the part. Its owner has already pointed it at the part.</param>
+    /// <param name="relationships">The relationships of the part.</param>
+    /// <param name="root">The kind of part: a notes part has the root element <c>w:footnotes</c> or <c>w:endnotes</c>, the comments part <c>w:comments</c>, and a header or footer part <c>w:hdr</c> or <c>w:ftr</c>.</param>
+    /// <param name="probe"><see langword="true"/> to find out what the part shows: the reader writes no output and steps no counter. It adds a note record for each note that shows something in a notes part or the comments part, and sets <see cref="ProbeHasContent"/> and <see cref="ProbeFingerprint"/> in a header or footer part. The main part cannot be probed.</param>
     public void Bind(OoxmlReader reader, RelationshipTable relationships, StoryRoot root, bool probe)
     {
         ArgumentNullException.ThrowIfNull(reader);

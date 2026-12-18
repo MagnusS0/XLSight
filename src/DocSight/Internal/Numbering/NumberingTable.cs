@@ -87,7 +87,11 @@ internal sealed class NumberingTable
     /// <summary>Gets a value indicating whether definitions may be missing, because the part ended inside markup, a start tag was too large to read, or the part could not be read.</summary>
     public bool IsIncomplete { get; }
 
-    /// <summary>Reads the numbering part and links it. Pass <paramref name="reader"/> to reuse a reader (about 14 KiB, so a conversion shares one), or <see langword="null"/> to create one.</summary>
+    /// <summary>Reads the numbering part and links it.</summary>
+    /// <param name="part">The numbering part. The method reads it to the end.</param>
+    /// <param name="limits">The count and size limits.</param>
+    /// <param name="styles">The styles of the document, for the style links.</param>
+    /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one. A reader is about 14 KiB, so a conversion shares one.</param>
     /// <returns>The linked table.</returns>
     /// <exception cref="DocSightException">
     /// The part has an unsupported encoding or is damaged, its elements nest deeper than the reader allows, or it passes a limit.
@@ -100,7 +104,9 @@ internal sealed class NumberingTable
         return new NumberingTableBuilder(part, limits, styles, reader).Build();
     }
 
-    /// <summary>Finds a numbering instance by its <c>numId</c>. <paramref name="numIndex"/> is -1 when the instance is not found.</summary>
+    /// <summary>Finds a numbering instance by its <c>numId</c>.</summary>
+    /// <param name="numId">The id.</param>
+    /// <param name="numIndex">The index of the instance, or -1.</param>
     /// <returns><see langword="true"/> when the instance exists and its abstract definition exists too.</returns>
     public bool TryFindNum(int numId, out int numIndex)
     {
@@ -117,7 +123,10 @@ internal sealed class NumberingTable
     /// <summary>Gets the index of the definition that holds the levels of an instance, and that owns its counters.</summary>
     public int SourceOf(int numIndex) => _abstracts[_nums[numIndex].Abstract].Source;
 
-    /// <summary>Gets the level that applies to an instance: its replacement level when it has one, otherwise the level of the definition. <paramref name="overrideIndex"/> is the override of this level, or -1. The override tells the caller about <c>startOverride</c>.</summary>
+    /// <summary>Gets the level that applies to an instance: its replacement level when it has one, otherwise the level of the definition.</summary>
+    /// <param name="numIndex">The index from <see cref="TryFindNum"/>.</param>
+    /// <param name="level">The level 0 to 8.</param>
+    /// <param name="overrideIndex">The index of the override of this level, or -1. It tells the caller about <c>startOverride</c>.</param>
     public ref readonly LevelRecord Level(int numIndex, int level, out int overrideIndex)
     {
         ref readonly NumRecord num = ref _nums[numIndex];
@@ -144,7 +153,9 @@ internal sealed class NumberingTable
 
     public ReadOnlySpan<byte> TextOf(in LevelRecord level) => _arena.AsSpan(level.TextStart, level.TextLength);
 
-    /// <summary>Finds the level of an instance that <c>w:pStyle</c> binds to a paragraph style (MD-LST-13). <paramref name="style"/> is a paragraph style index, or -1.</summary>
+    /// <summary>Finds the level of an instance that <c>w:pStyle</c> binds to a paragraph style (MD-LST-13).</summary>
+    /// <param name="numIndex">The index from <see cref="TryFindNum"/>.</param>
+    /// <param name="style">The index of the paragraph style, or -1.</param>
     /// <returns>The level 0 to 8, or -1 when no level names the style.</returns>
     public int LevelOfStyle(int numIndex, int style)
     {

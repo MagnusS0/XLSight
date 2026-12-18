@@ -32,6 +32,11 @@ internal sealed class LimitedPartStream : Stream
     private bool _budgetEnded;
 
     /// <summary>Creates a stream over <paramref name="inner"/> with the limits that apply to <paramref name="entry"/>.</summary>
+    /// <param name="inner">The inflating stream of the entry.</param>
+    /// <param name="entry">The entry. Its compressed size sets the inflate-ratio limit.</param>
+    /// <param name="maxBytes">The most inflated bytes the part may have.</param>
+    /// <param name="limits">The ratio settings.</param>
+    /// <param name="budgetBytes">The bytes that the stream may still return for a shared budget. The stream ends there without an error (MD-LIM-08).</param>
     public LimitedPartStream(Stream inner, ZipArchiveEntry entry, long maxBytes, DocxLimits limits, long budgetBytes = long.MaxValue)
     {
         _inner = inner;

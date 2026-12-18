@@ -77,7 +77,10 @@ internal sealed class OoxmlReader
         _lexer = null!;
     }
 
-    /// <summary>Points <paramref name="reader"/> at <paramref name="part"/>, or creates a reader over it when <paramref name="reader"/> is <see langword="null"/>. The caller keeps ownership of the part.</summary>
+    /// <summary>Points <paramref name="reader"/> at <paramref name="part"/>, or creates a reader over it when <paramref name="reader"/> is <see langword="null"/>.</summary>
+    /// <param name="reader">The reader to reuse, or <see langword="null"/>.</param>
+    /// <param name="part">The part to read. The caller keeps ownership of the part.</param>
+    /// <returns>The reader that now reads <paramref name="part"/>.</returns>
     public static OoxmlReader Bind(OoxmlReader? reader, XmlPart part)
     {
         if (reader is null)
@@ -93,8 +96,8 @@ internal sealed class OoxmlReader
     /// Starts reading another part with the same buffers. The reader forgets the open elements, the namespace
     /// bindings, the counters and the current event, so it behaves like a new reader over <paramref name="part"/>.
     /// A conversion that reads several parts uses one reader, so that the element stack and the namespace scope grow once.
-    /// The caller keeps ownership of the part.
     /// </summary>
+    /// <param name="part">The part to read. The caller keeps ownership of the part.</param>
     public void Rebind(XmlPart part)
     {
         ArgumentNullException.ThrowIfNull(part);
@@ -241,8 +244,10 @@ internal sealed class OoxmlReader
     /// Finds an attribute of the current start element by namespace class and local name. The
     /// attribute prefix resolves through the namespace scope, so <c>w:val</c>, <c>ns0:val</c> and a
     /// Strict-namespace <c>w:val</c> all match <see cref="NsClass.W"/>. <see cref="NsClass.Unbound"/> matches only an unprefixed attribute.
-    /// <paramref name="rawValue"/> is raw (entities are not decoded) and stays valid until the next <see cref="Read"/>.
     /// </summary>
+    /// <param name="ns">The class of the attribute's namespace.</param>
+    /// <param name="localName">The local name as UTF-8.</param>
+    /// <param name="rawValue">The raw value, with entities not decoded. It stays valid until the next call to <see cref="Read"/>.</param>
     /// <returns>
     /// <see langword="false"/> when the current event is not a start event, the attribute is absent,
     /// or the start tag was too large for its attributes to be read. When the tag repeats the
@@ -280,8 +285,9 @@ internal sealed class OoxmlReader
     /// Finds a WordprocessingML attribute of the current start element. An attribute whose prefix is
     /// bound to <see cref="NsClass.W"/> wins over an unprefixed attribute of the same name, because
     /// some producers write <c>val</c> without a prefix and Word accepts it.
-    /// <paramref name="rawValue"/> is raw and stays valid until the next <see cref="Read"/>.
     /// </summary>
+    /// <param name="localName">The local name as UTF-8.</param>
+    /// <param name="rawValue">The raw value, valid until the next call to <see cref="Read"/>.</param>
     /// <returns><see langword="false"/> when neither form is present.</returns>
     public bool TryGetWordAttribute(ReadOnlySpan<byte> localName, out ReadOnlySpan<byte> rawValue) =>
         TryGetAttribute(NsClass.W, localName, out rawValue) || TryGetAttribute(NsClass.Unbound, localName, out rawValue);
