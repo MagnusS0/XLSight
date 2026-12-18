@@ -27,13 +27,11 @@ internal sealed class SeekableBacking : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        // Already a usable MemoryStream — use directly, caller owns it
         if (input is MemoryStream ms && ms.TryGetBuffer(out _))
         {
             return new SeekableBacking(ms, ownsStream: false);
         }
 
-        // Any seekable stream can be used directly by ZipArchive — no copy needed
         if (input.CanSeek)
         {
             input.Position = 0;
@@ -50,13 +48,11 @@ internal sealed class SeekableBacking : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        // Already a usable MemoryStream
         if (input is MemoryStream ms && ms.TryGetBuffer(out _))
         {
             return new SeekableBacking(ms, ownsStream: false);
         }
 
-        // Seekable — use directly, no copy
         if (input.CanSeek)
         {
             input.Position = 0;

@@ -1,6 +1,5 @@
 namespace Sight.Common.Tables;
 
-/// <summary>Properties of a buffered cell.</summary>
 [Flags]
 internal enum CellFlags : byte
 {
@@ -9,6 +8,5 @@ internal enum CellFlags : byte
     /// <summary>A vertical merge continues into this cell (MD-TBL-03). The cell renders empty.</summary>
     Covered = 1,
 
-    /// <summary>The plain text of the cell has more than one line.</summary>
     HasNewline = 2,
 }

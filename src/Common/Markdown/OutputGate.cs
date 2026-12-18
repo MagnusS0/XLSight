@@ -101,7 +101,6 @@ internal sealed class OutputGate : IDisposable
         _noticeMaxLength = notice.MaxLength;
     }
 
-    /// <summary>Gets the number of bytes written to the sink so far, notice included.</summary>
     public long Committed { get; private set; }
 
     /// <summary>Gets the number of bytes accepted so far: the committed bytes and the units held back.</summary>

@@ -27,10 +27,8 @@ internal sealed class CodeContent : IDisposable
     // Where the current entry starts in the waiting bytes. The white space of the blank entries before it is dropped while no line has started.
     private int _entryStart;
 
-    // A non-blank entry was seen, so the content has started.
     private bool _started;
 
-    // The current entry has shown text.
     private bool _entryHasText;
 
     // Line ends at the end of the text so far. They are not written until more text follows.
@@ -39,16 +37,12 @@ internal sealed class CodeContent : IDisposable
     // The sink refused content. The rest of the block is dropped until Reset.
     private bool _stopped;
 
-    /// <summary>Creates the normalizer.</summary>
-    /// <param name="sink">The receiver of the content.</param>
     public CodeContent(ICodeSink sink) => _sink = sink;
 
-    /// <summary>Gets a value indicating whether any entry has begun since the last <see cref="Reset"/>.</summary>
     public bool HasEntries { get; private set; }
 
     public bool HasText => _started;
 
-    /// <summary>Starts the next entry: a paragraph of the run.</summary>
     public void BeginEntry()
     {
         HasEntries = true;

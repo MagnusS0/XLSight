@@ -47,7 +47,6 @@ internal struct RowCursor
     private int _pendingEmpty;
     private bool _slotHasText;
 
-    /// <summary>Gets the number of slots that the calls so far asked the caller to write, empty slots included.</summary>
     public readonly int Slots => _slots;
 
     /// <summary>
@@ -142,7 +141,6 @@ internal struct RowCursor
         return new SlotPlacement(SlotKind.Slot, empty, afterText: false);
     }
 
-    /// <summary>Records that the caller wrote text to the slot of the current cell.</summary>
     public void MarkText() => _slotHasText = true;
 
     /// <summary>Ends the slots of the row.</summary>

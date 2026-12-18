@@ -16,10 +16,7 @@ internal sealed class ImageLookup<T>
 {
     private readonly Dictionary<string, T?> _lookup = new(StringComparer.Ordinal);
 
-    /// <summary>Builds the lookup.</summary>
-    /// <param name="images">The images, in the order of the list that the product returns.</param>
-    /// <param name="partName">Gets the part name of an image, with <c>/</c> as the separator.</param>
-    /// <param name="sharedPartNames">The part names that more than one zip entry gives. See <see cref="ImagePartNames.Shared"/>.</param>
+    /// <summary>Builds the lookup. <paramref name="sharedPartNames"/> are the part names that more than one zip entry gives (see <see cref="ImagePartNames.Shared"/>).</summary>
     public ImageLookup(IReadOnlyList<T> images, Func<T, string> partName, HashSet<string> sharedPartNames)
     {
         using var unit = new UnitBuffer();
@@ -39,9 +36,7 @@ internal sealed class ImageLookup<T>
         }
     }
 
-    /// <summary>Finds the image whose part name, or whose destination text, is <paramref name="path"/>.</summary>
-    /// <param name="path">The text. The comparison is ordinal.</param>
-    /// <param name="image">The image when the method returns <see langword="true"/>.</param>
+    /// <summary>Finds the image whose part name, or whose destination text, is <paramref name="path"/>. The comparison is ordinal.</summary>
     /// <returns><see langword="true"/> when exactly one image has the key.</returns>
     public bool TryGet(string path, out T? image) => _lookup.TryGetValue(path, out image) && image is not null;
 

@@ -1,6 +1,5 @@
 namespace Sight.Common.Tables;
 
-/// <summary>How a cell takes its place in the slots of a row.</summary>
 internal enum SlotKind : byte
 {
     /// <summary>The cell has a slot of its own.</summary>

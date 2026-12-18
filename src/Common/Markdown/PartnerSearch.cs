@@ -31,8 +31,6 @@ internal static class PartnerSearch
     public static bool HasDelimiter(ReadOnlySpan<byte> text) => text.ContainsAny(s_delimiters);
 
     /// <summary>Returns the partners that the text supplies to an earlier delimiter.</summary>
-    /// <param name="text">The text as it is written.</param>
-    /// <param name="anchors">The offsets in <paramref name="text"/> where an anchor is written.</param>
     public static Delims Closers(ReadOnlySpan<byte> text, ReadOnlySpan<int> anchors)
     {
         Span<int> last = stackalloc int[Slots];
@@ -53,8 +51,6 @@ internal static class PartnerSearch
     /// Returns the partners that styled text supplies. Emphasis escapes everything in its text but a <c>]</c>, and a code span ignores
     /// backslashes, so the styled text still supplies a backtick and a <c>]</c>. A <c>$</c> counts when it follows a non-space.
     /// </summary>
-    /// <param name="text">The text of the styled run.</param>
-    /// <param name="style">The emphasis of the run.</param>
     public static Delims StyledClosers(ReadOnlySpan<byte> text, EmphasisStyle style)
     {
         Delims result = Delims.None;

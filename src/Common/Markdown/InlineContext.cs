@@ -5,7 +5,6 @@ internal enum InlineContext : byte
 {
     Block,
 
-    /// <summary>A heading. The text follows <c>#</c> markers on one line.</summary>
     Heading,
 
     /// <summary>

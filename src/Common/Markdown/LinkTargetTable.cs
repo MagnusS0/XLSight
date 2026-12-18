@@ -30,7 +30,6 @@ internal sealed class LinkTargetTable : IDisposable
     private int _slots;
     private int _count;
 
-    /// <summary>Creates a table.</summary>
     /// <param name="maxNames">The most names that the table holds. At least 1.</param>
     public LinkTargetTable(int maxNames = DefaultMaxNames)
     {
@@ -40,7 +39,6 @@ internal sealed class LinkTargetTable : IDisposable
 
     public int Count => _count;
 
-    /// <summary>Gets the number of slots that the table uses now. It is 0 until the first name.</summary>
     public int Slots => _slots;
 
     /// <summary>Records that a link that shows text has named the name.</summary>

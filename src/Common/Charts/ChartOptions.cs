@@ -7,7 +7,6 @@ namespace Sight.Common.Charts;
 [Flags]
 internal enum ChartOptions : byte
 {
-    /// <summary>The category table only.</summary>
     None = 0,
 
     /// <summary>The series of a scatter or bubble chart (<c>c:xVal</c>, <c>c:yVal</c>, <c>c:bubbleSize</c>) fill a table of their own: one row for each point.</summary>
@@ -28,6 +27,5 @@ internal enum ChartOptions : byte
     /// <summary>The series of a filtered list (<c>c15:filteredBarSeries</c> and the like), which PowerPoint hides, are counted. Their values are never read.</summary>
     HiddenSeries = 32,
 
-    /// <summary>Every option.</summary>
     All = XyTable | MultiLevel | NumberFormats | IndexedRows | ChartTitleOnly | HiddenSeries,
 }

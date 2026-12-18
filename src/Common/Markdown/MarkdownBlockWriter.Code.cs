@@ -44,7 +44,6 @@ internal sealed partial class MarkdownBlockWriter : ICodeSink
     private bool _atLineStart;
 
     /// <summary>Renders the code of a table cell as a code span (MD-TBL-05). Line ends are spaces. The span stays valid until the next call.</summary>
-    /// <param name="code">The content of the block, trimmed.</param>
     /// <returns>The span.</returns>
     public ReadOnlySpan<byte> RenderCellCode(ReadOnlySpan<byte> code)
     {

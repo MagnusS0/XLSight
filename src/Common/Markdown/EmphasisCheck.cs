@@ -80,8 +80,6 @@ internal static class EmphasisCheck
     }
 
     /// <summary>Classifies a character for the flanking rules.</summary>
-    /// <param name="rune">The character.</param>
-    /// <param name="reading">The definition of punctuation to apply.</param>
     public static Neighbour Classify(Rune rune, PunctuationReading reading)
     {
         UnicodeCategory category = Rune.GetUnicodeCategory(rune);

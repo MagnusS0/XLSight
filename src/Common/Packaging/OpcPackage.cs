@@ -127,7 +127,6 @@ internal sealed class OpcPackage : IDisposable, IAsyncDisposable
         return GetEntry(path)?.OpenBuffered();
     }
 
-    /// <summary>Builds the OPC relationships path for a given part path.</summary>
     internal static string BuildRelationshipsPath(string ownerPath)
     {
         int slash = ownerPath.LastIndexOf('/');

@@ -47,7 +47,6 @@ internal readonly struct ChartNumberFormat
     /// <summary>The format <c>General</c>, which a number has when its cache names no code.</summary>
     public static ChartNumberFormat General { get; } = new(1, 0, false, false, default, default);
 
-    /// <summary>Gets a value that tells whether the format is understood. The default value is not.</summary>
     public bool IsKnown => _kind != 0;
 
     /// <summary>Gets a short name for the rule that the format applies: <c>general</c>, or the shape of a number format. It is for measurements and tests.</summary>
@@ -59,7 +58,6 @@ internal readonly struct ChartNumberFormat
     };
 
     /// <summary>Parses a format code.</summary>
-    /// <param name="code">The code, as the part spells it.</param>
     /// <returns>The format, or the default value (not known) when the code is one that is not applied.</returns>
     public static ChartNumberFormat Parse(ReadOnlySpan<byte> code)
     {
@@ -147,10 +145,6 @@ internal readonly struct ChartNumberFormat
     }
 
     /// <summary>Writes a value in this format.</summary>
-    /// <param name="value">The value.</param>
-    /// <param name="code">The code that this format was parsed from.</param>
-    /// <param name="destination">The room for the text.</param>
-    /// <param name="written">The bytes written.</param>
     /// <returns><see langword="false"/> when the format is not known, the value is out of range, or the text does not fit.</returns>
     public bool TryFormat(double value, ReadOnlySpan<byte> code, Span<byte> destination, out int written)
     {
@@ -260,9 +254,6 @@ internal readonly struct ChartNumberFormat
     }
 
     /// <summary>Writes a value as <c>General</c>: the shortest text that reads back as the same double.</summary>
-    /// <param name="value">The value.</param>
-    /// <param name="destination">The room for the text, at least 40 bytes.</param>
-    /// <param name="written">The bytes written.</param>
     /// <returns><see langword="false"/> when the value is not finite or the text does not fit.</returns>
     public static bool TryFormatGeneral(double value, Span<byte> destination, out int written)
     {

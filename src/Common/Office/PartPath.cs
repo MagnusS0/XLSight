@@ -1,6 +1,5 @@
 namespace Sight.Common.Office;
 
-/// <summary>Resolves relationship targets to part names.</summary>
 internal static class PartPath
 {
     /// <summary>

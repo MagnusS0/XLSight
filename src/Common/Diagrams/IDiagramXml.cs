@@ -6,7 +6,6 @@ namespace Sight.Common.Diagrams;
 /// </summary>
 internal interface IDiagramXml
 {
-    /// <summary>Gets the kind of the current event.</summary>
     public DiagramEventKind Kind { get; }
 
     /// <summary>Gets a value indicating whether the element of the current start event is in the DrawingML diagram namespace.</summary>
@@ -15,7 +14,6 @@ internal interface IDiagramXml
     /// <summary>Gets the nesting depth of the current event. A start event and its end event have the same depth.</summary>
     public int Depth { get; }
 
-    /// <summary>Gets the local name of the element of a start event.</summary>
     public ReadOnlySpan<byte> LocalName { get; }
 
     /// <summary>Gets a value indicating whether the reader closed the current end event itself, because the part ended inside the element.</summary>
@@ -32,8 +30,6 @@ internal interface IDiagramXml
     public void ResetText();
 
     /// <summary>Reads an attribute without a namespace of the current start event, with entities decoded.</summary>
-    /// <param name="name">The local name of the attribute.</param>
-    /// <param name="value">The value.</param>
     /// <returns><see langword="false"/> when the element has no such attribute.</returns>
     public bool TryGetAttribute(ReadOnlySpan<byte> name, out ReadOnlySpan<byte> value);
 }

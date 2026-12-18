@@ -135,10 +135,8 @@ internal sealed class InlineBuffer : IDisposable
 
     public ReadOnlySpan<InlineItem> Items => _items.AsSpan(0, _itemCount);
 
-    /// <summary>Gets the link destinations and anchor names that items and anchors refer to.</summary>
     public ReadOnlySpan<byte> Aux => _aux.AsSpan(0, AuxLength);
 
-    /// <summary>Gets the anchors, in order of their item index.</summary>
     public ReadOnlySpan<AnchorMark> Anchors => _anchors.AsSpan(0, _anchorCount);
 
     /// <summary>Gets the offsets in <see cref="Text"/> of the spaces that stand for a tab, in order.</summary>
@@ -160,16 +158,13 @@ internal sealed class InlineBuffer : IDisposable
 
     public int AnchorCount => _anchorCount;
 
-    /// <summary>Gets a value indicating whether a link is open at the end of the items.</summary>
     public bool LinkOpen => _linkOpen;
 
     /// <summary>Gets a value indicating whether the first item is inside a link whose start was written in an earlier piece.</summary>
     public bool HasContinuedLink => _hasContinuedLink;
 
-    /// <summary>Gets the destination of the link that continues from an earlier piece.</summary>
     public ReadOnlySpan<byte> ContinuedDestination => _continued.AsSpan(0, _continuedLength);
 
-    /// <summary>Gets the flags of the link that continues from an earlier piece.</summary>
     public InlineFlags ContinuedFlags => _continuedFlags;
 
     /// <summary>Gets a value indicating whether the last item is text that ends with a letter or digit, with nothing after it, not even an anchor.</summary>
@@ -178,7 +173,6 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Gets a value indicating whether the last item is alt text that ends with a letter or digit, with nothing after it (MD-LNK-05).</summary>
     public bool AfterAltWord => _afterAltWord;
 
-    /// <summary>Marks the text that was appended last as alt text that ends with a letter or digit.</summary>
     public void MarkAltWordEnd() => _afterAltWord = _endsWord;
 
     private int AuxLength { get; set; }
@@ -280,7 +274,6 @@ internal sealed class InlineBuffer : IDisposable
     public bool AppendBreak() => TryAddMarker(InlineKind.HardBreak, InlineFlags.None);
 
     /// <summary>Appends a check box (MD-SPC-03).</summary>
-    /// <param name="isChecked">Whether the box is checked.</param>
     /// <returns><see langword="false"/> when the item cap is reached.</returns>
     public bool AppendCheckbox(bool isChecked)
     {
@@ -294,8 +287,6 @@ internal sealed class InlineBuffer : IDisposable
     }
 
     /// <summary>Sets the state of a check box that is still in the buffer (MD-SPC-03).</summary>
-    /// <param name="index">The index of the item.</param>
-    /// <param name="isChecked">Whether the box is checked.</param>
     /// <returns><see langword="false"/> when the item is not a check box.</returns>
     public bool SetCheckbox(int index, bool isChecked)
     {
@@ -334,7 +325,6 @@ internal sealed class InlineBuffer : IDisposable
     }
 
     /// <summary>Appends an inline HTML tag. The tags of a pair go before and after the text that they wrap, and the caller keeps them paired.</summary>
-    /// <param name="tag">The tag.</param>
     /// <returns><see langword="false"/> when the item cap is reached. The caller writes a piece and tries again.</returns>
     public bool AppendTag(HtmlTag tag)
     {
@@ -415,7 +405,6 @@ internal sealed class InlineBuffer : IDisposable
     }
 
     /// <summary>Adds a bookmark anchor at the current position (MD-LNK-04). Inside link text the anchor goes directly before the link.</summary>
-    /// <param name="name">The bookmark name.</param>
     /// <returns><see langword="false"/> when the anchor was dropped because a cap is reached.</returns>
     public bool AppendAnchor(ReadOnlySpan<byte> name)
     {
@@ -676,7 +665,6 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Splits a text item into two items at <paramref name="offset"/> bytes into its text.</summary>
     /// <param name="index">The index of a text item.</param>
     /// <param name="offset">The split point, strictly inside the item and on a code point boundary.</param>
-    /// <returns><see langword="false"/> when the item cap is reached and the item stays whole.</returns>
     public bool SplitItem(int index, int offset)
     {
         if (_itemCount == _maxItems)
@@ -776,7 +764,6 @@ internal sealed class InlineBuffer : IDisposable
     /// Finds where to split the text of one item so that the first part ends after the last white
     /// space of the item. The first part is never empty.
     /// </summary>
-    /// <param name="index">The index of a text item.</param>
     /// <returns>The offset into the item's text, or 0 when the item has no white space after its first code point.</returns>
     public int LastWhiteSpaceBoundary(int index)
     {
@@ -797,7 +784,6 @@ internal sealed class InlineBuffer : IDisposable
     }
 
     /// <summary>Finds the last item boundary at or before <paramref name="limit"/> that no link text spans.</summary>
-    /// <param name="limit">The number of leading items to consider.</param>
     /// <returns>The boundary as a count of items, or 0 when there is none after the first item.</returns>
     public int LastBoundaryOutsideLink(int limit)
     {
@@ -827,7 +813,6 @@ internal sealed class InlineBuffer : IDisposable
     /// Tests whether a link with these properties writes its destination as its text when the link text is empty (MD-LNK-03). The renderer
     /// and <see cref="HasVisibleContent"/> both apply this rule, so a paragraph that writes a destination is never judged empty.
     /// </summary>
-    /// <param name="flags">The flags of the link start.</param>
     public static bool WritesDestinationWhenEmpty(InlineFlags flags) =>
         (flags & (InlineFlags.InternalLink | InlineFlags.FromField | InlineFlags.TextSuppressed)) == InlineFlags.None;
 
@@ -933,7 +918,6 @@ internal sealed class InlineBuffer : IDisposable
     }
 
     /// <summary>Copies the names of all bookmark anchors to <paramref name="names"/> and removes all anchors and markers. A page or placeholder marker has no name and is dropped.</summary>
-    /// <param name="names">The store that takes the names.</param>
     public void MoveAnchorsTo(PendingAnchors names)
     {
         for (int i = 0; i < _anchorCount; i++)

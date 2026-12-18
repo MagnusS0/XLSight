@@ -217,7 +217,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     /// (MD-DOC-10, MD-NOTE-05). The line is a block of its own, after a blank line, but it does not count as a block (MD-ORD-02). The open list,
     /// quote and code block end here.
     /// </summary>
-    /// <param name="line">The text of the line, without a line end.</param>
     /// <returns><see langword="false"/> when the gate refused the line.</returns>
     public bool WriteMarkerLine(ReadOnlySpan<byte> line)
     {
@@ -448,7 +447,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     /// The line keeps the form of a table cell (MD-TBL-05). A cell has no line start, so the line can begin with characters that open
     /// block syntax at the start of a paragraph. The method escapes them as MD-ESC-04 does for any paragraph.
     /// </remarks>
-    /// <param name="markdown">The line, rendered for a table cell.</param>
     /// <returns><see langword="false"/> when the gate refused the unit.</returns>
     public bool WriteRawParagraph(ReadOnlySpan<byte> markdown)
     {
@@ -569,7 +567,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     /// Renders the marker of a list item in a table cell, with its trailing space: <c>• </c>, <c>3. </c>, or the escaped literal
     /// marker (MD-TBL-05).
     /// </summary>
-    /// <param name="marker">The marker of the item.</param>
     /// <returns>The bytes. The span stays valid until the next call.</returns>
     public ReadOnlySpan<byte> RenderCellMarker(ListItemMarker marker)
     {

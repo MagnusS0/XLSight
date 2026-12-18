@@ -12,8 +12,6 @@ internal static class TableFormatter
     /// Returns one past the last column of the row that has text or a span. Trailing columns that are empty and not covered by a span
     /// do not count (MD-TBL-04).
     /// </summary>
-    /// <param name="buffer">The table buffer.</param>
-    /// <param name="row">The index of the row.</param>
     public static int ContentEnd(TableBuffer buffer, int row)
     {
         RowRecord record = buffer.Row(row);

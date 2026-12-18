@@ -44,7 +44,6 @@ internal sealed class PendingAnchors
     }
 
     /// <summary>Adds every name to a paragraph buffer as an anchor at its current position, and forgets the names.</summary>
-    /// <param name="buffer">The paragraph buffer.</param>
     public void MoveTo(InlineBuffer buffer)
     {
         if (_data is not byte[] data)

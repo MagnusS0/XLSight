@@ -12,9 +12,7 @@ internal enum PlainKind : byte
     /// <summary>One of <c>true</c>, <c>false</c>, <c>yes</c> and <c>no</c>, in any case.</summary>
     Boolean,
 
-    /// <summary>A numeric date or time.</summary>
     Date,
 
-    /// <summary>Any other text.</summary>
     Text,
 }

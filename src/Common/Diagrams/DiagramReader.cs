@@ -120,7 +120,6 @@ internal static class DiagramReader
         }
         else if (structure && state.TextDepth >= 0 && xml.Depth == state.TextDepth + 1)
         {
-            // The end of a paragraph of the text.
             state.Break = true;
         }
     }

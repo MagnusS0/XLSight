@@ -2,7 +2,6 @@ using System.Text;
 
 namespace Sight.Common.Xml;
 
-/// <summary>Prepares XML part streams for <see cref="XmlLexer"/>, which reads only UTF-8.</summary>
 internal static class XmlEncoding
 {
     /// <summary>

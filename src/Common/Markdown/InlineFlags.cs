@@ -1,6 +1,5 @@
 namespace Sight.Common.Markdown;
 
-/// <summary>Properties of an <see cref="InlineItem"/> that are not text or emphasis.</summary>
 [Flags]
 internal enum InlineFlags : byte
 {

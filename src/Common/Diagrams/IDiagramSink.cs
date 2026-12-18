@@ -6,7 +6,6 @@ namespace Sight.Common.Diagrams;
 /// </summary>
 internal interface IDiagramSink
 {
-    /// <summary>Gets a value indicating whether the sink wants the structure: <see cref="Point"/> and <see cref="Connection"/> calls.</summary>
     public bool WantsStructure { get; }
 
     /// <summary>A point (<c>dgm:pt</c>) starts. Only a sink that wants the structure gets it, for every point, with or without text.</summary>

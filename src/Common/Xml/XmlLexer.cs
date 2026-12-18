@@ -41,7 +41,6 @@ namespace Sight.Common.Xml;
 /// </remarks>
 internal sealed class XmlLexer : IDisposable
 {
-    /// <summary>The default number of bytes requested from the stream per read.</summary>
     public const int DefaultReadSize = 64 * 1024;
 
     /// <summary>
@@ -50,7 +49,6 @@ internal sealed class XmlLexer : IDisposable
     /// </summary>
     public const int DefaultMaxTagBytes = 64 * 1024;
 
-    /// <summary>The longest name the lexer reports. Longer names are cut to this length.</summary>
     public const int MaxNameBytes = 1024;
 
     private const int MinBufferSize = 4096;
@@ -97,7 +95,6 @@ internal sealed class XmlLexer : IDisposable
     private byte[]? _nameCopy;
     private bool _nameCopied;
 
-    /// <summary>Creates a lexer over <paramref name="source"/>, which must produce UTF-8.</summary>
     /// <param name="source">The stream to read. The lexer does not dispose it.</param>
     /// <param name="readSize">The maximum number of bytes requested per stream read. At least 1.</param>
     /// <param name="maxTagBytes">
@@ -119,34 +116,23 @@ internal sealed class XmlLexer : IDisposable
         _textChunkTarget = initialSize / 2;
     }
 
-    /// <summary>Gets the kind of the current token.</summary>
     public XmlTokenKind Kind { get; private set; }
 
     /// <summary>
-    /// Gets the element depth. A start tag increments it before it is reported, and an end tag
-    /// decrements it before it is reported, so a root element is reported at depth 1 and its end
-    /// tag at depth 0. An empty-element tag is reported at the depth of its content, and the
-    /// next token is back at the parent's depth.
+    /// Gets the element depth. A start tag increments it before it is reported and an end tag decrements it,
+    /// so a root element is at depth 1 and its end tag at depth 0. An empty-element tag is reported at the
+    /// depth of its content.
     /// </summary>
     public int Depth { get; private set; }
 
-    /// <summary>Gets a value indicating whether the current start tag ends with <c>/&gt;</c>.</summary>
     public bool IsEmptyElement { get; private set; }
 
-    /// <summary>
-    /// Gets a value indicating whether the attributes of the current start tag can be read.
-    /// It is <see langword="false"/> when the tag is larger than the tag size limit.
-    /// </summary>
     public bool AttributesAvailable { get; private set; }
 
-    /// <summary>Gets a value indicating whether the current text token came from a CDATA section.</summary>
-    /// <remarks>CDATA text is literal; callers must not decode entities in it.</remarks>
+    /// <summary>Gets a value indicating whether the text came from a CDATA section. CDATA text is literal: callers must not decode entities in it.</summary>
     public bool IsCData { get; private set; }
 
-    /// <summary>
-    /// Gets a value indicating whether the input ended inside markup or a CDATA section.
-    /// Once set, it stays set.
-    /// </summary>
+    /// <summary>Gets a value indicating whether the input ended inside markup or a CDATA section. Once set, it stays set.</summary>
     public bool IsTruncated { get; private set; }
 
     /// <summary>
@@ -184,7 +170,6 @@ internal sealed class XmlLexer : IDisposable
     /// </summary>
     public long TokenPosition => _tokenPosition;
 
-    /// <summary>Gets the qualified name of the current start or end tag.</summary>
     public ReadOnlySpan<byte> Name
     {
         get
@@ -194,13 +179,10 @@ internal sealed class XmlLexer : IDisposable
         }
     }
 
-    /// <summary>Gets the prefix of <see cref="Name"/>, or an empty span when it has none.</summary>
     public ReadOnlySpan<byte> Prefix => _nameColon < 0 ? default : Name[.._nameColon];
 
-    /// <summary>Gets the local part of <see cref="Name"/>.</summary>
     public ReadOnlySpan<byte> LocalName => Name[(_nameColon + 1)..];
 
-    /// <summary>Gets the raw bytes of the current text token. Entities are not decoded.</summary>
     public ReadOnlySpan<byte> Text
     {
         get
@@ -210,7 +192,6 @@ internal sealed class XmlLexer : IDisposable
         }
     }
 
-    /// <summary>Gets a reader over the attributes of the current start tag.</summary>
     /// <remarks>The reader is empty when <see cref="AttributesAvailable"/> is <see langword="false"/>.</remarks>
     public XmlAttributeReader Attributes
     {
@@ -285,7 +266,6 @@ internal sealed class XmlLexer : IDisposable
         return true;
     }
 
-    /// <summary>Gets the capacity of the internal buffer, for tests of the memory bound.</summary>
     internal int BufferCapacity => _buffer.Length;
 
     /// <summary>

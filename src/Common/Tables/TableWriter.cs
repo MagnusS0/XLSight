@@ -49,7 +49,6 @@ internal sealed partial class TableWriter : IDisposable
     private Frame[] _frames = [];
     private int _count;
 
-    // The paragraph in the current cell.
     private InlineRenderer.State _cellState;
     private bool _cellBlockStarted;
 
@@ -302,7 +301,6 @@ internal sealed partial class TableWriter : IDisposable
         ReleasePlain();
     }
 
-    // The state of one open table.
     [StructLayout(LayoutKind.Auto)]
     private struct Frame
     {
@@ -325,7 +323,6 @@ internal sealed partial class TableWriter : IDisposable
         // The grid columns and slots of the cells of the rows.
         public RowCursor Cursor;
 
-        // The current row.
         public bool RowOpen;
         public bool RowReady;
         public bool RowDeleted;
@@ -337,7 +334,6 @@ internal sealed partial class TableWriter : IDisposable
         public int PrevCellRecord;
         public int PrevCellStart;
 
-        // The current cell.
         public bool CellOpen;
         public bool CellReady;
         public bool CellCovered;

@@ -1,11 +1,8 @@
 namespace Sight.Common.Images;
 
-/// <summary>The media type that the extension of an image part name suggests.</summary>
 internal static class ImageMediaType
 {
-    /// <summary>Finds the media type for a part name.</summary>
-    /// <param name="partName">The part name, with <c>/</c> as the separator.</param>
-    /// <returns>One of the image types of the formats that Office stores, or <c>application/octet-stream</c> for any other extension.</returns>
+    /// <summary>Finds the media type for a part name: an image type that Office stores, or <c>application/octet-stream</c> for any other extension.</summary>
     public static string Of(string partName)
     {
         int dot = partName.LastIndexOf('.');

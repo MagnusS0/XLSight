@@ -15,7 +15,6 @@ internal ref struct XmlAttributeReader
 {
     private ReadOnlySpan<byte> _remaining;
 
-    /// <summary>Creates a reader over the bytes between the tag name and the closing bracket.</summary>
     public XmlAttributeReader(ReadOnlySpan<byte> attributeRegion)
     {
         _remaining = attributeRegion;
@@ -23,16 +22,12 @@ internal ref struct XmlAttributeReader
         RawValue = default;
     }
 
-    /// <summary>Gets the qualified name of the current attribute.</summary>
     public ReadOnlySpan<byte> Name { get; private set; }
 
-    /// <summary>Gets the raw value of the current attribute.</summary>
     public ReadOnlySpan<byte> RawValue { get; private set; }
 
-    /// <summary>Gets the local part of <see cref="Name"/>.</summary>
     public readonly ReadOnlySpan<byte> LocalName => Name[(Name.IndexOf((byte)':') + 1)..];
 
-    /// <summary>Gets the prefix of <see cref="Name"/>, or an empty span when it has none.</summary>
     public readonly ReadOnlySpan<byte> Prefix
     {
         get
@@ -42,8 +37,6 @@ internal ref struct XmlAttributeReader
         }
     }
 
-    /// <summary>Advances to the next attribute.</summary>
-    /// <returns><see langword="false"/> when no further well-formed attribute exists.</returns>
     public bool MoveNext()
     {
         ReadOnlySpan<byte> rest = _remaining.TrimStart(" \t\r\n"u8);

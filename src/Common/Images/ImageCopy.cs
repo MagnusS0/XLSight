@@ -24,16 +24,9 @@ internal static class ImageCopy
 {
     private const int BufferBytes = 81920;
 
-    /// <summary>The activity of the message of an unexpected error in a copy,.</summary>
     public const string CopyActivity = "copied an image";
 
-    /// <summary>Copies <paramref name="source"/> to <paramref name="destination"/>.</summary>
-    /// <param name="source">The inflating stream of the entry.</param>
-    /// <param name="destination">The caller's stream.</param>
-    /// <param name="maxBytes">The most bytes to copy. A positive number.</param>
-    /// <param name="expectedLength">The size that the zip directory declares for the entry.</param>
-    /// <param name="expectedCrc32">The CRC-32 that the zip directory declares for the entry.</param>
-    /// <returns>The bytes written.</returns>
+    /// <summary>Copies at most <paramref name="maxBytes"/> bytes, a positive number, and checks them against the size and CRC-32 that the zip directory declares.</summary>
     /// <exception cref="Exception">
     /// The product exception, from <see cref="ImageThrow"/>: the source has more than <paramref name="maxBytes"/> bytes (a limit error), or it
     /// cannot be decompressed or does not match the declared size and CRC-32 (an invalid-package error). The bytes before the error stay in
@@ -62,14 +55,7 @@ internal static class ImageCopy
         }
     }
 
-    /// <summary>Copies <paramref name="source"/> to <paramref name="destination"/> asynchronously.</summary>
-    /// <param name="source">The inflating stream of the entry.</param>
-    /// <param name="destination">The caller's stream.</param>
-    /// <param name="maxBytes">The most bytes to copy. A positive number.</param>
-    /// <param name="expectedLength">The size that the zip directory declares for the entry.</param>
-    /// <param name="expectedCrc32">The CRC-32 that the zip directory declares for the entry.</param>
-    /// <param name="cancellationToken">A token that is checked before each read and passed to each read and write.</param>
-    /// <returns>The bytes written.</returns>
+    /// <summary>Copies asynchronously. The token is checked before each read and passed to each read and write.</summary>
     /// <exception cref="Exception">As for <see cref="Copy"/>.</exception>
     public static async ValueTask<long> CopyAsync(Stream source, Stream destination, long maxBytes, long expectedLength, uint expectedCrc32, CancellationToken cancellationToken)
     {
@@ -98,9 +84,6 @@ internal static class ImageCopy
         }
     }
 
-    /// <summary>The error for an entry that cannot be opened or decompressed.</summary>
-    /// <param name="inner">The exception of System.IO.Compression.</param>
-    /// <returns>The exception to throw.</returns>
     public static Exception Damaged(Exception inner) => ImageThrow.Damaged(inner);
 
     // A read asks for at most one byte more than the cap allows, so a source that passes the cap is caught without inflating more. The bytes

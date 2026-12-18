@@ -88,7 +88,6 @@ internal static class LatexSymbols
         _ => "."u8,
     };
 
-    /// <summary>Gets the accent command for a combining mark or its spacing equivalent, or an empty span.</summary>
     public static ReadOnlySpan<byte> Accent(int cp) => cp switch
     {
         '\u0300' or '`' => "\\grave"u8, '\u0301' or '´' => "\\acute"u8, '\u0302' or '^' or 'ˆ' => "\\hat"u8, '\u0303' or '~' or '˜' => "\\tilde"u8,
@@ -161,7 +160,6 @@ internal static class LatexSymbols
         return Digits[digit / 10];
     }
 
-    /// <summary>Gets the font command of a variant, or an empty span for <see cref="MathVariant.Plain"/> and <see cref="MathVariant.None"/>.</summary>
     public static ReadOnlySpan<byte> Command(MathVariant variant) => variant switch
     {
         MathVariant.Bold => "\\mathbf"u8,
