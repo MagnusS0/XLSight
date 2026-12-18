@@ -125,9 +125,12 @@ internal sealed class PptxConversion : IDisposable
         }
     }
 
+    /// <summary>Starts a conversion. The conversion borrows <paramref name="package"/>, and the caller disposes the package after the conversion.</summary>
     public static PptxConversion Open(PptxPackage package, PptxMarkdownOptions options) => new(package, options);
 
     /// <summary>Writes slides until the flush size is reached, the output is cut, or the slides end.</summary>
+    /// <param name="output">The writer that receives the bytes.</param>
+    /// <param name="cancellationToken">A token that cancels the conversion before the next slide.</param>
     /// <exception cref="PptSightException">A slide cannot be read.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public ConversionStatus Pump(IBufferWriter<byte> output, CancellationToken cancellationToken = default)

@@ -53,6 +53,8 @@ internal sealed class DiagramTree : IDiagramSink, IDisposable
     private int _current;
     private int _written;
 
+    /// <summary>Creates a buffer for diagrams of at most <paramref name="maxNodes"/> nodes.</summary>
+    /// <param name="maxNodes">The most nodes that the buffer keeps. Later nodes are counted in <see cref="NodesPast"/>.</param>
     public DiagramTree(int maxNodes)
     {
         _maxNodes = maxNodes;
@@ -72,6 +74,7 @@ internal sealed class DiagramTree : IDiagramSink, IDisposable
 
     public bool WantsStructure => true;
 
+    /// <summary>Prepares the buffer for the next diagram.</summary>
     public void Reset()
     {
         _used = _count = _linkCount = _written = NodesPast = 0;
@@ -315,6 +318,7 @@ internal sealed class DiagramTree : IDiagramSink, IDisposable
         }
     }
 
+    /// <summary>Gets the text of the node that comes <paramref name="index"/>th in the order.</summary>
     public ReadOnlySpan<byte> Text(int index)
     {
         Node node = _nodes[_emit[index]];

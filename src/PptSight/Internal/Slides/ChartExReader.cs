@@ -28,7 +28,9 @@ internal static class ChartExReader
     private const int DimCategory = 1;
     private const int DimValue = 2;
 
-    /// <summary>Reads the part to its end. The reader is positioned before the first event.</summary>
+    /// <summary>Reads the part to its end.</summary>
+    /// <param name="reader">The reader, positioned before the first event.</param>
+    /// <param name="chart">The buffer, after <see cref="ChartBuffer.Reset"/>.</param>
     public static void Read(OoxmlReader reader, TextCleaner cleaner, ChartBuffer chart)
     {
         var state = new State();

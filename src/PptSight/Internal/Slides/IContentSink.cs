@@ -13,13 +13,16 @@ internal interface IContentSink
     /// <summary>A shape with text starts. Returns <see langword="false"/> when the sink does not want its content, and the renderer skips it.</summary>
     public bool BeginShape(in ShapeHeader header);
 
+    /// <summary>The shape that <see cref="BeginShape"/> accepted ends.</summary>
     public void EndShape();
 
+    /// <summary>The filter policy dropped a shape.</summary>
     public void Skipped(SkipReason reason, in ShapeHeader header);
 
     /// <summary>A paragraph starts, with its list properties after the cascade and its number when it has one.</summary>
     public void BeginParagraph(in ParagraphList list);
 
+    /// <summary>The paragraph ends.</summary>
     public void EndParagraph();
 
     /// <summary>Text of a run. The text is cleaned UTF-8. One run can arrive in several calls.</summary>
@@ -48,6 +51,7 @@ internal interface IContentSink
     public void LinkLine(ReadOnlySpan<byte> destination, LinkKind kind);
 
     /// <summary>A statement of PptSight about a shape, as a line of its own, such as the line for the series that a chart table does not show (PS-CHT-01).</summary>
+    /// <param name="line">The whole line, as UTF-8, without a line end.</param>
     public void Statement(ReadOnlySpan<byte> line);
 
     /// <summary>A table starts. Its grid, rows and cells follow, then <see cref="EndTable"/>.</summary>

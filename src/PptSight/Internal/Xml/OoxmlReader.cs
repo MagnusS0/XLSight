@@ -62,7 +62,8 @@ internal sealed class OoxmlReader
     private int _endNameSlot;
     private int _endNameLength;
 
-    /// <summary>Creates a reader that is not bound to a part. Call <see cref="Rebind"/> before the first <see cref="Read"/>. A start tag past <paramref name="maxElementDepth"/> throws <see cref="PptSightErrorKind.LimitExceeded"/>.</summary>
+    /// <summary>Creates a reader that is not bound to a part. Call <see cref="Rebind"/> before the first <see cref="Read"/>.</summary>
+    /// <param name="maxElementDepth">The deepest element nesting. A start tag beyond it throws <see cref="PptSightErrorKind.LimitExceeded"/>.</param>
     public OoxmlReader(int maxElementDepth = DefaultMaxElementDepth)
     {
         _maxElementDepth = maxElementDepth;
@@ -74,6 +75,7 @@ internal sealed class OoxmlReader
     /// Starts reading a part and forgets the open elements, namespace bindings, counters and current event. One reader serves several
     /// parts, so that the element stack and the namespace scope grow once.
     /// </summary>
+    /// <param name="part">The part to read. The caller keeps ownership of the part.</param>
     public void Rebind(XmlPart part)
     {
         ArgumentNullException.ThrowIfNull(part);
@@ -111,6 +113,7 @@ internal sealed class OoxmlReader
     /// <summary>Gets a value indicating whether the current end event closes an element that had no matching end tag at this position.</summary>
     public bool IsRepaired { get; private set; }
 
+    /// <summary>Gets a value indicating whether the current text event came from a CDATA section.</summary>
     public bool IsCData => Kind == OoxmlEventKind.Text && _lexer.IsCData;
 
     public ReadOnlySpan<byte> LocalName => Kind switch
@@ -123,15 +126,19 @@ internal sealed class OoxmlReader
     /// <summary>Gets the raw bytes of the current text event. Entities are not decoded.</summary>
     public ReadOnlySpan<byte> Text => Kind == OoxmlEventKind.Text ? _lexer.Text : default;
 
+    /// <summary>Gets a value indicating whether the part ended inside markup.</summary>
     public bool IsTruncated => _lexer.IsTruncated;
 
     /// <summary>Gets a value indicating whether the part has a DOCTYPE declaration, which Office Open XML does not allow.</summary>
     public bool HasDocumentTypeDeclaration => _lexer.HasDocumentTypeDeclaration;
 
+    /// <summary>Gets the number of elements still open at the end of the part.</summary>
     public int UnclosedAtEndCount { get; private set; }
 
+    /// <summary>Gets the number of start tags too large for their attributes to be read.</summary>
     public int OversizedStartTagCount { get; private set; }
 
+    /// <summary>Advances to the next event. Returns <see langword="false"/> at the end of the part.</summary>
     /// <exception cref="PptSightException">
     /// The element nesting or the namespace scope exceeded its cap (<see cref="PptSightErrorKind.LimitExceeded"/>),
     /// or the part has an unsupported encoding or is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>).

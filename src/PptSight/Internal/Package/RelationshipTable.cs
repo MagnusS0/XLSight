@@ -38,8 +38,11 @@ internal sealed class RelationshipTable
 
     public int Count => _records.Length;
 
+    /// <summary>Gets a value indicating whether a record or size limit dropped relationships.</summary>
     public bool DroppedByLimit { get; }
 
+    /// <summary>Reads the relationships from a <c>.rels</c> part.</summary>
+    /// <param name="part">The relationships part. The method reads it to the end.</param>
     public static RelationshipTable Read(XmlPart part, PptxLimits limits)
     {
         var records = new List<Record>();
@@ -84,6 +87,8 @@ internal sealed class RelationshipTable
     }
 
     /// <summary>Looks up a relationship by id. The comparison is case-sensitive, as OPC requires.</summary>
+    /// <param name="id">The relationship id as UTF-8.</param>
+    /// <param name="relationship">The relationship when found. Its target stays valid as long as the table.</param>
     public bool TryGet(ReadOnlySpan<byte> id, out Relationship relationship)
     {
         if (IdIndex.TryFind(_arena, _records, _index, id, out int found))
@@ -96,12 +101,16 @@ internal sealed class RelationshipTable
         return false;
     }
 
+    /// <summary>Gets the relationship at a position, in document order. Its target stays valid as long as the table.</summary>
+    /// <param name="record">The position, from 0 to <see cref="Count"/> - 1.</param>
     public Relationship At(int record)
     {
         ref readonly Record entry = ref _records[record];
         return new Relationship(entry.Kind, entry.IsExternal, _arena.AsSpan(entry.TargetStart, entry.TargetLength));
     }
 
+    /// <summary>Finds the first relationship of a kind, in document order.</summary>
+    /// <param name="internalOnly">Whether to skip external relationships.</param>
     public bool TryGetFirst(RelationshipKind kind, bool internalOnly, out Relationship relationship)
     {
         for (int i = 0; i < _records.Length; i++)

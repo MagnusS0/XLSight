@@ -23,6 +23,10 @@ internal sealed class LimitedPartStream : Stream
     private readonly long _maxRatioBytes;
     private long _count;
 
+    /// <summary>Creates a stream over <paramref name="inner"/> with the limits that apply to <paramref name="entry"/>.</summary>
+    /// <param name="inner">The inflating stream of the entry. The new stream owns it.</param>
+    /// <param name="entry">The entry. Its compressed size sets the inflate-ratio limit.</param>
+    /// <param name="maxBytes">The most inflated bytes the part may have.</param>
     public LimitedPartStream(Stream inner, ZipArchiveEntry entry, long maxBytes, PptxLimits limits)
     {
         _inner = inner;
@@ -31,6 +35,7 @@ internal sealed class LimitedPartStream : Stream
         _maxRatioBytes = entry.CompressedLength * limits.MaxInflateRatio;
     }
 
+    /// <summary>Gets the number of bytes that the stream returned.</summary>
     public long BytesRead => _count;
 
     public override bool CanRead => true;

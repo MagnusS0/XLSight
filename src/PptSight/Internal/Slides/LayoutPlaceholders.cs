@@ -17,10 +17,11 @@ internal sealed class LayoutPlaceholders
     private readonly ListLevel[] _body;
     private readonly ListLevel[] _other;
 
-    /// <summary>
-    /// Creates a table. <paramref name="title"/> and <paramref name="body"/> hold the levels of a placeholder of that class that the layout does not have, and
-    /// <paramref name="other"/> those of a shape that is no placeholder or of another class, all with the master and the defaults resolved.
-    /// </summary>
+    /// <summary>Creates a table.</summary>
+    /// <param name="entries">The placeholders of the layout.</param>
+    /// <param name="title">The levels of a title placeholder that the layout does not have, with the master and the defaults resolved.</param>
+    /// <param name="body">The same for a body placeholder.</param>
+    /// <param name="other">The levels of a shape that is no placeholder, such as a text box, or a placeholder of another class.</param>
     public LayoutPlaceholders(Entry[] entries, ListLevel[] title, ListLevel[] body, ListLevel[] other)
     {
         _entries = entries;
@@ -94,7 +95,10 @@ internal sealed class LayoutPlaceholders
         };
     }
 
-    /// <summary>One placeholder of a layout. <c>Type</c> is <see cref="PlaceholderType.Obj"/> when the layout names none, and <c>Levels</c> is empty when no tier sets a bullet.</summary>
+    /// <summary>One placeholder of a layout.</summary>
+    /// <param name="HasIndex">Whether the placeholder has an index that can match.</param>
+    /// <param name="Type">The type, <see cref="PlaceholderType.Obj"/> when the layout names none.</param>
+    /// <param name="Levels">The bullet properties after the cascade, or an empty array when no tier sets one.</param>
     [StructLayout(LayoutKind.Auto)]
     public readonly record struct Entry(bool HasIndex, uint Index, PlaceholderType Type, ListLevel[] Levels);
 }

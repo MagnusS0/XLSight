@@ -11,6 +11,8 @@ internal static class ListStyleReader
     private const int MaxStartAt = 32767;
 
     /// <summary>Reads the levels of a text style. A level that the style does not have is left as it was.</summary>
+    /// <param name="reader">The reader, on the start event of the style element.</param>
+    /// <param name="levels">The levels, nine of them.</param>
     public static void ReadListStyle(OoxmlReader reader, Span<ListLevel> levels)
     {
         int depth = reader.Depth;
@@ -38,6 +40,7 @@ internal static class ListStyleReader
     }
 
     /// <summary>Reads the bullet of a level (<c>a:lvlNpPr</c>) or of a paragraph (<c>a:pPr</c>).</summary>
+    /// <param name="reader">The reader, on the start event of the properties element.</param>
     /// <returns>The bullet, or a level that inherits when the element sets none.</returns>
     public static ListLevel ReadLevel(OoxmlReader reader)
     {
@@ -69,6 +72,7 @@ internal static class ListStyleReader
     /// <summary>
     /// Reads the text style of the placeholder that the walker just started: the <c>a:lstStyle</c> of its text body. The walker is driven to the end of the shape.
     /// </summary>
+    /// <param name="walker">The walker, after a <see cref="WalkEvent.ShapeStart"/> of a shape.</param>
     public static void ReadShapeListStyle(ShapeTreeWalker walker, Span<ListLevel> levels)
     {
         OoxmlReader reader = walker.Reader;

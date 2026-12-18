@@ -20,6 +20,11 @@ internal sealed class XmlPart : IDisposable
     private readonly bool _transcoded;
     private bool _encodingChecked;
 
+    /// <summary>Creates a part over <paramref name="limitedStream"/>, which the part then owns.</summary>
+    /// <param name="path">The part name, used in error messages.</param>
+    /// <param name="limitedStream">The part's stream with its limits applied.</param>
+    /// <param name="readSize">The number of bytes requested from the stream per read.</param>
+    /// <param name="maxTagBytes">The largest start tag whose attributes stay available.</param>
     public XmlPart(string path, Stream limitedStream, int readSize = XmlLexer.DefaultReadSize, int maxTagBytes = XmlLexer.DefaultMaxTagBytes)
     {
         _path = path;
@@ -39,6 +44,7 @@ internal sealed class XmlPart : IDisposable
     /// <summary>Makes the part rewindable: the lexer keeps what it reads in its buffer. Call it before the first <see cref="Read"/>.</summary>
     public void RetainForRewind() => Lexer.RetainForRewind();
 
+    /// <summary>Gets a value indicating whether <see cref="TryRewind"/> can succeed: false when the lexer's buffer no longer holds the start of the part.</summary>
     public bool CanRewind => Lexer.CanRewind;
 
     /// <summary>
@@ -56,6 +62,7 @@ internal sealed class XmlPart : IDisposable
         return true;
     }
 
+    /// <summary>Advances the lexer to the next token. Returns <see langword="false"/> at the end of the part.</summary>
     public bool Read()
     {
         bool result = Lexer.Read();

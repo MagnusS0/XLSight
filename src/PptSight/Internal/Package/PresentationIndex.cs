@@ -31,5 +31,8 @@ internal sealed class PresentationIndex
     /// <summary>Gets the bullet properties of <c>p:defaultTextStyle</c>, the last tier of the list cascade.</summary>
     public ListLevel[] DefaultTextStyle { get; }
 
+    /// <summary>Finds the number of the first slide that a part name belongs to.</summary>
+    /// <param name="partPath">The part name, without a leading slash, as <c>PartPath.Resolve</c> returns it.</param>
+    /// <param name="number">The 1-based slide number.</param>
     public bool TryGetSlideNumber(string partPath, out int number) => _numbers.TryGetValue(partPath, out number);
 }

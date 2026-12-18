@@ -58,6 +58,8 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     public PresentationIndex Presentation { get; private set; }
 
     /// <summary>Opens the package in a file. The caller disposes the package, which closes the file.</summary>
+    /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="PptxLimits.Default"/>.</param>
+    /// <exception cref="PptSightException">The file is not a usable PowerPoint package.</exception>
     public static PptxPackage Open(string path, PptxLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -75,12 +77,18 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     /// <summary>Opens the package in a seekable stream; throws <see cref="InvalidOperationException"/> when it cannot seek.</summary>
+    /// <param name="stream">A seekable stream with the .pptx bytes. The caller keeps ownership and keeps it open until the package is disposed.</param>
+    /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="PptxLimits.Default"/>.</param>
+    /// <exception cref="PptSightException">The stream is not a usable PowerPoint package.</exception>
     public static PptxPackage Open(Stream stream, PptxLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         return Open(stream, ownedStream: null, limits);
     }
 
+    /// <summary>Opens the package in a file asynchronously. The caller disposes the package, which closes the file.</summary>
+    /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="PptxLimits.Default"/>.</param>
+    /// <exception cref="PptSightException">The file is not a usable PowerPoint package.</exception>
     public static async ValueTask<PptxPackage> OpenAsync(string path, PptxLimits? limits = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -98,6 +106,9 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     /// <summary>Opens the package in a stream. A stream that cannot seek is copied into memory, up to <see cref="PptxLimits.MaxBufferedInputBytes"/>.</summary>
+    /// <param name="stream">The .pptx bytes. The caller keeps ownership and keeps it open until the package is disposed.</param>
+    /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="PptxLimits.Default"/>.</param>
+    /// <exception cref="PptSightException">The stream is not a usable PowerPoint package, or an input that cannot seek exceeds the buffer limit.</exception>
     public static async ValueTask<PptxPackage> OpenAsync(Stream stream, PptxLimits? limits = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -148,9 +159,17 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     /// <summary>Opens a part as XML. Returns <see langword="null"/> when the package has no such part. The caller disposes the part.</summary>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <param name="maxBytes">The most inflated bytes of the part.</param>
+    /// <param name="budget">The inflate budget that the part charges.</param>
+    /// <exception cref="PptSightException">The part is damaged or exceeds a limit.</exception>
     public XmlPart? OpenPart(string path, long maxBytes, InflateBudget budget) => OpenPart(_package, path, maxBytes, Limits, budget);
 
     /// <summary>Opens the zip entry at a directory position (<see cref="SlideEntry.EntryIndex"/>) as XML. The caller disposes it.</summary>
+    /// <param name="entryIndex">The position in the zip directory.</param>
+    /// <param name="maxBytes">The most inflated bytes of the part.</param>
+    /// <param name="budget">The inflate budget that the part charges.</param>
+    /// <exception cref="PptSightException">The part is damaged or exceeds a limit.</exception>
     public XmlPart OpenEntry(int entryIndex, long maxBytes, InflateBudget budget)
     {
         ZipArchiveEntry entry = _package.Entries[entryIndex];
@@ -185,10 +204,12 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// Creates a package over another archive of the same file, with the main part, slide list and limits of this package.
     /// Nothing is read: the archive must have the zip directory of this package. Disposing the view does nothing.
     /// </summary>
+    /// <param name="archive">An archive over the same bytes. The caller keeps ownership of it.</param>
     public PptxPackage CreateView(ZipArchive archive) =>
         new(new ZipParts(archive, _package.Names, _package.ArchiveLength), source: null, ownedStream: null, Limits, MainPartPath, Presentation);
 
     /// <summary>Finds the zip directory position of a part, or -1 when the package has no such part.</summary>
+    /// <param name="path">The part name, without a leading slash.</param>
     public int IndexOfEntry(string path)
     {
         return _package.Names.IndexOf(_package.Archive, path);
@@ -198,6 +219,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// Finds the zip entry that an internal image relationship names, by the rule with which a conversion writes a picture
     /// destination (PS-IMG-03). Returns -1 when the relationship names no usable image part.
     /// </summary>
+    /// <param name="ownerPartPath">The part name of the owner of the relationship.</param>
     public int ResolveImagePart(string ownerPartPath, in Relationship relationship) =>
         relationship.Kind != RelationshipKind.Image || relationship.IsExternal ? -1 : ResolveImagePart(ownerPartPath, relationship.Target);
 
@@ -207,6 +229,9 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// relationships part, has no colon, and fits the destination limit after <paramref name="prefixBytes"/> bytes of base URL.
     /// Returns -1 when the target names no usable part.
     /// </summary>
+    /// <param name="ownerPartPath">The part name of the owner of the relationship.</param>
+    /// <param name="target">The target of the relationship, as UTF-8.</param>
+    /// <param name="prefixBytes">The length of the base URL that the destination starts with.</param>
     public int ResolveImagePart(string ownerPartPath, ReadOnlySpan<byte> target, int prefixBytes = 0)
     {
         if (PartPath.Resolve(ownerPartPath, System.Text.Encoding.UTF8.GetString(target)) is not { } path)
@@ -231,6 +256,9 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// Reads the relationships of a part. The table is empty when the owner has no relationships part and when the part cannot be
     /// read, because the slide can still be read without its relationships.
     /// </summary>
+    /// <param name="ownerPartPath">The part name of the owner of the relationships.</param>
+    /// <param name="budget">The inflate budget that the relationships part charges.</param>
+    /// <exception cref="PptSightException">The part exceeds a limit.</exception>
     public RelationshipTable ReadRelationships(string ownerPartPath, InflateBudget budget) =>
         ReadRelationshipsPart(_package, OpcPackage.BuildRelationshipsPath(ownerPartPath), Limits, budget);
 
