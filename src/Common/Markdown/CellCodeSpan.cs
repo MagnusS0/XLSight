@@ -8,9 +8,7 @@ namespace Sight.Common.Markdown;
 /// </remarks>
 internal static class CellCodeSpan
 {
-    /// <summary>Appends a code span.</summary>
     /// <param name="code">The code as UTF-8. Line ends become spaces.</param>
-    /// <param name="unit">The buffer to append to.</param>
     public static void Write(ReadOnlySpan<byte> code, UnitBuffer unit)
     {
         int longestRun = 0;

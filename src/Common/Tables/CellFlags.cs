@@ -1,6 +1,5 @@
 namespace Sight.Common.Tables;
 
-/// <summary>Properties of a buffered cell.</summary>
 [Flags]
 internal enum CellFlags : byte
 {

@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace Sight.Common.Tables;
 
-/// <summary>A buffered row.</summary>
 [StructLayout(LayoutKind.Auto)]
 internal struct RowRecord
 {

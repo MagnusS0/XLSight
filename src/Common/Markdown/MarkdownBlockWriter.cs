@@ -90,7 +90,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     }
 
     /// <summary>Creates a writer.</summary>
-    /// <param name="gate">The gate that receives the units.</param>
     /// <param name="codeHoldBytes">The most bytes of a code block that the writer holds to choose the fence before it streams the block (MD-BLK-12).</param>
     public MarkdownBlockWriter(OutputGate gate, int codeHoldBytes = 64 * 1024)
     {
@@ -343,7 +342,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
 
     /// <summary>Writes the part of the buffer that is complete when the buffer is full, and removes it from the buffer.</summary>
     /// <param name="buffer">The full paragraph buffer.</param>
-    /// <param name="info">The paragraph.</param>
     /// <param name="itemCapReached">Whether the buffer is full because it holds the most items, not the most text.</param>
     /// <param name="endsBlock">
     /// Whether the piece ends its block. A chain of paragraphs with deleted marks that fills the buffer
@@ -361,7 +359,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     /// <summary>Writes the first <paramref name="pieceItems"/> items of the buffer as a piece. The caller removes them from the buffer.</summary>
     /// <param name="buffer">The paragraph buffer.</param>
     /// <param name="pieceItems">The number of items, from <see cref="ChoosePieceItems"/>.</param>
-    /// <param name="info">The paragraph.</param>
     /// <param name="endsBlock">Whether the piece ends its block (see <see cref="WriteOverflowPiece"/>).</param>
     /// <returns><see langword="false"/> when the gate refused the piece.</returns>
     public bool WriteNormalPiece(InlineBuffer buffer, int pieceItems, in ParagraphInfo info, bool endsBlock = false)
@@ -378,7 +375,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
 
     /// <summary>Writes the rest of the paragraph and ends the block.</summary>
     /// <param name="buffer">The paragraph buffer. The writer empties it.</param>
-    /// <param name="info">The paragraph.</param>
     /// <returns><see langword="false"/> when the gate refused the unit.</returns>
     public bool WriteParagraphEnd(InlineBuffer buffer, in ParagraphInfo info)
     {
@@ -394,8 +390,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     /// <c>&lt;br&gt;</c> for hard breaks, escaped pipes and no block syntax (MD-TBL-05 to MD-TBL-07).
     /// </summary>
     /// <param name="buffer">The paragraph buffer. The method does not change it.</param>
-    /// <param name="itemCount">The number of items to render.</param>
-    /// <param name="isLast">Whether the piece ends the paragraph.</param>
     /// <param name="state">The renderer state of the paragraph in the cell. The caller starts each paragraph with a default value.</param>
     /// <param name="bold">Whether all text is bold. A heading in a cell is bold text (MD-TBL-05).</param>
     /// <returns>The text, without edge white space. The span stays valid until the next call.</returns>
@@ -420,7 +414,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     /// reserved bytes for the blank line before the table.
     /// </param>
     /// <param name="opensTable">Whether this is the first unit of a table. The unit then follows a blank line, and it carries the block of the table when the table is not inside another.</param>
-    /// <param name="endsLine">Whether the unit ends with a line end.</param>
     /// <param name="opensCell">Whether a table cell and its row stay open after the unit.</param>
     /// <returns><see langword="false"/> when the gate refused the unit.</returns>
     public bool WriteTableUnit(UnitBuffer unit, bool opensTable, bool endsLine, bool opensCell)
@@ -569,7 +562,6 @@ internal sealed partial class MarkdownBlockWriter : IDisposable
     /// Renders the marker of a list item in a table cell, with its trailing space: <c>• </c>, <c>3. </c>, or the escaped literal
     /// marker (MD-TBL-05).
     /// </summary>
-    /// <param name="marker">The marker of the item.</param>
     /// <returns>The bytes. The span stays valid until the next call.</returns>
     public ReadOnlySpan<byte> RenderCellMarker(ListItemMarker marker)
     {

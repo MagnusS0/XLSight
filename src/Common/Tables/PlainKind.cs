@@ -15,6 +15,5 @@ internal enum PlainKind : byte
     /// <summary>A numeric date or time.</summary>
     Date,
 
-    /// <summary>Any other text.</summary>
     Text,
 }

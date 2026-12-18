@@ -37,7 +37,6 @@ internal sealed class ArchivePool<TPackage> : IDisposable
     private bool _rootIdle = true;
     private bool _disposed;
 
-    /// <summary>Initializes a pool for the package that a document opened.</summary>
     /// <param name="root">The package. The caller owns it.</param>
     public ArchivePool(TPackage root)
     {
@@ -186,14 +185,9 @@ internal sealed class ArchivePool<TPackage> : IDisposable
         }
     }
 
-    /// <summary>The error for an operation that starts while another one holds the only archive of a stream-backed document.</summary>
-    /// <returns>The exception to throw.</returns>
     public static InvalidOperationException Busy() =>
         new(TPackage.ConcurrencyMessage);
 
-    /// <summary>The error for a file that changed after the document opened.</summary>
-    /// <param name="inner">The failure that the change caused, if any.</param>
-    /// <returns>The exception to throw.</returns>
     public static IOException Changed(Exception? inner = null) => new("The package file changed after the document was opened.", inner);
 
     // An archive disposes its stream. A stream without an archive is disposed on its own.
@@ -258,10 +252,6 @@ internal sealed class ArchivePool<TPackage> : IDisposable
         return _root.CreateView(zip);
     }
 
-    /// <summary>Tests whether two entries have the same name, sizes and checksum.</summary>
-    /// <param name="actual">The entry of one archive.</param>
-    /// <param name="expected">The entry of another archive.</param>
-    /// <returns><see langword="true"/> when they match.</returns>
     internal static bool SameEntry(ZipArchiveEntry actual, ZipArchiveEntry expected) =>
         string.Equals(actual.FullName, expected.FullName, StringComparison.Ordinal)
         && actual.Length == expected.Length

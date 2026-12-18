@@ -1,6 +1,5 @@
 namespace Sight.Common.Markdown;
 
-/// <summary>How a list item or a numbered heading shows its number.</summary>
 internal enum MarkerKind : byte
 {
     /// <summary>A bullet: <c>- </c> in a block, <c>• </c> in a table cell.</summary>

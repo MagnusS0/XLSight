@@ -10,6 +10,5 @@ namespace Sight.Common.Markdown;
 /// <param name="Offset">The offset in the paragraph text where the mark sits.</param>
 /// <param name="AuxStart">The offset of the bookmark name in the auxiliary area of the buffer. A mark that is not a bookmark has no name.</param>
 /// <param name="AuxLength">The length of the name in bytes, or 0.</param>
-/// <param name="Kind">What the mark writes.</param>
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct AnchorMark(int ItemIndex, int Offset, int AuxStart, int AuxLength, AnchorKind Kind = AnchorKind.Bookmark);

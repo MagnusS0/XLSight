@@ -89,7 +89,6 @@ internal sealed class InlineRenderer : IDisposable
     [StructLayout(LayoutKind.Auto)]
     internal struct State
     {
-        /// <summary>The current output line has content.</summary>
         public bool LineHasContent;
 
         /// <summary>A hard break waits for the next content on the paragraph.</summary>
@@ -136,11 +135,9 @@ internal sealed class InlineRenderer : IDisposable
 
     /// <summary>Appends the Markdown of the first <paramref name="itemCount"/> items of <paramref name="buffer"/> to <paramref name="unit"/>.</summary>
     /// <param name="buffer">The paragraph buffer. The method does not change it.</param>
-    /// <param name="itemCount">The number of items to render.</param>
     /// <param name="isLastPiece">Whether the piece ends the paragraph. The last piece also writes the anchors that sit after its last item.</param>
     /// <param name="context">Where the text is rendered.</param>
     /// <param name="state">The deferrals of the paragraph so far. The method updates them.</param>
-    /// <param name="unit">The unit buffer to append to.</param>
     public void Render(InlineBuffer buffer, int itemCount, bool isLastPiece, InlineContext context, ref State state, UnitBuffer unit)
     {
         _forceBold = state.ForceBold;

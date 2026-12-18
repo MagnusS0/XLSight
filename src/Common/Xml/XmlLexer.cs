@@ -41,7 +41,6 @@ namespace Sight.Common.Xml;
 /// </remarks>
 internal sealed class XmlLexer : IDisposable
 {
-    /// <summary>The default number of bytes requested from the stream per read.</summary>
     public const int DefaultReadSize = 64 * 1024;
 
     /// <summary>
@@ -119,7 +118,6 @@ internal sealed class XmlLexer : IDisposable
         _textChunkTarget = initialSize / 2;
     }
 
-    /// <summary>Gets the kind of the current token.</summary>
     public XmlTokenKind Kind { get; private set; }
 
     /// <summary>
@@ -130,7 +128,6 @@ internal sealed class XmlLexer : IDisposable
     /// </summary>
     public int Depth { get; private set; }
 
-    /// <summary>Gets a value indicating whether the current start tag ends with <c>/&gt;</c>.</summary>
     public bool IsEmptyElement { get; private set; }
 
     /// <summary>
@@ -197,7 +194,6 @@ internal sealed class XmlLexer : IDisposable
     /// <summary>Gets the prefix of <see cref="Name"/>, or an empty span when it has none.</summary>
     public ReadOnlySpan<byte> Prefix => _nameColon < 0 ? default : Name[.._nameColon];
 
-    /// <summary>Gets the local part of <see cref="Name"/>.</summary>
     public ReadOnlySpan<byte> LocalName => Name[(_nameColon + 1)..];
 
     /// <summary>Gets the raw bytes of the current text token. Entities are not decoded.</summary>
@@ -210,7 +206,6 @@ internal sealed class XmlLexer : IDisposable
         }
     }
 
-    /// <summary>Gets a reader over the attributes of the current start tag.</summary>
     /// <remarks>The reader is empty when <see cref="AttributesAvailable"/> is <see langword="false"/>.</remarks>
     public XmlAttributeReader Attributes
     {
@@ -285,7 +280,6 @@ internal sealed class XmlLexer : IDisposable
         return true;
     }
 
-    /// <summary>Gets the capacity of the internal buffer, for tests of the memory bound.</summary>
     internal int BufferCapacity => _buffer.Length;
 
     /// <summary>
@@ -293,7 +287,6 @@ internal sealed class XmlLexer : IDisposable
     /// The comparison is exact and does not resolve namespaces.
     /// </summary>
     /// <param name="prefix">The expected prefix. An empty span matches only an unprefixed name.</param>
-    /// <param name="localName">The expected local name.</param>
     /// <returns>
     /// <see langword="false"/> when the current token is not a start or end tag, or when the
     /// name differs.
@@ -308,7 +301,6 @@ internal sealed class XmlLexer : IDisposable
     /// repeats the attribute, the first occurrence wins. The comparison does not resolve namespaces.
     /// </summary>
     /// <param name="prefix">The expected prefix. An empty span matches only an unprefixed attribute.</param>
-    /// <param name="localName">The expected local name.</param>
     /// <param name="rawValue">The raw value, valid until the next call to <see cref="Read"/>.</param>
     /// <returns><see langword="false"/> when the attribute is absent or attributes are unavailable.</returns>
     public bool TryGetAttribute(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> localName, out ReadOnlySpan<byte> rawValue)

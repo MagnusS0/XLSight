@@ -32,9 +32,7 @@ internal static class MarkdownEscaper
 
     /// <summary>Appends <paramref name="text"/> to <paramref name="destination"/> with Markdown syntax escaped.</summary>
     /// <param name="text">Valid, cleaned UTF-8 text without line breaks.</param>
-    /// <param name="context">Where the text is rendered.</param>
     /// <param name="options">Where the text sits relative to its neighbours.</param>
-    /// <param name="destination">The unit buffer to append to.</param>
     /// <param name="anchors">The anchors of the paragraph. The method writes those that sit inside the text.</param>
     /// <param name="baseOffset">The offset of <paramref name="text"/> in the paragraph text, for the positions of the anchors.</param>
     public static void Escape(ReadOnlySpan<byte> text, InlineContext context, EscapeOptions options, UnitBuffer destination, ref AnchorCursor anchors, int baseOffset)
@@ -45,9 +43,7 @@ internal static class MarkdownEscaper
 
     /// <summary>Appends <paramref name="text"/> to <paramref name="destination"/> with Markdown syntax escaped, and carries the openers of a table cell.</summary>
     /// <param name="text">Valid, cleaned UTF-8 text without line breaks.</param>
-    /// <param name="context">Where the text is rendered.</param>
     /// <param name="options">Where the text sits relative to its neighbours.</param>
-    /// <param name="destination">The unit buffer to append to.</param>
     /// <param name="anchors">The anchors of the paragraph. The method writes those that sit inside the text.</param>
     /// <param name="baseOffset">The offset of <paramref name="text"/> in the paragraph text, for the positions of the anchors.</param>
     /// <param name="carry">

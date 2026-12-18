@@ -14,7 +14,6 @@ internal abstract class NoticeFormatter
 
     /// <summary>Writes the notice, including its final line end.</summary>
     /// <param name="destination">A buffer of at least <see cref="MaxLength"/> bytes.</param>
-    /// <param name="maxBytes">The output limit of the gate.</param>
     /// <param name="unitTag">The tag of the first unit that the cut dropped (<see cref="OutputGate.SetUnitTag"/>).</param>
     /// <returns>The number of bytes written, at most <see cref="MaxLength"/>.</returns>
     public abstract int Write(Span<byte> destination, long maxBytes, int unitTag);

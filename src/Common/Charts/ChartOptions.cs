@@ -28,6 +28,5 @@ internal enum ChartOptions : byte
     /// <summary>The series of a filtered list (<c>c15:filteredBarSeries</c> and the like), which PowerPoint hides, are counted. Their values are never read.</summary>
     HiddenSeries = 32,
 
-    /// <summary>Every option.</summary>
     All = XyTable | MultiLevel | NumberFormats | IndexedRows | ChartTitleOnly | HiddenSeries,
 }

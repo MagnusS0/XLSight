@@ -56,8 +56,6 @@ internal sealed partial class TableWriter : IDisposable
     // The current cell of a real table already holds text or a nested table, so the next block follows a <br>.
     private bool _cellHasText;
 
-    /// <param name="writer">The block writer that receives the tables.</param>
-    /// <param name="limits">The sizes that bound the memory of the writer.</param>
     /// <param name="unwrapLayoutTables">
     /// Whether a table with one cell is a candidate for a layout container (MD-TBL-08). A product whose tables are never layout
     /// containers passes <see langword="false"/>, so every table is a pipe table.

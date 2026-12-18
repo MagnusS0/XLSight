@@ -9,7 +9,6 @@ internal enum MathNamespace : byte
     /// <summary>A namespace that the writer does not read, or no namespace.</summary>
     Other,
 
-    /// <summary>Office math (<c>m:</c>).</summary>
     Math,
 
     /// <summary>

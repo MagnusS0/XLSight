@@ -7,7 +7,6 @@ namespace Sight.Common.Markdown;
 [Flags]
 internal enum EmphasisStyle : byte
 {
-    /// <summary>No emphasis.</summary>
     None = 0,
 
     /// <summary>Strong emphasis: <c>**text**</c>.</summary>

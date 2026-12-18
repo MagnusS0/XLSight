@@ -33,8 +33,6 @@ internal static class DiagramReader
     /// <typeparam name="TXml">The wrapper of the reader of the part.</typeparam>
     /// <typeparam name="TSink">The receiver of the points.</typeparam>
     /// <param name="xml">The reader, positioned before the first event. The caller keeps ownership.</param>
-    /// <param name="sink">The receiver.</param>
-    /// <param name="limits">The sizes of the items.</param>
     public static void Read<TXml, TSink>(TXml xml, TSink sink, DiagramLimits limits)
         where TXml : IDiagramXml
         where TSink : IDiagramSink
@@ -120,7 +118,6 @@ internal static class DiagramReader
         }
         else if (structure && state.TextDepth >= 0 && xml.Depth == state.TextDepth + 1)
         {
-            // The end of a paragraph of the text.
             state.Break = true;
         }
     }

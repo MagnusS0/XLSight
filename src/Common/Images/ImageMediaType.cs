@@ -1,6 +1,5 @@
 namespace Sight.Common.Images;
 
-/// <summary>The media type that the extension of an image part name suggests.</summary>
 internal static class ImageMediaType
 {
     /// <summary>Finds the media type for a part name.</summary>

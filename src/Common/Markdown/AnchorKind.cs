@@ -1,6 +1,5 @@
 namespace Sight.Common.Markdown;
 
-/// <summary>What an <see cref="AnchorMark"/> writes.</summary>
 internal enum AnchorKind : byte
 {
     /// <summary>A bookmark anchor, <c>&lt;a id="name"&gt;&lt;/a&gt;</c> (MD-LNK-04).</summary>

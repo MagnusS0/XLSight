@@ -12,8 +12,6 @@ internal static class TableFormatter
     /// Returns one past the last column of the row that has text or a span. Trailing columns that are empty and not covered by a span
     /// do not count (MD-TBL-04).
     /// </summary>
-    /// <param name="buffer">The table buffer.</param>
-    /// <param name="row">The index of the row.</param>
     public static int ContentEnd(TableBuffer buffer, int row)
     {
         RowRecord record = buffer.Row(row);
@@ -52,9 +50,6 @@ internal static class TableFormatter
     }
 
     /// <summary>Appends a row of the buffer.</summary>
-    /// <param name="unit">The unit buffer.</param>
-    /// <param name="buffer">The table buffer.</param>
-    /// <param name="row">The index of the row.</param>
     /// <param name="columns">
     /// The number of columns. A row with more columns folds the text of the extra cells into the last column, separated by
     /// <c>&lt;br&gt;</c> (MD-LIM-03). A row with fewer gets empty cells.

@@ -8,15 +8,14 @@ namespace Sight.Common.Xml;
 internal static class Utf8XmlText
 {
     /// <summary>
-    /// The longest entity reference, including <c>&amp;</c> and <c>;</c>, that is decoded. A longer
-    /// one is kept as literal text. The lexer uses the same limit when it splits text into chunks.
+    /// The longest entity reference, including <c>&amp;</c> and <c>;</c>, that is decoded. A longer one is kept
+    /// as literal text. The lexer uses the same limit when it splits text into chunks.
     /// </summary>
     public const int MaxReferenceBytes = 32;
 
     // U+FFFD REPLACEMENT CHARACTER in UTF-8.
     private static ReadOnlySpan<byte> ReplacementCharacter => [0xEF, 0xBF, 0xBD];
 
-    /// <summary>Gets a value indicating whether <paramref name="raw"/> contains an entity reference.</summary>
     public static bool NeedsDecoding(ReadOnlySpan<byte> raw) => raw.Contains((byte)'&');
 
     /// <summary>
@@ -29,7 +28,6 @@ internal static class Utf8XmlText
     /// the source. Unknown or malformed references are copied unchanged. A character reference to
     /// a code point that XML does not allow, or to a surrogate, becomes U+FFFD.
     /// </remarks>
-    /// <returns>The number of bytes written.</returns>
     public static int Decode(ReadOnlySpan<byte> raw, Span<byte> destination)
     {
         if (destination.Length < raw.Length)
@@ -65,7 +63,6 @@ internal static class Utf8XmlText
         }
     }
 
-    /// <summary>Decodes <paramref name="raw"/> and appends the result to <paramref name="writer"/>.</summary>
     public static void DecodeTo(ReadOnlySpan<byte> raw, IBufferWriter<byte> writer)
     {
         ArgumentNullException.ThrowIfNull(writer);

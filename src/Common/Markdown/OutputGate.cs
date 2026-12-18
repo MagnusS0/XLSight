@@ -188,9 +188,7 @@ internal sealed class OutputGate : IDisposable
     }
 
     /// <summary>Offers a flush unit.</summary>
-    /// <param name="unit">The bytes of the unit.</param>
     /// <param name="endsLine">Whether the unit ends with a line end. A unit that does not is a piece in the middle of a paragraph.</param>
-    /// <param name="startsBlock">Whether a block starts in this unit.</param>
     /// <param name="opensCell">
     /// Whether a table cell and its row are still open after the unit. A cut after such a unit first writes the closing
     /// bytes <c> |</c> (MD-DOC-06).

@@ -47,7 +47,7 @@ internal readonly struct ChartNumberFormat
     /// <summary>The format <c>General</c>, which a number has when its cache names no code.</summary>
     public static ChartNumberFormat General { get; } = new(1, 0, false, false, default, default);
 
-    /// <summary>Gets a value that tells whether the format is understood. The default value is not.</summary>
+    /// <summary>Gets a value indicating whether the format is understood. The default value is not.</summary>
     public bool IsKnown => _kind != 0;
 
     /// <summary>Gets a short name for the rule that the format applies: <c>general</c>, or the shape of a number format. It is for measurements and tests.</summary>
@@ -147,10 +147,7 @@ internal readonly struct ChartNumberFormat
     }
 
     /// <summary>Writes a value in this format.</summary>
-    /// <param name="value">The value.</param>
     /// <param name="code">The code that this format was parsed from.</param>
-    /// <param name="destination">The room for the text.</param>
-    /// <param name="written">The bytes written.</param>
     /// <returns><see langword="false"/> when the format is not known, the value is out of range, or the text does not fit.</returns>
     public bool TryFormat(double value, ReadOnlySpan<byte> code, Span<byte> destination, out int written)
     {
@@ -260,9 +257,7 @@ internal readonly struct ChartNumberFormat
     }
 
     /// <summary>Writes a value as <c>General</c>: the shortest text that reads back as the same double.</summary>
-    /// <param name="value">The value.</param>
-    /// <param name="destination">The room for the text, at least 40 bytes.</param>
-    /// <param name="written">The bytes written.</param>
+    /// <param name="destination">The room for the text. It must hold at least 40 bytes, whatever the length of the text; a shorter span makes the method return <see langword="false"/>.</param>
     /// <returns><see langword="false"/> when the value is not finite or the text does not fit.</returns>
     public static bool TryFormatGeneral(double value, Span<byte> destination, out int written)
     {

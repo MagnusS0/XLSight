@@ -40,13 +40,10 @@ internal sealed class TableBuffer : IDisposable
         _maxBytes = maxBytes;
     }
 
-    /// <summary>Gets the number of bytes in the arena.</summary>
     public int ByteLength { get; private set; }
 
-    /// <summary>Gets the number of rows.</summary>
     public int RowCount { get; private set; }
 
-    /// <summary>Gets the number of cells.</summary>
     public int CellCount { get; private set; }
 
     /// <summary>Gets or sets the bytes that another store holds for the table, which count against the limit.</summary>
@@ -55,30 +52,21 @@ internal sealed class TableBuffer : IDisposable
     /// <summary>Gets the bytes that count against the limit.</summary>
     public long UsedBytes => ByteLength + ExternalBytes + ((long)CellCount * CellCharge) + ((long)RowCount * RowCharge);
 
-    /// <summary>Gets the most bytes that the buffer holds.</summary>
     public int MaxBytes => _maxBytes;
 
     /// <summary>Tests whether the buffer can take more without passing a limit.</summary>
-    /// <param name="bytes">Bytes of text to add.</param>
-    /// <param name="cells">Cells to add.</param>
-    /// <param name="rows">Rows to add.</param>
     public bool Fits(int bytes, int cells = 0, int rows = 0) =>
         RowCount + rows <= _maxRows && UsedBytes + bytes + ((long)cells * CellCharge) + ((long)rows * RowCharge) <= _maxBytes;
 
-    /// <summary>Gets a row.</summary>
     public ref RowRecord Row(int index) => ref _rows[index];
 
-    /// <summary>Gets a cell.</summary>
     public ref CellRecord Cell(int index) => ref _cells[index];
 
-    /// <summary>Gets the text of a cell.</summary>
     public ReadOnlySpan<byte> TextOf(in CellRecord cell) => _arena.AsSpan(cell.Start, cell.Length);
 
-    /// <summary>Gets bytes of the arena.</summary>
     public ReadOnlySpan<byte> Slice(int start, int length) => _arena.AsSpan(start, length);
 
     /// <summary>Adds a row at the end. The caller has checked <see cref="Fits"/>.</summary>
-    /// <returns>The index of the row.</returns>
     public int AddRow(in RowRecord row)
     {
         if (RowCount == _rows.Length)
@@ -91,7 +79,6 @@ internal sealed class TableBuffer : IDisposable
     }
 
     /// <summary>Adds a cell at the end. The caller has checked <see cref="Fits"/>. The cell must start at <see cref="ByteLength"/>.</summary>
-    /// <returns>The index of the cell.</returns>
     public int AddCell(in CellRecord cell)
     {
         if (CellCount == _cells.Length)
@@ -111,11 +98,9 @@ internal sealed class TableBuffer : IDisposable
         ByteLength += bytes.Length;
     }
 
-    /// <summary>Removes the bytes after <paramref name="length"/>.</summary>
     public void TruncateBytes(int length) => ByteLength = length;
 
     /// <summary>Removes the first rows with their cells and text, and moves what is left to the start of the arrays.</summary>
-    /// <param name="count">The number of rows to remove.</param>
     /// <param name="byteShift">The number of bytes that the arena content moved down.</param>
     /// <param name="cellShift">The number of cells that the cell records moved down.</param>
     public void RemoveLeadingRows(int count, out int byteShift, out int cellShift)

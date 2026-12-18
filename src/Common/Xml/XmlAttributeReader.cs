@@ -29,7 +29,6 @@ internal ref struct XmlAttributeReader
     /// <summary>Gets the raw value of the current attribute.</summary>
     public ReadOnlySpan<byte> RawValue { get; private set; }
 
-    /// <summary>Gets the local part of <see cref="Name"/>.</summary>
     public readonly ReadOnlySpan<byte> LocalName => Name[(Name.IndexOf((byte)':') + 1)..];
 
     /// <summary>Gets the prefix of <see cref="Name"/>, or an empty span when it has none.</summary>
@@ -42,7 +41,6 @@ internal ref struct XmlAttributeReader
         }
     }
 
-    /// <summary>Advances to the next attribute.</summary>
     /// <returns><see langword="false"/> when no further well-formed attribute exists.</returns>
     public bool MoveNext()
     {

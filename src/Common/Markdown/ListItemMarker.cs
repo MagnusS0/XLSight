@@ -24,7 +24,6 @@ internal sealed class ListItemMarker
     /// <summary>Gets the number of the item, which saturates at <see cref="int.MaxValue"/>. It is 0 for a bullet.</summary>
     public int Number { get; internal set; }
 
-    /// <summary>Gets a value indicating whether the level has an ordered number format (not a bullet).</summary>
     public bool IsOrdered => Kind != MarkerKind.Bullet;
 
     /// <summary>
