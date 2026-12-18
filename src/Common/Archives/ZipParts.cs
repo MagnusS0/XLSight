@@ -27,5 +27,6 @@ internal sealed class ZipParts(ZipArchive archive, PartNameIndex names, long arc
     public static bool EntryFits(ZipArchiveEntry entry, long archiveLength) =>
         entry.CompressedLength >= 0 && entry.CompressedLength <= archiveLength && entry.Length >= 0;
 
+    /// <summary>Finds the entry of a part with <see cref="PartNameIndex.Find"/>. Returns <see langword="null"/> when none matches.</summary>
     public ZipArchiveEntry? GetEntry(string path) => names.Find(archive, path);
 }

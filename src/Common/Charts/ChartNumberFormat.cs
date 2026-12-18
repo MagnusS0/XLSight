@@ -47,6 +47,7 @@ internal readonly struct ChartNumberFormat
     /// <summary>The format <c>General</c>, which a number has when its cache names no code.</summary>
     public static ChartNumberFormat General { get; } = new(1, 0, false, false, default, default);
 
+    /// <summary>Gets a value indicating whether the format is understood. The default value is not.</summary>
     public bool IsKnown => _kind != 0;
 
     /// <summary>Gets a short name for the rule that the format applies: <c>general</c>, or the shape of a number format. It is for measurements and tests.</summary>

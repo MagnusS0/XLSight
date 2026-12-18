@@ -5,7 +5,7 @@ namespace Sight.Common.Xml;
 internal static class XmlEncoding
 {
     /// <summary>
-    /// Returns a stream that produces UTF-8 for an XML part. Input that starts with a UTF-16 byte
+    /// Returns a stream that produces UTF-8 for an XML part, because <see cref="XmlLexer"/> reads only UTF-8. Input that starts with a UTF-16 byte
     /// order mark is transcoded, and the mark is removed. Any other input passes through unchanged.
     /// </summary>
     /// <remarks>

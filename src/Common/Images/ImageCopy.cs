@@ -26,7 +26,7 @@ internal static class ImageCopy
 
     public const string CopyActivity = "copied an image";
 
-    /// <summary>Copies at most <paramref name="maxBytes"/> bytes, a positive number, and checks them against the size and CRC-32 that the zip directory declares.</summary>
+    /// <summary>Copies at most <paramref name="maxBytes"/> bytes, a positive number, to <paramref name="destination"/>, the caller's stream, and checks them against the size and CRC-32 that the zip directory declares.</summary>
     /// <exception cref="Exception">
     /// The product exception, from <see cref="ImageThrow"/>: the source has more than <paramref name="maxBytes"/> bytes (a limit error), or it
     /// cannot be decompressed or does not match the declared size and CRC-32 (an invalid-package error). The bytes before the error stay in

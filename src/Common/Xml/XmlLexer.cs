@@ -95,7 +95,7 @@ internal sealed class XmlLexer : IDisposable
     private byte[]? _nameCopy;
     private bool _nameCopied;
 
-    /// <param name="source">The stream to read. The lexer does not dispose it.</param>
+    /// <param name="source">The stream to read, which must produce UTF-8. The lexer does not dispose it.</param>
     /// <param name="readSize">The maximum number of bytes requested per stream read. At least 1.</param>
     /// <param name="maxTagBytes">
     /// The largest start tag, in bytes, whose attributes stay available. At least
@@ -127,6 +127,7 @@ internal sealed class XmlLexer : IDisposable
 
     public bool IsEmptyElement { get; private set; }
 
+    /// <summary>Gets a value indicating whether the attributes of the current start tag can be read. It is <see langword="false"/> when the tag is larger than the tag size limit.</summary>
     public bool AttributesAvailable { get; private set; }
 
     /// <summary>Gets a value indicating whether the text came from a CDATA section. CDATA text is literal: callers must not decode entities in it.</summary>

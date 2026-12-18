@@ -23,7 +23,7 @@ internal sealed class PartNameIndex
         return folded.TryGetValue(path.Replace('\\', '/'), out int index) ? index : -1;
     }
 
-    /// <summary>Finds an entry as <c>OpcPackage.FindEntry</c> does: the name with <c>/</c>, then the name as given, then any name that differs only in case.</summary>
+    /// <summary>Finds an entry as <c>OpcPackage.FindEntry</c> does: the name with <c>/</c>, then the name as given, then any name that differs only in case. Returns <see langword="null"/> when none matches.</summary>
     public ZipArchiveEntry? Find(ZipArchive archive, string path)
     {
         string normalized = path.Replace('\\', '/');

@@ -33,7 +33,7 @@ internal static class OfficeFileProbe
     private static readonly byte[] s_encryptedPackage = Encoding.Unicode.GetBytes("EncryptedPackage");
     private static readonly byte[] s_encryptionInfo = Encoding.Unicode.GetBytes("EncryptionInfo");
 
-    /// <summary>Determines whether <paramref name="stream"/> is a CFB container whose directory holds an encryption stream. The stream must be seekable, and the method moves its position.</summary>
+    /// <summary>Determines whether <paramref name="stream"/> is a CFB container whose directory holds an encryption stream: <see langword="true"/> only when the input starts with the CFB signature and its directory names such a stream. The stream must be seekable, and the method moves its position.</summary>
     public static bool IsEncryptedOfficeFile(Stream stream)
     {
         Span<byte> header = stackalloc byte[HeaderLength];

@@ -662,7 +662,7 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Gets the offset in the text where item <paramref name="index"/> starts, or the text length when the index is the item count.</summary>
     public int StartOf(int index) => index < _itemCount ? _items[index].Start : TextLength;
 
-    /// <summary>Splits a text item into two items at <paramref name="offset"/> bytes into its text.</summary>
+    /// <summary>Splits a text item into two items at <paramref name="offset"/> bytes into its text. Returns <see langword="false"/> when the item cap is reached and the item stays whole.</summary>
     /// <param name="index">The index of a text item.</param>
     /// <param name="offset">The split point, strictly inside the item and on a code point boundary.</param>
     public bool SplitItem(int index, int offset)

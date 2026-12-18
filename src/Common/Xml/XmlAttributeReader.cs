@@ -37,6 +37,7 @@ internal ref struct XmlAttributeReader
         }
     }
 
+    /// <summary>Advances to the next attribute. Returns <see langword="false"/> when no further well-formed attribute exists.</summary>
     public bool MoveNext()
     {
         ReadOnlySpan<byte> rest = _remaining.TrimStart(" \t\r\n"u8);

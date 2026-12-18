@@ -47,6 +47,7 @@ internal struct RowCursor
     private int _pendingEmpty;
     private bool _slotHasText;
 
+    /// <summary>Gets the number of slots that the calls so far asked the caller to write, empty slots included.</summary>
     public readonly int Slots => _slots;
 
     /// <summary>
