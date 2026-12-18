@@ -73,7 +73,6 @@ internal static class ListStyleReader
     /// Reads the text style of the placeholder that the walker just started: the <c>a:lstStyle</c> of its text body. The walker is driven to the end of the shape.
     /// </summary>
     /// <param name="walker">The walker, after a <see cref="WalkEvent.ShapeStart"/> of a shape.</param>
-    /// <param name="levels">The levels to fill.</param>
     public static void ReadShapeListStyle(ShapeTreeWalker walker, Span<ListLevel> levels)
     {
         OoxmlReader reader = walker.Reader;

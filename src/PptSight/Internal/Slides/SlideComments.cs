@@ -69,7 +69,6 @@ internal sealed class SlideComments : IDisposable
     }
 
     /// <summary>Reads the comments of a slide and writes the section.</summary>
-    /// <param name="slide">The slide.</param>
     /// <param name="damaged"><see langword="true"/> when the comments part is damaged.</param>
     /// <returns><see langword="false"/> when the output limit cut the output.</returns>
     /// <exception cref="PptSightException">A part passes a limit, or the budget is used up.</exception>

@@ -43,7 +43,6 @@ internal sealed class RelationshipTable
 
     /// <summary>Reads the relationships from a <c>.rels</c> part.</summary>
     /// <param name="part">The relationships part. The method reads it to the end.</param>
-    /// <param name="limits">The record and size limits.</param>
     public static RelationshipTable Read(XmlPart part, PptxLimits limits)
     {
         var records = new List<Record>();
@@ -111,9 +110,7 @@ internal sealed class RelationshipTable
     }
 
     /// <summary>Finds the first relationship of a kind, in document order.</summary>
-    /// <param name="kind">The kind to find.</param>
     /// <param name="internalOnly">Whether to skip external relationships.</param>
-    /// <param name="relationship">The first matching relationship.</param>
     public bool TryGetFirst(RelationshipKind kind, bool internalOnly, out Relationship relationship)
     {
         for (int i = 0; i < _records.Length; i++)

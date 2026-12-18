@@ -111,9 +111,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     private bool _paragraphHasText;
 
     /// <summary>Creates a renderer.</summary>
-    /// <param name="package">The open package.</param>
     /// <param name="budget">The inflate budget of the conversion.</param>
-    /// <param name="layouts">The layout cache of the conversion.</param>
     /// <param name="imageBaseUrl">The text that goes before the part name of a picture or media file, as UTF-8, or <see langword="null"/>.</param>
     public SlideRenderer(PptxPackage package, InflateBudget budget, LayoutCache layouts, byte[]? imageBaseUrl = null)
     {
@@ -138,9 +136,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         Render(slide, number, ref sink, retained: null, retainedCharge: 0, cancellationToken);
 
     /// <summary>Reads a slide and gives its content to the sink, from a part that the heading scan kept open.</summary>
-    /// <param name="slide">The slide from the slide list.</param>
     /// <param name="number">The deck number of the slide.</param>
-    /// <param name="sink">The sink.</param>
     /// <param name="retained">
     /// The part that <see cref="HeadingScanner.TakeRetained"/> gave, or <see langword="null"/> to open the part. The renderer rewinds it, reads it and
     /// disposes it, also when it throws.
@@ -163,9 +159,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     /// Reads the notes page of a slide and gives its content to the sink. The slide names the page by a relationship of the type <c>notesSlide</c>. A slide
     /// without one, a relationship that names no part of the package, and a slide whose part is missing have no notes.
     /// </summary>
-    /// <param name="slide">The slide from the slide list.</param>
     /// <param name="number">The deck number of the slide.</param>
-    /// <param name="sink">The sink.</param>
     /// <param name="cancellationToken">A token that cancels the pass before the next shape.</param>
     /// <exception cref="PptSightException">The notes part is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>) or passes a limit.</exception>
     public void RenderNotes(in SlideEntry slide, int number, ref TSink sink, CancellationToken cancellationToken)
@@ -243,7 +237,6 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     /// Closes what the damage of a part left open, so that the writers hold only complete constructs: the paragraph, the table cell, the row, the
     /// table and the shape that the part ended in. The text that was read before the damage stays in the output.
     /// </summary>
-    /// <param name="sink">The sink that received the events.</param>
     public void CloseOpenConstructs(ref TSink sink)
     {
         if (_inParagraph)

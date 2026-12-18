@@ -49,7 +49,6 @@ internal static class IdIndex
     /// <param name="arena">The bytes that hold the ids.</param>
     /// <param name="records">The records that <paramref name="index"/> was built from.</param>
     /// <param name="index">The slots from <see cref="Build{TRecord}"/>.</param>
-    /// <param name="id">The id to find.</param>
     /// <param name="found">The record position, or -1.</param>
     public static bool TryFind<TRecord>(byte[] arena, TRecord[] records, int[] index, ReadOnlySpan<byte> id, out int found)
         where TRecord : struct, IIdRecord

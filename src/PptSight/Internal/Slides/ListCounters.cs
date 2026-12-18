@@ -20,8 +20,6 @@ internal sealed class ListCounters
         _run[level] == style ? (_last[level] < int.MaxValue ? _last[level] + 1 : int.MaxValue) : style.StartAt;
 
     /// <summary>Records a paragraph that wrote text, with the number that <see cref="Next"/> gave it.</summary>
-    /// <param name="level">The level of the paragraph.</param>
-    /// <param name="style">The bullet of the paragraph.</param>
     /// <param name="number">The number of the paragraph, ignored when the paragraph has no number.</param>
     public void Commit(int level, in ListLevel style, int number)
     {

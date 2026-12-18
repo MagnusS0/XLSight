@@ -12,7 +12,6 @@ internal static class ShapeHeaderReader
     /// <summary>Reads the header of the shape that the reader's current start event opened.</summary>
     /// <param name="reader">The reader, on the start event of the shape.</param>
     /// <param name="needs">What the consumer needs beyond the hidden flag and the placeholder.</param>
-    /// <param name="header">The header to fill.</param>
     /// <param name="description">Receives the alt text and the media relationship ids when <paramref name="needs"/> asks for them. It is cleared first.</param>
     /// <returns>
     /// <see langword="true"/> when the shape has no <c>nvXxPr</c> child first, so the reader now stands on the first event of its content.

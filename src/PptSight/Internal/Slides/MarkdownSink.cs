@@ -4,7 +4,6 @@ namespace PptSight.Internal.Slides;
 /// The content sink of the Markdown output. It skips the shape of the slide title, because the heading has written its text
 /// (PS-SLD-02), and ignores <see cref="IContentSink.Skipped"/>. A sink for another output sees the same events and can keep the title in place.
 /// </summary>
-/// <param name="writer">The paragraph writer.</param>
 /// <param name="titleOrdinal">The ordinal of the title shape that the heading scan found, or -1.</param>
 internal readonly struct MarkdownSink(SlideTextWriter writer, int titleOrdinal) : IContentSink
 {

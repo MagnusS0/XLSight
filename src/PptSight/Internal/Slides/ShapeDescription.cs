@@ -63,7 +63,6 @@ internal sealed class ShapeDescription
     /// <summary>
     /// Sets the click link of the shape. An action other than a slide jump is no link that PptSight writes, and neither is an id that is empty or too long.
     /// </summary>
-    /// <param name="id">The relationship id.</param>
     /// <param name="action">The <c>action</c> attribute, or an empty span.</param>
     public void SetClick(ReadOnlySpan<byte> id, ReadOnlySpan<byte> action)
     {

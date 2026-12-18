@@ -30,7 +30,6 @@ internal static class ChartExReader
 
     /// <summary>Reads the part to its end.</summary>
     /// <param name="reader">The reader, positioned before the first event.</param>
-    /// <param name="cleaner">The cleaner of the text of the part.</param>
     /// <param name="chart">The buffer, after <see cref="ChartBuffer.Reset"/>.</param>
     public static void Read(OoxmlReader reader, TextCleaner cleaner, ChartBuffer chart)
     {

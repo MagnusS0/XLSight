@@ -7,7 +7,6 @@ namespace PptSight.Internal.Slides;
 /// Markdown output expresses are kept. The bullet element is a choice, so one record holds the whole bullet and a tier that sets it replaces
 /// the bullet of every tier below.
 /// </summary>
-/// <param name="Kind">What the level says about the bullet.</param>
 /// <param name="Format">The numerals of an automatic number.</param>
 /// <param name="Delimiter">The characters around an automatic number.</param>
 /// <param name="StartAt">The first number of an automatic number, 1 to 32767.</param>

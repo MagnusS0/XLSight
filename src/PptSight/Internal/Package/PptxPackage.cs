@@ -58,7 +58,6 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     public PresentationIndex Presentation { get; private set; }
 
     /// <summary>Opens the package in a file. The caller disposes the package, which closes the file.</summary>
-    /// <param name="path">The path of a .pptx file.</param>
     /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="PptxLimits.Default"/>.</param>
     /// <exception cref="PptSightException">The file is not a usable PowerPoint package.</exception>
     public static PptxPackage Open(string path, PptxLimits? limits = null)
@@ -88,9 +87,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     /// <summary>Opens the package in a file asynchronously. The caller disposes the package, which closes the file.</summary>
-    /// <param name="path">The path of a .pptx file.</param>
     /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="PptxLimits.Default"/>.</param>
-    /// <param name="cancellationToken">A token that cancels the open.</param>
     /// <exception cref="PptSightException">The file is not a usable PowerPoint package.</exception>
     public static async ValueTask<PptxPackage> OpenAsync(string path, PptxLimits? limits = null, CancellationToken cancellationToken = default)
     {
@@ -111,7 +108,6 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// <summary>Opens the package in a stream. A stream that cannot seek is copied into memory, up to <see cref="PptxLimits.MaxBufferedInputBytes"/>.</summary>
     /// <param name="stream">The .pptx bytes. The caller keeps ownership and keeps it open until the package is disposed.</param>
     /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="PptxLimits.Default"/>.</param>
-    /// <param name="cancellationToken">A token that cancels the open.</param>
     /// <exception cref="PptSightException">The stream is not a usable PowerPoint package, or an input that cannot seek exceeds the buffer limit.</exception>
     public static async ValueTask<PptxPackage> OpenAsync(Stream stream, PptxLimits? limits = null, CancellationToken cancellationToken = default)
     {
@@ -224,7 +220,6 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// destination (PS-IMG-03). Returns -1 when the relationship names no usable image part.
     /// </summary>
     /// <param name="ownerPartPath">The part name of the owner of the relationship.</param>
-    /// <param name="relationship">The relationship.</param>
     public int ResolveImagePart(string ownerPartPath, in Relationship relationship) =>
         relationship.Kind != RelationshipKind.Image || relationship.IsExternal ? -1 : ResolveImagePart(ownerPartPath, relationship.Target);
 

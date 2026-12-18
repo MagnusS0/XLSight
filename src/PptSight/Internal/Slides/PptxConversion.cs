@@ -126,8 +126,6 @@ internal sealed class PptxConversion : IDisposable
     }
 
     /// <summary>Starts a conversion. The conversion borrows <paramref name="package"/>, and the caller disposes the package after the conversion.</summary>
-    /// <param name="package">The open package.</param>
-    /// <param name="options">The options.</param>
     public static PptxConversion Open(PptxPackage package, PptxMarkdownOptions options) => new(package, options);
 
     /// <summary>Writes slides until the flush size is reached, the output is cut, or the slides end.</summary>

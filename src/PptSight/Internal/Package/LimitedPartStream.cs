@@ -27,7 +27,6 @@ internal sealed class LimitedPartStream : Stream
     /// <param name="inner">The inflating stream of the entry. The new stream owns it.</param>
     /// <param name="entry">The entry. Its compressed size sets the inflate-ratio limit.</param>
     /// <param name="maxBytes">The most inflated bytes the part may have.</param>
-    /// <param name="limits">The ratio settings.</param>
     public LimitedPartStream(Stream inner, ZipArchiveEntry entry, long maxBytes, PptxLimits limits)
     {
         _inner = inner;

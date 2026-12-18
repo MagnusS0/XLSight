@@ -97,7 +97,6 @@ internal sealed class LayoutPlaceholders
 
     /// <summary>One placeholder of a layout.</summary>
     /// <param name="HasIndex">Whether the placeholder has an index that can match.</param>
-    /// <param name="Index">The index.</param>
     /// <param name="Type">The type, <see cref="PlaceholderType.Obj"/> when the layout names none.</param>
     /// <param name="Levels">The bullet properties after the cascade, or an empty array when no tier sets one.</param>
     [StructLayout(LayoutKind.Auto)]

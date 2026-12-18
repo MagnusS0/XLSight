@@ -13,7 +13,6 @@ internal static class SlideHeadingWriter
     /// <param name="separate">Whether output precedes the unit, so that a blank line starts it.</param>
     /// <param name="number">The slide number, from 1.</param>
     /// <param name="title">The title as plain text, or empty for a slide without one. The method escapes it.</param>
-    /// <param name="hidden">Whether the slide is hidden.</param>
     /// <param name="section">The cleaned section name, or empty.</param>
     public static void Build(UnitBuffer unit, bool separate, int number, ReadOnlySpan<byte> title, bool hidden, ReadOnlySpan<byte> section)
     {

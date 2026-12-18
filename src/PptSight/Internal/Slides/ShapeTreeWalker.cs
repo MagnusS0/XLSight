@@ -41,9 +41,6 @@ internal sealed class ShapeTreeWalker
 
     /// <summary>Creates a walker over a reader that has consumed the root element and nothing after it.</summary>
     /// <param name="reader">The reader, bound to the part, whose current event is the start of the root element.</param>
-    /// <param name="policy">The filter policy.</param>
-    /// <param name="needs">What the consumer needs from shape headers.</param>
-    /// <param name="maxGroupDepth">The deepest nesting of kept groups.</param>
     /// <param name="resolver">Gives the type of a placeholder without a <c>type</c>, or <see langword="null"/> to leave it <see cref="PlaceholderType.Obj"/>.</param>
     /// <param name="description">Receives the alt text and the media relationship ids of each header that <paramref name="needs"/> asks for.</param>
     public ShapeTreeWalker(

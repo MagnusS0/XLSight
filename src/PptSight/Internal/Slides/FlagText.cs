@@ -11,8 +11,6 @@ internal static class FlagText
     /// at a code point after <paramref name="maxBytes"/> bytes.
     /// </summary>
     /// <param name="raw">The raw attribute value, with entity references not decoded.</param>
-    /// <param name="cleaner">The text cleaner.</param>
-    /// <param name="maxBytes">The most bytes of the result.</param>
     /// <returns>The cleaned name as UTF-8. It is empty when nothing is left.</returns>
     public static byte[] SanitizeSectionName(ReadOnlySpan<byte> raw, TextCleaner cleaner, int maxBytes)
     {

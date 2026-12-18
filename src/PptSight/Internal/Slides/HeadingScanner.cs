@@ -67,7 +67,6 @@ internal sealed class HeadingScanner : IDisposable
     internal long InflatedBytes { get; private set; }
 
     /// <summary>Scans a slide, and can keep the part open for the render pass.</summary>
-    /// <param name="slide">The slide from the slide list.</param>
     /// <param name="stopIfHidden">Whether the scan ends at the root element when the slide is hidden.</param>
     /// <param name="retain">
     /// Whether to keep the part. When the scan ends while the start of the part is still in the lexer buffer, the part stays open and
