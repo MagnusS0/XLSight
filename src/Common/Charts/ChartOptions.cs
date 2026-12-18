@@ -7,6 +7,7 @@ namespace Sight.Common.Charts;
 [Flags]
 internal enum ChartOptions : byte
 {
+    /// <summary>The category table only.</summary>
     None = 0,
 
     /// <summary>The series of a scatter or bubble chart (<c>c:xVal</c>, <c>c:yVal</c>, <c>c:bubbleSize</c>) fill a table of their own: one row for each point.</summary>

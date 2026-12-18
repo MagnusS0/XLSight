@@ -16,14 +16,20 @@ internal sealed class PartNameIndex
 {
     private Dictionary<string, int>? _folded;
 
-    /// <summary>Finds the position of a part in the zip directory by name, ignoring case. The first entry in directory order wins. Returns -1 when none matches.</summary>
+    /// <summary>Finds the position of a part in the zip directory by name, ignoring case. The first entry in directory order wins.</summary>
+    /// <param name="archive">An archive of the package.</param>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <returns>The position, or -1.</returns>
     public int IndexOf(ZipArchive archive, string path)
     {
         Dictionary<string, int> folded = Volatile.Read(ref _folded) ?? Build(archive.Entries);
         return folded.TryGetValue(path.Replace('\\', '/'), out int index) ? index : -1;
     }
 
-    /// <summary>Finds an entry as <c>OpcPackage.FindEntry</c> does: the name with <c>/</c>, then the name as given, then any name that differs only in case. Returns <see langword="null"/> when none matches.</summary>
+    /// <summary>Finds an entry as <c>OpcPackage.FindEntry</c> does: the name with <c>/</c>, then the name as given, then any name that differs only in case.</summary>
+    /// <param name="archive">An archive of the package. Its directory is the one that the index describes.</param>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <returns>The entry, or <see langword="null"/>.</returns>
     public ZipArchiveEntry? Find(ZipArchive archive, string path)
     {
         string normalized = path.Replace('\\', '/');

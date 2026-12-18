@@ -142,6 +142,7 @@ internal struct RowCursor
         return new SlotPlacement(SlotKind.Slot, empty, afterText: false);
     }
 
+    /// <summary>Records that the caller wrote text to the slot of the current cell.</summary>
     public void MarkText() => _slotHasText = true;
 
     /// <summary>Ends the slots of the row.</summary>

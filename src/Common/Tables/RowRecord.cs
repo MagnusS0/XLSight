@@ -15,6 +15,7 @@ internal struct RowRecord
     /// <summary>The number of empty grid columns after the last cell (<c>gridAfter</c>).</summary>
     public int TrailingFill;
 
+    /// <summary>The number of grid columns of the row, fills and spans included.</summary>
     public int Width;
 
     /// <summary>The row has <c>trPr/tblHeader</c> (MD-TBL-02).</summary>

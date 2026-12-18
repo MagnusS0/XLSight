@@ -18,6 +18,7 @@ internal sealed class ListItemMarker
 
     public int NumId { get; internal set; }
 
+    /// <summary>Gets the level 0 to 8.</summary>
     public int Level { get; internal set; }
 
     /// <summary>Gets the number of the item, which saturates at <see cref="int.MaxValue"/>. It is 0 for a bullet.</summary>

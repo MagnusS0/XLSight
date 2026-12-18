@@ -27,6 +27,9 @@ internal ref struct AnchorCursor
     private int _lineIndent;
     private bool _lineQuote;
 
+    /// <summary>Creates a cursor over the anchors of a buffer.</summary>
+    /// <param name="marks">The anchors, in order.</param>
+    /// <param name="aux">The auxiliary area that holds the names.</param>
     public AnchorCursor(ReadOnlySpan<AnchorMark> marks, ReadOnlySpan<byte> aux)
     {
         _marks = marks;

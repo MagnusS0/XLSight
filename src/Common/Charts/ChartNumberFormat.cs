@@ -59,6 +59,7 @@ internal readonly struct ChartNumberFormat
     };
 
     /// <summary>Parses a format code.</summary>
+    /// <param name="code">The code, as the part spells it.</param>
     /// <returns>The format, or the default value (not known) when the code is one that is not applied.</returns>
     public static ChartNumberFormat Parse(ReadOnlySpan<byte> code)
     {
@@ -146,6 +147,10 @@ internal readonly struct ChartNumberFormat
     }
 
     /// <summary>Writes a value in this format.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="code">The code that this format was parsed from.</param>
+    /// <param name="destination">The room for the text.</param>
+    /// <param name="written">The bytes written.</param>
     /// <returns><see langword="false"/> when the format is not known, the value is out of range, or the text does not fit.</returns>
     public bool TryFormat(double value, ReadOnlySpan<byte> code, Span<byte> destination, out int written)
     {
@@ -255,6 +260,9 @@ internal readonly struct ChartNumberFormat
     }
 
     /// <summary>Writes a value as <c>General</c>: the shortest text that reads back as the same double.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="destination">The room for the text. It must hold at least 40 bytes, whatever the length of the text; a shorter span makes the method return <see langword="false"/>.</param>
+    /// <param name="written">The bytes written.</param>
     /// <returns><see langword="false"/> when the value is not finite or the text does not fit.</returns>
     public static bool TryFormatGeneral(double value, Span<byte> destination, out int written)
     {

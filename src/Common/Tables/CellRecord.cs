@@ -18,6 +18,7 @@ internal struct CellRecord
     /// <summary>The number of characters of the plain text, for the label length rule of header detection.</summary>
     public int PlainChars;
 
+    /// <summary>A hash of the trimmed, lower case plain text, for header detection.</summary>
     public ulong PlainHash;
 
     public CellFlags Flags;

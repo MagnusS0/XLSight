@@ -2,6 +2,7 @@ using System.Buffers;
 
 namespace Sight.Common.Text;
 
+/// <summary>Grows and releases arrays that come from <see cref="ArrayPool{T}.Shared"/>.</summary>
 internal static class PooledArray
 {
     /// <summary>

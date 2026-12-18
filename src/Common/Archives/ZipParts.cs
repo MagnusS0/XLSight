@@ -10,10 +10,13 @@ internal sealed class ZipParts(ZipArchive archive, PartNameIndex names, long arc
 {
     public ZipArchive Archive => archive;
 
+    /// <summary>Gets the part-name index, which every archive of the same zip directory can share.</summary>
     public PartNameIndex Names => names;
 
+    /// <summary>Gets the entries of the zip directory, in directory order.</summary>
     public IReadOnlyList<ZipArchiveEntry> Entries => archive.Entries;
 
+    /// <summary>Gets the length in bytes of the file that the archive reads.</summary>
     public long ArchiveLength => archiveLength;
 
     /// <summary>
@@ -24,9 +27,15 @@ internal sealed class ZipParts(ZipArchive archive, PartNameIndex names, long arc
     /// <returns><see langword="false"/> when the entry cannot be opened.</returns>
     public bool EntryFits(ZipArchiveEntry entry) => EntryFits(entry, archiveLength);
 
+    /// <summary>Tests the declared sizes of an entry against the length of the file. See <see cref="EntryFits(ZipArchiveEntry)"/>.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="archiveLength">The length in bytes of the file that the archive reads.</param>
+    /// <returns><see langword="false"/> when the entry cannot be opened.</returns>
     public static bool EntryFits(ZipArchiveEntry entry, long archiveLength) =>
         entry.CompressedLength >= 0 && entry.CompressedLength <= archiveLength && entry.Length >= 0;
 
-    /// <summary>Finds the entry of a part with <see cref="PartNameIndex.Find"/>. Returns <see langword="null"/> when none matches.</summary>
+    /// <summary>Finds the entry of a part. See <see cref="PartNameIndex.Find"/>.</summary>
+    /// <param name="path">The part name, without a leading slash.</param>
+    /// <returns>The entry, or <see langword="null"/>.</returns>
     public ZipArchiveEntry? GetEntry(string path) => names.Find(archive, path);
 }

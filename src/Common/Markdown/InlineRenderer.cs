@@ -48,6 +48,7 @@ internal sealed class InlineRenderer : IDisposable
     // The index of the run that opened the link text being rendered, or -1 outside link text.
     private int _openRun = -1;
 
+    // Whether the piece that is rendered has all its text in bold.
     private bool _forceBold;
 
     // The emphasis markers that are open, outermost first. Adjacent styled runs that share their outer markers keep them open
@@ -88,6 +89,7 @@ internal sealed class InlineRenderer : IDisposable
     [StructLayout(LayoutKind.Auto)]
     internal struct State
     {
+        /// <summary>The current output line has content.</summary>
         public bool LineHasContent;
 
         /// <summary>A hard break waits for the next content on the paragraph.</summary>

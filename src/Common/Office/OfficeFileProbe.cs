@@ -19,6 +19,7 @@ namespace Sight.Common.Office;
 /// </remarks>
 internal static class OfficeFileProbe
 {
+    /// <summary>The most directory bytes the probe reads.</summary>
     public const int MaxDirectoryBytes = 64 * 1024;
 
     private const int HeaderLength = 512;
@@ -33,7 +34,12 @@ internal static class OfficeFileProbe
     private static readonly byte[] s_encryptedPackage = Encoding.Unicode.GetBytes("EncryptedPackage");
     private static readonly byte[] s_encryptionInfo = Encoding.Unicode.GetBytes("EncryptionInfo");
 
-    /// <summary>Determines whether <paramref name="stream"/> is a CFB container whose directory holds an encryption stream: <see langword="true"/> only when the input starts with the CFB signature and its directory names such a stream. The stream must be seekable, and the method moves its position.</summary>
+    /// <summary>
+    /// Determines whether <paramref name="stream"/> is a CFB container whose directory holds an
+    /// encryption stream. The method moves the stream position.
+    /// </summary>
+    /// <param name="stream">A seekable stream.</param>
+    /// <returns><see langword="true"/> when the input starts with the CFB signature and its directory names an encryption stream.</returns>
     public static bool IsEncryptedOfficeFile(Stream stream)
     {
         Span<byte> header = stackalloc byte[HeaderLength];

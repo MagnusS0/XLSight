@@ -2,6 +2,7 @@ using System.IO.Compression;
 
 namespace Sight.Common.Packaging;
 
+/// <summary>Opens package entries with read buffers sized to the entry.</summary>
 internal static class ZipEntryExtensions
 {
     private const int MaxReadBufferSize = 65536;

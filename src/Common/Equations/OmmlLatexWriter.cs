@@ -24,6 +24,7 @@ internal sealed class OmmlLatexWriter : IDisposable
 {
     public const int ArenaBytes = 16 * 1024;
 
+    /// <summary>The longest LaTeX of one equation in bytes.</summary>
     public const int MaxLatexBytes = 8 * 1024;
 
     public const int MaxDepth = 64;
@@ -73,6 +74,7 @@ internal sealed class OmmlLatexWriter : IDisposable
     /// </summary>
     public bool FallbackTextShown => _overflowed && _fallbackSkipAt == 0 && _fallbackTextAt != 0 && !(_fallbackRunAt != 0 && _fallbackRunHidden);
 
+    /// <summary>Starts an equation. The root element of the equation is not reported: report only its children.</summary>
     public void Begin()
     {
         if (_arena.Length == 0) { _arena = ArrayPool<byte>.Shared.Rent(ArenaBytes); }
@@ -164,6 +166,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         }
     }
 
+    /// <summary>Reports text of the open element. Text outside <c>m:t</c> is ignored.</summary>
     public void Text(ReadOnlySpan<byte> utf8)
     {
         if (_overflowed || _frames[_depth].Kind is not (OmmlKind.Text or OmmlKind.RunText)) { return; }
@@ -180,6 +183,7 @@ internal sealed class OmmlLatexWriter : IDisposable
         _len += utf8.Length;
     }
 
+    /// <summary>Reports the end of the open child element.</summary>
     public void EndElement()
     {
         if (_overflowed)

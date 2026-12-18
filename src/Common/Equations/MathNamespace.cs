@@ -6,6 +6,7 @@ namespace Sight.Common.Equations;
 /// </summary>
 internal enum MathNamespace : byte
 {
+    /// <summary>A namespace that the writer does not read, or no namespace.</summary>
     Other,
 
     Math,

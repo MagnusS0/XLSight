@@ -18,6 +18,7 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>The most bytes of one cell. A longer text is cut at a code point.</summary>
     public const int MaxCellBytes = 256;
 
+    /// <summary>The most bytes of one title text.</summary>
     public const int MaxTitleBytes = 1024;
 
     /// <summary>The most category levels that become columns. A level past it is counted, not kept.</summary>
@@ -129,6 +130,7 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>Gets the number of rows of the scatter table: the rows that the points of its series reach, at most <see cref="ChartLimits.MaxRows"/>.</summary>
     public int XyRows { get; set; }
 
+    /// <summary>Gets or sets a value that tells whether a series has size points, so that the scatter table has a size column.</summary>
     public bool XyHasSize { get; set; }
 
     /// <summary>Gets the number of category levels past <see cref="MaxLevels"/>, which have no column.</summary>
@@ -139,6 +141,7 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>Gets the number of category columns: the levels of the categories, the innermost last. It is 1 for a chart of a single level.</summary>
     public int Levels => Math.Max(1, _levels);
 
+    /// <summary>Gets the number of columns of the category table: the category columns and one for each series.</summary>
     public int Columns => Levels + Series;
 
     /// <summary>Gets the number of columns of the scatter table: the series name, x, y, and size when a series has size points.</summary>
@@ -173,6 +176,7 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>The slot of a cell. Column 0 holds the categories, column <c>n</c> the series <c>n</c>. The row <see cref="NameRow"/> holds the series name.</summary>
     public int Cell(int column, int row) => column * _cellsPerColumn + row;
 
+    /// <summary>Resets the buffer for the next chart.</summary>
     public void Reset()
     {
         _slots.AsSpan(0, _cellSlots).Fill(new Slot(0, -1));
@@ -385,6 +389,8 @@ internal sealed class ChartBuffer : IDisposable
     }
 
     /// <summary>The slot of a point of a scatter series, or -1 when the point has no room.</summary>
+    /// <param name="column">0 for x, 1 for y and 2 for the size.</param>
+    /// <param name="index">The index of the point.</param>
     public int XyPoint(int column, int index)
     {
         if (XyOrdinal < 0)
@@ -417,6 +423,8 @@ internal sealed class ChartBuffer : IDisposable
     }
 
     /// <summary>The slot of a point of an outer level of the categories, or -1 when the level or the row has no room.</summary>
+    /// <param name="level">The level, 1 for the one next to the innermost.</param>
+    /// <param name="index">The index of the point.</param>
     public int OuterPoint(int level, int index)
     {
         if (level >= MaxLevels)
@@ -501,6 +509,7 @@ internal sealed class ChartBuffer : IDisposable
         }
     }
 
+    /// <summary>Gets the text of a slot. It is empty for a slot without text.</summary>
     public ReadOnlySpan<byte> Text(int slot) => _slots[slot] is { Length: > 0 } value ? _text.AsSpan(value.Offset, value.Length) : default;
 
     /// <summary>
@@ -529,10 +538,13 @@ internal sealed class ChartBuffer : IDisposable
     }
 
     /// <summary>Gets the text of a cell of the category table by its place in the written row: the levels of the categories, outermost first, and then the series.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="column">The column, below <see cref="Columns"/>.</param>
     public ReadOnlySpan<byte> CellText(int row, int column) =>
         column < Levels - 1 ? Text(LevelCell(Levels - 1 - column, row)) : Text(Cell(column - Levels + 1, row));
 
     /// <summary>Gets the header of a column of the category table: the axis title for the innermost level, the name of the series, and nothing for an outer level.</summary>
+    /// <param name="column">The column, below <see cref="Columns"/>.</param>
     public ReadOnlySpan<byte> HeaderText(int column) =>
         column < Levels - 1 ? default : column == Levels - 1 ? TitleText(2) : Text(Cell(column - Levels + 1, NameRow));
 
@@ -550,6 +562,8 @@ internal sealed class ChartBuffer : IDisposable
     }
 
     /// <summary>Gets the text of a cell of the scatter table by its place in the written row: the name of the series, x, y and the size.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="column">The column, below <see cref="XyColumnCount"/>.</param>
     public ReadOnlySpan<byte> XyCellText(int row, int column) =>
         column == 0 ? Text(XyName(_xyRowSeries[row])) : Text(XyCell(column - 1, row));
 
@@ -569,6 +583,7 @@ internal sealed class ChartBuffer : IDisposable
         _seriesCodeLength += text.Length;
     }
 
+    /// <summary>Gets the number of bytes that the format code that has begun can still take.</summary>
     public int FormatCodeRoom => _seriesCode.Length - _seriesCodeLength;
 
     /// <summary>Marks the format code that has begun as no format: its text has a character that is not allowed in a code.</summary>
@@ -589,6 +604,7 @@ internal sealed class ChartBuffer : IDisposable
     }
 
     /// <summary>Gives the point that opens the format of its own, or none.</summary>
+    /// <param name="code">The <c>formatCode</c> attribute of the point, or empty when it has none.</param>
     public void SetPointFormat(ReadOnlySpan<byte> code)
     {
         PointFormatSet = !code.IsEmpty;

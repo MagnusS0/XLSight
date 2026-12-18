@@ -9,8 +9,10 @@ internal sealed class PooledByteBufferWriter : IBufferWriter<byte>, IDisposable
     private byte[] _data = ArrayPool<byte>.Shared.Rent(32 * 1024);
     private int _length;
 
+    /// <summary>Gets the bytes written since the last <see cref="Clear"/>.</summary>
     public ReadOnlySpan<byte> WrittenSpan => _data.AsSpan(0, _length);
 
+    /// <summary>Gets the bytes written since the last <see cref="Clear"/>.</summary>
     public ReadOnlyMemory<byte> WrittenMemory => _data.AsMemory(0, _length);
 
     public void Clear() => _length = 0;

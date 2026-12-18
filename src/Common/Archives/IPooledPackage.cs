@@ -19,7 +19,8 @@ internal interface IPooledPackage<TPackage>
     /// <summary>Gets a value indicating whether the package reads a plain file, so that more archives can open over its handle.</summary>
     public bool IsPositionalFile { get; }
 
-    /// <summary>Gets the handle of the file that the package reads. Valid only when <see cref="IsPositionalFile"/> is <see langword="true"/>.</summary>
+    /// <summary>Gets the handle of the file that the package reads, when <see cref="IsPositionalFile"/> is <see langword="true"/>.</summary>
+    /// <returns>The handle.</returns>
     public SafeFileHandle GetFileHandle();
 
     /// <summary>Creates a package over another archive of the same file. The view shares what the package reads once.</summary>

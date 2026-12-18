@@ -137,6 +137,7 @@ internal sealed class InlineBuffer : IDisposable
 
     public ReadOnlySpan<byte> Aux => _aux.AsSpan(0, AuxLength);
 
+    /// <summary>Gets the anchors, in order of their item index.</summary>
     public ReadOnlySpan<AnchorMark> Anchors => _anchors.AsSpan(0, _anchorCount);
 
     /// <summary>Gets the offsets in <see cref="Text"/> of the spaces that stand for a tab, in order.</summary>
@@ -158,13 +159,16 @@ internal sealed class InlineBuffer : IDisposable
 
     public int AnchorCount => _anchorCount;
 
+    /// <summary>Gets a value indicating whether a link is open at the end of the items.</summary>
     public bool LinkOpen => _linkOpen;
 
     /// <summary>Gets a value indicating whether the first item is inside a link whose start was written in an earlier piece.</summary>
     public bool HasContinuedLink => _hasContinuedLink;
 
+    /// <summary>Gets the destination of the link that continues from an earlier piece.</summary>
     public ReadOnlySpan<byte> ContinuedDestination => _continued.AsSpan(0, _continuedLength);
 
+    /// <summary>Gets the flags of the link that continues from an earlier piece.</summary>
     public InlineFlags ContinuedFlags => _continuedFlags;
 
     /// <summary>Gets a value indicating whether the last item is text that ends with a letter or digit, with nothing after it, not even an anchor.</summary>
@@ -173,6 +177,7 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Gets a value indicating whether the last item is alt text that ends with a letter or digit, with nothing after it (MD-LNK-05).</summary>
     public bool AfterAltWord => _afterAltWord;
 
+    /// <summary>Marks the text that was appended last as alt text that ends with a letter or digit.</summary>
     public void MarkAltWordEnd() => _afterAltWord = _endsWord;
 
     private int AuxLength { get; set; }
@@ -662,9 +667,10 @@ internal sealed class InlineBuffer : IDisposable
     /// <summary>Gets the offset in the text where item <paramref name="index"/> starts, or the text length when the index is the item count.</summary>
     public int StartOf(int index) => index < _itemCount ? _items[index].Start : TextLength;
 
-    /// <summary>Splits a text item into two items at <paramref name="offset"/> bytes into its text. Returns <see langword="false"/> when the item cap is reached and the item stays whole.</summary>
+    /// <summary>Splits a text item into two items at <paramref name="offset"/> bytes into its text.</summary>
     /// <param name="index">The index of a text item.</param>
     /// <param name="offset">The split point, strictly inside the item and on a code point boundary.</param>
+    /// <returns><see langword="false"/> when the item cap is reached and the item stays whole.</returns>
     public bool SplitItem(int index, int offset)
     {
         if (_itemCount == _maxItems)
@@ -784,6 +790,7 @@ internal sealed class InlineBuffer : IDisposable
     }
 
     /// <summary>Finds the last item boundary at or before <paramref name="limit"/> that no link text spans.</summary>
+    /// <param name="limit">The number of leading items to consider.</param>
     /// <returns>The boundary as a count of items, or 0 when there is none after the first item.</returns>
     public int LastBoundaryOutsideLink(int limit)
     {

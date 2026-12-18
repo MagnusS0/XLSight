@@ -49,6 +49,7 @@ internal sealed class TableBuffer : IDisposable
     /// <summary>Gets or sets the bytes that another store holds for the table, which count against the limit.</summary>
     public int ExternalBytes { get; set; }
 
+    /// <summary>Gets the bytes that count against the limit.</summary>
     public long UsedBytes => ByteLength + ExternalBytes + ((long)CellCount * CellCharge) + ((long)RowCount * RowCharge);
 
     public int MaxBytes => _maxBytes;
@@ -102,6 +103,7 @@ internal sealed class TableBuffer : IDisposable
         ByteLength += bytes.Length;
     }
 
+    /// <summary>Removes the bytes after <paramref name="length"/>.</summary>
     public void TruncateBytes(int length) => ByteLength = length;
 
     /// <summary>Removes the first rows with their cells and text, and moves what is left to the start of the arrays.</summary>
@@ -149,6 +151,7 @@ internal sealed class TableBuffer : IDisposable
         ExternalBytes = 0;
     }
 
+    /// <summary>Returns the arrays to the pool.</summary>
     public void Dispose()
     {
         PooledArray.Release(ref _arena);

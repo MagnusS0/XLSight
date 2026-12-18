@@ -13,6 +13,7 @@ internal static class Utf8XmlText
     /// </summary>
     public const int MaxReferenceBytes = 32;
 
+    // U+FFFD REPLACEMENT CHARACTER in UTF-8.
     private static ReadOnlySpan<byte> ReplacementCharacter => [0xEF, 0xBF, 0xBD];
 
     public static bool NeedsDecoding(ReadOnlySpan<byte> raw) => raw.Contains((byte)'&');

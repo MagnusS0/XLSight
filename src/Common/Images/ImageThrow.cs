@@ -19,5 +19,7 @@ internal static partial class ImageThrow
     internal static partial bool IsDefect(Exception exception);
 
     /// <summary>Wraps a defect of a read as the internal-error exception of the product.</summary>
+    /// <param name="exception">The exception that <see cref="IsDefect"/> accepted.</param>
+    /// <returns>The exception to throw.</returns>
     internal static partial Exception Defect(Exception exception);
 }

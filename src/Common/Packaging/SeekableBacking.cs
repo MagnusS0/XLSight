@@ -27,6 +27,7 @@ internal sealed class SeekableBacking : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(input);
 
+        // Already a usable MemoryStream — use directly, caller owns it
         if (input is MemoryStream ms && ms.TryGetBuffer(out _))
         {
             return new SeekableBacking(ms, ownsStream: false);
