@@ -9,7 +9,6 @@ internal struct RunContext
 {
     public int CharacterStyle;
 
-    /// <summary>The properties that the run sets itself.</summary>
     public DirectRunProperties Direct;
 
     /// <summary><see cref="Value"/> is valid.</summary>
@@ -18,7 +17,6 @@ internal struct RunContext
     /// <summary>The properties of the run after the paragraph style, the character style and the direct properties.</summary>
     public ResolvedRunProperties Value;
 
-    /// <summary>Sets the state of a reader that has not met a run.</summary>
     public void Reset()
     {
         this = default;

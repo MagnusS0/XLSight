@@ -47,9 +47,6 @@ internal sealed class ImageCatalog
     public ReadOnlyCollection<DocxImage> Images { get; }
 
     /// <summary>Reads the image relationships of every owner part.</summary>
-    /// <param name="owner">The token of the document that the images belong to.</param>
-    /// <param name="package">The package of <paramref name="owner"/>.</param>
-    /// <returns>The catalog.</returns>
     /// <exception cref="DocSightException">The relationships part of the main part exceeds a limit.</exception>
     public static ImageCatalog Build(object owner, DocxPackage package)
     {

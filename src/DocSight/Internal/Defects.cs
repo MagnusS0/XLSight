@@ -7,7 +7,6 @@ namespace DocSight.Internal;
 internal static class Defects
 {
     /// <summary>Tests whether an exception is a defect, not an error that passes through with its own type.</summary>
-    /// <param name="exception">The exception.</param>
     /// <param name="sinkFailure">The exception of the caller's output, if one failed. It passes through, whatever its type.</param>
     /// <returns>
     /// <see langword="false"/> for <see cref="DocSightException"/>, <see cref="OperationCanceledException"/>, <see cref="ObjectDisposedException"/>
@@ -18,10 +17,6 @@ internal static class Defects
         exception is not (DocSightException or OperationCanceledException or ObjectDisposedException or IOException or OutOfMemoryException)
         && !ReferenceEquals(exception, sinkFailure);
 
-    /// <summary>Wraps a defect.</summary>
-    /// <param name="exception">The exception that <see cref="IsDefect"/> accepted.</param>
-    /// <param name="activity">What DocSight did, after "while it", such as "converted the document".</param>
-    /// <returns>The exception to throw.</returns>
     public static DocSightException Wrap(Exception exception, string activity) =>
         new(
             DocSightErrorKind.InternalError,

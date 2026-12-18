@@ -14,10 +14,6 @@ internal static class SymbolMap
     // Adobe Symbol encoding, code 0x20 to 0xFF, as Unicode scalar values. Zero means unmapped.
     private static readonly int[] s_symbol = BuildSymbol();
 
-    /// <summary>Looks up a symbol.</summary>
-    /// <param name="rawFont">The raw value of <c>w:font</c>.</param>
-    /// <param name="rawHexCode">The raw value of <c>w:char</c>, four hexadecimal digits.</param>
-    /// <param name="rune">The character.</param>
     /// <returns><see langword="false"/> for an unknown font or code.</returns>
     public static bool TryMap(ReadOnlySpan<byte> rawFont, ReadOnlySpan<byte> rawHexCode, out Rune rune)
     {

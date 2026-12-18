@@ -89,10 +89,7 @@ internal sealed class NumberingTable
 
     /// <summary>Reads the numbering part and links it.</summary>
     /// <param name="part">The numbering part. The method reads it to the end.</param>
-    /// <param name="limits">The count and size limits.</param>
-    /// <param name="styles">The styles of the document, for the style links.</param>
     /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one. A reader is about 14 KiB, so a conversion shares one.</param>
-    /// <returns>The linked table.</returns>
     /// <exception cref="DocSightException">
     /// The part has an unsupported encoding or is damaged, its elements nest deeper than the reader allows, or it passes a limit.
     /// </exception>
@@ -105,7 +102,6 @@ internal sealed class NumberingTable
     }
 
     /// <summary>Finds a numbering instance by its <c>numId</c>.</summary>
-    /// <param name="numId">The id.</param>
     /// <param name="numIndex">The index of the instance, or -1.</param>
     /// <returns><see langword="true"/> when the instance exists and its abstract definition exists too.</returns>
     public bool TryFindNum(int numId, out int numIndex)
@@ -151,7 +147,6 @@ internal sealed class NumberingTable
 
     public ref readonly OverrideRecord Override(int index) => ref _overrides[index];
 
-    /// <summary>Gets the <c>w:lvlText</c> of a level.</summary>
     public ReadOnlySpan<byte> TextOf(in LevelRecord level) => _arena.AsSpan(level.TextStart, level.TextLength);
 
     /// <summary>Finds the level of an instance that <c>w:pStyle</c> binds to a paragraph style (MD-LST-13).</summary>
@@ -331,8 +326,6 @@ internal sealed class NumberingTable
     /// Gets the start value of a level of an instance: the <c>startOverride</c> of its override, otherwise the start of the level of the
     /// definition. A replacement level does not change it (MD-LST-14).
     /// </summary>
-    /// <param name="numIndex">The index from <see cref="TryFindNum"/>.</param>
-    /// <param name="level">The level 0 to 8.</param>
     public int StartOf(int numIndex, int level)
     {
         _ = Level(numIndex, level, out int overrideIndex);
@@ -342,8 +335,6 @@ internal sealed class NumberingTable
     }
 
     /// <summary>Gets the <c>lvlRestart</c> of a level of an instance, from the definition. A replacement level does not change it (MD-LST-14).</summary>
-    /// <param name="numIndex">The index from <see cref="TryFindNum"/>.</param>
-    /// <param name="level">The level 0 to 8.</param>
     public int RestartOf(int numIndex, int level) =>
         _levels[(_abstracts[_nums[numIndex].Abstract].Source * LevelCount) + level].Restart;
 }

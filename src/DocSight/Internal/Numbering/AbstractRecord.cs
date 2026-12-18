@@ -9,13 +9,11 @@ internal struct AbstractRecord
     /// <summary>The value of <c>w:abstractNumId</c>.</summary>
     public int Id;
 
-    /// <summary>The offset of the decoded <c>w:numStyleLink</c> style id in the table arena.</summary>
     public int NumStyleLinkStart;
 
     /// <summary>The length of the <c>w:numStyleLink</c> id, or 0 when the definition has none.</summary>
     public byte NumStyleLinkLength;
 
-    /// <summary>The offset of the decoded <c>w:styleLink</c> style id in the table arena.</summary>
     public int StyleLinkStart;
 
     /// <summary>The length of the <c>w:styleLink</c> id, or 0 when the definition has none.</summary>

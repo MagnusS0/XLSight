@@ -9,7 +9,6 @@ namespace DocSight.Internal.Conversion;
 [StructLayout(LayoutKind.Auto)]
 internal struct StoryFrame
 {
-    /// <summary>The element depth of the element that starts the story.</summary>
     public int Depth;
 
     /// <summary>The anchor of the story is not shown, so the story is read and none of its text is written.</summary>

@@ -97,7 +97,6 @@ internal sealed class FieldStack : IDisposable
     }
 
     /// <summary>Removes the fields of the story and restores the outer view. The fields of the outer story stay as they were.</summary>
-    /// <param name="mark">The value that <see cref="PushStory"/> returned.</param>
     public void PopStory(Mark mark)
     {
         _count = _floor;
@@ -108,7 +107,6 @@ internal sealed class FieldStack : IDisposable
     }
 
     /// <summary>Opens a field in the instruction state.</summary>
-    /// <param name="paragraphSerial">The serial number of the current paragraph.</param>
     /// <exception cref="DocSightException">The field stack is full.</exception>
     public void Begin(int paragraphSerial)
     {
@@ -197,7 +195,6 @@ internal sealed class FieldStack : IDisposable
     }
 
     /// <summary>Closes the field at <paramref name="index"/> and every field above it. A field below the floor of the story stays open.</summary>
-    /// <param name="index">The 0-based position of the field in the stack.</param>
     /// <returns>What the caller must undo.</returns>
     public FieldEnd PopTo(int index)
     {
@@ -221,7 +218,6 @@ internal sealed class FieldStack : IDisposable
     /// Removes the fields that began in a paragraph and are still in the instruction state. Each is
     /// counted on the field below it, so that its <c>separate</c> and <c>end</c> change nothing (MD-SPC-05).
     /// </summary>
-    /// <param name="paragraphSerial">The serial number of the paragraph that ends.</param>
     public void Abandon(int paragraphSerial)
     {
         while (_count > _floor && !_frames[_count - 1].InResult && _frames[_count - 1].BeginParagraph == paragraphSerial)

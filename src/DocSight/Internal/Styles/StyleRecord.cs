@@ -16,13 +16,10 @@ internal struct StyleRecord : IIdRecord
     /// <summary>The <see cref="OwnOutline"/> value for an explicit <c>outlineLvl</c> of 9 or more, which means body text.</summary>
     public const sbyte OutlineBodyText = -1;
 
-    /// <summary>The offset of the style id in the table arena.</summary>
     public int IdStart;
 
-    /// <summary>The length of the style id in bytes.</summary>
     public byte IdLength;
 
-    /// <summary>The offset of the <c>basedOn</c> id in the table arena.</summary>
     public int BasedOnStart;
 
     /// <summary>The length of the <c>basedOn</c> id in bytes. Zero when the style has none.</summary>
@@ -33,7 +30,6 @@ internal struct StyleRecord : IIdRecord
     /// <summary>Whether the style has <c>w:default</c> set.</summary>
     public bool IsDefault;
 
-    /// <summary>The toggles that this style sets to true.</summary>
     public RunToggles OwnToggles;
 
     /// <summary>What the style name designates: heading, title, quote, code or nothing.</summary>

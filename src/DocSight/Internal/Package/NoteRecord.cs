@@ -17,7 +17,6 @@ internal struct NoteRecord
     /// <summary>The number of the note in the output, or 0 when it has none yet.</summary>
     public ushort Number;
 
-    /// <summary>The kind and the state of the note.</summary>
     public NoteFlags Flags;
 
     /// <summary>Reserved. It keeps the record at 12 bytes.</summary>

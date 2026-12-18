@@ -25,7 +25,6 @@ internal sealed class DrawingPartSource : IDisposable
     private Dictionary<string, bool>? _known;
 
     /// <summary>Creates a source over <paramref name="package"/>, which the caller keeps.</summary>
-    /// <param name="package">The package. Its limits give the budget.</param>
     public DrawingPartSource(DocxPackage package)
     {
         _package = package;
@@ -84,10 +83,6 @@ internal sealed class DrawingPartSource : IDisposable
     /// Tests whether the target of a relationship names a part of the package, without opening the part. It charges no budget. A part that is
     /// not in the package costs a scan of the zip directory, so the source remembers the answer for each part name.
     /// </summary>
-    /// <param name="ownerPartPath">The name of the part that holds the drawing.</param>
-    /// <param name="relationship">An internal relationship of the right kind.</param>
-    /// <param name="path">The name of the part, when the package holds it.</param>
-    /// <returns><see langword="true"/> when the package holds the part.</returns>
     public bool Exists(string ownerPartPath, in Relationship relationship, [NotNullWhen(true)] out string? path)
     {
         path = Resolve(ownerPartPath, in relationship);
@@ -112,8 +107,6 @@ internal sealed class DrawingPartSource : IDisposable
     }
 
     /// <summary>Gets the zip entry name of the part that an image relationship names, without opening the part (MD-LNK-05). It charges no budget.</summary>
-    /// <param name="ownerPartPath">The name of the part that holds the drawing.</param>
-    /// <param name="relationship">An internal image relationship.</param>
     /// <returns>
     /// The entry name as UTF-8, or <see langword="null"/> when <see cref="DocxPackage.ResolveImagePart"/> finds no image part.
     /// A missing part costs a scan of the zip directory, so the caller keeps the answer.
@@ -141,6 +134,5 @@ internal sealed class DrawingPartSource : IDisposable
         return source.BudgetEnded;
     }
 
-    /// <inheritdoc/>
     public void Dispose() => Close();
 }

@@ -24,7 +24,6 @@ internal sealed class TextCleaner : IDisposable
 
     public void Reset() => _skipLineFeed = false;
 
-    /// <summary>Cleans a chunk of text.</summary>
     /// <param name="raw">The raw bytes of the chunk, with entities not decoded.</param>
     /// <param name="isCData">Whether the chunk is a CDATA section, whose text is literal.</param>
     /// <returns>The cleaned text. It stays valid until the next call.</returns>

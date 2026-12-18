@@ -52,9 +52,6 @@ internal sealed class RelationshipTable
     public bool IsIncomplete { get; }
 
     /// <summary>Reads the relationships from a <c>.rels</c> part.</summary>
-    /// <param name="part">The relationships part. The method reads it to the end.</param>
-    /// <param name="limits">The record and size limits.</param>
-    /// <returns>The table.</returns>
     public static RelationshipTable Read(XmlPart part, DocxLimits limits)
     {
         ArgumentNullException.ThrowIfNull(part);
@@ -108,8 +105,6 @@ internal sealed class RelationshipTable
     /// Reads the internal relationships to header, footer and comments parts from a <c>.rels</c> part, in file order. <see cref="Read"/> does not
     /// keep these relationships, so a table of the main part is the same whether or not a conversion reads these parts.
     /// </summary>
-    /// <param name="part">The relationships part. The method reads it to the end.</param>
-    /// <param name="limits">The record limit: the method keeps at most <see cref="DocxLimits.MaxRelationships"/> relationships.</param>
     /// <returns>The kind and the decoded target of each relationship.</returns>
     public static List<(RelationshipKind Kind, string Target)> ReadStoryTargets(XmlPart part, DocxLimits limits)
     {
@@ -134,9 +129,6 @@ internal sealed class RelationshipTable
     }
 
     /// <summary>Looks up a relationship by id. The comparison is case-sensitive, as OPC requires.</summary>
-    /// <param name="id">The relationship id as UTF-8.</param>
-    /// <param name="relationship">The relationship when found.</param>
-    /// <returns><see langword="true"/> when the table has a relationship with this id.</returns>
     public bool TryGet(ReadOnlySpan<byte> id, out Relationship relationship)
     {
         if (TryFind(id, out int record))
@@ -150,16 +142,13 @@ internal sealed class RelationshipTable
     }
 
     /// <summary>Looks up a relationship by id and returns its position in the table, which <see cref="At"/> turns into the relationship again.</summary>
-    /// <param name="id">The relationship id as UTF-8.</param>
     /// <param name="record">The position of the relationship, from 0 to <see cref="Count"/> - 1, when found.</param>
-    /// <returns><see langword="true"/> when the table has a relationship with this id.</returns>
     public bool TryFind(ReadOnlySpan<byte> id, out int record)
     {
         return IdIndex.TryFind(_arena, _records, _index, id, out record);
     }
 
     /// <summary>Gets the relationship at a position that <see cref="TryFind"/> returned.</summary>
-    /// <param name="record">The position.</param>
     /// <returns>The relationship. Its target stays valid as long as the table.</returns>
     public Relationship At(int record)
     {
@@ -167,11 +156,8 @@ internal sealed class RelationshipTable
         return new Relationship(entry.Kind, entry.IsExternal, _arena.AsSpan(entry.TargetStart, entry.TargetLength));
     }
 
-    /// <summary>Finds the first relationship of a kind.</summary>
-    /// <param name="kind">The kind to find.</param>
+    /// <summary>Finds the first relationship of a kind, in document order.</summary>
     /// <param name="internalOnly">Whether to skip external relationships.</param>
-    /// <param name="relationship">The first matching relationship, in document order.</param>
-    /// <returns><see langword="true"/> when one exists.</returns>
     public bool TryGetFirst(RelationshipKind kind, bool internalOnly, out Relationship relationship)
     {
         foreach (ref readonly Record record in _records.AsSpan())

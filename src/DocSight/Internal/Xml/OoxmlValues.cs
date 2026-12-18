@@ -31,8 +31,6 @@ internal static class OoxmlValues
     /// Tests whether an attribute value of an enumerated type is <paramref name="token"/>. A value without an ampersand is compared as it is.
     /// A value with entity or character references is decoded first, so <c>b&amp;#101;gin</c> is <c>begin</c>.
     /// </summary>
-    /// <param name="rawValue">The raw attribute value.</param>
-    /// <param name="token">The expected value, in ASCII.</param>
     public static bool IsToken(ReadOnlySpan<byte> rawValue, ReadOnlySpan<byte> token)
     {
         if (!Utf8XmlText.NeedsDecoding(rawValue))
@@ -51,7 +49,6 @@ internal static class OoxmlValues
     /// Returns the attribute value with its entity and character references decoded. A value without an ampersand is returned as it is,
     /// without a copy. Use it before any comparison or parse of a raw attribute value that <see cref="IsOn"/> and <see cref="IsToken"/> do not cover.
     /// </summary>
-    /// <param name="rawValue">The raw attribute value.</param>
     public static ReadOnlySpan<byte> Decoded(ReadOnlySpan<byte> rawValue)
     {
         if (!Utf8XmlText.NeedsDecoding(rawValue))

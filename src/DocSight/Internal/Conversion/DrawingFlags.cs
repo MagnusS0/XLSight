@@ -4,7 +4,6 @@ namespace DocSight.Internal.Conversion;
 [Flags]
 internal enum DrawingFlags : byte
 {
-    /// <summary>Nothing yet.</summary>
     None = 0,
 
     /// <summary>A <c>wp:docPr</c> element was read. Only the first one gives the alt text.</summary>

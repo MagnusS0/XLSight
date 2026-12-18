@@ -12,13 +12,11 @@ internal struct LevelRecord
     /// <summary>The start value of the level, from <c>w:start</c>. A negative value is stored as 0.</summary>
     public int Start;
 
-    /// <summary>The offset of the decoded <c>w:lvlText</c> in the table arena.</summary>
     public int TextStart;
 
     /// <summary>The length of the stored <c>w:lvlText</c>, which is at most <see cref="NumberingTable.MaxLevelTextBytes"/>.</summary>
     public byte TextLength;
 
-    /// <summary>The offset of the decoded id of the style in <c>w:pStyle</c> in the table arena.</summary>
     public int PStyleStart;
 
     /// <summary>The length of the style id, or 0 when the level names no style.</summary>

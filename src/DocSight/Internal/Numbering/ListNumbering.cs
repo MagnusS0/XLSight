@@ -44,9 +44,6 @@ internal sealed class ListNumbering
     private bool[]? _savedActive;
     private bool[]? _savedApplied;
 
-    /// <summary>Creates the numbering state of one conversion.</summary>
-    /// <param name="table">The numbering definitions.</param>
-    /// <param name="styles">The styles, for numbering that a paragraph style carries.</param>
     public ListNumbering(NumberingTable table, StyleTable styles)
     {
         _table = table;
@@ -68,7 +65,6 @@ internal sealed class ListNumbering
         _applied.CopyTo(_savedApplied, 0);
     }
 
-    /// <summary>Sets the counters back to the copy that <see cref="Save"/> made.</summary>
     public void Restore()
     {
         Debug.Assert(_savedValues is not null && _savedActive is not null && _savedApplied is not null, "Restore follows Save.");

@@ -66,7 +66,6 @@ internal struct ParagraphContext
     /// <summary>A story inside the paragraph wrote a block, so the paragraph was split. It writes nothing when it has no visible text of its own.</summary>
     public bool SplitDone;
 
-    /// <summary>Sets the state of a reader that has not met a paragraph.</summary>
     public void Reset()
     {
         this = default;
@@ -84,7 +83,6 @@ internal struct ParagraphContext
     /// Starts the next paragraph. The values that the paragraph resolves later (<see cref="Base"/>, <see cref="HeadingLevel"/>)
     /// stay as they are.
     /// </summary>
-    /// <param name="serial">The serial number of the new paragraph.</param>
     public void Begin(int serial)
     {
         (RunToggles style, int heading) = (Base, HeadingLevel);

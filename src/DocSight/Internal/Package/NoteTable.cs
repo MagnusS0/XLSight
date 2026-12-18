@@ -23,7 +23,6 @@ internal sealed class NoteTable : IDisposable
     private int _count;
     private int _lastNumber;
 
-    /// <summary>Creates an empty table.</summary>
     /// <param name="maxNotes">The most records the table holds (<see cref="DocxLimits.MaxNotes"/>).</param>
     public NoteTable(int maxNotes)
     {
@@ -39,7 +38,6 @@ internal sealed class NoteTable : IDisposable
     public bool IsEmpty => _count == 0;
 
     /// <summary>Gets the record at <paramref name="index"/>, from <see cref="TryFind"/> or from the range of <see cref="Count"/>.</summary>
-    /// <param name="index">The index in the sorted table.</param>
     public ref NoteRecord this[int index]
     {
         get
@@ -53,8 +51,6 @@ internal sealed class NoteTable : IDisposable
         }
     }
 
-    /// <summary>Tests whether the table has a record of the given kind.</summary>
-    /// <param name="endnote"><see langword="true"/> for an endnote.</param>
     public bool HasKind(bool endnote)
     {
         // Footnotes sort before endnotes, so the first and the last record tell.
@@ -67,9 +63,6 @@ internal sealed class NoteTable : IDisposable
     }
 
     /// <summary>Adds the record of a note with visible content.</summary>
-    /// <param name="endnote"><see langword="true"/> for an endnote.</param>
-    /// <param name="id">The value of <c>w:id</c>.</param>
-    /// <param name="ordinal">The position of the note element in its part.</param>
     public NoteAddResult TryAdd(bool endnote, int id, uint ordinal)
     {
         int index = Search(endnote, id);
@@ -105,10 +98,6 @@ internal sealed class NoteTable : IDisposable
     }
 
     /// <summary>Finds the record of a note.</summary>
-    /// <param name="endnote"><see langword="true"/> for an endnote.</param>
-    /// <param name="id">The value of <c>w:id</c>.</param>
-    /// <param name="index">The index of the record, for the indexer.</param>
-    /// <returns><see langword="true"/> when the note has a record.</returns>
     public bool TryFind(bool endnote, int id, out int index)
     {
         index = Search(endnote, id);
@@ -124,8 +113,6 @@ internal sealed class NoteTable : IDisposable
     /// <summary>Gives out the next number of the sequence that footnotes and endnotes share (MD-NOTE-01).</summary>
     public int IssueNumber() => ++_lastNumber;
 
-    /// <summary>Marks the definition of a note as written.</summary>
-    /// <param name="index">The index of the record.</param>
     public void MarkWritten(int index) => this[index].Flags |= NoteFlags.Written;
 
     /// <summary>Removes the records of one kind. A part that cannot be read counts as absent.</summary>
@@ -144,7 +131,6 @@ internal sealed class NoteTable : IDisposable
         _count = kept;
     }
 
-    /// <inheritdoc/>
     public void Dispose()
     {
         PooledArray.Release(ref _records);

@@ -11,7 +11,6 @@ namespace DocSight.Internal.Styles;
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct DirectRunProperties(RunToggles Mask, RunToggles Values)
 {
-    /// <summary>Returns the properties with <paramref name="toggle"/> specified as <paramref name="on"/>.</summary>
     public DirectRunProperties With(RunToggles toggle, bool on) =>
         new(Mask | toggle, on ? Values | toggle : Values & ~toggle);
 

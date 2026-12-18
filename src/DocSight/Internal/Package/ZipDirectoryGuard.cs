@@ -41,7 +41,6 @@ internal static class ZipDirectoryGuard
 
     /// <summary>Throws when the central directory of the zip archive in <paramref name="stream"/> passes a limit.</summary>
     /// <param name="stream">A seekable stream. The method restores its position.</param>
-    /// <param name="limits">The limits.</param>
     /// <exception cref="DocSightException">The directory has too many entries, or is too large.</exception>
     public static void Check(Stream stream, DocxLimits limits)
     {

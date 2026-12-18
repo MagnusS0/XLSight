@@ -29,7 +29,6 @@ internal sealed class CommentTable : IDisposable
     private readonly Dictionary<uint, int> _commentOfParagraph = [];
     private readonly Dictionary<int, uint> _paragraphOfComment = [];
 
-    /// <summary>Creates an empty table.</summary>
     /// <param name="maxComments">The most records the table holds, and the most entries of each thread map.</param>
     public CommentTable(int maxComments)
     {
@@ -41,7 +40,6 @@ internal sealed class CommentTable : IDisposable
     public NoteTable Records { get; }
 
     /// <summary>Reads the threads from a <c>commentsExtended</c> part. Elements and attributes match by local name.</summary>
-    /// <param name="part">The part. The method reads it to the end.</param>
     public void ReadThreads(XmlPart part)
     {
         ArgumentNullException.ThrowIfNull(part);
@@ -78,8 +76,6 @@ internal sealed class CommentTable : IDisposable
     }
 
     /// <summary>Records the paragraph id of the last paragraph of a comment that has a record.</summary>
-    /// <param name="paragraph">The value of <c>w14:paraId</c>.</param>
-    /// <param name="commentId">The value of <c>w:id</c> of the comment.</param>
     public void MapParagraph(uint paragraph, int commentId)
     {
         if (_commentOfParagraph.Count < _maxEntries && _commentOfParagraph.TryAdd(paragraph, commentId))
@@ -89,8 +85,6 @@ internal sealed class CommentTable : IDisposable
     }
 
     /// <summary>Finds the first comment of the thread that a reply belongs to, by the links from each reply to its parent.</summary>
-    /// <param name="commentId">The value of <c>w:id</c> of the comment.</param>
-    /// <param name="rootId">The id of the comment at the start of the chain.</param>
     /// <returns>
     /// <see langword="true"/> when the comment is a reply whose chain of parents ends at a comment of the part. A chain that loops or that is longer
     /// than 64 links has no root.
@@ -126,13 +120,9 @@ internal sealed class CommentTable : IDisposable
     /// <summary>Removes the threads. A threads part that cannot be read counts as absent, so the list is flat.</summary>
     public void ClearThreads() => _parentParagraph.Clear();
 
-    /// <inheritdoc/>
     public void Dispose() => Records.Dispose();
 
     /// <summary>Parses a paragraph id, a hexadecimal number of at most eight digits.</summary>
-    /// <param name="rawValue">The raw attribute value.</param>
-    /// <param name="value">The id.</param>
-    /// <returns><see langword="true"/> when the value is a valid id.</returns>
     public static bool TryParseParagraphId(ReadOnlySpan<byte> rawValue, out uint value)
     {
         ReadOnlySpan<byte> text = rawValue.Trim(" \t\r\n"u8);

@@ -64,13 +64,9 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     public DocxLimits Limits { get; }
 
     /// <summary>Gets a value indicating whether the sizes that the zip directory declares for an entry are possible. See <see cref="ZipParts.EntryFits(ZipArchiveEntry)"/>.</summary>
-    /// <param name="entry">The entry.</param>
-    /// <returns><see langword="false"/> when the entry cannot be opened.</returns>
     public bool EntryFits(ZipArchiveEntry entry) => _package.EntryFits(entry);
 
     /// <summary>Opens the package at <paramref name="path"/>.</summary>
-    /// <param name="path">The path of a .docx file.</param>
-    /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="DocxLimits.Default"/>.</param>
     /// <returns>The open package. The caller disposes it, which closes the file.</returns>
     /// <exception cref="DocSightException">The file is not a usable Word package.</exception>
     public static DocxPackage Open(string path, DocxLimits? limits = null)
@@ -102,9 +98,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     /// <summary>Opens the package at <paramref name="path"/> asynchronously.</summary>
-    /// <param name="path">The path of a .docx file.</param>
-    /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="DocxLimits.Default"/>.</param>
-    /// <param name="cancellationToken">A token that cancels the open.</param>
     /// <returns>The open package. The caller disposes it, which closes the file.</returns>
     /// <exception cref="DocSightException">The file is not a usable Word package.</exception>
     public static async ValueTask<DocxPackage> OpenAsync(string path, DocxLimits? limits = null, CancellationToken cancellationToken = default)
@@ -126,7 +119,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// <summary>Opens the package in a stream asynchronously.</summary>
     /// <param name="stream">The .docx bytes. A stream that is not seekable is copied into memory. The caller keeps ownership.</param>
     /// <param name="limits">The reading limits. <see langword="null"/> selects <see cref="DocxLimits.Default"/>.</param>
-    /// <param name="cancellationToken">A token that cancels the open.</param>
     /// <returns>The open package. Keep <paramref name="stream"/> open until the package is disposed.</returns>
     /// <exception cref="DocSightException">The stream is not a usable Word package.</exception>
     public static async ValueTask<DocxPackage> OpenAsync(Stream stream, DocxLimits? limits = null, CancellationToken cancellationToken = default)
@@ -178,14 +170,11 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     /// <summary>Opens a part for reading as XML, with the auxiliary part-size limit.</summary>
-    /// <param name="path">The part name, without a leading slash.</param>
     /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
     /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
     public XmlPart? OpenPart(string path) => OpenPart(path, Limits.MaxAuxiliaryPartBytes);
 
     /// <summary>Tests whether the package holds a part, without opening it.</summary>
-    /// <param name="path">The part name, without a leading slash.</param>
-    /// <returns><see langword="true"/> when the part is in the zip directory.</returns>
     public bool HasPart(string path) => _package.GetEntry(path) is not null;
 
     /// <summary>
@@ -199,7 +188,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     public bool IsPositionalFile => _source is { CanRead: true, CanSeek: true } file && file.GetType() == typeof(FileStream);
 
     /// <summary>Gets the handle of the file that the package reads, when <see cref="IsPositionalFile"/> is <see langword="true"/>.</summary>
-    /// <returns>The handle.</returns>
     /// <remarks>
     /// Reading <see cref="FileStream.SafeFileHandle"/> drops the read buffer of the stream and moves the position of the handle to the
     /// position of the stream. Call it only while no read of the package runs.
@@ -210,22 +198,17 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// <summary>Gets the zip archive that the package reads.</summary>
     public ZipArchive Archive => _package.Archive;
 
-    /// <inheritdoc/>
     static string IPooledPackage<DocxPackage>.ConcurrencyMessage =>
         "A stream-backed DocxDocument does not support concurrent operations. Open it from a file path, or call it from one thread at a time.";
 
-    /// <inheritdoc/>
     static bool IPooledPackage<DocxPackage>.IsProductException(Exception exception) => exception is DocSightException;
 
-    /// <inheritdoc/>
     void IPooledPackage<DocxPackage>.CheckDirectory(Stream stream) => ZipDirectoryGuard.Check(stream, Limits);
 
     /// <summary>
     /// Creates a package that reads another archive of the same file, with the main part and the limits of this package. Nothing is read: the
     /// archive must have the zip directory of this package. Disposing the view does nothing, and the caller keeps ownership of the archive.
     /// </summary>
-    /// <param name="archive">An archive over the same bytes.</param>
-    /// <returns>The view.</returns>
     public DocxPackage CreateView(ZipArchive archive) => new(new ZipParts(archive, _package.Names, _package.ArchiveLength), source: null, ownedStream: null, Limits, MainPartPath);
 
     /// <summary>Gets the entries of the zip directory, in directory order.</summary>
@@ -235,8 +218,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     /// Finds the zip entry of the image part that a relationship names (MD-LNK-05). The converter and <see cref="DocxDocument"/> both use this
     /// method, so every part destination in the Markdown names an image that <see cref="DocxDocument.TryGetImage"/> finds.
     /// </summary>
-    /// <param name="ownerPartPath">The name of the part that holds the relationship.</param>
-    /// <param name="relationship">The relationship.</param>
     /// <returns>
     /// The entry, or <see langword="null"/> when the relationship is not an internal image relationship, the target is empty or leaves the
     /// package root, the package has no such entry, the entry name ends in <c>.xml</c> or <c>.rels</c>, or it contains <c>:</c>. The
@@ -264,14 +245,12 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     /// <summary>Gets the part name that DocSight writes for an image entry: the entry name as the zip directory spells it, with <c>\</c> written as <c>/</c>.</summary>
-    /// <param name="entry">An entry from <see cref="ResolveImagePart"/>.</param>
-    /// <returns>The part name.</returns>
     public static string ImagePartName(ZipArchiveEntry entry) => ImagePartNames.Of(entry);
 
     /// <summary>Opens a chart or diagram part for reading as XML, with the auxiliary part-size limit and a share of the drawing budget (MD-LIM-08).</summary>
+    /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
     /// <param name="path">The part name, without a leading slash.</param>
     /// <param name="budgetBytes">The bytes that the part may still inflate for the budget. The part ends there without an error.</param>
-    /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
     /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
     public XmlPart? OpenDrawingPart(string path, long budgetBytes) => OpenPart(_package, path, Limits.MaxAuxiliaryPartBytes, Limits, budgetBytes);
 
@@ -288,7 +267,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     public RelationshipTable ReadMainRelationships() => ReadRelationships(MainPartPath);
 
     /// <summary>Reads the relationships of a part.</summary>
-    /// <param name="ownerPartPath">The part name of the owner of the relationships.</param>
     /// <returns>
     /// The table. It is empty when the owner has no relationships part. A damaged relationships part
     /// gives an empty table with <see cref="RelationshipTable.IsIncomplete"/> set, because the
@@ -299,8 +277,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
         ReadRelationshipsPart(OpcPackage.BuildRelationshipsPath(ownerPartPath), Limits);
 
     /// <summary>Reads the styles of the document and links them.</summary>
-    /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
-    /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one.</param>
+    /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one. A reader is about 14 KiB, so a conversion shares one.</param>
     /// <returns>
     /// The linked table. It is empty when the package has no styles part. A damaged styles part gives an
     /// empty table with <see cref="StyleTable.IsIncomplete"/> set, because the text can still be read without styles.
@@ -328,9 +305,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     /// <summary>Reads the numbering definitions of the document and links them (MD-LST-14).</summary>
-    /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
-    /// <param name="styles">The styles from <see cref="ReadStyles"/>, for the style links of the definitions.</param>
-    /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one.</param>
+    /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one. A reader is about 14 KiB, so a conversion shares one.</param>
     /// <returns>
     /// The linked table. It is empty when the package has no numbering part. A damaged numbering part gives an
     /// empty table with <see cref="NumberingTable.IsIncomplete"/> set, because the text can still be read without numbers.
@@ -358,8 +333,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     /// <summary>Opens the footnotes or endnotes part for reading as XML, with the main part-size limit.</summary>
-    /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
-    /// <param name="kind"><see cref="RelationshipKind.Footnotes"/> or <see cref="RelationshipKind.Endnotes"/>.</param>
     /// <returns>
     /// The part, or <see langword="null"/> when the main part has no such relationship, the target is missing, or the target is the
     /// main part itself. The caller disposes the part. <see cref="XmlPart.PartPath"/> names the part, which is the owner of its own relationships.
@@ -373,8 +346,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
         NotesPartPath(mainRelationships, kind) is { } path ? OpenPart(path, Limits.MaxMainPartBytes) : null;
 
     /// <summary>Finds the footnotes or endnotes part that <see cref="OpenNotesPart"/> opens, without opening it.</summary>
-    /// <param name="mainRelationships">The relationships of the main part, from <see cref="ReadMainRelationships"/>.</param>
-    /// <param name="kind"><see cref="RelationshipKind.Footnotes"/> or <see cref="RelationshipKind.Endnotes"/>.</param>
     /// <returns>
     /// The target of the first internal relationship of the kind, or <see langword="null"/> when there is none, the target does not resolve,
     /// or the target is the main part. The package need not hold the part.
@@ -441,24 +412,21 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
     }
 
     /// <summary>Opens a header or footer part for reading as XML, with the auxiliary part-size limit and a share of the budget of these parts.</summary>
+    /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
     /// <param name="path">The part name, without a leading slash.</param>
     /// <param name="budgetBytes">The bytes that the part may still inflate for the budget. The part ends there without an error.</param>
-    /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
     /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
     public XmlPart? OpenStoryPart(string path, long budgetBytes) => OpenPart(_package, path, Limits.MaxAuxiliaryPartBytes, Limits, budgetBytes);
 
     /// <summary>Opens the comments part for reading as XML. A comments part holds as much text as a notes part, so it has the same limit.</summary>
-    /// <param name="path">The part name, without a leading slash.</param>
     /// <returns>The part, or <see langword="null"/> when the package has no such part. The caller disposes it.</returns>
     /// <exception cref="DocSightException">The part is damaged or exceeds a limit.</exception>
     public XmlPart? OpenCommentsPart(string path) => OpenPart(path, Limits.MaxMainPartBytes);
 
     /// <summary>Reads the relationships of a header or footer part, with a share of the budget of these parts.</summary>
-    /// <param name="ownerPartPath">The part name of the owner of the relationships.</param>
-    /// <param name="budgetBytes">The bytes that the relationships part may still inflate for the budget.</param>
-    /// <param name="bytesRead">The bytes that the method inflated.</param>
-    /// <param name="budgetEnded">Whether the relationships part stopped at the budget, so that the table is incomplete.</param>
     /// <returns>The table, as <see cref="ReadRelationships(string)"/> returns it.</returns>
+    /// <param name="budgetBytes">The bytes that the relationships part may still inflate for the budget. The part ends there without an error.</param>
+    /// <param name="budgetEnded">Whether the relationships part stopped at the budget, so that the table is incomplete.</param>
     /// <exception cref="DocSightException">The part exceeds a limit.</exception>
     public RelationshipTable ReadStoryRelationships(string ownerPartPath, long budgetBytes, out long bytesRead, out bool budgetEnded)
     {
@@ -495,7 +463,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
         return sibling is null ? null : OpenPart(sibling);
     }
 
-    /// <inheritdoc/>
     public void Dispose()
     {
         if (_source is null)
@@ -507,7 +474,6 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackag
         _ownedStream?.Dispose();
     }
 
-    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_source is null)
