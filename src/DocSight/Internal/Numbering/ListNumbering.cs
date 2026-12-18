@@ -74,8 +74,9 @@ internal sealed class ListNumbering
     }
 
     /// <summary>
-    /// Resolves the numbering of a paragraph and steps the counters. The caller keeps one <paramref name="marker"/> for each paragraph that is
-    /// still open, so a call does not overwrite the marker of another paragraph.
+    /// Resolves the numbering of a paragraph and steps the counters. <paramref name="directNumId"/> and <paramref name="directLevel"/> are -1
+    /// when the paragraph has no <c>numPr</c> of its own; <paramref name="paragraphStyle"/> is the style that applies (MD-BLK-13), or -1. The
+    /// caller keeps one <paramref name="marker"/> for each paragraph that is still open, so a call does not overwrite the marker of another paragraph.
     /// </summary>
     /// <returns>
     /// The filled <paramref name="marker"/>, or <see langword="null"/> when the paragraph is not numbered: it has no
