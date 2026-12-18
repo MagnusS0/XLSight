@@ -50,7 +50,6 @@ internal sealed class NamespaceScope
         return true;
     }
 
-    /// <summary>Removes the bindings added after <see cref="Count"/> was <paramref name="count"/>.</summary>
     public void Truncate(int count)
     {
         if (count < Count)

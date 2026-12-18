@@ -44,9 +44,6 @@ internal sealed class ListNumbering
     private bool[]? _savedActive;
     private bool[]? _savedApplied;
 
-    /// <summary>Creates the numbering state of one conversion.</summary>
-    /// <param name="table">The numbering definitions.</param>
-    /// <param name="styles">The styles, for numbering that a paragraph style carries.</param>
     public ListNumbering(NumberingTable table, StyleTable styles)
     {
         _table = table;
@@ -68,7 +65,6 @@ internal sealed class ListNumbering
         _applied.CopyTo(_savedApplied, 0);
     }
 
-    /// <summary>Sets the counters back to the copy that <see cref="Save"/> made.</summary>
     public void Restore()
     {
         Debug.Assert(_savedValues is not null && _savedActive is not null && _savedApplied is not null, "Restore follows Save.");
@@ -77,11 +73,10 @@ internal sealed class ListNumbering
         _savedApplied.CopyTo(_applied, 0);
     }
 
-    /// <summary>Resolves the numbering of a paragraph and steps the counters.</summary>
-    /// <param name="directNumId">The <c>numId</c> of the paragraph's own <c>numPr</c>, or -1 when it has none.</param>
-    /// <param name="directLevel">The <c>ilvl</c> of the paragraph's own <c>numPr</c>, or -1 when it has none.</param>
-    /// <param name="paragraphStyle">The index of the style that applies to the paragraph (MD-BLK-13), or -1.</param>
-    /// <param name="marker">The marker to fill, or <see langword="null"/> to create it. The caller keeps one marker for each paragraph that is still open, so the next call does not overwrite the marker of another paragraph.</param>
+    /// <summary>
+    /// Resolves the numbering of a paragraph and steps the counters. The caller keeps one <paramref name="marker"/> for each paragraph that is
+    /// still open, so a call does not overwrite the marker of another paragraph.
+    /// </summary>
     /// <returns>
     /// The filled <paramref name="marker"/>, or <see langword="null"/> when the paragraph is not numbered: it has no
     /// <c>numPr</c>, its <c>numId</c> is 0 or names no list, or its level has the format <c>none</c>.

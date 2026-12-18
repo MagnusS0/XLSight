@@ -2,7 +2,6 @@ using Sight.Common.Xml;
 
 namespace DocSight.Internal.Xml;
 
-/// <summary>Maps namespace URIs to <see cref="NsClass"/> values.</summary>
 internal static class NamespaceClassifier
 {
     // The URIs match the constants in anydoc's package/xml.rs. A Strict URI is the Transitional
@@ -37,7 +36,7 @@ internal static class NamespaceClassifier
         ("http://schemas.microsoft.com/office/drawing/2017/decorative"u8.ToArray(), NsClass.Adec),
     ];
 
-    /// <summary>Returns the class of a namespace URI. An empty URI undeclares a namespace and gives <see cref="NsClass.Unbound"/>.</summary>
+    /// <summary>An empty URI undeclares a namespace and gives <see cref="NsClass.Unbound"/>.</summary>
     public static NsClass FromUri(ReadOnlySpan<byte> uri)
     {
         if (uri.IsEmpty)

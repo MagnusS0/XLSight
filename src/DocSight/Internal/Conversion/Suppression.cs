@@ -16,7 +16,6 @@ namespace DocSight.Internal.Conversion;
 [Flags]
 internal enum Suppression : byte
 {
-    /// <summary>No reason.</summary>
     None = 0,
 
     /// <summary>The reader is in a text box whose anchor is not shown, so nothing in the story is shown (MD-SPC-01).</summary>

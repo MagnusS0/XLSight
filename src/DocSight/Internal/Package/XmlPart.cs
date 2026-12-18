@@ -21,9 +21,6 @@ internal sealed class XmlPart : IDisposable
     private bool _encodingChecked;
 
     /// <summary>Creates a part over <paramref name="limitedStream"/>, which the part then owns.</summary>
-    /// <param name="path">The part name, used in error messages.</param>
-    /// <param name="limitedStream">The part's stream with its limits applied.</param>
-    /// <param name="readSize">The number of bytes requested from the stream per read.</param>
     public XmlPart(string path, Stream limitedStream, int readSize = XmlLexer.DefaultReadSize)
     {
         _path = path;
@@ -32,7 +29,6 @@ internal sealed class XmlPart : IDisposable
         Lexer = new XmlLexer(_stream, readSize);
     }
 
-    /// <summary>Gets the part name, as given to the constructor.</summary>
     public string PartPath => _path;
 
     /// <summary>Gets the limited stream that the part reads, or <see langword="null"/> when the part was created over another stream.</summary>
@@ -41,8 +37,6 @@ internal sealed class XmlPart : IDisposable
     /// <summary>Gets the lexer. Call <see cref="Read"/> instead of <see cref="XmlLexer.Read"/> for the first token.</summary>
     public XmlLexer Lexer { get; }
 
-    /// <summary>Advances the lexer to the next token.</summary>
-    /// <returns><see langword="false"/> at the end of the part.</returns>
     public bool Read()
     {
         bool result = Lexer.Read();
@@ -55,7 +49,6 @@ internal sealed class XmlPart : IDisposable
         return result;
     }
 
-    /// <inheritdoc/>
     public void Dispose()
     {
         Lexer.Dispose();

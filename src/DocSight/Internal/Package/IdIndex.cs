@@ -8,11 +8,6 @@ internal static class IdIndex
 {
     private const int MinSize = 8;
 
-    /// <summary>Builds the index of <paramref name="records"/>.</summary>
-    /// <typeparam name="TRecord">The record type.</typeparam>
-    /// <param name="arena">The bytes that hold the ids.</param>
-    /// <param name="records">The records.</param>
-    /// <returns>The slots.</returns>
     public static int[] Build<TRecord>(byte[] arena, TRecord[] records)
         where TRecord : struct, IIdRecord
     {
@@ -50,14 +45,7 @@ internal static class IdIndex
         return index;
     }
 
-    /// <summary>Finds the record with an id.</summary>
-    /// <typeparam name="TRecord">The record type.</typeparam>
-    /// <param name="arena">The bytes that hold the ids.</param>
-    /// <param name="records">The records that <paramref name="index"/> was built from.</param>
-    /// <param name="index">The slots from <see cref="Build{TRecord}"/>.</param>
-    /// <param name="id">The id to find.</param>
-    /// <param name="found">The record position, or -1.</param>
-    /// <returns><see langword="true"/> when a record has this id.</returns>
+    /// <summary>Finds a record by id. <paramref name="found"/> is the record position, or -1.</summary>
     public static bool TryFind<TRecord>(byte[] arena, TRecord[] records, int[] index, ReadOnlySpan<byte> id, out int found)
         where TRecord : struct, IIdRecord
     {

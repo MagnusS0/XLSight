@@ -14,11 +14,6 @@ namespace DocSight.Internal.Conversion;
 /// </remarks>
 internal static class HyperlinkInstruction
 {
-    /// <summary>Reads an instruction.</summary>
-    /// <param name="instruction">The cleaned instruction text.</param>
-    /// <param name="destination">Receives the destination: a URL with its fragment, or a bookmark name for an internal link.</param>
-    /// <param name="length">The number of bytes written to <paramref name="destination"/>.</param>
-    /// <param name="isInternal">Whether the destination is a bookmark name.</param>
     /// <returns><see langword="false"/> when the instruction is not a hyperlink, has no destination, or the destination does not fit.</returns>
     public static bool TryParse(ReadOnlySpan<byte> instruction, Span<byte> destination, out int length, out bool isInternal)
     {

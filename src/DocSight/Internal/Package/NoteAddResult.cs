@@ -3,7 +3,6 @@ namespace DocSight.Internal.Package;
 /// <summary>The result of <see cref="NoteTable.TryAdd"/>.</summary>
 internal enum NoteAddResult : byte
 {
-    /// <summary>The note got a record.</summary>
     Added,
 
     /// <summary>An earlier note with the same kind and id has a record. The first non-blank definition wins.</summary>

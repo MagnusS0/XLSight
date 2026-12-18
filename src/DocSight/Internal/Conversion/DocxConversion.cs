@@ -112,7 +112,6 @@ internal sealed class DocxConversion : IDisposable
     }
 
     /// <summary>Tests whether a limit error stopped the probe of a notes part, so that the phase of the part meets the error again.</summary>
-    /// <param name="endnotes"><see langword="true"/> for the endnotes part.</param>
     internal bool ProbeStopped(bool endnotes) => _probeStopped[endnotes ? 1 : 0];
 
     /// <summary>Gets the exception that the caller's writer threw, if it threw one. It passes through <see cref="Pump"/> unchanged.</summary>
@@ -122,8 +121,6 @@ internal sealed class DocxConversion : IDisposable
     public DocxMarkdownResult Result => new() { BytesWritten = _gate.Committed, BlockCount = _gate.CommittedBlocks, IsTruncated = _gate.Truncated };
 
     /// <summary>Starts a conversion.</summary>
-    /// <param name="package">The open package. The conversion borrows it, and the caller disposes it after the conversion.</param>
-    /// <param name="options">The options.</param>
     /// <exception cref="DocSightException">The package has a damaged part, or a part exceeds a limit.</exception>
     public static DocxConversion Open(DocxPackage package, DocxMarkdownOptions options)
     {
@@ -503,8 +500,6 @@ internal sealed class DocxConversion : IDisposable
     }
 
     /// <summary>Converts until at least <see cref="DocxLimits.OutputFlushBytes"/> bytes are committed or the document ends.</summary>
-    /// <param name="output">The writer that receives the Markdown.</param>
-    /// <returns>The state of the conversion.</returns>
     /// <exception cref="DocSightException">
     /// The document is damaged or exceeds a limit, or a defect in DocSight raised another exception, which the method wraps with
     /// <see cref="DocSightErrorKind.InternalError"/>. Units written before the error stay valid Markdown. Exceptions of the caller's
@@ -609,11 +604,8 @@ internal sealed class DocxConversion : IDisposable
     /// Tests whether an exception is a defect in DocSight. The caller's own failures are not: a canceled token,
     /// an I/O error on the input stream, a writer that threw, and an out-of-memory condition keep their type.
     /// </summary>
-    /// <param name="exception">The exception.</param>
-    /// <param name="sinkFailure">The exception that the caller's writer threw, if any.</param>
     internal static bool IsDefect(Exception exception, Exception? sinkFailure) => Defects.IsDefect(exception, sinkFailure);
 
-    /// <param name="exception">The exception that <see cref="IsDefect"/> accepted.</param>
     internal static DocSightException WrapDefect(Exception exception) => Defects.Wrap(exception, "converted the document");
 
     public void Dispose()

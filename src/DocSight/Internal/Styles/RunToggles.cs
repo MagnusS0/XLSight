@@ -8,7 +8,6 @@ namespace DocSight.Internal.Styles;
 [Flags]
 internal enum RunToggles : byte
 {
-    /// <summary>No toggle is set.</summary>
     None = 0,
 
     /// <summary><c>w:b</c>.</summary>

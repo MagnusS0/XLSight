@@ -394,9 +394,6 @@ internal sealed class StyleTableBuilder
         /// <c>src/shared/blockstyle.rs</c> (https://github.com/firecrawl/anydoc). DocSight accepts the numbers 1 to 9 after <c>heading</c>,
         /// the range of Word's built-in headings.
         /// </remarks>
-        /// <param name="rawName">The raw <c>w:val</c> of <c>w:name</c>.</param>
-        /// <param name="styleClass">What the name designates.</param>
-        /// <param name="level">The heading level 1 to 9 for a heading or title name, otherwise 0.</param>
         public static void Classify(ReadOnlySpan<byte> rawName, out StyleClass styleClass, out byte level)
         {
             if (!Utf8XmlText.NeedsDecoding(rawName))

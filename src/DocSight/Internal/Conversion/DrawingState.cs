@@ -19,7 +19,6 @@ internal struct DrawingState
     /// <summary>The reader depth of the outermost <c>w:drawing</c>, <c>w:pict</c> or <c>w:object</c> of the run, or -1 when no drawing is open.</summary>
     public int RootDepth;
 
-    /// <summary>What the drawing holds.</summary>
     public DrawingFlags Flags;
 
     /// <summary>The number of bytes of alt text at the start of the drawing text array.</summary>
@@ -46,16 +45,11 @@ internal struct DrawingState
     /// <summary>The position in the relationship table of the relationship of the first diagram, or -1 when there is none or the table has no relationship with that id.</summary>
     public int DiagramRecord;
 
-    /// <summary>Tests whether the drawing holds any of the given things.</summary>
-    /// <param name="flags">The things to look for.</param>
-    /// <returns><see langword="true"/> when at least one is set.</returns>
     public readonly bool Has(DrawingFlags flags) => (Flags & flags) != DrawingFlags.None;
 
     /// <summary>Gets a state with no open drawing.</summary>
     public static DrawingState Closed => new() { RootDepth = -1, DocPrDepth = -1, ImageRecord = -1, ChartRecord = -1, DiagramRecord = -1 };
 
     /// <summary>Starts a drawing at the given depth.</summary>
-    /// <param name="depth">The depth of the drawing element.</param>
-    /// <returns>The state of a drawing that holds nothing yet.</returns>
     public static DrawingState Open(int depth) => new() { RootDepth = depth, DocPrDepth = -1, ImageRecord = -1, ChartRecord = -1, DiagramRecord = -1 };
 }

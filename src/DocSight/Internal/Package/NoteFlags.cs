@@ -4,7 +4,6 @@ namespace DocSight.Internal.Package;
 [Flags]
 internal enum NoteFlags : byte
 {
-    /// <summary>No flag.</summary>
     None = 0x0,
 
     /// <summary>The note is an endnote. A footnote has no flag.</summary>

@@ -3,7 +3,6 @@ namespace DocSight.Internal.Styles;
 /// <summary>What a paragraph style means for the Markdown output.</summary>
 internal enum StyleClass : byte
 {
-    /// <summary>The style has no special meaning.</summary>
     None,
 
     /// <summary>A heading, from the style name <c>heading N</c> or from <c>outlineLvl</c> (MD-BLK-01).</summary>
