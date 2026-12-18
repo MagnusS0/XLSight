@@ -57,6 +57,7 @@ internal sealed class PptxPackage : IDisposable, IAsyncDisposable, IPooledPackag
 
     public PresentationIndex Presentation { get; private set; }
 
+    /// <summary>Opens the package in a file. The caller disposes the package, which closes the file.</summary>
     public static PptxPackage Open(string path, PptxLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(path);

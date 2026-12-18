@@ -59,6 +59,7 @@ internal sealed class NamespaceScope
         }
     }
 
+    /// <summary>Returns <see cref="NsClass.Unbound"/> when the prefix is not declared.</summary>
     public NsClass Resolve(ulong prefixKey)
     {
         if (prefixKey == s_xmlPrefix)
