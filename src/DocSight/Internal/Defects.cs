@@ -7,7 +7,6 @@ namespace DocSight.Internal;
 internal static class Defects
 {
     /// <summary>Tests whether an exception is a defect, not an error that passes through with its own type.</summary>
-    /// <param name="exception">The exception.</param>
     /// <param name="sinkFailure">The exception of the caller's output, if one failed. It passes through, whatever its type.</param>
     /// <returns>
     /// <see langword="false"/> for <see cref="DocSightException"/>, <see cref="OperationCanceledException"/>, <see cref="ObjectDisposedException"/>

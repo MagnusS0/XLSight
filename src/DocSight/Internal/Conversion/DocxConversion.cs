@@ -122,7 +122,6 @@ internal sealed class DocxConversion : IDisposable
 
     /// <summary>Starts a conversion.</summary>
     /// <param name="package">The open package. The conversion borrows it, and the caller disposes it after the conversion.</param>
-    /// <param name="options">The options.</param>
     /// <exception cref="DocSightException">The package has a damaged part, or a part exceeds a limit.</exception>
     public static DocxConversion Open(DocxPackage package, DocxMarkdownOptions options)
     {

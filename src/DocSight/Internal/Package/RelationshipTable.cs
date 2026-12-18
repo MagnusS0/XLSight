@@ -142,7 +142,6 @@ internal sealed class RelationshipTable
     }
 
     /// <summary>Looks up a relationship by id and returns its position in the table, which <see cref="At"/> turns into the relationship again.</summary>
-    /// <param name="id">The relationship id as UTF-8.</param>
     /// <param name="record">The position of the relationship, from 0 to <see cref="Count"/> - 1, when found.</param>
     public bool TryFind(ReadOnlySpan<byte> id, out int record)
     {
@@ -158,10 +157,7 @@ internal sealed class RelationshipTable
     }
 
     /// <summary>Finds the first relationship of a kind, in document order.</summary>
-    /// <param name="kind">The kind to find.</param>
     /// <param name="internalOnly">Whether to skip external relationships.</param>
-    /// <param name="relationship">The first matching relationship.</param>
-    /// <returns><see langword="true"/> when one exists.</returns>
     public bool TryGetFirst(RelationshipKind kind, bool internalOnly, out Relationship relationship)
     {
         foreach (ref readonly Record record in _records.AsSpan())

@@ -245,8 +245,6 @@ internal sealed class OoxmlReader
     /// attribute prefix resolves through the namespace scope, so <c>w:val</c>, <c>ns0:val</c> and a
     /// Strict-namespace <c>w:val</c> all match <see cref="NsClass.W"/>. <see cref="NsClass.Unbound"/> matches only an unprefixed attribute.
     /// </summary>
-    /// <param name="ns">The class of the attribute's namespace.</param>
-    /// <param name="localName">The local name as UTF-8.</param>
     /// <param name="rawValue">The raw value, with entities not decoded. It stays valid until the next call to <see cref="Read"/>.</param>
     /// <returns>
     /// <see langword="false"/> when the current event is not a start event, the attribute is absent,
@@ -286,7 +284,6 @@ internal sealed class OoxmlReader
     /// bound to <see cref="NsClass.W"/> wins over an unprefixed attribute of the same name, because
     /// some producers write <c>val</c> without a prefix and Word accepts it.
     /// </summary>
-    /// <param name="localName">The local name as UTF-8.</param>
     /// <param name="rawValue">The raw value, valid until the next call to <see cref="Read"/>.</param>
     /// <returns><see langword="false"/> when neither form is present.</returns>
     public bool TryGetWordAttribute(ReadOnlySpan<byte> localName, out ReadOnlySpan<byte> rawValue) =>

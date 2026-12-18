@@ -105,7 +105,6 @@ internal sealed class StyleTable
 
     /// <summary>Reads the styles part and links the styles.</summary>
     /// <param name="part">The styles part. The method reads it to the end.</param>
-    /// <param name="limits">The style and size limits.</param>
     /// <param name="reader">A reader to reuse for the part, or <see langword="null"/> to create one. A reader is about 14 KiB, so a conversion shares one.</param>
     /// <exception cref="DocSightException">The part has an unsupported encoding or is damaged, or its elements nest deeper than the reader allows.</exception>
     public static StyleTable Read(XmlPart part, DocxLimits limits, OoxmlReader? reader = null)
@@ -118,7 +117,6 @@ internal sealed class StyleTable
     /// <summary>Finds a style by the value of a <c>w:pStyle</c>, <c>w:rStyle</c> or <c>w:basedOn</c> attribute.</summary>
     /// <param name="rawId">The raw attribute value as UTF-8. Entity references are decoded here. The comparison is case-sensitive.</param>
     /// <param name="index">The index of the style, or -1.</param>
-    /// <returns><see langword="true"/> when the table has a style with this id.</returns>
     public bool TryFind(ReadOnlySpan<byte> rawId, out int index)
     {
         index = -1;
@@ -145,7 +143,6 @@ internal sealed class StyleTable
     /// <summary>Finds a style by an id that is already decoded, such as an id that the numbering table keeps. Unlike <see cref="TryFind"/>, it does not decode entity references again.</summary>
     /// <param name="id">The decoded id as UTF-8. The comparison is case-sensitive.</param>
     /// <param name="index">The index of the style, or -1.</param>
-    /// <returns><see langword="true"/> when the table has a style with this id.</returns>
     public bool TryFindDecoded(ReadOnlySpan<byte> id, out int index)
     {
         index = -1;
@@ -163,7 +160,6 @@ internal sealed class StyleTable
     /// no style uses the default paragraph style (MD-BLK-13). The caller decides whether a heading or a list item takes precedence.
     /// </summary>
     /// <param name="paragraphStyle">The index of the <c>w:pStyle</c> style, or -1.</param>
-    /// <returns><see cref="StyleClass.Quote"/>, <see cref="StyleClass.Code"/> or <see cref="StyleClass.None"/>.</returns>
     public StyleClass BlockClass(int paragraphStyle)
     {
         int style = EffectiveParagraphStyle(paragraphStyle);
@@ -215,8 +211,6 @@ internal sealed class StyleTable
     /// <summary>Resolves the toggle properties of a run. The method does not allocate.</summary>
     /// <param name="paragraphStyle">The index of the paragraph's <c>w:pStyle</c> style, or -1.</param>
     /// <param name="characterStyle">The index of the run's <c>w:rStyle</c> style, or -1.</param>
-    /// <param name="direct">The toggles that the run sets in its own <c>w:rPr</c>.</param>
-    /// <returns>The effective toggles.</returns>
     public ResolvedRunProperties ResolveRun(int paragraphStyle, int characterStyle, in DirectRunProperties direct) =>
         ResolveRun(ParagraphBase(paragraphStyle), characterStyle, in direct);
 
@@ -228,8 +222,6 @@ internal sealed class StyleTable
     /// </summary>
     /// <param name="paragraphBase">The value that <see cref="ParagraphBase"/> returned for the paragraph.</param>
     /// <param name="characterStyle">The index of the run's <c>w:rStyle</c> style, or -1.</param>
-    /// <param name="direct">The toggles that the run sets in its own <c>w:rPr</c>.</param>
-    /// <returns>The effective toggles.</returns>
     public ResolvedRunProperties ResolveRun(RunToggles paragraphBase, int characterStyle, in DirectRunProperties direct)
     {
         int style = (uint)characterStyle < (uint)_records.Length ? characterStyle : DefaultCharacterStyle;
