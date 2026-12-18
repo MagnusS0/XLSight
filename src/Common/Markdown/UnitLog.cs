@@ -15,9 +15,6 @@ internal sealed class UnitLog : IDisposable
 
     /// <summary>The state of one logged unit.</summary>
     /// <param name="Offset">The offset of the unit in the byte store.</param>
-    /// <param name="Length">The length of the unit in bytes.</param>
-    /// <param name="EndsLine">Whether the unit ends with a line end.</param>
-    /// <param name="StartsBlock">Whether a block starts in the unit.</param>
     /// <param name="Closing">The sequence that closes the construct that the unit leaves open, or <see langword="null"/> (<see cref="OutputGate.SetClosing"/>).</param>
     [StructLayout(LayoutKind.Auto)]
     public readonly record struct Entry(int Offset, int Length, bool EndsLine, bool StartsBlock, byte[]? Closing);

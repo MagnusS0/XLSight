@@ -117,7 +117,6 @@ internal struct RowCursor
     }
 
     /// <summary>Places the next cell on a slot.</summary>
-    /// <param name="span">The number of grid columns of the cell.</param>
     /// <param name="continues">
     /// The cell continues a horizontal merge. It joins the slot of the cell before it, and its columns wait as covered columns.
     /// </param>
@@ -148,7 +147,6 @@ internal struct RowCursor
     /// <summary>Ends the slots of the row.</summary>
     /// <param name="trailingFill">The <c>gridAfter</c> of the row.</param>
     /// <param name="pad">Whether the row fills every slot up to the slot limit, as a pipe table row does.</param>
-    /// <returns>The number of empty slots to write.</returns>
     public int EndSlots(int trailingFill, bool pad)
     {
         int empty = TakeSlots(_pendingEmpty);

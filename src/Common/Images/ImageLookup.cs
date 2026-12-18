@@ -16,7 +16,6 @@ internal sealed class ImageLookup<T>
 {
     private readonly Dictionary<string, T?> _lookup = new(StringComparer.Ordinal);
 
-    /// <summary>Builds the lookup.</summary>
     /// <param name="images">The images, in the order of the list that the product returns.</param>
     /// <param name="partName">Gets the part name of an image, with <c>/</c> as the separator.</param>
     /// <param name="sharedPartNames">The part names that more than one zip entry gives. See <see cref="ImagePartNames.Shared"/>.</param>

@@ -183,7 +183,6 @@ internal sealed class OmmlLatexWriter : IDisposable
         _len += utf8.Length;
     }
 
-    /// <summary>Reports the end of the open child element.</summary>
     public void EndElement()
     {
         if (_overflowed)

@@ -37,7 +37,6 @@ internal static class TableHeader
     /// <summary>Summarizes the plain text of a cell.</summary>
     /// <param name="prefix">The first bytes of the text as UTF-8, at most <see cref="PlainPrefixBytes"/>.</param>
     /// <param name="truncated">Whether the text is longer than the prefix.</param>
-    /// <param name="kind">The type of the trimmed text.</param>
     /// <param name="hash">A hash of the trimmed, lower case text.</param>
     public static void Summarize(ReadOnlySpan<byte> prefix, bool truncated, out PlainKind kind, out ulong hash)
     {

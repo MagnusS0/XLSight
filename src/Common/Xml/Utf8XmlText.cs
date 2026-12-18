@@ -28,7 +28,6 @@ internal static class Utf8XmlText
     /// the source. Unknown or malformed references are copied unchanged. A character reference to
     /// a code point that XML does not allow, or to a surrogate, becomes U+FFFD.
     /// </remarks>
-    /// <returns>The number of bytes written.</returns>
     public static int Decode(ReadOnlySpan<byte> raw, Span<byte> destination)
     {
         if (destination.Length < raw.Length)

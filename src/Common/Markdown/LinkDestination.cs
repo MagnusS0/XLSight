@@ -17,7 +17,6 @@ internal static class LinkDestination
     /// become <c>%XX</c> escapes. A destination with white space or parentheses is wrapped in <c>&lt;...&gt;</c>.
     /// </summary>
     /// <param name="destination">The destination as UTF-8. Bytes that are not valid UTF-8 become <c>%XX</c> escapes.</param>
-    /// <param name="unit">The unit buffer to append to.</param>
     public static void WriteExternal(ReadOnlySpan<byte> destination, UnitBuffer unit)
     {
         bool wrap = NeedsWrapping(destination);
@@ -85,7 +84,6 @@ internal static class LinkDestination
     /// is not a scheme character and <see cref="WriteExternal"/> writes it as <c>&amp;amp;</c>.
     /// </summary>
     /// <param name="destination">The destination as UTF-8.</param>
-    /// <param name="isImage">Whether the destination is the source of an image.</param>
     /// <returns><see langword="false"/> when the destination has a scheme that the writer does not write.</returns>
     public static bool IsUsable(ReadOnlySpan<byte> destination, bool isImage)
     {
@@ -138,7 +136,6 @@ internal static class LinkDestination
 
     /// <summary>Writes <c>#</c> and a bookmark name. Only ASCII letters, digits and <c>-._~</c> stay as they are; every other byte becomes <c>%XX</c>.</summary>
     /// <param name="name">The bookmark name as UTF-8.</param>
-    /// <param name="unit">The unit buffer to append to.</param>
     public static void WriteInternal(ReadOnlySpan<byte> name, UnitBuffer unit)
     {
         unit.WriteByte((byte)'#');

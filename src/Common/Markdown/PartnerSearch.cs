@@ -54,7 +54,6 @@ internal static class PartnerSearch
     /// backslashes, so the styled text still supplies a backtick and a <c>]</c>. A <c>$</c> counts when it follows a non-space.
     /// </summary>
     /// <param name="text">The text of the styled run.</param>
-    /// <param name="style">The emphasis of the run.</param>
     public static Delims StyledClosers(ReadOnlySpan<byte> text, EmphasisStyle style)
     {
         Delims result = Delims.None;

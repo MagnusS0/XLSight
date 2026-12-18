@@ -41,7 +41,6 @@ internal ref struct XmlAttributeReader
         }
     }
 
-    /// <summary>Advances to the next attribute.</summary>
     /// <returns><see langword="false"/> when no further well-formed attribute exists.</returns>
     public bool MoveNext()
     {

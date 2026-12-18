@@ -57,7 +57,6 @@ internal sealed class UnitBuffer : IDisposable
     public void Overwrite(int offset, ReadOnlySpan<byte> bytes) => bytes.CopyTo(_data.AsSpan(offset));
 
     /// <summary>Removes trailing white space, but never below <paramref name="floor"/> bytes.</summary>
-    /// <returns>The number of bytes removed.</returns>
     public int TrimEndWhiteSpace(int floor)
     {
         if (Length <= floor)

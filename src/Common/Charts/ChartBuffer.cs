@@ -18,7 +18,6 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>The most bytes of one cell. A longer text is cut at a code point.</summary>
     public const int MaxCellBytes = 256;
 
-    /// <summary>The most bytes of one title text.</summary>
     public const int MaxTitleBytes = 1024;
 
     /// <summary>The most category levels that become columns. A level past it is counted, not kept.</summary>
@@ -176,7 +175,6 @@ internal sealed class ChartBuffer : IDisposable
     /// <summary>The slot of a cell. Column 0 holds the categories, column <c>n</c> the series <c>n</c>. The row <see cref="NameRow"/> holds the series name.</summary>
     public int Cell(int column, int row) => column * _cellsPerColumn + row;
 
-    /// <summary>Resets the buffer for the next chart.</summary>
     public void Reset()
     {
         _slots.AsSpan(0, _cellSlots).Fill(new Slot(0, -1));
@@ -390,7 +388,6 @@ internal sealed class ChartBuffer : IDisposable
 
     /// <summary>The slot of a point of a scatter series, or -1 when the point has no room.</summary>
     /// <param name="column">0 for x, 1 for y and 2 for the size.</param>
-    /// <param name="index">The index of the point.</param>
     public int XyPoint(int column, int index)
     {
         if (XyOrdinal < 0)
@@ -424,7 +421,6 @@ internal sealed class ChartBuffer : IDisposable
 
     /// <summary>The slot of a point of an outer level of the categories, or -1 when the level or the row has no room.</summary>
     /// <param name="level">The level, 1 for the one next to the innermost.</param>
-    /// <param name="index">The index of the point.</param>
     public int OuterPoint(int level, int index)
     {
         if (level >= MaxLevels)
@@ -538,7 +534,6 @@ internal sealed class ChartBuffer : IDisposable
     }
 
     /// <summary>Gets the text of a cell of the category table by its place in the written row: the levels of the categories, outermost first, and then the series.</summary>
-    /// <param name="row">The row.</param>
     /// <param name="column">The column, below <see cref="Columns"/>.</param>
     public ReadOnlySpan<byte> CellText(int row, int column) =>
         column < Levels - 1 ? Text(LevelCell(Levels - 1 - column, row)) : Text(Cell(column - Levels + 1, row));
@@ -562,7 +557,6 @@ internal sealed class ChartBuffer : IDisposable
     }
 
     /// <summary>Gets the text of a cell of the scatter table by its place in the written row: the name of the series, x, y and the size.</summary>
-    /// <param name="row">The row.</param>
     /// <param name="column">The column, below <see cref="XyColumnCount"/>.</param>
     public ReadOnlySpan<byte> XyCellText(int row, int column) =>
         column == 0 ? Text(XyName(_xyRowSeries[row])) : Text(XyCell(column - 1, row));

@@ -159,7 +159,6 @@ internal sealed class InlineBuffer : IDisposable
 
     public int AnchorCount => _anchorCount;
 
-    /// <summary>Gets a value indicating whether a link is open at the end of the items.</summary>
     public bool LinkOpen => _linkOpen;
 
     /// <summary>Gets a value indicating whether the first item is inside a link whose start was written in an earlier piece.</summary>
@@ -205,7 +204,6 @@ internal sealed class InlineBuffer : IDisposable
 
     /// <summary>Appends text with a style. The text must be valid UTF-8.</summary>
     /// <param name="text">The cleaned text.</param>
-    /// <param name="style">The emphasis of the text.</param>
     /// <param name="itemCapReached">
     /// Set when nothing was stored because the text starts a new item and the item cap is reached.
     /// When it is <see langword="false"/> and the return value is smaller than the text length, the text capacity is full.
@@ -309,7 +307,6 @@ internal sealed class InlineBuffer : IDisposable
     /// the link.
     /// </summary>
     /// <param name="number">The number of the note or of the comment in the output, at least 1.</param>
-    /// <param name="comment">Whether the item marks a comment.</param>
     /// <returns><see langword="false"/> when the item cap is reached.</returns>
     public bool AppendNoteRef(int number, bool comment = false) =>
         TryAddItem(new InlineItem { Start = TextLength, Kind = InlineKind.NoteRef, AuxStart = number, Flags = comment ? InlineFlags.Comment : InlineFlags.None });
@@ -358,7 +355,6 @@ internal sealed class InlineBuffer : IDisposable
 
     /// <summary>Opens link text. The caller opens no link while one is open.</summary>
     /// <param name="destination">The destination. At most <see cref="MaxDestinationBytes"/> bytes.</param>
-    /// <param name="flags">The link properties.</param>
     /// <returns><see langword="false"/> when the item cap or the auxiliary area is full. The caller writes a piece and tries again.</returns>
     public bool AppendLinkStart(ReadOnlySpan<byte> destination, InlineFlags flags)
     {

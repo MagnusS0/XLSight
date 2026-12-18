@@ -17,7 +17,6 @@ internal sealed class PartNameIndex
     private Dictionary<string, int>? _folded;
 
     /// <summary>Finds the position of a part in the zip directory by name, ignoring case. The first entry in directory order wins.</summary>
-    /// <param name="archive">An archive of the package.</param>
     /// <param name="path">The part name, without a leading slash.</param>
     /// <returns>The position, or -1.</returns>
     public int IndexOf(ZipArchive archive, string path)

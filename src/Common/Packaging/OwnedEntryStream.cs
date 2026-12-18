@@ -3,7 +3,6 @@ namespace Sight.Common.Packaging;
 /// <summary>
 /// Wraps an entry stream and disposes its owning archive with it.
 /// </summary>
-/// <param name="inner">The entry stream.</param>
 /// <param name="owner">Released when this stream is disposed.</param>
 /// <param name="completeAsyncReadsSynchronously">
 /// True when <paramref name="inner"/> ultimately reads a <see cref="FileStream"/> opened for

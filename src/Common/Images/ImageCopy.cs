@@ -32,7 +32,6 @@ internal static class ImageCopy
     /// <param name="maxBytes">The most bytes to copy. A positive number.</param>
     /// <param name="expectedLength">The size that the zip directory declares for the entry.</param>
     /// <param name="expectedCrc32">The CRC-32 that the zip directory declares for the entry.</param>
-    /// <returns>The bytes written.</returns>
     /// <exception cref="Exception">
     /// The product exception, from <see cref="ImageThrow"/>: the source has more than <paramref name="maxBytes"/> bytes (a limit error), or it
     /// cannot be decompressed or does not match the declared size and CRC-32 (an invalid-package error). The bytes before the error stay in
@@ -68,7 +67,6 @@ internal static class ImageCopy
     /// <param name="expectedLength">The size that the zip directory declares for the entry.</param>
     /// <param name="expectedCrc32">The CRC-32 that the zip directory declares for the entry.</param>
     /// <param name="cancellationToken">A token that is checked before each read and passed to each read and write.</param>
-    /// <returns>The bytes written.</returns>
     /// <exception cref="Exception">As for <see cref="Copy"/>.</exception>
     public static async ValueTask<long> CopyAsync(Stream source, Stream destination, long maxBytes, long expectedLength, uint expectedCrc32, CancellationToken cancellationToken)
     {

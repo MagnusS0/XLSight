@@ -31,7 +31,6 @@ internal interface IDiagramXml
 
     /// <summary>Reads an attribute without a namespace of the current start event, with entities decoded.</summary>
     /// <param name="name">The local name of the attribute.</param>
-    /// <param name="value">The value.</param>
     /// <returns><see langword="false"/> when the element has no such attribute.</returns>
     public bool TryGetAttribute(ReadOnlySpan<byte> name, out ReadOnlySpan<byte> value);
 }

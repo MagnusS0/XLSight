@@ -27,7 +27,6 @@ internal ref struct AnchorCursor
     private int _lineIndent;
     private bool _lineQuote;
 
-    /// <summary>Creates a cursor over the anchors of a buffer.</summary>
     /// <param name="marks">The anchors, in order.</param>
     /// <param name="aux">The auxiliary area that holds the names.</param>
     public AnchorCursor(ReadOnlySpan<AnchorMark> marks, ReadOnlySpan<byte> aux)
@@ -116,7 +115,6 @@ internal ref struct AnchorCursor
     /// from <paramref name="baseOffset"/> to <paramref name="baseOffset"/> + <paramref name="length"/>.
     /// </summary>
     /// <param name="baseOffset">The offset of the span in the paragraph text.</param>
-    /// <param name="length">The length of the span.</param>
     /// <param name="destination">Room for the offsets. An anchor that does not fit is not listed.</param>
     /// <returns>The number of offsets written.</returns>
     public readonly int CopyInsideOffsets(int baseOffset, int length, Span<int> destination)
@@ -207,7 +205,6 @@ internal ref struct AnchorCursor
     /// goes on a line of its own, and the text goes on the next line, as for a placeholder start marker (MD-SPC-02). Elsewhere it stays inline.
     /// </summary>
     /// <param name="marker">The marker, <c>&lt;!-- comment N --&gt;</c>.</param>
-    /// <param name="unit">The unit that receives the marker.</param>
     public void WriteLineStartMarker(scoped ReadOnlySpan<byte> marker, UnitBuffer unit)
     {
         unit.Write(marker);

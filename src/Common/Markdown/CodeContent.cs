@@ -46,7 +46,6 @@ internal sealed class CodeContent : IDisposable
 
     public bool HasText => _started;
 
-    /// <summary>Starts the next entry: a paragraph of the run.</summary>
     public void BeginEntry()
     {
         HasEntries = true;
@@ -104,8 +103,6 @@ internal sealed class CodeContent : IDisposable
     /// Adds the plain text of the first items of a paragraph buffer to the current entry, as <c>inlines_to_plain_text</c> of anydoc writes it: text, link text,
     /// the alt text of an image, a check box as <c>[x]</c> or <c>[ ]</c>. A line break is a line end. An anchor and a note reference are nothing.
     /// </summary>
-    /// <param name="buffer">The paragraph buffer.</param>
-    /// <param name="itemCount">The number of leading items to add.</param>
     /// <param name="tabs">Whether a space that stands for a <c>w:tab</c> is written as a TAB. A table cell writes a space.</param>
     public void AddItems(InlineBuffer buffer, int itemCount, bool tabs)
     {

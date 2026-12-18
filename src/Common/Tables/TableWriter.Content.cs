@@ -18,7 +18,6 @@ internal sealed partial class TableWriter
 
     /// <summary>Writes the rest of a paragraph of the current cell and ends the paragraph.</summary>
     /// <param name="buffer">The paragraph buffer. The method empties it.</param>
-    /// <param name="info">The paragraph.</param>
     /// <returns><see langword="false"/> when the gate refused a unit.</returns>
     public bool WriteParagraphEnd(InlineBuffer buffer, in ParagraphInfo info)
     {
@@ -44,9 +43,7 @@ internal sealed partial class TableWriter
 
     /// <summary>Writes the part of a long paragraph of the current cell that is complete when the paragraph buffer is full.</summary>
     /// <param name="buffer">The full paragraph buffer.</param>
-    /// <param name="info">The paragraph.</param>
     /// <param name="itemCapReached">Whether the buffer is full because it holds the most items.</param>
-    /// <param name="endsBlock">Whether the piece ends its block.</param>
     /// <returns><see langword="false"/> when the gate refused a unit.</returns>
     public bool WriteOverflowPiece(InlineBuffer buffer, in ParagraphInfo info, bool itemCapReached, bool endsBlock)
     {
