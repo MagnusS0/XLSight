@@ -41,6 +41,7 @@ internal sealed class EquationReader : IDisposable
     public bool MarkedPending { get; set; }
 
     /// <summary>Starts the reading of the <c>a14:m</c> element that the reader is on. The reader leaves the end event of the element.</summary>
+    /// <param name="reader">The reader, on the start event of the element.</param>
     public void Begin(OoxmlReader reader)
     {
         _reader = reader;
@@ -51,6 +52,8 @@ internal sealed class EquationReader : IDisposable
         _finished = false;
     }
 
+    /// <summary>Finds the next equation or the next plain text, reading on from the last call.</summary>
+    /// <param name="bytes">The LaTeX or the text. It is valid until the next call.</param>
     /// <returns>What the bytes are. <see cref="EquationPiece.End"/> after the last piece of the element.</returns>
     public EquationPiece Next(out ReadOnlySpan<byte> bytes)
     {
@@ -105,6 +108,8 @@ internal sealed class EquationReader : IDisposable
     /// Reads the element to its end and gives its content as marked text: each equation is its LaTeX between the marks <c>\u0001</c> and <c>\u0002</c>, two equations are
     /// set off by a space, and the plain text of an equation that passed a limit stands as it is. Marked text is for a reader that has one stream of text (PS-SMA-02).
     /// </summary>
+    /// <param name="reader">The reader, on the start event of the element.</param>
+    /// <returns><see langword="true"/> when the element gave content, and <see cref="Marked"/> holds it.</returns>
     public bool ReadMarked(OoxmlReader reader)
     {
         _marked ??= new PooledByteBufferWriter();

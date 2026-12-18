@@ -16,7 +16,9 @@ internal static class Defects
         exception is not (PptSightException or OperationCanceledException or ObjectDisposedException or IOException or OutOfMemoryException)
         && !ReferenceEquals(exception, sinkFailure);
 
-    /// <summary>Wraps a defect. <paramref name="activity"/> is what PptSight did, after "while it", such as "converted the document".</summary>
+    /// <summary>Wraps a defect.</summary>
+    /// <param name="exception">The exception that <see cref="IsDefect"/> accepted.</param>
+    /// <param name="activity">What PptSight did, after "while it", such as "converted the document".</param>
     public static PptSightException Wrap(Exception exception, string activity) =>
         new(
             PptSightErrorKind.InternalError,

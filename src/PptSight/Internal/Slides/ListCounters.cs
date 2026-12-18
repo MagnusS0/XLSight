@@ -12,13 +12,17 @@ internal sealed class ListCounters
     private readonly int[] _last = new int[ListItemMarker.MaxLevels];
     private readonly ListLevel[] _run = new ListLevel[ListItemMarker.MaxLevels];
 
+    /// <summary>Starts a text body: no run is open.</summary>
     public void Reset() => Array.Clear(_run);
 
     /// <summary>Gets the number that a numbered paragraph gets. The call changes nothing.</summary>
     public int Next(int level, in ListLevel style) =>
         _run[level] == style ? (_last[level] < int.MaxValue ? _last[level] + 1 : int.MaxValue) : style.StartAt;
 
-    /// <summary>Records a paragraph that wrote text, with the number that <see cref="Next"/> gave it. The number is ignored when the paragraph has none.</summary>
+    /// <summary>Records a paragraph that wrote text, with the number that <see cref="Next"/> gave it.</summary>
+    /// <param name="level">The level of the paragraph.</param>
+    /// <param name="style">The bullet of the paragraph.</param>
+    /// <param name="number">The number of the paragraph, ignored when the paragraph has no number.</param>
     public void Commit(int level, in ListLevel style, int number)
     {
         if (style.Kind == BulletKind.Number)

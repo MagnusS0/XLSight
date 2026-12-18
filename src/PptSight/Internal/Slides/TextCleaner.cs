@@ -21,9 +21,12 @@ internal sealed class TextCleaner : IDisposable
     private byte[] _cleaned = ArrayPool<byte>.Shared.Rent(4096);
     private bool _skipLineFeed;
 
+    /// <summary>Forgets a CR at the end of the last chunk. Call it at the start of each text element.</summary>
     public void Reset() => _skipLineFeed = false;
 
-    /// <summary>Cleans a chunk of text. The text of a CDATA section is literal.</summary>
+    /// <summary>Cleans a chunk of text.</summary>
+    /// <param name="raw">The raw bytes of the chunk, with entities not decoded.</param>
+    /// <param name="isCData">Whether the chunk is a CDATA section, whose text is literal.</param>
     /// <returns>The cleaned text. It stays valid until the next call.</returns>
     public ReadOnlySpan<byte> Clean(ReadOnlySpan<byte> raw, bool isCData)
     {

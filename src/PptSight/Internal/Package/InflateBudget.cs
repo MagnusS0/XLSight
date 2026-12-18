@@ -9,6 +9,7 @@ internal sealed class InflateBudget(long bytes)
 {
     private long _remaining = bytes;
 
+    /// <summary>Gets the bytes that parts may still inflate.</summary>
     public long Remaining => _remaining;
 
     /// <param name="count">The number of bytes. A part charges its declared uncompressed size when it opens, so the result does not depend on how far a reader inflates it.</param>
