@@ -103,7 +103,7 @@ internal sealed class StyleTable
     /// <summary>Gets the style at <paramref name="index"/>.</summary>
     public ref readonly StyleRecord this[int index] => ref _records[index];
 
-    /// <summary>Reads the styles part and links the styles.</summary>
+    /// <summary>Reads the styles part and links the styles. Pass <paramref name="reader"/> to reuse a reader (about 14 KiB, so a conversion shares one), or <see langword="null"/> to create one.</summary>
     /// <exception cref="DocSightException">The part has an unsupported encoding or is damaged, or its elements nest deeper than the reader allows.</exception>
     public static StyleTable Read(XmlPart part, DocxLimits limits, OoxmlReader? reader = null)
     {
@@ -112,7 +112,7 @@ internal sealed class StyleTable
         return new StyleTableBuilder(part, limits, reader).Build();
     }
 
-    /// <summary>Finds a style by the value of a <c>w:pStyle</c>, <c>w:rStyle</c> or <c>w:basedOn</c> attribute.</summary>
+    /// <summary>Finds a style by the value of a <c>w:pStyle</c>, <c>w:rStyle</c> or <c>w:basedOn</c> attribute. <paramref name="index"/> is the style index, or -1 when not found.</summary>
     public bool TryFind(ReadOnlySpan<byte> rawId, out int index)
     {
         index = -1;
@@ -136,14 +136,14 @@ internal sealed class StyleTable
         return IdIndex.TryFind(_arena, _records, _index, decoded[..length], out index);
     }
 
-    /// <summary>Finds a style by an id that is already decoded, such as an id that the numbering table keeps. Unlike <see cref="TryFind"/>, it does not decode entity references again.</summary>
+    /// <summary>Finds a style by an id that is already decoded, such as an id that the numbering table keeps. Unlike <see cref="TryFind"/>, it does not decode entity references again. <paramref name="index"/> is the style index, or -1 when not found.</summary>
     public bool TryFindDecoded(ReadOnlySpan<byte> id, out int index)
     {
         index = -1;
         return _records.Length != 0 && !id.IsEmpty && IdIndex.TryFind(_arena, _records, _index, id, out index);
     }
 
-    /// <summary>Gets the index of the style that applies to a paragraph: the given style, or the default paragraph style when there is none.</summary>
+    /// <summary>Gets the index of the style that applies to a paragraph: the given style, or the default paragraph style when there is none. Returns -1 when the document has no default paragraph style either.</summary>
     /// <param name="paragraphStyle">The index of the <c>w:pStyle</c> style, or -1 when the paragraph has none or the style is unknown.</param>
     public int EffectiveParagraphStyle(int paragraphStyle) =>
         (uint)paragraphStyle < (uint)_records.Length ? paragraphStyle : DefaultParagraphStyle;
@@ -151,6 +151,7 @@ internal sealed class StyleTable
     /// <summary>
     /// Gets what the style name of a paragraph says about quote and code, through the <c>basedOn</c> chain (MD-BLK-11, MD-BLK-12). A paragraph with
     /// no style uses the default paragraph style (MD-BLK-13). The caller decides whether a heading or a list item takes precedence.
+    /// <paramref name="paragraphStyle"/> is -1 for no style.
     /// </summary>
     public StyleClass BlockClass(int paragraphStyle)
     {
@@ -191,6 +192,7 @@ internal sealed class StyleTable
     /// <summary>
     /// Gets the toggles of a paragraph before any character style or direct formatting: <c>docDefaults</c>
     /// XOR the parity of the paragraph style chain. A paragraph with no style uses the default paragraph style (MD-BLK-13).
+    /// <paramref name="paragraphStyle"/> is -1 for no style.
     /// </summary>
     public RunToggles ParagraphBase(int paragraphStyle)
     {
@@ -198,7 +200,7 @@ internal sealed class StyleTable
         return style >= 0 ? DocDefaultToggles ^ _records[style].Parity : DocDefaultToggles;
     }
 
-    /// <summary>Resolves the toggle properties of a run. The method does not allocate.</summary>
+    /// <summary>Resolves the toggle properties of a run. The method does not allocate. <paramref name="paragraphStyle"/> and <paramref name="characterStyle"/> are style indexes, or -1 for none.</summary>
     public ResolvedRunProperties ResolveRun(int paragraphStyle, int characterStyle, in DirectRunProperties direct) =>
         ResolveRun(ParagraphBase(paragraphStyle), characterStyle, in direct);
 
@@ -207,6 +209,7 @@ internal sealed class StyleTable
     /// <see cref="ParagraphBase"/>. The effective value is the paragraph base XOR the parity of the
     /// character style chain, with each directly specified toggle replaced by its direct value (MD-INL-01).
     /// A run with no character style uses the default character style.
+    /// <paramref name="characterStyle"/> is a style index, or -1 for none.
     /// </summary>
     public ResolvedRunProperties ResolveRun(RunToggles paragraphBase, int characterStyle, in DirectRunProperties direct)
     {

@@ -87,7 +87,7 @@ internal sealed class NumberingTable
     /// <summary>Gets a value indicating whether definitions may be missing, because the part ended inside markup, a start tag was too large to read, or the part could not be read.</summary>
     public bool IsIncomplete { get; }
 
-    /// <summary>Reads the numbering part and links it.</summary>
+    /// <summary>Reads the numbering part and links it. Pass <paramref name="reader"/> to reuse a reader (about 14 KiB, so a conversion shares one), or <see langword="null"/> to create one.</summary>
     /// <returns>The linked table.</returns>
     /// <exception cref="DocSightException">
     /// The part has an unsupported encoding or is damaged, its elements nest deeper than the reader allows, or it passes a limit.
@@ -100,7 +100,7 @@ internal sealed class NumberingTable
         return new NumberingTableBuilder(part, limits, styles, reader).Build();
     }
 
-    /// <summary>Finds a numbering instance by its <c>numId</c>.</summary>
+    /// <summary>Finds a numbering instance by its <c>numId</c>. <paramref name="numIndex"/> is -1 when the instance is not found.</summary>
     /// <returns><see langword="true"/> when the instance exists and its abstract definition exists too.</returns>
     public bool TryFindNum(int numId, out int numIndex)
     {
@@ -117,7 +117,7 @@ internal sealed class NumberingTable
     /// <summary>Gets the index of the definition that holds the levels of an instance, and that owns its counters.</summary>
     public int SourceOf(int numIndex) => _abstracts[_nums[numIndex].Abstract].Source;
 
-    /// <summary>Gets the level that applies to an instance: its replacement level when it has one, otherwise the level of the definition. <paramref name="overrideIndex"/> is the override of this level, or -1.</summary>
+    /// <summary>Gets the level that applies to an instance: its replacement level when it has one, otherwise the level of the definition. <paramref name="overrideIndex"/> is the override of this level, or -1. The override tells the caller about <c>startOverride</c>.</summary>
     public ref readonly LevelRecord Level(int numIndex, int level, out int overrideIndex)
     {
         ref readonly NumRecord num = ref _nums[numIndex];
@@ -144,7 +144,7 @@ internal sealed class NumberingTable
 
     public ReadOnlySpan<byte> TextOf(in LevelRecord level) => _arena.AsSpan(level.TextStart, level.TextLength);
 
-    /// <summary>Finds the level of an instance that <c>w:pStyle</c> binds to a paragraph style (MD-LST-13).</summary>
+    /// <summary>Finds the level of an instance that <c>w:pStyle</c> binds to a paragraph style (MD-LST-13). <paramref name="style"/> is a paragraph style index, or -1.</summary>
     /// <returns>The level 0 to 8, or -1 when no level names the style.</returns>
     public int LevelOfStyle(int numIndex, int style)
     {
