@@ -99,7 +99,8 @@ internal sealed class DocxConversion : IDisposable
             _comments = new CommentTable(_limits.MaxNotes);
         }
 
-        _gate = new OutputGate(options.MaxOutputBytes ?? long.MaxValue);
+        long maxOutputBytes = options.MaxOutputBytes ?? long.MaxValue;
+        _gate = new OutputGate(maxOutputBytes, DocSightNotice.For(maxOutputBytes));
         _buffer = new InlineBuffer(_limits.ParagraphBufferBytes, _limits.ParagraphBufferItems);
         _writer = new MarkdownBlockWriter(_gate, _limits.ParagraphBufferBytes);
         _drawingParts = new DrawingPartSource(package);
@@ -522,8 +523,9 @@ internal sealed class DocxConversion : IDisposable
         {
             return Convert();
         }
-        catch (DocSightException)
+        catch (DocSightException ex) when (!ReferenceEquals(ex, _gate.SinkFailure))
         {
+            // An exception of the caller's writer, even of this type, is not recovered here: the writer is not called again.
             EndAfterError();
             throw;
         }

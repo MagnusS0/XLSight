@@ -24,4 +24,7 @@ internal enum InlineKind : byte
 
     /// <summary>An inline equation (MD-MTH-01). Its LaTeX is in the auxiliary area.</summary>
     Math,
+
+    /// <summary>An inline HTML tag (<see cref="HtmlTag"/>). The number of the tag is in <see cref="InlineItem.AuxStart"/>.</summary>
+    Tag,
 }

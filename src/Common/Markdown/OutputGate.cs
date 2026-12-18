@@ -1,7 +1,5 @@
 using System.Buffers;
-using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Text;
 using Sight.Common.Text;
 
 namespace Sight.Common.Markdown;
@@ -34,6 +32,11 @@ namespace Sight.Common.Markdown;
 /// limit is the length after the insertion, so a cut never falls between a prefix and its text (MD-DOC-06).
 /// </para>
 /// <para>
+/// The text of the notice comes from a <see cref="NoticeFormatter"/>. The gate reserves its maximum length wherever it tests whether a unit fits,
+/// and asks it to write the real notice at the cut. Each unit carries the tag that was set with <see cref="SetUnitTag"/> when it arrived.
+/// The notice receives the tag of the first unit that the cut dropped, so a consumer can name the place where the output ends.
+/// </para>
+/// <para>
 /// A unit of a table row that leaves a cell open reserves the two closing bytes <c> |</c> next to the notice, and a cut writes
 /// them before the notice.
 /// </para>
@@ -59,7 +62,10 @@ internal sealed class OutputGate : IDisposable
     private static ReadOnlySpan<byte> CellClosing => " |"u8;
 
     private readonly long _maxBytes;
-    private readonly byte[] _notice;
+    private readonly NoticeFormatter _formatter;
+    private readonly int _noticeMaxLength;
+    private int _unitTag;
+    private bool _holdNext;
     private IBufferWriter<byte>? _sink;
     private bool _midLine;
     private bool _cellOpen;
@@ -81,14 +87,18 @@ internal sealed class OutputGate : IDisposable
     private int _prefixIndent;
     private bool _prefixActive;
     private bool _prefixPending;
+    private bool _prefixCountsAsBlock;
     private bool _prefixAtLineStart;
 
     /// <summary>Creates a gate with a byte limit.</summary>
     /// <param name="maxBytes">The most bytes of output, including the notice.</param>
-    public OutputGate(long maxBytes)
+    /// <param name="notice">Writes the truncation notice. The gate reserves <see cref="NoticeFormatter.MaxLength"/> bytes for it.</param>
+    public OutputGate(long maxBytes, NoticeFormatter notice)
     {
+        ArgumentNullException.ThrowIfNull(notice);
         _maxBytes = maxBytes;
-        _notice = Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"> **[DocSight: output truncated at {maxBytes} bytes]**\n"));
+        _formatter = notice;
+        _noticeMaxLength = notice.MaxLength;
     }
 
     /// <summary>Gets the number of bytes written to the sink so far, notice included.</summary>
@@ -106,6 +116,25 @@ internal sealed class OutputGate : IDisposable
     public Exception? SinkFailure { get; private set; }
 
     public bool Truncated { get; private set; }
+
+    /// <summary>
+    /// Gets the tag (<see cref="SetUnitTag"/>) of the first unit that the cut dropped, or -1 when the output was not cut. A cut that
+    /// drops no unit, because the notice has to take the space of a committed unit, still reports the tag of the unit that the gate refused.
+    /// </summary>
+    public int CutTag { get; private set; } = -1;
+
+    /// <summary>Gets the tag of the unit that was committed last, or -1 when no unit was committed.</summary>
+    public int LastCommittedTag { get; private set; } = -1;
+
+    /// <summary>Sets the tag that the units from now on carry. The notice names the tag of the first unit that a cut drops. The default is 0.</summary>
+    /// <param name="tag">The tag, such as the number of the page or section that the units belong to.</param>
+    public void SetUnitTag(int tag) => _unitTag = tag;
+
+    /// <summary>
+    /// Marks the next unit as a heading that the gate keeps with the unit after it, when that unit has the same tag. The gate commits the
+    /// two together or drops the two together, so a cut never leaves the heading as the last unit of its section.
+    /// </summary>
+    public void HoldNextUnitWithFollowing() => _holdNext = true;
 
     public void Attach(IBufferWriter<byte> sink)
     {
@@ -131,7 +160,8 @@ internal sealed class OutputGate : IDisposable
     /// <summary>Starts a line prefix: the units that follow get <paramref name="first"/> before the first byte of their first non-empty line, and <paramref name="indent"/> spaces before each later non-empty line.</summary>
     /// <param name="first">The text of the first line, at most <see cref="MaxPrefixBytes"/> bytes.</param>
     /// <param name="indent">The number of spaces before a later line.</param>
-    public void BeginLinePrefix(ReadOnlySpan<byte> first, int indent)
+    /// <param name="countsAsBlock">Whether the first text of the prefix is a block of its own, such as a heading: the unit that takes it then counts one more block.</param>
+    public void BeginLinePrefix(ReadOnlySpan<byte> first, int indent, bool countsAsBlock = false)
     {
         if (first.Length > MaxPrefixBytes)
         {
@@ -141,6 +171,7 @@ internal sealed class OutputGate : IDisposable
         first.CopyTo(_prefixFirst);
         _prefixFirstLength = first.Length;
         _prefixIndent = indent;
+        _prefixCountsAsBlock = countsAsBlock;
         _prefixActive = true;
         _prefixPending = true;
         _prefixAtLineStart = true;
@@ -176,7 +207,7 @@ internal sealed class OutputGate : IDisposable
         }
 
         Hold(unit, endsLine, startsBlock, opensCell);
-        while (_heldCount >= 2 && FitsWithNotice(_held[_heldFirst]))
+        while (_heldCount >= 2 && FirstFits())
         {
             CommitFirst();
         }
@@ -260,10 +291,36 @@ internal sealed class OutputGate : IDisposable
         _heldCount = 0;
     }
 
+    // True when the first held unit can be committed. A heading that has to stay with the unit after it needs room for the whole chain of
+    // units that hold the next one (a section heading, a sub-heading, the first paragraph under it). While the end of the chain has
+    // not arrived, the first unit waits.
+    private bool FirstFits()
+    {
+        int end = _heldFirst;
+        int lengthBefore = 0;
+        while (_held[end].HoldsNext)
+        {
+            if (end + 1 == _heldFirst + _heldCount)
+            {
+                return false;
+            }
+
+            if (_held[end + 1].Tag != _held[end].Tag)
+            {
+                break;
+            }
+
+            lengthBefore += _held[end].Length;
+            end++;
+        }
+
+        return FitsWithNotice(_held[end], lengthBefore);
+    }
+
     // True when the unit, a blank line and the notice fit after the committed bytes.
     // A unit that leaves a fence open needs the closing sequence, which ends its own line, so only the blank line is added.
-    private bool FitsWithNotice(in HeldUnit unit) =>
-        _maxBytes - Committed - unit.Length >= _notice.Length + (unit.ClosingLength > 0 ? 1 + unit.ClosingLength : unit.EndsLine ? 1 : 2) + (unit.OpenCell ? CellClosing.Length : 0);
+    private bool FitsWithNotice(in HeldUnit unit, int lengthBefore) =>
+        _maxBytes - Committed - lengthBefore - unit.Length >= _noticeMaxLength + (unit.ClosingLength > 0 ? 1 + unit.ClosingLength : unit.EndsLine ? 1 : 2) + (unit.OpenCell ? CellClosing.Length : 0);
 
     private void Hold(ReadOnlySpan<byte> unit, bool endsLine, bool startsBlock, bool opensCell)
     {
@@ -279,6 +336,7 @@ internal sealed class OutputGate : IDisposable
         }
 
         int length = _prefixActive ? ExpandPrefix(unit, default) : unit.Length;
+        bool prefixPending = _prefixActive && _prefixPending;
         int needed = _heldLength + length;
         if (_heldStart + needed > _heldBytes.Length)
         {
@@ -303,8 +361,10 @@ internal sealed class OutputGate : IDisposable
             unit.CopyTo(_heldBytes.AsSpan(_heldStart + _heldLength));
         }
 
+        int blocks = (startsBlock ? 1 : 0) + (prefixPending && !_prefixPending && _prefixCountsAsBlock ? 1 : 0);
         int closingLength = _closing is null ? 0 : (endsLine ? 0 : 1) + ClosingIndent() + _closing.Length;
-        _held[_heldFirst + _heldCount++] = new HeldUnit(length, endsLine, startsBlock, opensCell, _closing, closingLength);
+        _held[_heldFirst + _heldCount++] = new HeldUnit(length, endsLine, blocks, opensCell, _closing, closingLength, _unitTag, _holdNext);
+        _holdNext = false;
         _heldLength = needed;
     }
 
@@ -390,10 +450,8 @@ internal sealed class OutputGate : IDisposable
         HeldUnit unit = _held[_heldFirst++];
         _heldCount--;
         _committedClosing = unit.Closing;
-        if (unit.StartsBlock)
-        {
-            CommittedBlocks++;
-        }
+        LastCommittedTag = unit.Tag;
+        CommittedBlocks += unit.Blocks;
 
         Write(_heldBytes.AsSpan(_heldStart, unit.Length));
         _midLine = !unit.EndsLine;
@@ -411,6 +469,7 @@ internal sealed class OutputGate : IDisposable
     private void Cut()
     {
         Truncated = true;
+        CutTag = _heldCount > 0 ? _held[_heldFirst].Tag : _unitTag;
         _heldCount = 0;
         _heldFirst = 0;
         _heldLength = 0;
@@ -418,7 +477,7 @@ internal sealed class OutputGate : IDisposable
         int closing = _cellOpen ? CellClosing.Length : 0;
         int fence = _committedClosing is null ? 0 : (_midLine ? 1 : 0) + ClosingIndent() + _committedClosing.Length;
         int separator = (_midLine && _committedClosing is null ? 1 : 0) + (Committed > 0 ? 1 : 0);
-        if (_maxBytes - Committed < closing + fence + separator + _notice.Length)
+        if (_maxBytes - Committed < closing + fence + separator + _noticeMaxLength)
         {
             return;
         }
@@ -440,7 +499,15 @@ internal sealed class OutputGate : IDisposable
             Write("\n"u8);
         }
 
-        Write(_notice);
+        byte[] notice = ArrayPool<byte>.Shared.Rent(_noticeMaxLength);
+        try
+        {
+            Write(notice.AsSpan(0, _formatter.Write(notice, _maxBytes, CutTag)));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(notice);
+        }
     }
 
     private void Write(ReadOnlySpan<byte> bytes)
@@ -466,5 +533,5 @@ internal sealed class OutputGate : IDisposable
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct HeldUnit(int Length, bool EndsLine, bool StartsBlock, bool OpenCell, byte[]? Closing, int ClosingLength);
+    private readonly record struct HeldUnit(int Length, bool EndsLine, int Blocks, bool OpenCell, byte[]? Closing, int ClosingLength, int Tag, bool HoldsNext);
 }

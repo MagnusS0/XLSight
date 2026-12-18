@@ -1,4 +1,4 @@
-using DocSight.Internal.Hashing;
+using Sight.Common.Hashing;
 using Xunit;
 
 namespace DocSight.Tests.Hashing;

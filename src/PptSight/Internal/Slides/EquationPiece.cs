@@ -1,0 +1,11 @@
+namespace PptSight.Internal.Slides;
+
+internal enum EquationPiece : byte
+{
+    End,
+
+    Equation,
+
+    /// <summary>Plain text of an equation that passed a limit (PS-MTH-04). The bytes are not cleaned.</summary>
+    Text,
+}

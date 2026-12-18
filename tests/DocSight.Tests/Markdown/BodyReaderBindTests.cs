@@ -20,7 +20,7 @@ public sealed class BodyReaderBindTests
     private static string ReadParts(bool shareReader, params string[] bodies)
     {
         var sink = new ArrayBufferWriter<byte>();
-        using var gate = new OutputGate(long.MaxValue);
+        using var gate = new OutputGate(long.MaxValue, DocSightNotice.For(long.MaxValue));
         gate.Attach(sink);
         DocxLimits limits = DocxLimits.Default;
         using var buffer = new InlineBuffer(limits.ParagraphBufferBytes, limits.ParagraphBufferItems);
@@ -160,6 +160,8 @@ public sealed class BodyReaderBindTests
         ["_drawingParts"] = "document (the source of chart and diagram parts and their budget)",
         ["_diagramMarker"] = "document (the marker of every item of a diagram)",
         ["_chart"] = "document (the text of the chart that is read, rented at the first chart)",
+        ["s_chartLimits"] = "document (the sizes of a chart table)",
+        ["s_diagramLimits"] = "document (the sizes of a diagram list)",
         ["_imageNames"] = "part (the zip entry name of each image relationship of the part, found at its first image)",
         ["_imageNamesTable"] = "part (the relationship table that _imageNames belongs to)",
         ["<ImageBaseUrl>k__BackingField"] = "document (the prefix of the destination of an embedded image)",

@@ -36,6 +36,7 @@ jobs:
           dotnet pack src/XLSight.Layout/XLSight.Layout.csproj --no-build -c Release -o "$RUNNER_TEMP/nupkg"
           dotnet pack src/XLSight.Query/XLSight.Query.csproj --no-build -c Release -o "$RUNNER_TEMP/nupkg"
           dotnet pack src/DocSight/DocSight.csproj --no-build -c Release -o "$RUNNER_TEMP/nupkg"
+          dotnet pack src/PptSight/PptSight.csproj --no-build -c Release -o "$RUNNER_TEMP/nupkg"
 
       - name: Upload test results
         if: always()

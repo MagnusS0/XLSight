@@ -40,6 +40,7 @@ internal sealed partial class TableWriter : IDisposable
 
     private readonly MarkdownBlockWriter _writer;
     private readonly TableBuffer _buffer;
+    private readonly bool _unwrapLayoutTables;
 
     private readonly UnitBuffer _unit = new();
     private readonly UnitBuffer _pending = new();
@@ -55,9 +56,16 @@ internal sealed partial class TableWriter : IDisposable
     // The current cell of a real table already holds text or a nested table, so the next block follows a <br>.
     private bool _cellHasText;
 
-    public TableWriter(MarkdownBlockWriter writer, TableLimits limits)
+    /// <param name="writer">The block writer that receives the tables.</param>
+    /// <param name="limits">The sizes that bound the memory of the writer.</param>
+    /// <param name="unwrapLayoutTables">
+    /// Whether a table with one cell is a candidate for a layout container (MD-TBL-08). A product whose tables are never layout
+    /// containers passes <see langword="false"/>, so every table is a pipe table.
+    /// </param>
+    public TableWriter(MarkdownBlockWriter writer, TableLimits limits, bool unwrapLayoutTables = true)
     {
         _writer = writer;
+        _unwrapLayoutTables = unwrapLayoutTables;
         _buffer = new TableBuffer(limits.BufferRows, limits.BufferBytes);
         _cellCodePart = limits.ParagraphBufferBytes;
     }
@@ -120,7 +128,7 @@ internal sealed partial class TableWriter : IDisposable
         else
         {
             frame.State = RealState.Buffering;
-            frame.Candidate = true;
+            frame.Candidate = _unwrapLayoutTables;
             _buffer.Clear();
             _writer.EnterTable();
         }

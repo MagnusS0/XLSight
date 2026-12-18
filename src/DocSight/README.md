@@ -56,7 +56,7 @@ if (document.TryGetImage("word/media/image1.png", out DocxImage? image))
 | Text boxes, check boxes, content controls | The text, at the position of the object |
 | Tracked changes | The accepted view: insertions stay, deletions go |
 | Quote and code styles, equations | Block quotes, fenced code blocks, LaTeX between `$` or `$$` |
-| Images, charts, SmartArt diagrams, embedded objects | `![alt](word/media/image1.png)`, a chart table, a bullet list, a one-line description |
+| Images, charts, SmartArt diagrams, embedded objects | `![alt](word/media/image1.png)`, a chart table (scatter and bubble points in a table of their own, numbers by their format code), a bullet list, a one-line description |
 
 The [output contract](https://github.com/MagnusS0/XLSight/blob/master/docs/docsight-markdown.md) defines each rule.
 

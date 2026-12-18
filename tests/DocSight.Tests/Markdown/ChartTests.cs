@@ -29,11 +29,11 @@ public sealed class ChartTests
         { ChartXml.Para(), Part(Title("Only"), ""), "**Only**\n" },
         // A series without categories writes the title only.
         { ChartXml.Para(), Part(Title("T"), "", Ser("S", "", Points("1"))), "**T**\n" },
-        // A scatter chart writes the title only.
+        // A scatter chart writes its title and the table of its points (MD-SPC-13).
         {
             ChartXml.Para(),
             Part(Title("T"), "").Replace("</c:barChart>", "<c:ser><c:xVal><c:numRef><c:numCache><c:pt idx=\"0\"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:xVal></c:ser></c:barChart>", StringComparison.Ordinal),
-            "**T**\n"
+            "**T**\n\n| Series | x | y |\n| --- | --- | --- |\n|  | 1 |  |\n"
         },
         // A chart with neither title nor table writes nothing, and no alt text.
         { PT("a") + ChartXml.Para() + PT("b"), Part("", ""), "a\n\nb\n" },
@@ -105,9 +105,10 @@ public sealed class ChartTests
         string markdown = Out(ChartXml.Para(), Grid(rows: 200, series: 40));
 
         string[] lines = markdown.TrimEnd('\n').Split('\n');
-        Assert.Equal(2 + 128, lines.Length);
+        Assert.Equal(2 + 128 + 2, lines.Length);
         Assert.Equal(1 + 32 + 1, lines[0].Count(static c => c == '|'));
-        Assert.EndsWith("| 31.127 |", lines[^1], StringComparison.Ordinal);
+        Assert.EndsWith("| 31.127 |", lines[^3], StringComparison.Ordinal);
+        Assert.Equal("**\\[DocSight: 72 more chart rows not written]**", lines[^1]);
 
         string wide = Out(ChartXml.Para(), Grid(rows: 1, series: 1, cell: new string('x', 1000)));
         Assert.Contains("| " + new string('x', 256) + " |", wide, StringComparison.Ordinal);

@@ -1,13 +1,14 @@
-using System.Buffers.Text;
-using System.Runtime.InteropServices;
+using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
 using DocSight.Internal.Numbering;
 using DocSight.Internal.Package;
 using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
+using Sight.Common.Charts;
+using Sight.Common.Diagrams;
 using Sight.Common.Markdown;
 // Chart and SmartArt text follow the behavior of anydoc (MIT): https://github.com/firecrawl/anydoc/blob/0a6a4fd/src/shared/drawingml.rs. See THIRD-PARTY-NOTICES.txt in the package.
-using static Sight.Common.Text.Utf8WhiteSpace;
 
 namespace DocSight.Internal.Conversion;
 
@@ -16,10 +17,12 @@ namespace DocSight.Internal.Conversion;
 internal sealed partial class BodyReader
 {
     // The most items that one diagram writes, and the most bytes of text that one item keeps.
-    private const int MaxDiagramItems = 1024;
-    private const int MaxDiagramItemBytes = 1024;
+    private static readonly DiagramLimits s_diagramLimits = new(MaxItems: 1024, MaxItemBytes: 1024);
 
     private readonly DrawingPartSource? _drawingParts;
+
+    // The sizes of a chart table (MD-SPC-08, MD-LIM-03): 128 rows, 32 series, 64 KiB of cell text.
+    private static readonly ChartLimits s_chartLimits = new(MaxRows: 128, MaxSeries: 32, TextBytes: 64 * 1024, Options: ChartOptions.XyTable | ChartOptions.NumberFormats);
 
     // The text of the chart that is read, rented at the first chart.
     private ChartBuffer? _chart;
@@ -84,112 +87,18 @@ internal sealed partial class BodyReader
         EndAttachedBlocks(frame);
     }
 
-    // Where the reader of a diagram part is: the depths of the open dgm:pt and of its dgm:t (-1 when none is open), and the item that is being built.
-    [StructLayout(LayoutKind.Auto)]
-    private struct PointState
-    {
-        public int Items;
-        public int PointDepth;
-        public int TextDepth;
-        public int Room;
-        public bool TextSeen;
-        public bool Began;
-    }
-
-    // Reads the part once and writes each point with text as one item, when the text of the point ends. A point is a dgm:pt, its text is all text under
-    // its first dgm:t, and the paragraphs of the text have no separator between them. The reader stops at the item cap.
+    // Reads the part once and writes each point with text as one item, when the text of the point ends. The reader stops at the item cap.
     // A part that is damaged after some points keeps them.
     private void WriteDiagramPoints(OoxmlReader part, int slot)
     {
-        var state = new PointState { PointDepth = -1, TextDepth = -1 };
         try
         {
-            while (part.Read() && !Stopped)
-            {
-                if (part.Kind == OoxmlEventKind.Start && part.Namespace == NsClass.Dgm)
-                {
-                    StartDiagramElement(part, ref state);
-                }
-                else if (part.Kind == OoxmlEventKind.Text && state.TextDepth >= 0 && !AppendDiagramText(part, ref state, slot))
-                {
-                    return;
-                }
-                else if (part.Kind == OoxmlEventKind.End)
-                {
-                    EndDiagramElement(part, ref state);
-                }
-            }
+            DiagramReader.Read(new DiagramXml(part, this), new DiagramItems(this, slot), s_diagramLimits);
         }
         catch (DocSightException ex) when (ex.Kind == DocSightErrorKind.InvalidPackage)
         {
             // A part that is damaged after some points keeps them.
         }
-    }
-
-    private void StartDiagramElement(OoxmlReader part, ref PointState state)
-    {
-        if (state.PointDepth < 0 && Is(part.LocalName, "pt"u8))
-        {
-            state.PointDepth = part.Depth;
-            state.TextSeen = false;
-        }
-        else if (state.TextDepth < 0 && !state.TextSeen && state.PointDepth >= 0 && part.Depth == state.PointDepth + 1 && Is(part.LocalName, "t"u8))
-        {
-            state.TextDepth = part.Depth;
-            state.TextSeen = true;
-            state.Began = false;
-            state.Room = MaxDiagramItemBytes;
-            _cleaner.Reset();
-        }
-    }
-
-    // The end of the text finishes the item. A text that the end of the part closed, or that the budget cut, is not a point that was read.
-    private void EndDiagramElement(OoxmlReader part, ref PointState state)
-    {
-        if (part.Depth == state.TextDepth)
-        {
-            state.TextDepth = -1;
-            if (state.Began && !part.IsRepaired)
-            {
-                FinishParagraph();
-                state.Items++;
-            }
-        }
-        else if (part.Depth == state.PointDepth)
-        {
-            state.PointDepth = -1;
-        }
-    }
-
-    // Appends a chunk of the text of the open point. The first chunk with a word starts the item, so a point of white space writes nothing.
-    // Returns false when the point would be the first one over the cap. The text is cut at the room of the item, at a code point, and the rest is dropped.
-    private bool AppendDiagramText(OoxmlReader part, ref PointState state, int slot)
-    {
-        ReadOnlySpan<byte> cleaned = _cleaner.Clean(part.Text, part.IsCData);
-        if (!state.Began)
-        {
-            if (!HasNonWhiteSpace(cleaned))
-            {
-                return true;
-            }
-
-            if (state.Items == MaxDiagramItems)
-            {
-                return false;
-            }
-
-            BeginDiagramItem(slot);
-            state.Began = true;
-        }
-
-        int length = CodePointBoundary(cleaned, state.Room);
-        if (length > 0)
-        {
-            AppendVisible(cleaned[..length]);
-            state.Room -= length;
-        }
-
-        return true;
     }
 
     // A new paragraph that is an item of the diagram list. It has no style, no numbering of its own and no run properties.
@@ -205,9 +114,6 @@ internal sealed partial class BodyReader
         EnsureRunStyle();
     }
 
-    // The slot of a chart text that is not kept: a point of another series, or one beyond a cap.
-    private const int Ignore = -1;
-
     // Reads the chart part to its end, and then writes the title and the table. Nothing is written while it reads, so a damaged part, or one that the budget
     // cuts, writes nothing. A chart that has neither title nor table does not split its paragraph.
     private void WriteChart(int record)
@@ -217,12 +123,12 @@ internal sealed partial class BodyReader
             return;
         }
 
-        ChartBuffer chart = _chart ??= new ChartBuffer();
+        ChartBuffer chart = _chart ??= new ChartBuffer(s_chartLimits);
         chart.Reset();
         bool complete = false;
         try
         {
-            ReadChart(part, chart);
+            ChartReader.Read(new ChartXml(part, this), chart);
 
             // A part that ends inside an element is cut: the reader closes the open elements, and the cached values may be partial.
             complete = part.UnclosedAtEndCount == 0;
@@ -236,9 +142,9 @@ internal sealed partial class BodyReader
             complete &= !_drawingParts!.Close();
         }
 
-        ReadOnlySpan<byte> title = ChartTitle(chart, 0);
+        ReadOnlySpan<byte> title = chart.TitleText(0);
         bool table = chart.Series > 0 && chart.Rows > 0;
-        if (!complete || Stopped || (title.IsEmpty && !table))
+        if (!complete || Stopped || (title.IsEmpty && !table && !chart.HasXyTable))
         {
             return;
         }
@@ -250,15 +156,23 @@ internal sealed partial class BodyReader
             WriteChartTable(chart);
         }
 
+        if (chart.HasXyTable)
+        {
+            WriteXyTable(chart);
+        }
+
+        WriteChartRowsPast(chart.RowsPast + chart.XyRowsPast);
         EndAttachedBlocks(frame);
     }
 
-    // The text of a title: its paragraphs with text joined by a space, else all text of the element. A title of white space is no title.
-    private static ReadOnlySpan<byte> ChartTitle(ChartBuffer chart, int index)
+    // The line for the rows that the cap of the chart tables left out (MD-SPC-15), in bold and in the form of the notice of a cut output.
+    private void WriteChartRowsPast(int count)
     {
-        ReadOnlySpan<byte> text = chart.Text(ChartBuffer.Title(index));
-        text = text.IsEmpty ? chart.Text(ChartBuffer.Title(index + 1)) : text;
-        return HasNonWhiteSpace(text) ? text : default;
+        Span<byte> line = stackalloc byte[64];
+        if (count > 0 && Utf8.TryWrite(line, CultureInfo.InvariantCulture, $"[DocSight: {count} more chart rows not written]", out int length))
+        {
+            WriteChartCell(line[..length], bold: true);
+        }
     }
 
     // One paragraph of the chart, the title in bold or the text of a cell. An empty cell writes no paragraph.
@@ -286,7 +200,7 @@ internal sealed partial class BodyReader
     {
         EnsureAnchorsWritten();
         _tables.BeginTable();
-        _tables.SetGrid(chart.Series + 1);
+        _tables.SetGrid(chart.Columns);
         for (int row = -1; row < chart.Rows; row++)
         {
             if (row >= 0 && !chart.RowHasText(row))
@@ -300,11 +214,11 @@ internal sealed partial class BodyReader
                 _tables.MarkRowHeader();
             }
 
-            for (int column = 0; column <= chart.Series; column++)
+            for (int column = 0; column < chart.Columns; column++)
             {
                 _tables.BeginCell();
                 _tables.BeginCellContent();
-                WriteChartCell(row >= 0 ? chart.Text(ChartBuffer.Cell(column, row)) : column == 0 ? ChartTitle(chart, 2) : chart.Text(ChartBuffer.Cell(column, ChartBuffer.MaxRows)));
+                WriteChartCell(row >= 0 ? chart.CellText(row, column) : chart.HeaderText(column));
                 _tables.EndCell();
             }
 
@@ -314,192 +228,152 @@ internal sealed partial class BodyReader
         _tables.EndTable();
     }
 
-    private void ReadChart(OoxmlReader part, ChartBuffer chart)
+    // The points of the scatter and bubble series: a table with a header row and one row for each point (MD-SPC-13). A row without any text is not written.
+    private void WriteXyTable(ChartBuffer chart)
     {
-        while (part.Read() && !Stopped)
+        EnsureAnchorsWritten();
+        _tables.BeginTable();
+        _tables.SetGrid(chart.XyColumnCount);
+        for (int row = -1; row < chart.XyRows; row++)
         {
-            switch (part.Kind)
+            if (row >= 0 && !chart.XyRowHasText(row))
             {
-                case OoxmlEventKind.Start when part.Namespace is NsClass.Chart or NsClass.A:
-                    StartChartElement(part, chart);
-                    break;
-                case OoxmlEventKind.Text when chart.ValueDepth >= 0 || chart.TitleDepth >= 0:
-                    StoreChartText(_cleaner.Clean(part.Text, part.IsCData), chart);
-                    chart.ParaText |= chart.ParaDepth >= 0 && HasNonWhiteSpace(part.Text);
-                    break;
-                case OoxmlEventKind.End:
-                    EndChartElement(part.Depth, chart);
-                    break;
+                continue;
             }
+
+            _tables.BeginRow();
+            if (row < 0)
+            {
+                _tables.MarkRowHeader();
+            }
+
+            for (int column = 0; column < chart.XyColumnCount; column++)
+            {
+                _tables.BeginCell();
+                _tables.BeginCellContent();
+                WriteChartCell(row >= 0 ? chart.XyCellText(row, column) : XyHeader(column));
+                _tables.EndCell();
+            }
+
+            _tables.EndRow();
+        }
+
+        _tables.EndTable();
+    }
+
+    private static ReadOnlySpan<byte> XyHeader(int column) => column switch
+    {
+        0 => "Series"u8,
+        1 => "x"u8,
+        2 => "y"u8,
+        _ => "size"u8,
+    };
+
+    // The reader of a diagram part, as the shared diagram reader sees it. The reader stops when the output has stopped.
+    private readonly struct DiagramXml(OoxmlReader part, BodyReader owner) : IDiagramXml
+    {
+        public DiagramEventKind Kind => part.Kind switch
+        {
+            OoxmlEventKind.Start => DiagramEventKind.Start,
+            OoxmlEventKind.End => DiagramEventKind.End,
+            OoxmlEventKind.Text => DiagramEventKind.Text,
+            _ => DiagramEventKind.Other,
+        };
+
+        public bool IsDiagramElement => part.Namespace == NsClass.Dgm;
+
+        public int Depth => part.Depth;
+
+        public ReadOnlySpan<byte> LocalName => part.LocalName;
+
+        public bool IsRepaired => part.IsRepaired;
+
+        public bool Read() => part.Read() && !owner.Stopped;
+
+        public ReadOnlySpan<byte> CleanText() => owner._cleaner.Clean(part.Text, part.IsCData);
+
+        public void ResetText() => owner._cleaner.Reset();
+
+        public bool TryGetAttribute(ReadOnlySpan<byte> name, out ReadOnlySpan<byte> value)
+        {
+            bool found = part.TryGetAttribute(NsClass.Unbound, name, out ReadOnlySpan<byte> raw);
+            value = found ? OoxmlValues.Decoded(raw) : default;
+            return found;
         }
     }
 
-    private void StartChartElement(OoxmlReader part, ChartBuffer chart)
+    // The items of the diagram list: each point with text is a paragraph of the story slot.
+    private readonly struct DiagramItems(BodyReader owner, int slot) : IDiagramSink
     {
-        int depth = part.Depth;
-        ReadOnlySpan<byte> local = part.LocalName;
-        if (chart.TitleDepth >= 0)
+        public bool WantsStructure => false;
+
+        public void Point(ReadOnlySpan<byte> modelId, ReadOnlySpan<byte> type)
         {
-            if (part.Namespace == NsClass.Chart && Is(local, "f"u8))
-            {
-                // The formula of a linked title is not text of the title. The cached text is.
-                part.SkipChildren();
-            }
-            else if (part.Namespace == NsClass.A && chart.ParaDepth < 0 && Is(local, "p"u8))
-            {
-                int slot = ChartBuffer.Title(chart.TitleBase);
-                (chart.ParaDepth, chart.ParaStart, chart.ParaText) = (depth, chart.Length(slot), false);
-                if (chart.ParaStart > 0)
-                {
-                    chart.Store(slot, " "u8);
-                }
-            }
         }
-        else if (part.Namespace != NsClass.Chart || chart.ValueDepth >= 0)
+
+        public void Connection(ReadOnlySpan<byte> type, ReadOnlySpan<byte> sourceId, ReadOnlySpan<byte> destinationId, ReadOnlySpan<byte> sourceOrder)
         {
-            return;
         }
-        else if (Is(local, "title"u8))
-        {
-            // The first title of the part is the chart title. The title of the first category axis is the axis title. One title can be both.
-            bool first = !chart.TitleSeen;
-            bool axis = chart.AxisDepth >= 0 && depth == chart.AxisDepth + 1 && !chart.AxisTitleSeen;
-            if (first || axis)
-            {
-                (chart.TitleDepth, chart.TitleBase, chart.TitleBoth) = (depth, first ? 0 : 2, first && axis);
-                chart.TitleSeen = true;
-                chart.AxisTitleSeen |= axis;
-                _cleaner.Reset();
-            }
-        }
-        else if (chart.SerDepth >= 0)
-        {
-            StartSeriesElement(part, chart);
-        }
-        else if (Is(local, "ser"u8))
-        {
-            (chart.SerDepth, chart.Column, chart.Seen, chart.NameSeen) = (depth, chart.AddSeries(), 0, false);
-        }
-        else if (Is(local, "catAx"u8) && !chart.AxisSeen)
-        {
-            (chart.AxisSeen, chart.AxisDepth) = (true, depth);
-        }
+
+        public void BeginItem() => owner.BeginDiagramItem(slot);
+
+        public void Append(ReadOnlySpan<byte> text) => owner.AppendVisible(text);
+
+        public void EndItem() => owner.FinishParagraph();
     }
 
-    // Inside a series: its first tx, cat and val hold the name, the categories and the values. A point is a pt of a cat or a val, and its v is its text.
-    private void StartSeriesElement(OoxmlReader part, ChartBuffer chart)
+    // The reader of a chart part, as the shared chart reader sees it. The reader stops when the output has stopped.
+    private readonly struct ChartXml(OoxmlReader part, BodyReader owner) : IChartXml
     {
-        int depth = part.Depth;
-        ReadOnlySpan<byte> local = part.LocalName;
-        if (chart.PartDepth < 0)
+        public ChartEventKind Kind => part.Kind switch
         {
-            int kind = Is(local, "tx"u8) ? 1 : Is(local, "cat"u8) ? 2 : Is(local, "val"u8) ? 4 : 0;
-            if (depth == chart.SerDepth + 1 && kind != 0 && (chart.Seen & kind) == 0)
-            {
-                (chart.PartDepth, chart.Part, chart.Ordinal) = (depth, kind, 0);
-                chart.Seen |= kind;
-            }
-        }
-        else if (chart.Part != 1 && chart.PtDepth < 0 && Is(local, "pt"u8))
+            OoxmlEventKind.Start => ChartEventKind.Start,
+            OoxmlEventKind.End => ChartEventKind.End,
+            OoxmlEventKind.Text => ChartEventKind.Text,
+            _ => ChartEventKind.Other,
+        };
+
+        public ChartNamespace Namespace => part.Namespace switch
         {
-            (chart.PtDepth, chart.Index) = (depth, PointIndex(part, chart.Ordinal++));
-        }
-        else if (chart.ValueDepth < 0 && Is(local, "v"u8) && (chart.Part == 1 ? !chart.NameSeen : chart.PtDepth >= 0 && depth == chart.PtDepth + 1))
+            NsClass.Chart => ChartNamespace.Chart,
+            NsClass.A => ChartNamespace.DrawingMain,
+            _ => ChartNamespace.Other,
+        };
+
+        public int Depth => part.Depth;
+
+        public ReadOnlySpan<byte> LocalName => part.LocalName;
+
+        public ReadOnlySpan<byte> RawText => part.Text;
+
+        public bool IsCData => part.IsCData;
+
+        public bool Read() => part.Read() && !owner.Stopped;
+
+        public ReadOnlySpan<byte> CleanText() => owner._cleaner.Clean(part.Text, part.IsCData);
+
+        public ReadOnlySpan<byte> CleanLiteral(ReadOnlySpan<byte> text)
         {
-            chart.NameSeen |= chart.Part == 1;
-            chart.Target = chart.Part == 1 ? SeriesSlot(chart.Column, ChartBuffer.MaxRows) : PointSlot(chart);
-            chart.ValueDepth = depth;
-            _cleaner.Reset();
-            if (chart.Target >= 0 && !chart.Begin(chart.Target))
-            {
-                chart.Target = Ignore;
-            }
-        }
-    }
-
-    private static int SeriesSlot(int column, int row) => column < 0 ? Ignore : ChartBuffer.Cell(column, row);
-
-    // The index of a point, or its place in the list when the index is missing.
-    private static int PointIndex(OoxmlReader part, int ordinal) =>
-        (part.TryGetAttribute(NsClass.Unbound, "idx"u8, out ReadOnlySpan<byte> raw) || part.TryGetAttribute(NsClass.Chart, "idx"u8, out raw))
-        && ParsePointIndex(OoxmlValues.Decoded(raw), out int index) ? index : ordinal;
-
-    private static bool ParsePointIndex(ReadOnlySpan<byte> raw, out int index) =>
-        Utf8Parser.TryParse(raw, out index, out int used) && used == raw.Length && index >= 0;
-
-    // The slot of a point. Only the first series with a category point gives the categories, and they give the rows. Rows beyond the cap are dropped.
-    private static int PointSlot(ChartBuffer chart)
-    {
-        bool category = chart.Part == 2;
-        if (category)
-        {
-            chart.Owner = chart.Owner < 0 ? chart.Column : chart.Owner;
-            if (chart.Owner != chart.Column)
-            {
-                return Ignore;
-            }
-
-            chart.Rows = Math.Max(chart.Rows, (int)Math.Min((long)chart.Index + 1, ChartBuffer.MaxRows));
+            owner._cleaner.Reset();
+            return owner._cleaner.Clean(text, isCData: true);
         }
 
-        return chart.Index >= ChartBuffer.MaxRows ? Ignore : SeriesSlot(category ? 0 : chart.Column, chart.Index);
-    }
+        public void ResetText() => owner._cleaner.Reset();
 
-    // Stores a chunk of text in the open slot, cut at the room of the slot.
-    private static void StoreChartText(ReadOnlySpan<byte> cleaned, ChartBuffer chart)
-    {
-        int slot = chart.ValueDepth >= 0 ? chart.Target : ChartBuffer.Title(chart.TitleBase + (chart.ParaDepth >= 0 ? 0 : 1));
-        if (slot == Ignore)
+        public bool TryGetIndex(out ReadOnlySpan<byte> value)
         {
-            return;
+            bool found = part.TryGetAttribute(NsClass.Unbound, "idx"u8, out ReadOnlySpan<byte> raw) || part.TryGetAttribute(NsClass.Chart, "idx"u8, out raw);
+            value = found ? OoxmlValues.Decoded(raw) : default;
+            return found;
         }
 
-        int length = CodePointBoundary(cleaned, chart.Room(slot));
-        if (length > 0)
+        public bool TryGetFormatCode(out ReadOnlySpan<byte> value)
         {
-            chart.Store(slot, cleaned[..length]);
+            bool found = part.TryGetAttribute(NsClass.Unbound, "formatCode"u8, out ReadOnlySpan<byte> raw);
+            value = found ? OoxmlValues.Decoded(raw) : default;
+            return found;
         }
 
-    }
-
-    private static void EndChartElement(int depth, ChartBuffer chart)
-    {
-        if (depth == chart.ValueDepth)
-        {
-            chart.ValueDepth = -1;
-        }
-        else if (depth == chart.PtDepth)
-        {
-            chart.PtDepth = -1;
-        }
-        else if (depth == chart.PartDepth)
-        {
-            chart.PartDepth = -1;
-        }
-        else if (depth == chart.SerDepth)
-        {
-            chart.SerDepth = -1;
-        }
-        else if (depth == chart.AxisDepth)
-        {
-            chart.AxisDepth = -1;
-        }
-        else if (depth == chart.ParaDepth)
-        {
-            // A paragraph without text leaves no trace, not even its separator.
-            chart.ParaDepth = -1;
-            if (!chart.ParaText)
-            {
-                chart.Cut(ChartBuffer.Title(chart.TitleBase), chart.ParaStart);
-            }
-        }
-        else if (depth == chart.TitleDepth)
-        {
-            chart.TitleDepth = -1;
-            for (int i = 0; i < 2 && chart.TitleBoth; i++)
-            {
-                chart.Store(ChartBuffer.Title(2 + i), chart.Text(ChartBuffer.Title(i)));
-            }
-        }
+        public void SkipChildren() => part.SkipChildren();
     }
 }

@@ -43,7 +43,7 @@ a report can name the rule it disputes. For the API, see [Converting Word docume
 | Content controls, check boxes | The text, a placeholder comment, a check box | [MD-SPC-02](#md-spc-02), [MD-SPC-03](#md-spc-03) |
 | Tracked changes | The accepted view | [MD-SPC-04](#md-spc-04) |
 | Fields, table of contents | The field result, internal links | [MD-SPC-05](#md-spc-05), [MD-SPC-07](#md-spc-07) |
-| Charts, SmartArt diagrams | A table, a bullet list | [MD-SPC-08](#md-spc-08), [MD-SPC-09](#md-spc-09) |
+| Charts, SmartArt diagrams | A table, a bullet list | [MD-SPC-08](#md-spc-08), [MD-SPC-09](#md-spc-09), [MD-SPC-13](#md-spc-13) to [MD-SPC-15](#md-spc-15) |
 | Embedded objects | A one-line description | [MD-SPC-10](#md-spc-10) |
 | Equations | LaTeX between `$` or `$$` | [MD-MTH-01](#md-mth-01) to [MD-MTH-06](#md-mth-06) |
 | Hidden text; headers, footers and comments by default | Not written | [MD-DOC-05](#md-doc-05) |
@@ -1820,11 +1820,12 @@ Points and rows:
   index. The table has as many rows as the highest index plus one.
 - A value goes in the row of its own index. A series with fewer values leaves empty cells.
 - DocSight does not write a row in which every cell is empty.
-- If the chart has no series or no categories, DocSight omits the table. A scatter or bubble chart
-  (`c:xVal`) has no categories, so it writes its title only.
+- If the chart has no series or no categories, DocSight omits the category table. A scatter or bubble
+  chart (`c:xVal`) has no categories, so it has no category table. Its points are a table of their own
+  ([MD-SPC-13](#md-spc-13)).
 - The title of a linked chart is its cached text. The `c:f` formula of the title is not part of it.
 - DocSight does not read `c:f` formula references, `cx:chart`, or the layout of the chart.
-- DocSight writes a cached number as it is stored.
+- DocSight writes a cached number by its format code ([MD-SPC-14](#md-spc-14)).
 
 Limits:
 
@@ -1832,7 +1833,8 @@ Limits:
 - A cell holds at most 256 bytes, truncated at a code point boundary.
 - The cells of one chart hold at most 64 KiB of text.
 - DocSight drops what is beyond these limits. The limits keep a chart table inside the table buffer,
-  so a chart table never overflows ([MD-LIM-03](#md-lim-03), [MD-LIM-01](#md-lim-01)).
+  so a chart table never overflows ([MD-LIM-03](#md-lim-03), [MD-LIM-01](#md-lim-01)). A line counts the
+  rows that were dropped ([MD-SPC-15](#md-spc-15)).
 
 Reading the part:
 
@@ -1953,6 +1955,71 @@ first `mc:Choice` whose `Requires` prefixes all name understood namespaces.
   WordprocessingGroup (`wpg`).
 - DocSight applies the rule at block, paragraph, and run level, and in a drawing too, so it reads a
   text box once ([MD-SPC-01](#md-spc-01)).
+
+<a id="md-spc-13"></a>**MD-SPC-13 Scatter and bubble tables.** A series that has `c:xVal` and `c:yVal` (and for a
+bubble chart `c:bubbleSize`) is written as a table of its own, after the category table when the chart has one.
+It has the same position, header marking and limits as the table of [MD-SPC-08](#md-spc-08).
+
+- The header cells are the English words `Series`, `x` and `y`, and `size` when a series has size points. They are
+  not text of the file.
+- Each point is a row. The first cell is the name of its series (the first `c:v` under its `c:tx`), or empty. The
+  points of x, y and size that have the same `idx` in a series are one row, and a point that is missing leaves its
+  cell empty. For two points with the same index in one list, the first one counts.
+- The series come in the order of the part. The rows of a series come after the rows of the series before it, and
+  the rows that no point of a series reaches are closed up, so a series with a gap in its indexes or a huge index
+  does not use the rows of the next series. A row without any text is not written.
+- A series that also has categories or values is a category series, whatever the order of its parts, and its
+  scatter parts are not read. The name of a series is kept in whatever place its `c:tx` is.
+- The row of a point is its `idx`, counted from the first row of its series. The table has at most 128 rows for
+  all its series, and 32 series; the cell and text limits of [MD-SPC-08](#md-spc-08) hold for it. A point whose row
+  is past the 128th, by its `idx` before the rows of a series are closed up, is dropped and counted by
+  [MD-SPC-15](#md-spc-15). A point at idx 0 and one at idx 2,000,000,000 use one row, and the second is counted.
+- The points of the first scatter part that a series has in the part (`c:xVal`, `c:yVal` or `c:bubbleSize`) are the
+  ones that [MD-SPC-15](#md-spc-15) counts. Points past the cap only in a later part are dropped without a count.
+- DocSight does not read category levels (`c:multiLvlStrCache`): a chart with several levels is written as before.
+
+```markdown
+| Series | x | y |
+| --- | --- | --- |
+| Plot A | 1.5 | 10 |
+| Plot B | 3 | 30 |
+```
+
+<a id="md-spc-14"></a>**MD-SPC-14 Chart number formats.** A number of a cache (`c:numCache`, `c:numLit`) is written by
+its format code. This holds for values, and for categories, x, y and size that are numbers. A cache of text
+(`c:strCache`) is never changed.
+
+- The code is the `c:formatCode` of the cache. A `formatCode` attribute on a `c:pt` wins for that point. A cache
+  without a code has the code `General`.
+- `General` is the shortest text that reads back as the same double. An exponent from -10 to 20 is written out in
+  digits (`6.98914497899174E-05` is `0.0000698914497899174`), and any other exponent stays as it is.
+- Other codes that are applied: `0` and `0.0` with any number of zeros after the point (up to 15), `#,##0` and
+  `#,##0.00` with any number of decimals, each with a `%` after the number, and each with quoted text before or
+  after (`"$"#,##0.00`, `0.0" kg"`, `0%" of total"`). The code is the text that its entities spell, at most 128 bytes,
+  and the text rules leave the code as it is: a code with a control character, a no-break space, a soft hyphen, a
+  zero-width character, a byte order mark or invalid UTF-8 is not applied, also when a character reference spells it
+  (`&#10;`). This holds for the `c:formatCode` element and for the `formatCode` attribute of a point.
+- A value is rounded to 15 significant digits, and then half away from zero to the decimals. A percent format
+  multiplies by 100 first. The minus sign comes first, before quoted text before the number. A value that rounds to
+  zero has no sign. Groups have a comma and the point is a full stop, whatever the culture of the machine.
+- Any other code (dates, exponents, sections, conditions, colours, `_` and `\` forms), a text that is no number, and a
+  number past the range of the format keep the text of the file. A point whose own code is over 128 bytes keeps its
+  text too, and does not take the code of the series.
+
+<a id="md-spc-15"></a>**MD-SPC-15 Chart rows past the cap.** A chart whose category points or scatter points name more rows
+than the 128 that DocSight writes is followed by one line that counts the rows that were left out. The line is a
+paragraph in bold, in the form of the notice of a cut output ([MD-DOC-06](#md-doc-06)), with `[` escaped as any text:
+
+```markdown
+**\[DocSight: 72 more chart rows not written]**
+```
+
+- The count is the number of category points whose index names a row past the 128th, plus the points of the first
+  scatter part of each scatter series that have no row ([MD-SPC-13](#md-spc-13)). A point at a huge index counts
+  once, not by its distance. An index past 2,147,483,647 names a row past the cap.
+- The line follows the tables of the chart, inside the blocks of [MD-SPC-08](#md-spc-08), and is written only when
+  the count is not zero. A chart that fits its cap has no line.
+- Series past the cap of 32 are dropped without a line.
 
 ## 7. Equations
 
@@ -2150,7 +2217,7 @@ give the details.
 | `MaxOutputBytes`: total output bytes | DocSight truncates the output after the last complete unit that fits, then writes a notice. | [MD-DOC-06](#md-doc-06) |
 | Equation: 16 KiB of conversion buffer, 64 levels of nested elements, 8 KiB of LaTeX for one equation | DocSight writes the equation as plain text. | [MD-MTH-06](#md-mth-06) |
 | Drawing parts: 64 MiB of inflated chart and diagram parts for one conversion, at least 4 KiB counted for each drawing | DocSight stops reading the open part at the limit. Later charts and diagrams write nothing. | [MD-LIM-08](#md-lim-08) |
-| Chart table: 128 rows, 32 series, 256 bytes for a cell, 64 KiB of cell text, 1 KiB for a title | DocSight drops later rows, series and text. | [MD-SPC-08](#md-spc-08) |
+| Chart table: 128 rows, 32 series, 256 bytes for a cell, 64 KiB of cell text, 1 KiB for a title | DocSight drops later rows, series and text, and a line counts the rows. | [MD-SPC-08](#md-spc-08), [MD-SPC-15](#md-spc-15) |
 | SmartArt list: 1,024 items of 1 KiB | DocSight drops later items. | [MD-SPC-09](#md-spc-09) |
 | Notes: 16,384 footnotes and endnotes that are not blank | DocSight drops a note beyond the limit and its references. | [MD-LIM-04](#md-lim-04), [MD-NOTE-02](#md-note-02) |
 | Comments: 16,384 comments that are not blank | DocSight drops a comment beyond the limit and its markers. | [MD-LIM-04](#md-lim-04), [MD-NOTE-04](#md-note-04) |
@@ -2279,6 +2346,9 @@ If the conversion fails because of a defect in DocSight and not because of the d
   supports no other encoding. A UTF-8 part that declares UTF-16, a UTF-16 part that declares UTF-8, and a declaration
   that names any other encoding are rejected. So is a declaration longer than 512 bytes, because DocSight cannot read
   its encoding. A part without a declaration is UTF-8, or UTF-16 if it has a byte order mark.
+- The zip directory declares an entry with a negative size, or with a compressed size that is larger than the file (a zip64
+  extra field can state any size). DocSight does not open such an entry. The main part fails the open with `InvalidPackage`,
+  and an auxiliary part is treated as damaged, as above.
 
 DocSight reports a typed error so that a caller can tell the cause.
 

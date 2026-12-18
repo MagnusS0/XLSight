@@ -5,6 +5,7 @@ on:
     tags:
       - 'v*'            # XLSight, XLSight.Layout, XLSight.Query
       - 'docsight-v*'   # DocSight only
+      - 'pptsight-v*'   # PptSight only
 
 env:
   CI: true
@@ -49,6 +50,16 @@ jobs:
             exit 1
           fi
 
+      - name: Check that the PptSight tag matches the package version
+        if: startsWith(github.ref_name, 'pptsight-v')
+        run: |
+          version="${GITHUB_REF_NAME#pptsight-v}"
+          actual="$(dotnet msbuild src/PptSight/PptSight.csproj -getProperty:Version | tr -d '[:space:]')"
+          if [ "$actual" != "$version" ]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' says version '$version', but src/PptSight/PptSight.csproj has Version '$actual'."
+            exit 1
+          fi
+
       # Package versions come from the csproj files, not from the tag.
       - name: Pack XLSight packages
         if: startsWith(github.ref_name, 'v')
@@ -60,6 +71,10 @@ jobs:
       - name: Pack DocSight
         if: startsWith(github.ref_name, 'docsight-v')
         run: dotnet pack src/DocSight/DocSight.csproj --no-build -c Release -o ./nupkg
+
+      - name: Pack PptSight
+        if: startsWith(github.ref_name, 'pptsight-v')
+        run: dotnet pack src/PptSight/PptSight.csproj --no-build -c Release -o ./nupkg
 
       - name: NuGet login (OIDC)
         id: login

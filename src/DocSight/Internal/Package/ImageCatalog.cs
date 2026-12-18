@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO.Compression;
-using System.Text;
-using Sight.Common.Markdown;
+using Sight.Common.Images;
 
 namespace DocSight.Internal.Package;
 
@@ -36,9 +35,9 @@ namespace DocSight.Internal.Package;
 /// </remarks>
 internal sealed class ImageCatalog
 {
-    private readonly Dictionary<string, DocxImage?> _lookup;
+    private readonly ImageLookup<DocxImage> _lookup;
 
-    private ImageCatalog(DocxImage[] images, Dictionary<string, DocxImage?> lookup)
+    private ImageCatalog(DocxImage[] images, ImageLookup<DocxImage> lookup)
     {
         // One read-only wrapper for every call, so that a caller cannot cast the list back to the array and change it.
         Images = Array.AsReadOnly(images);
@@ -105,7 +104,7 @@ internal sealed class ImageCatalog
         }
 
         DocxImage[] list = [.. builder.Images];
-        return new ImageCatalog(list, BuildLookup(list, SharedPartNames(package.Entries)));
+        return new ImageCatalog(list, new ImageLookup<DocxImage>(list, image => image.PartName, ImagePartNames.Shared(package.Entries)));
     }
 
     // An owner that a conversion does not always read. Its relationships part passing a limit leaves its images out, not the list.
@@ -124,58 +123,8 @@ internal sealed class ImageCatalog
         builder.Add(ownerPartPath, relationships);
     }
 
-    // The part names that more than one zip entry gives.
-    private static HashSet<string> SharedPartNames(IReadOnlyList<ZipArchiveEntry> entries)
-    {
-        var seen = new HashSet<string>(entries.Count, StringComparer.Ordinal);
-        var shared = new HashSet<string>(StringComparer.Ordinal);
-        foreach (ZipArchiveEntry entry in entries)
-        {
-            string name = DocxPackage.ImagePartName(entry);
-            if (!seen.Add(name))
-            {
-                shared.Add(name);
-            }
-        }
-
-        return shared;
-    }
-
     /// <summary>Finds the image whose part name, or whose destination text as the converter writes it, is <paramref name="path"/>.</summary>
-    public bool TryGet(string path, out DocxImage? image) => _lookup.TryGetValue(path, out image) && image is not null;
-
-    // Each image has the key of its part name and the keys of its destination as LinkDestination writes it, with and without the <...> that
-    // wraps a name with white space or parentheses. The keys come from the writer of the converter, so no text is unescaped here. A key that
-    // two images share maps to null, which refuses it: a path must never give the bytes of a part that the caller did not mean. The keys of an
-    // image whose part name two entries share are refused too.
-    private static Dictionary<string, DocxImage?> BuildLookup(DocxImage[] images, HashSet<string> sharedPartNames)
-    {
-        var lookup = new Dictionary<string, DocxImage?>(StringComparer.Ordinal);
-        using var unit = new UnitBuffer();
-        foreach (DocxImage image in images)
-        {
-            unit.Clear();
-            LinkDestination.WriteExternal(Encoding.UTF8.GetBytes(image.PartName), unit);
-            string destination = Encoding.UTF8.GetString(unit.Written);
-            DocxImage? value = sharedPartNames.Contains(image.PartName) ? null : image;
-            Add(lookup, image.PartName, value);
-            Add(lookup, destination, value);
-            if (destination is ['<', .., '>'] && !image.PartName.StartsWith('<'))
-            {
-                Add(lookup, destination[1..^1], value);
-            }
-        }
-
-        return lookup;
-    }
-
-    private static void Add(Dictionary<string, DocxImage?> lookup, string key, DocxImage? image)
-    {
-        if (!lookup.TryAdd(key, image) && (image is null || !ReferenceEquals(lookup[key], image)))
-        {
-            lookup[key] = null;
-        }
-    }
+    public bool TryGet(string path, out DocxImage? image) => _lookup.TryGet(path, out image);
 
     // Collects the images in order. The first relationship to a part name wins.
     private sealed class Builder(object owner, DocxPackage package)

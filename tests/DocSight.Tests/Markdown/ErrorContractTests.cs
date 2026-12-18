@@ -57,6 +57,32 @@ public sealed class ErrorContractTests
         public Span<byte> GetSpan(int sizeHint = 0) => new byte[Math.Max(sizeHint, 64)];
     }
 
+    private sealed class CountingFailingWriter(Exception exception) : IBufferWriter<byte>
+    {
+        public int Calls { get; private set; }
+
+        public int Advances { get; private set; }
+
+        public void Advance(int count)
+        {
+            Calls++;
+            Advances++;
+            throw exception;
+        }
+
+        public Memory<byte> GetMemory(int sizeHint = 0)
+        {
+            Calls++;
+            return new byte[Math.Max(sizeHint, 64)];
+        }
+
+        public Span<byte> GetSpan(int sizeHint = 0)
+        {
+            Calls++;
+            return new byte[Math.Max(sizeHint, 64)];
+        }
+    }
+
     // More nested content controls than the depth limit allows: reading fails after the paragraphs before it.
     private static string TooDeep => string.Concat(Enumerable.Repeat("<w:sdt><w:sdtContent>", 130)) + PT("deep") + string.Concat(Enumerable.Repeat("</w:sdtContent></w:sdt>", 130));
 
@@ -86,6 +112,19 @@ public sealed class ErrorContractTests
         InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() => DocxConvert.Convert(input, new ThrowingWriter(failure)));
 
         Assert.Same(failure, ex);
+    }
+
+    [Fact]
+    public void Convert_DocSightExceptionOfTheCallersWriterReachesTheCallerAndTheWriterIsNotCalledAgain()
+    {
+        var failure = new DocSightException(DocSightErrorKind.InternalError, "the writer threw a DocSightException");
+        var writer = new CountingFailingWriter(failure);
+        using var input = new MemoryStream(Docx(PT("a") + PT("b") + PT("c")));
+
+        DocSightException ex = Assert.Throws<DocSightException>(() => DocxConvert.Convert(input, writer));
+
+        Assert.Same(failure, ex);
+        Assert.Equal(1, writer.Advances);
     }
 
     [Fact]

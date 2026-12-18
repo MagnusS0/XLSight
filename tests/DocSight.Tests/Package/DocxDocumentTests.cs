@@ -1,5 +1,6 @@
 using System.Text;
-using DocSight.Internal.Hashing;
+using Sight.Common.Hashing;
+using Sight.Common.Images;
 using DocSight.Internal.Package;
 using DocSight.Tests.TestSupport;
 using Xunit;

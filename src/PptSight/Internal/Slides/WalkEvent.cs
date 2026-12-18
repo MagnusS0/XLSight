@@ -1,0 +1,21 @@
+namespace PptSight.Internal.Slides;
+
+internal enum WalkEvent : byte
+{
+    End,
+
+    /// <summary>
+    /// A shape that the policy kept starts. Read <see cref="ShapeTreeWalker.Header"/>. A group is followed by the events of its
+    /// children. Any other shape is followed by <see cref="Content"/> events, unless the consumer calls
+    /// <see cref="ShapeTreeWalker.SkipContent"/>.
+    /// </summary>
+    ShapeStart,
+
+    ShapeEnd,
+
+    /// <summary>The policy dropped a shape and its children. See <see cref="ShapeTreeWalker.SkipReason"/> and <see cref="ShapeTreeWalker.Header"/>.</summary>
+    Skipped,
+
+    /// <summary>An element start, element end or text inside a kept shape. Read it from <see cref="ShapeTreeWalker.Reader"/>.</summary>
+    Content,
+}

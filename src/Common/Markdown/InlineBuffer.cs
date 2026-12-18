@@ -333,6 +333,20 @@ internal sealed class InlineBuffer : IDisposable
         return true;
     }
 
+    /// <summary>Appends an inline HTML tag. The tags of a pair go before and after the text that they wrap, and the caller keeps them paired.</summary>
+    /// <param name="tag">The tag.</param>
+    /// <returns><see langword="false"/> when the item cap is reached. The caller writes a piece and tries again.</returns>
+    public bool AppendTag(HtmlTag tag)
+    {
+        if (!TryAddItem(new InlineItem { Start = TextLength, Kind = InlineKind.Tag, AuxStart = (int)tag }))
+        {
+            return false;
+        }
+
+        _linkHasContent |= _linkOpen;
+        return true;
+    }
+
     /// <summary>Appends an inline equation (MD-MTH-01). Inside link text it is part of the link text.</summary>
     /// <param name="latex">The LaTeX, at most 8 KiB.</param>
     /// <returns><see langword="false"/> when the item cap or the auxiliary area is full. The caller writes a piece and tries again.</returns>

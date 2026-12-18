@@ -78,6 +78,7 @@ internal sealed class XmlLexer : IDisposable
     private bool _disposed;
     private bool _inCData;
     private bool _declarationRead;
+    private bool _retain;
     private byte[]? _declaredEncoding;
 
     // Start-tag scan state. It survives Fill, which moves the unconsumed bytes to the start of
@@ -239,6 +240,51 @@ internal sealed class XmlLexer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets a value indicating whether <see cref="TryRewind"/> can start the input again: retaining was requested and the bytes read so
+    /// far still sit at the start of the buffer.
+    /// </summary>
+    public bool CanRewind => _retain;
+
+    /// <summary>
+    /// Keeps the bytes that the lexer has read in the buffer, so that <see cref="TryRewind"/> can read them again. Call it before the first
+    /// <see cref="Read"/>. The buffer never moves its content while the lexer retains. When the input fills the buffer, the lexer stops retaining
+    /// and goes on as usual, so memory stays bounded and <see cref="CanRewind"/> becomes <see langword="false"/>.
+    /// </summary>
+    public void RetainForRewind() => _retain = true;
+
+    /// <summary>
+    /// Starts reading the input again from its first byte, without reading the stream again for bytes that the buffer holds. The lexer is in
+    /// the state of a new lexer: the same tokens follow, and the flags and the declared encoding are set again when the lexer meets them.
+    /// </summary>
+    /// <returns><see langword="false"/> when the lexer cannot rewind (see <see cref="CanRewind"/>). It is unchanged then.</returns>
+    public bool TryRewind()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_retain)
+        {
+            return false;
+        }
+
+        _pos = 0;
+        _tokenPosition = 0;
+        _textStart = 0;
+        _textLength = 0;
+        _inCData = false;
+        _nameCopied = false;
+        _declarationRead = false;
+        _declaredEncoding = null;
+        Kind = XmlTokenKind.None;
+        Depth = 0;
+        IsEmptyElement = false;
+        AttributesAvailable = false;
+        IsCData = false;
+        IsTruncated = false;
+        HasDocumentTypeDeclaration = false;
+        IsDeclarationUnreadable = false;
+        return true;
+    }
+
     /// <summary>Gets the capacity of the internal buffer, for tests of the memory bound.</summary>
     internal int BufferCapacity => _buffer.Length;
 
@@ -384,6 +430,72 @@ internal sealed class XmlLexer : IDisposable
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Searches the rest of the input for an element with the given local name, without tokenizing it. The search starts at the
+    /// current read position and reads the stream on, so it costs about as much as inflating the input.
+    /// </summary>
+    /// <param name="localName">The local name to look for, such as <c>ph</c>. At least one byte.</param>
+    /// <returns>
+    /// <see langword="true"/> when the input holds <c>&lt;</c> or <c>:</c>, the name, and then a space, a tab, a line break, <c>/</c> or <c>&gt;</c>.
+    /// That is every start tag and end tag with the name, with or without a prefix. It is also a comment, a CDATA section, text or an attribute
+    /// value that holds the same bytes, so a <see langword="true"/> is a hint and not a proof. <see langword="false"/> is certain: the input
+    /// has no element with the name.
+    /// </returns>
+    /// <remarks>
+    /// The search does not check markup, so damage is not reported. The call moves the read position: call <see cref="TryRewind"/> afterwards,
+    /// which succeeds when <see cref="RetainForRewind"/> was called and the input found the name or ended within the first buffer of the lexer.
+    /// Memory stays bounded as for <see cref="Read"/>.
+    /// </remarks>
+    public bool ContainsElementName(ReadOnlySpan<byte> localName)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (localName.IsEmpty)
+        {
+            throw new ArgumentException("The name is empty.", nameof(localName));
+        }
+
+        while (true)
+        {
+            if (HasElementName(_buffer.AsSpan(_pos, _end - _pos), localName))
+            {
+                return true;
+            }
+
+            // Keep what may be the start of a match: the byte before the name and the name.
+            _pos = Math.Max(_pos, _end - localName.Length - 1);
+            if (!Fill())
+            {
+                _pos = _end;
+                return false;
+            }
+        }
+    }
+
+    private static bool HasElementName(ReadOnlySpan<byte> bytes, ReadOnlySpan<byte> name)
+    {
+        int offset = 0;
+        while (true)
+        {
+            int index = bytes[offset..].IndexOf(name);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            int at = offset + index;
+            int after = at + name.Length;
+            if (at > 0
+                && bytes[at - 1] is (byte)'<' or (byte)':'
+                && after < bytes.Length
+                && bytes[after] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)'/' or (byte)'>')
+            {
+                return true;
+            }
+
+            offset = at + 1;
+        }
     }
 
     /// <inheritdoc/>
@@ -935,7 +1047,13 @@ internal sealed class XmlLexer : IDisposable
             return false;
         }
 
-        if (_pos > 0)
+        // While the lexer retains, the bytes stay where they are. A full buffer ends the retaining.
+        if (_retain && _end == _buffer.Length)
+        {
+            _retain = false;
+        }
+
+        if (!_retain && _pos > 0)
         {
             int remaining = _end - _pos;
             _buffer.AsSpan(_pos, remaining).CopyTo(_buffer);

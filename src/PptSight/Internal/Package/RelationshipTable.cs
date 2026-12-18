@@ -1,0 +1,201 @@
+using System.Text;
+using System.Runtime.InteropServices;
+using Sight.Common.Xml;
+
+namespace PptSight.Internal.Package;
+
+/// <summary>
+/// A compact, read-only table of the relationships of one part, keyed by relationship id.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The table keeps only relationships that the converter can use: every external relationship, and internal
+/// relationships of the kinds in <see cref="RelationshipKind"/> other than <see cref="RelationshipKind.Other"/>.
+/// </para>
+/// <para>
+/// Ids and targets share one byte array, and records hold offsets into it, so the table size grows
+/// with the number of kept relationships and nothing else. Limits bound the record count and the
+/// array size. Relationships after a limit are dropped and <see cref="DroppedByLimit"/> is set. When
+/// two relationships have the same id, the first one wins.
+/// </para>
+/// <para>The reader matches elements by local name and does not resolve namespaces.</para>
+/// </remarks>
+internal sealed class RelationshipTable
+{
+    private readonly byte[] _arena;
+    private readonly Record[] _records;
+    private readonly int[] _index;
+
+    private RelationshipTable(byte[] arena, Record[] records, bool droppedByLimit)
+    {
+        DroppedByLimit = droppedByLimit;
+        _arena = arena;
+        _records = records;
+        _index = IdIndex.Build(arena, records);
+    }
+
+    public static RelationshipTable Empty { get; } = new([], [], droppedByLimit: false);
+
+    public int Count => _records.Length;
+
+    public bool DroppedByLimit { get; }
+
+    public static RelationshipTable Read(XmlPart part, PptxLimits limits)
+    {
+        var records = new List<Record>();
+        byte[] arena = new byte[256];
+        int arenaLength = 0;
+        bool dropped = false;
+        XmlLexer lexer = part.Lexer;
+
+        while (part.Read())
+        {
+            if (!TryReadRelationship(lexer, out ReadOnlySpan<byte> rawId, out ReadOnlySpan<byte> rawTarget, out RelationshipKind kind, out bool isExternal))
+            {
+                continue;
+            }
+
+            // After the first drop every later relationship is dropped too, so the kept set is a
+            // prefix of the part and does not depend on the size of the dropped entries.
+            if (dropped
+                || records.Count >= limits.MaxRelationships
+                || (long)arenaLength + rawId.Length + rawTarget.Length > limits.MaxRelationshipArenaBytes)
+            {
+                dropped = true;
+                continue;
+            }
+
+            if (arena.Length - arenaLength < rawId.Length + rawTarget.Length)
+            {
+                Array.Resize(ref arena, Math.Max(arena.Length * 2, arenaLength + rawId.Length + rawTarget.Length));
+            }
+
+            int idStart = arenaLength;
+            arenaLength += Utf8XmlText.Decode(rawId, arena.AsSpan(arenaLength));
+            int idLength = arenaLength - idStart;
+            int targetStart = arenaLength;
+            arenaLength += Utf8XmlText.Decode(rawTarget, arena.AsSpan(arenaLength));
+            records.Add(new Record(idStart, idLength, targetStart, arenaLength - targetStart, kind, isExternal));
+        }
+
+        return records.Count == 0 && !dropped
+            ? Empty
+            : new RelationshipTable(arena.AsSpan(0, arenaLength).ToArray(), [.. records], dropped);
+    }
+
+    /// <summary>Looks up a relationship by id. The comparison is case-sensitive, as OPC requires.</summary>
+    public bool TryGet(ReadOnlySpan<byte> id, out Relationship relationship)
+    {
+        if (IdIndex.TryFind(_arena, _records, _index, id, out int found))
+        {
+            relationship = At(found);
+            return true;
+        }
+
+        relationship = default;
+        return false;
+    }
+
+    public Relationship At(int record)
+    {
+        ref readonly Record entry = ref _records[record];
+        return new Relationship(entry.Kind, entry.IsExternal, _arena.AsSpan(entry.TargetStart, entry.TargetLength));
+    }
+
+    public bool TryGetFirst(RelationshipKind kind, bool internalOnly, out Relationship relationship)
+    {
+        for (int i = 0; i < _records.Length; i++)
+        {
+            if (_records[i].Kind == kind && !(internalOnly && _records[i].IsExternal))
+            {
+                relationship = At(i);
+                return true;
+            }
+        }
+
+        relationship = default;
+        return false;
+    }
+
+    // Reads a Relationship start tag that the table keeps. Returns false for any other token, for a relationship without an id or target,
+    // and for an internal relationship that the converter does not use.
+    private static bool TryReadRelationship(XmlLexer lexer, out ReadOnlySpan<byte> id, out ReadOnlySpan<byte> target, out RelationshipKind kind, out bool isExternal)
+    {
+        kind = RelationshipKind.Other;
+        isExternal = false;
+        id = default;
+        target = default;
+        if (lexer.Kind != XmlTokenKind.StartElement
+            || !lexer.LocalName.SequenceEqual("Relationship"u8)
+            || !lexer.TryGetAttribute(default, "Id"u8, out id)
+            || !lexer.TryGetAttribute(default, "Target"u8, out target)
+            || id.IsEmpty
+            || id.Length > ushort.MaxValue)
+        {
+            return false;
+        }
+
+        lexer.TryGetAttribute(default, "Type"u8, out ReadOnlySpan<byte> type);
+        isExternal = lexer.TryGetAttribute(default, "TargetMode"u8, out ReadOnlySpan<byte> mode) && IsExternalMode(mode);
+        kind = KindOf(type);
+        return isExternal || kind != RelationshipKind.Other;
+    }
+
+    // The mode is read as the XML reader reads it: a character reference that spells "External" counts.
+    private static bool IsExternalMode(ReadOnlySpan<byte> mode)
+    {
+        if (!Utf8XmlText.NeedsDecoding(mode))
+        {
+            return Ascii.EqualsIgnoreCase(mode, "External"u8);
+        }
+
+        Span<byte> decoded = mode.Length <= 128 ? stackalloc byte[128] : new byte[mode.Length];
+        return Ascii.EqualsIgnoreCase(decoded[..Utf8XmlText.Decode(mode, decoded)], "External"u8);
+    }
+
+    // The kind comes from the last segment of the type URI, so Transitional and Strict types
+    // (".../2006/relationships/slide" and "http://purl.oclc.org/.../relationships/slide") match alike.
+    private static RelationshipKind KindOf(ReadOnlySpan<byte> type)
+    {
+        if (Utf8XmlText.NeedsDecoding(type))
+        {
+            Span<byte> decoded = type.Length <= 256 ? stackalloc byte[256] : new byte[type.Length];
+            return KindOfType(decoded[..Utf8XmlText.Decode(type, decoded)]);
+        }
+
+        return KindOfType(type);
+    }
+
+    // The modern comments have the last segment of the legacy ones, and tell by the Office namespace of the type.
+    private static RelationshipKind KindOfType(ReadOnlySpan<byte> type)
+    {
+        RelationshipKind kind = KindOfName(LastSegment(type));
+        return kind == RelationshipKind.Comments && type.IndexOf("schemas.microsoft.com/office/"u8) >= 0 ? RelationshipKind.ModernComments : kind;
+    }
+
+    private static ReadOnlySpan<byte> LastSegment(ReadOnlySpan<byte> type) => type[(type.LastIndexOf((byte)'/') + 1)..];
+
+    private static RelationshipKind KindOfName(ReadOnlySpan<byte> name) => name switch
+    {
+        _ when name.SequenceEqual("officeDocument"u8) => RelationshipKind.OfficeDocument,
+        _ when name.SequenceEqual("slide"u8) => RelationshipKind.Slide,
+        _ when name.SequenceEqual("slideLayout"u8) => RelationshipKind.SlideLayout,
+        _ when name.SequenceEqual("slideMaster"u8) => RelationshipKind.SlideMaster,
+        _ when name.SequenceEqual("image"u8) => RelationshipKind.Image,
+        _ when name.SequenceEqual("video"u8) => RelationshipKind.Video,
+        _ when name.SequenceEqual("audio"u8) => RelationshipKind.Audio,
+        _ when name.SequenceEqual("media"u8) => RelationshipKind.Media,
+        _ when name.SequenceEqual("notesSlide"u8) => RelationshipKind.NotesSlide,
+        _ when name.SequenceEqual("notesMaster"u8) => RelationshipKind.NotesMaster,
+        _ when name.SequenceEqual("chart"u8) => RelationshipKind.Chart,
+        _ when name.SequenceEqual("chartEx"u8) => RelationshipKind.ChartEx,
+        _ when name.SequenceEqual("diagramData"u8) => RelationshipKind.DiagramData,
+        _ when name.SequenceEqual("comments"u8) => RelationshipKind.Comments,
+        _ when name.SequenceEqual("commentAuthors"u8) => RelationshipKind.CommentAuthors,
+        _ when name.SequenceEqual("authors"u8) => RelationshipKind.Authors,
+        _ => RelationshipKind.Other,
+    };
+
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Record(int IdStart, int IdLength, int TargetStart, int TargetLength, RelationshipKind Kind, bool IsExternal) : IIdRecord;
+}

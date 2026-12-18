@@ -4,6 +4,8 @@ using DocSight.Internal.Styles;
 using DocSight.Internal.Xml;
 using Microsoft.Win32.SafeHandles;
 using Sight.Common;
+using Sight.Common.Archives;
+using Sight.Common.Images;
 using Sight.Common.Office;
 using Sight.Common.Packaging;
 using Sight.Common.Xml;
@@ -35,7 +37,7 @@ namespace DocSight.Internal.Package;
 /// open.
 /// </para>
 /// </remarks>
-internal sealed class DocxPackage : IDisposable, IAsyncDisposable
+internal sealed class DocxPackage : IDisposable, IAsyncDisposable, IPooledPackage<DocxPackage>
 {
     private const string FallbackMainPartPath = "word/document.xml";
     private const string PackageRelationshipsPath = "_rels/.rels";
@@ -60,6 +62,11 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     public string MainPartPath { get; }
 
     public DocxLimits Limits { get; }
+
+    /// <summary>Gets a value indicating whether the sizes that the zip directory declares for an entry are possible. See <see cref="ZipParts.EntryFits(ZipArchiveEntry)"/>.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns><see langword="false"/> when the entry cannot be opened.</returns>
+    public bool EntryFits(ZipArchiveEntry entry) => _package.EntryFits(entry);
 
     /// <summary>Opens the package at <paramref name="path"/>.</summary>
     /// <param name="path">The path of a .docx file.</param>
@@ -203,13 +210,23 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <summary>Gets the zip archive that the package reads.</summary>
     public ZipArchive Archive => _package.Archive;
 
+    /// <inheritdoc/>
+    static string IPooledPackage<DocxPackage>.ConcurrencyMessage =>
+        "A stream-backed DocxDocument does not support concurrent operations. Open it from a file path, or call it from one thread at a time.";
+
+    /// <inheritdoc/>
+    static bool IPooledPackage<DocxPackage>.IsProductException(Exception exception) => exception is DocSightException;
+
+    /// <inheritdoc/>
+    void IPooledPackage<DocxPackage>.CheckDirectory(Stream stream) => ZipDirectoryGuard.Check(stream, Limits);
+
     /// <summary>
     /// Creates a package that reads another archive of the same file, with the main part and the limits of this package. Nothing is read: the
     /// archive must have the zip directory of this package. Disposing the view does nothing, and the caller keeps ownership of the archive.
     /// </summary>
     /// <param name="archive">An archive over the same bytes.</param>
     /// <returns>The view.</returns>
-    public DocxPackage CreateView(ZipArchive archive) => new(new ZipParts(archive, _package.Names), source: null, ownedStream: null, Limits, MainPartPath);
+    public DocxPackage CreateView(ZipArchive archive) => new(new ZipParts(archive, _package.Names, _package.ArchiveLength), source: null, ownedStream: null, Limits, MainPartPath);
 
     /// <summary>Gets the entries of the zip directory, in directory order.</summary>
     public IReadOnlyList<ZipArchiveEntry> Entries => _package.Entries;
@@ -249,7 +266,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
     /// <summary>Gets the part name that DocSight writes for an image entry: the entry name as the zip directory spells it, with <c>\</c> written as <c>/</c>.</summary>
     /// <param name="entry">An entry from <see cref="ResolveImagePart"/>.</param>
     /// <returns>The part name.</returns>
-    public static string ImagePartName(ZipArchiveEntry entry) => entry.FullName.Replace('\\', '/');
+    public static string ImagePartName(ZipArchiveEntry entry) => ImagePartNames.Of(entry);
 
     /// <summary>Opens a chart or diagram part for reading as XML, with the auxiliary part-size limit and a share of the drawing budget (MD-LIM-08).</summary>
     /// <param name="path">The part name, without a leading slash.</param>
@@ -525,7 +542,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
             throw ClassifyNonZip(stream, ex);
         }
 
-        return Finish(new ZipParts(archive, new PartNameIndex()), stream, ownedStream, limits);
+        return Finish(new ZipParts(archive, new PartNameIndex(), stream.Length), stream, ownedStream, limits);
     }
 
     private static async ValueTask<DocxPackage> OpenAsync(Stream stream, Stream? ownedStream, DocxLimits? limits, CancellationToken cancellationToken)
@@ -545,7 +562,7 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
             throw ClassifyNonZip(stream, ex);
         }
 
-        return Finish(new ZipParts(archive, new PartNameIndex()), stream, ownedStream, limits);
+        return Finish(new ZipParts(archive, new PartNameIndex(), stream.Length), stream, ownedStream, limits);
     }
 
     // Disposes the package when no usable main part exists, so a failed open leaks nothing.
@@ -623,6 +640,11 @@ internal sealed class DocxPackage : IDisposable, IAsyncDisposable
         if (entry is null)
         {
             return null;
+        }
+
+        if (!package.EntryFits(entry))
+        {
+            throw new DocSightException(DocSightErrorKind.InvalidPackage, $"The part '{path}' is larger than the package.");
         }
 
         Stream inflated;
