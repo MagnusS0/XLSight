@@ -2,7 +2,6 @@ using Sight.Common.Xml;
 
 namespace PptSight.Internal.Xml;
 
-/// <summary>Maps namespace URIs to <see cref="NsClass"/> values.</summary>
 internal static class NamespaceClassifier
 {
     // A Strict URI is the Transitional URI re-rooted under http://purl.oclc.org/ooxml/ with the "2006" segment dropped.

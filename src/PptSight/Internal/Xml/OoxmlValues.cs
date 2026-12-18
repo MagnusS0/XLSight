@@ -3,7 +3,6 @@ using Sight.Common.Xml;
 
 namespace PptSight.Internal.Xml;
 
-/// <summary>Parsers for the raw attribute values of simple PresentationML types.</summary>
 internal static class OoxmlValues
 {
     /// <summary>
@@ -34,7 +33,6 @@ internal static class OoxmlValues
     /// Returns the attribute value with its entity and character references decoded. A value without an ampersand is returned as it is,
     /// without a copy.
     /// </summary>
-    /// <param name="rawValue">The raw attribute value.</param>
     public static ReadOnlySpan<byte> Decoded(ReadOnlySpan<byte> rawValue)
     {
         if (!Utf8XmlText.NeedsDecoding(rawValue))

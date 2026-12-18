@@ -125,7 +125,6 @@ internal sealed class PptxConversion : IDisposable
         }
     }
 
-    /// <summary>Starts a conversion.</summary>
     public static PptxConversion Open(PptxPackage package, PptxMarkdownOptions options) => new(package, options);
 
     /// <summary>Writes slides until the flush size is reached, the output is cut, or the slides end.</summary>

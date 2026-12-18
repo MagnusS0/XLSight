@@ -2,7 +2,6 @@ using PptSight.Internal.Xml;
 
 namespace PptSight.Internal.Slides;
 
-/// <summary>The checks of a slide part that the heading scan and the render pass share.</summary>
 internal static class SlidePartChecks
 {
     public static bool IsRoot(OoxmlReader reader, ReadOnlySpan<byte> name) =>

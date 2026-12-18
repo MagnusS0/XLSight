@@ -59,8 +59,6 @@ internal sealed class NamespaceScope
         }
     }
 
-    /// <summary>Finds the class that a prefix is bound to, scanning the newest binding first.</summary>
-    /// <returns><see cref="NsClass.Unbound"/> when the prefix is not declared.</returns>
     public NsClass Resolve(ulong prefixKey)
     {
         if (prefixKey == s_xmlPrefix)

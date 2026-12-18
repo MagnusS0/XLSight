@@ -1,6 +1,5 @@
 namespace PptSight.Internal.Slides;
 
-/// <summary>What a level of a list style or a paragraph says about its bullet.</summary>
 internal enum BulletKind : byte
 {
     /// <summary>The level says nothing, so the next tier of the cascade decides. A paragraph that no tier decides has no bullet.</summary>

@@ -15,13 +15,10 @@ internal sealed class MasterStyles
     /// <summary>Gets the <c>a:lstStyle</c> of the first body placeholder.</summary>
     public ListLevel[] BodyPlaceholder { get; } = new ListLevel[ListLevel.Count];
 
-    /// <summary>Gets <c>p:titleStyle</c>.</summary>
     public ListLevel[] TitleStyle { get; } = new ListLevel[ListLevel.Count];
 
-    /// <summary>Gets <c>p:bodyStyle</c>.</summary>
     public ListLevel[] BodyStyle { get; } = new ListLevel[ListLevel.Count];
 
-    /// <summary>Gets <c>p:otherStyle</c>.</summary>
     public ListLevel[] OtherStyle { get; } = new ListLevel[ListLevel.Count];
 
     /// <summary>

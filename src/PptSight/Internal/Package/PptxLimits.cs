@@ -88,7 +88,6 @@ internal sealed record PptxLimits
 
     public int MaxRelationships { get; init; } = 4096;
 
-    /// <summary>Gets the most bytes that a <see cref="RelationshipTable"/> uses for relationship ids and targets.</summary>
     public int MaxRelationshipArenaBytes { get; init; } = 256 * 1024;
 
     public int MaxElementDepth { get; init; } = 256;
@@ -130,7 +129,6 @@ internal sealed record PptxLimits
     /// <summary>Gets the most bytes of text in a slide heading. The heading is cut at a code point and ends with an ellipsis.</summary>
     public int MaxHeadingBytes { get; init; } = 1024;
 
-    /// <summary>Gets the most bytes of a section name in the flags comment.</summary>
     public int MaxSectionNameBytes { get; init; } = 256;
 
     /// <summary>Gets the number of bytes requested from a part stream per read. Tests lower it to vary where text chunks split.</summary>

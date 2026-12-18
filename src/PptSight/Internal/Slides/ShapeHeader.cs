@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace PptSight.Internal.Slides;
 
-/// <summary>The fields of a shape that the header routine reads from its <c>nvXxPr</c> element.</summary>
 [StructLayout(LayoutKind.Auto)]
 internal struct ShapeHeader
 {
@@ -26,7 +25,6 @@ internal struct ShapeHeader
     /// <summary>Gets or sets the kind of media that the picture plays. Only a header read with <see cref="ShapeNeeds.Media"/> sets it.</summary>
     public MediaKind Media { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the shape is a placeholder (<c>p:ph</c>).</summary>
     public bool IsPlaceholder { get; set; }
 
     public bool HasType { get; set; }

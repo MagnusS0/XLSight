@@ -1,6 +1,5 @@
 namespace PptSight.Internal.Slides;
 
-/// <summary>The kind of a shape-tree child, from its element name.</summary>
 internal enum ShapeKind : byte
 {
     /// <summary>A shape (<c>p:sp</c>), including every text box and placeholder.</summary>

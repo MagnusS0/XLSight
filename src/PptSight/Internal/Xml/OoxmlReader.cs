@@ -71,8 +71,8 @@ internal sealed class OoxmlReader
     }
 
     /// <summary>
-    /// Starts reading a part. The reader forgets the open elements, the namespace bindings, the counters and the current event.
-    /// A conversion reads several parts with one reader, so that the element stack and the namespace scope grow once.
+    /// Starts reading a part and forgets the open elements, namespace bindings, counters and current event. One reader serves several
+    /// parts, so that the element stack and the namespace scope grow once.
     /// </summary>
     public void Rebind(XmlPart part)
     {
@@ -130,7 +130,6 @@ internal sealed class OoxmlReader
 
     public int UnclosedAtEndCount { get; private set; }
 
-    /// <summary>Gets the number of start tags too large for their attributes to be read.</summary>
     public int OversizedStartTagCount { get; private set; }
 
     /// <exception cref="PptSightException">

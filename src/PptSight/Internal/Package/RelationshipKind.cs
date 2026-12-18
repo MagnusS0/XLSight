@@ -1,6 +1,5 @@
 namespace PptSight.Internal.Package;
 
-/// <summary>The kind of a relationship, from the last segment of its type URI.</summary>
 internal enum RelationshipKind : byte
 {
     /// <summary>A type that PptSight does not use, kept only for an external target.</summary>
@@ -33,7 +32,6 @@ internal enum RelationshipKind : byte
 
     DiagramData,
 
-    /// <summary>The comments of a slide in the legacy format (<c>comments</c>).</summary>
     Comments,
 
     /// <summary>The comments of a slide in the modern format: <c>comments</c> with a type URI of the 2018 Office namespace.</summary>

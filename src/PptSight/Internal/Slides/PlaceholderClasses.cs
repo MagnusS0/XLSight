@@ -1,6 +1,5 @@
 namespace PptSight.Internal.Slides;
 
-/// <summary>Maps a placeholder type to its <see cref="PlaceholderClass"/>.</summary>
 internal static class PlaceholderClasses
 {
     public static PlaceholderClass Of(PlaceholderType type) => type switch

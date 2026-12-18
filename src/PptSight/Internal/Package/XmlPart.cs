@@ -20,7 +20,6 @@ internal sealed class XmlPart : IDisposable
     private readonly bool _transcoded;
     private bool _encodingChecked;
 
-    /// <summary>Creates a part over <paramref name="limitedStream"/>, which the part then owns.</summary>
     public XmlPart(string path, Stream limitedStream, int readSize = XmlLexer.DefaultReadSize, int maxTagBytes = XmlLexer.DefaultMaxTagBytes)
     {
         _path = path;

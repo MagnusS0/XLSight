@@ -18,10 +18,8 @@ internal readonly record struct ShapePolicy(bool DropsFooterPlaceholders, bool D
     /// <summary>Gets the policy of the notes of a slide: the Markdown policy, and the header and slide-image placeholders too.</summary>
     public static ShapePolicy Notes { get; } = new(DropsFooterPlaceholders: true, DropsHiddenShapes: true, DropsNotesFurniture: true);
 
-    /// <summary>Gets the policy that keeps every shape, for a reader that wants to see them all.</summary>
     public static ShapePolicy KeepAll { get; } = new(DropsFooterPlaceholders: false, DropsHiddenShapes: false);
 
-    /// <summary>Decides about a shape.</summary>
     public bool TryDrop(in ShapeHeader header, out SkipReason reason)
     {
         if (DropsHiddenShapes && header.IsHidden)

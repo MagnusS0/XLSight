@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace PptSight.Internal.Package;
 
-/// <summary>A relationship found by <see cref="RelationshipTable.TryGet"/>.</summary>
 [StructLayout(LayoutKind.Auto)]
 internal readonly ref struct Relationship
 {

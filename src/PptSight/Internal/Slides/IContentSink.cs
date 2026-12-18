@@ -28,7 +28,6 @@ internal interface IContentSink
     /// <summary>An equation of the open paragraph at its position (PS-MTH-01). The LaTeX is not cleaned or escaped.</summary>
     public void Equation(ReadOnlySpan<byte> latex);
 
-    /// <summary>A line break (<c>a:br</c>).</summary>
     public void LineBreak();
 
     /// <summary>The text that follows is link text, until <see cref="EndLink"/>. A link never nests.</summary>

@@ -8,7 +8,6 @@ internal static class IdIndex
 {
     private const int MinSize = 8;
 
-    /// <summary>Builds the index of <paramref name="records"/>.</summary>
     public static int[] Build<TRecord>(byte[] arena, TRecord[] records)
         where TRecord : struct, IIdRecord
     {

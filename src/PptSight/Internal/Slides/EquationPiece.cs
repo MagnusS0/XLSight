@@ -1,6 +1,5 @@
 namespace PptSight.Internal.Slides;
 
-/// <summary>What <see cref="EquationReader.Next"/> found.</summary>
 internal enum EquationPiece : byte
 {
     End,

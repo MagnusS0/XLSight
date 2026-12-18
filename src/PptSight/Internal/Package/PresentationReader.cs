@@ -25,7 +25,6 @@ internal static class PresentationReader
 {
     private static ReadOnlySpan<byte> SectionExtensionUri => "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}"u8;
 
-    /// <summary>Reads the presentation part and the relationships that name its slides.</summary>
     /// <exception cref="PptSightException">
     /// The part is not a presentation or is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>), or it passes a limit
     /// (<see cref="PptSightErrorKind.LimitExceeded"/>).

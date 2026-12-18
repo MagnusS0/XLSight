@@ -28,7 +28,6 @@ internal sealed class HeadingText
     /// <summary>Gets the text, with the ellipsis when the limit cut it. It stays valid until the next <see cref="Clear"/>.</summary>
     public ReadOnlySpan<byte> Text => _text.AsSpan(0, _length);
 
-    /// <summary>Gets a value indicating whether the text reached the limit, so that more text cannot change the result.</summary>
     public bool IsFull => _truncated;
 
     public void Clear()
@@ -41,8 +40,6 @@ internal sealed class HeadingText
     /// <summary>Marks a break in the text: the next text follows a space. A break at the start or the end has no effect.</summary>
     public void AddSeparator() => _separatorPending = true;
 
-    /// <summary>Appends cleaned text.</summary>
-    /// <param name="text">Valid UTF-8 without line ends.</param>
     public void Append(ReadOnlySpan<byte> text)
     {
         int position = 0;

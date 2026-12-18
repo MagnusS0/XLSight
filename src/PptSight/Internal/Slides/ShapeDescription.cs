@@ -94,7 +94,6 @@ internal sealed class ShapeDescription
     private static bool StartsWithScheme(ReadOnlySpan<byte> text, ReadOnlySpan<byte> scheme)
         => text.Length >= scheme.Length && Ascii.EqualsIgnoreCase(text[..scheme.Length], scheme);
 
-    /// <summary>Sets the alt text from the raw attribute values of <c>cNvPr</c>.</summary>
     public void SetAlt(ReadOnlySpan<byte> descr, ReadOnlySpan<byte> title)
     {
         int length = CleanInto(descr, 0);

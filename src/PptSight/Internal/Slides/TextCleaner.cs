@@ -11,9 +11,8 @@ namespace PptSight.Internal.Slides;
 /// ends as one space, other control characters removed, and invalid UTF-8 as U+FFFD.
 /// </summary>
 /// <remarks>
-/// The cleaner allocates nothing per chunk. A CR at the end of a chunk and an LF at the start of
-/// the next chunk count as one line end, so the result does not depend on how the lexer splits the
-/// text. Call <see cref="Reset"/> at the start of each text element. The method follows
+/// A CR at the end of a chunk and an LF at the start of the next chunk count as one line end, so the result does not depend on how the
+/// lexer splits the text. Call <see cref="Reset"/> at the start of each text element. The method follows
 /// <c>clean_text</c> in <c>src/shared/text.rs</c> of anydoc (https://github.com/firecrawl/anydoc, MIT).
 /// </remarks>
 internal sealed class TextCleaner : IDisposable

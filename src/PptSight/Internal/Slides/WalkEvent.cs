@@ -1,6 +1,5 @@
 namespace PptSight.Internal.Slides;
 
-/// <summary>The kind of event that <see cref="ShapeTreeWalker"/> produced.</summary>
 internal enum WalkEvent : byte
 {
     End,

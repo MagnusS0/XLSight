@@ -1,6 +1,5 @@
 namespace PptSight.Internal.Slides;
 
-/// <summary>What the destination of a link names.</summary>
 internal enum LinkKind : byte
 {
     External,
