@@ -35,7 +35,6 @@ namespace PptSight.Internal.Xml;
 /// </remarks>
 internal sealed class OoxmlReader
 {
-    /// <summary>The default for the deepest element nesting.</summary>
     public const int DefaultMaxElementDepth = 256;
 
     // The local name of an element is kept for its end event. Known PresentationML names are
@@ -63,8 +62,7 @@ internal sealed class OoxmlReader
     private int _endNameSlot;
     private int _endNameLength;
 
-    /// <summary>Creates a reader that is not bound to a part. Call <see cref="Rebind"/> before the first <see cref="Read"/>.</summary>
-    /// <param name="maxElementDepth">The deepest element nesting. A start tag beyond it throws <see cref="PptSightErrorKind.LimitExceeded"/>.</param>
+    /// <summary>Creates a reader that is not bound to a part. Call <see cref="Rebind"/> before the first <see cref="Read"/>. A start tag past <paramref name="maxElementDepth"/> throws <see cref="PptSightErrorKind.LimitExceeded"/>.</summary>
     public OoxmlReader(int maxElementDepth = DefaultMaxElementDepth)
     {
         _maxElementDepth = maxElementDepth;
@@ -76,7 +74,6 @@ internal sealed class OoxmlReader
     /// Starts reading a part. The reader forgets the open elements, the namespace bindings, the counters and the current event.
     /// A conversion reads several parts with one reader, so that the element stack and the namespace scope grow once.
     /// </summary>
-    /// <param name="part">The part to read. The caller keeps ownership of the part.</param>
     public void Rebind(XmlPart part)
     {
         ArgumentNullException.ThrowIfNull(part);
@@ -114,7 +111,6 @@ internal sealed class OoxmlReader
     /// <summary>Gets a value indicating whether the current end event closes an element that had no matching end tag at this position.</summary>
     public bool IsRepaired { get; private set; }
 
-    /// <summary>Gets a value indicating whether the current text event came from a CDATA section.</summary>
     public bool IsCData => Kind == OoxmlEventKind.Text && _lexer.IsCData;
 
     public ReadOnlySpan<byte> LocalName => Kind switch
@@ -127,20 +123,16 @@ internal sealed class OoxmlReader
     /// <summary>Gets the raw bytes of the current text event. Entities are not decoded.</summary>
     public ReadOnlySpan<byte> Text => Kind == OoxmlEventKind.Text ? _lexer.Text : default;
 
-    /// <summary>Gets a value indicating whether the part ended inside markup.</summary>
     public bool IsTruncated => _lexer.IsTruncated;
 
     /// <summary>Gets a value indicating whether the part has a DOCTYPE declaration, which Office Open XML does not allow.</summary>
     public bool HasDocumentTypeDeclaration => _lexer.HasDocumentTypeDeclaration;
 
-    /// <summary>Gets the number of elements still open at the end of the part.</summary>
     public int UnclosedAtEndCount { get; private set; }
 
     /// <summary>Gets the number of start tags too large for their attributes to be read.</summary>
     public int OversizedStartTagCount { get; private set; }
 
-    /// <summary>Advances to the next event.</summary>
-    /// <returns><see langword="false"/> after the last event.</returns>
     /// <exception cref="PptSightException">
     /// The element nesting or the namespace scope exceeded its cap (<see cref="PptSightErrorKind.LimitExceeded"/>),
     /// or the part has an unsupported encoding or is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>).
@@ -180,18 +172,12 @@ internal sealed class OoxmlReader
     }
 
     /// <summary>
-    /// Finds an attribute of the current start element by namespace class and local name. The
-    /// attribute prefix resolves through the namespace scope, so <c>r:id</c>, <c>ns0:id</c> and a
-    /// Strict-namespace <c>r:id</c> all match <see cref="NsClass.R"/>.
+    /// Finds an attribute of the current start element by namespace class and local name. The prefix resolves through the namespace
+    /// scope, so <c>r:id</c>, <c>ns0:id</c> and a Strict-namespace <c>r:id</c> all match <see cref="NsClass.R"/>.
+    /// <see cref="NsClass.Unbound"/> matches only an unprefixed attribute. The value is raw (entities not decoded) and stays valid until
+    /// the next <see cref="Read"/>. Returns <see langword="false"/> when the current event is not a start event, the attribute is absent,
+    /// or the start tag was too large for its attributes to be read. The first occurrence of a repeated attribute wins.
     /// </summary>
-    /// <param name="ns">The class of the attribute's namespace. <see cref="NsClass.Unbound"/> matches only an unprefixed attribute, which has no namespace.</param>
-    /// <param name="localName">The local name as UTF-8.</param>
-    /// <param name="rawValue">The raw value, with entities not decoded. It stays valid until the next call to <see cref="Read"/>.</param>
-    /// <returns>
-    /// <see langword="false"/> when the current event is not a start event, the attribute is absent,
-    /// or the start tag was too large for its attributes to be read. When the tag repeats the
-    /// attribute, the first occurrence wins.
-    /// </returns>
     public bool TryGetAttribute(NsClass ns, ReadOnlySpan<byte> localName, out ReadOnlySpan<byte> rawValue)
     {
         if (Kind == OoxmlEventKind.Start)
@@ -224,7 +210,6 @@ internal sealed class OoxmlReader
     /// Hides the children of the element that the current start event opened. Its end event is
     /// still reported. Skipped children are checked against their end tags like any other element.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The current event is not a start event.</exception>
     public void SkipChildren()
     {
         if (Kind != OoxmlEventKind.Start)

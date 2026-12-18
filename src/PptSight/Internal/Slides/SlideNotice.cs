@@ -21,10 +21,8 @@ internal sealed class SlideNotice : NoticeFormatter
         MaxLength = Write(probe, maxBytes, slideCount);
     }
 
-    /// <inheritdoc/>
     public override int MaxLength { get; }
 
-    /// <inheritdoc/>
     public override int Write(Span<byte> destination, long maxBytes, int unitTag)
     {
         // The interpolated handler formats the numbers as UTF-8 without a string.

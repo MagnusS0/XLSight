@@ -54,7 +54,6 @@ internal sealed class DiagramTree : IDiagramSink, IDisposable
     private int _written;
 
     /// <summary>Creates a buffer for diagrams of at most <paramref name="maxNodes"/> nodes.</summary>
-    /// <param name="maxNodes">The most nodes that the buffer keeps. Later nodes are counted in <see cref="NodesPast"/>.</param>
     public DiagramTree(int maxNodes)
     {
         _maxNodes = maxNodes;
@@ -72,17 +71,14 @@ internal sealed class DiagramTree : IDiagramSink, IDisposable
     /// <summary>Gets the number of nodes that <see cref="Order"/> put in order: the nodes that have text.</summary>
     public int Count => _written;
 
-    /// <inheritdoc/>
     public bool WantsStructure => true;
 
-    /// <summary>Prepares the buffer for the next diagram.</summary>
     public void Reset()
     {
         _used = _count = _linkCount = _written = NodesPast = 0;
         _current = -1;
     }
 
-    /// <inheritdoc/>
     public void Point(ReadOnlySpan<byte> modelId, ReadOnlySpan<byte> type)
     {
         _current = -1;
@@ -102,7 +98,6 @@ internal sealed class DiagramTree : IDiagramSink, IDisposable
         _nodes[_current] = new Node { IdStart = start, IdLength = length, Parent = -1, Order = int.MaxValue };
     }
 
-    /// <inheritdoc/>
     public void Connection(ReadOnlySpan<byte> type, ReadOnlySpan<byte> sourceId, ReadOnlySpan<byte> destinationId, ReadOnlySpan<byte> sourceOrder)
     {
         if (_linkCount == _maxNodes || !(type.IsEmpty || type.SequenceEqual("parOf"u8)) || destinationId.IsEmpty)
@@ -116,7 +111,6 @@ internal sealed class DiagramTree : IDiagramSink, IDisposable
         _links[_linkCount++] = new Link(sourceStart, sourceLength, destinationStart, destinationLength, order);
     }
 
-    /// <inheritdoc/>
     public void BeginItem()
     {
         if (_current >= 0)
@@ -125,7 +119,6 @@ internal sealed class DiagramTree : IDiagramSink, IDisposable
         }
     }
 
-    /// <inheritdoc/>
     public void Append(ReadOnlySpan<byte> text)
     {
         if (_current >= 0)
@@ -136,7 +129,6 @@ internal sealed class DiagramTree : IDiagramSink, IDisposable
         }
     }
 
-    /// <inheritdoc/>
     public void EndItem()
     {
         if (_current >= 0)
@@ -334,7 +326,6 @@ internal sealed class DiagramTree : IDiagramSink, IDisposable
     /// <summary>Gets the depth of the node that comes <paramref name="index"/>th in the order, counted in the nodes with text above it.</summary>
     public int Depth(int index) => _nodes[_emit[index]].Depth;
 
-    /// <inheritdoc/>
     public void Dispose()
     {
         ArrayPool<Node>.Shared.Return(_nodes);

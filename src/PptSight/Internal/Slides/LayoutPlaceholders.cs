@@ -17,11 +17,10 @@ internal sealed class LayoutPlaceholders
     private readonly ListLevel[] _body;
     private readonly ListLevel[] _other;
 
-    /// <summary>Creates a table.</summary>
-    /// <param name="entries">The placeholders of the layout.</param>
-    /// <param name="title">The levels of a title placeholder that the layout does not have, with the master and the defaults resolved.</param>
-    /// <param name="body">The same for a body placeholder.</param>
-    /// <param name="other">The levels of a shape that is no placeholder, such as a text box, or a placeholder of another class.</param>
+    /// <summary>
+    /// Creates a table. <paramref name="title"/> and <paramref name="body"/> hold the levels of a placeholder of that class that the layout does not have, and
+    /// <paramref name="other"/> those of a shape that is no placeholder or of another class, all with the master and the defaults resolved.
+    /// </summary>
     public LayoutPlaceholders(Entry[] entries, ListLevel[] title, ListLevel[] body, ListLevel[] other)
     {
         _entries = entries;
@@ -35,8 +34,6 @@ internal sealed class LayoutPlaceholders
     /// the same index. A placeholder whose index is the sentinel value or cannot be read, one that no layout placeholder matches, and a layout placeholder
     /// without a type give <see cref="PlaceholderType.Obj"/>, the schema default.
     /// </summary>
-    /// <param name="header">The header of the slide placeholder.</param>
-    /// <returns>The resolved type.</returns>
     public PlaceholderType ResolveTypeless(in ShapeHeader header)
     {
         if (!header.HasIndex)
@@ -61,7 +58,6 @@ internal sealed class LayoutPlaceholders
     /// 4294967295 matches nothing. A placeholder that matches no layout placeholder takes the class tiers of the master. A shape that is no placeholder takes the
     /// <c>otherStyle</c> of the master and the defaults.
     /// </summary>
-    /// <param name="header">The header of the shape, with its type resolved.</param>
     /// <returns>The nine levels, or an empty span when no tier sets a bullet.</returns>
     public ReadOnlySpan<ListLevel> StyleOf(in ShapeHeader header)
     {
@@ -98,11 +94,7 @@ internal sealed class LayoutPlaceholders
         };
     }
 
-    /// <summary>One placeholder of a layout.</summary>
-    /// <param name="HasIndex">Whether the placeholder has an index that can match.</param>
-    /// <param name="Index">The index.</param>
-    /// <param name="Type">The type, <see cref="PlaceholderType.Obj"/> when the layout names none.</param>
-    /// <param name="Levels">The bullet properties after the cascade, or an empty array when no tier sets one.</param>
+    /// <summary>One placeholder of a layout. <c>Type</c> is <see cref="PlaceholderType.Obj"/> when the layout names none, and <c>Levels</c> is empty when no tier sets a bullet.</summary>
     [StructLayout(LayoutKind.Auto)]
     public readonly record struct Entry(bool HasIndex, uint Index, PlaceholderType Type, ListLevel[] Levels);
 }

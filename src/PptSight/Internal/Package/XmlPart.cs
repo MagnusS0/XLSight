@@ -21,10 +21,6 @@ internal sealed class XmlPart : IDisposable
     private bool _encodingChecked;
 
     /// <summary>Creates a part over <paramref name="limitedStream"/>, which the part then owns.</summary>
-    /// <param name="path">The part name, used in error messages.</param>
-    /// <param name="limitedStream">The part's stream with its limits applied.</param>
-    /// <param name="readSize">The number of bytes requested from the stream per read.</param>
-    /// <param name="maxTagBytes">The largest start tag whose attributes stay available.</param>
     public XmlPart(string path, Stream limitedStream, int readSize = XmlLexer.DefaultReadSize, int maxTagBytes = XmlLexer.DefaultMaxTagBytes)
     {
         _path = path;
@@ -33,7 +29,6 @@ internal sealed class XmlPart : IDisposable
         Lexer = new XmlLexer(_stream, readSize, maxTagBytes);
     }
 
-    /// <summary>Gets the part name, as given to the constructor.</summary>
     public string PartPath => _path;
 
     /// <summary>Gets the limited stream that the part reads, or <see langword="null"/> when the part was created over another stream.</summary>
@@ -45,14 +40,12 @@ internal sealed class XmlPart : IDisposable
     /// <summary>Makes the part rewindable: the lexer keeps what it reads in its buffer. Call it before the first <see cref="Read"/>.</summary>
     public void RetainForRewind() => Lexer.RetainForRewind();
 
-    /// <summary>Gets a value indicating whether <see cref="TryRewind"/> can succeed.</summary>
     public bool CanRewind => Lexer.CanRewind;
 
     /// <summary>
     /// Starts the part again from its first byte. The next <see cref="Read"/> checks the encoding again, as for a new part. The stream goes on from
     /// where it stopped, so bytes that were read are not inflated again.
     /// </summary>
-    /// <returns><see langword="false"/> when the lexer's buffer no longer holds the start of the part.</returns>
     public bool TryRewind()
     {
         if (!Lexer.TryRewind())
@@ -64,8 +57,6 @@ internal sealed class XmlPart : IDisposable
         return true;
     }
 
-    /// <summary>Advances the lexer to the next token.</summary>
-    /// <returns><see langword="false"/> at the end of the part.</returns>
     public bool Read()
     {
         bool result = Lexer.Read();
@@ -78,7 +69,6 @@ internal sealed class XmlPart : IDisposable
         return result;
     }
 
-    /// <inheritdoc/>
     public void Dispose()
     {
         Lexer.Dispose();

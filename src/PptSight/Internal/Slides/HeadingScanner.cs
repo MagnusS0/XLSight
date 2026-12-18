@@ -66,14 +66,10 @@ internal sealed class HeadingScanner : IDisposable
     /// <summary>Gets the number of bytes that the last <see cref="Scan"/> inflated from the slide part. A scan that finds a title stops there.</summary>
     internal long InflatedBytes { get; private set; }
 
-    /// <summary>Scans a slide, and can keep the part open for the render pass.</summary>
-    /// <param name="slide">The slide from the slide list.</param>
-    /// <param name="stopIfHidden">Whether the scan ends at the root element when the slide is hidden.</param>
-    /// <param name="retain">
-    /// Whether to keep the part. When the scan ends with the start of the part still in the lexer buffer, the part stays open and
+    /// <summary>
+    /// Scans a slide. With <paramref name="retain"/>, a scan that ends while the start of the part is still in the lexer buffer keeps the part open, and
     /// <see cref="TakeRetained"/> gives it to the caller, who reads it again from its start without inflating those bytes twice.
-    /// </param>
-    /// <returns>The hidden flag and the title.</returns>
+    /// </summary>
     /// <exception cref="PptSightException">The slide part passes a limit.</exception>
     public HeadingScan Scan(in SlideEntry slide, bool stopIfHidden, bool retain = false)
     {
@@ -129,7 +125,6 @@ internal sealed class HeadingScanner : IDisposable
     /// Gives the part that the last <see cref="Scan"/> kept, and the number of bytes that opening it charged to the inflate budget. The caller owns the part.
     /// </summary>
     /// <param name="charge">The charge of one open of the part. The caller charges it again when it reads the part again, as a new open would.</param>
-    /// <returns>The part, or <see langword="null"/> when the scan kept none.</returns>
     public XmlPart? TakeRetained(out long charge)
     {
         XmlPart? part = _retained;
@@ -143,7 +138,6 @@ internal sealed class HeadingScanner : IDisposable
     /// namespace scope or a group nesting past its limit fails here, as it failed in the scan before the scan skipped slides without a placeholder.
     /// The render pass finds the same limits when it reads the whole part, so a caller needs this only when it ends the slide before that.
     /// </summary>
-    /// <param name="slide">The slide of the last scan.</param>
     /// <exception cref="PptSightException">The part passes a limit (<see cref="PptSightErrorKind.LimitExceeded"/>).</exception>
     public void ThrowIfPartExceedsLimits(in SlideEntry slide)
     {

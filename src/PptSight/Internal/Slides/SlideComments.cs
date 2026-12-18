@@ -68,9 +68,7 @@ internal sealed class SlideComments : IDisposable
         _text = text;
     }
 
-    /// <summary>Reads the comments of a slide and writes the section.</summary>
-    /// <param name="slide">The slide.</param>
-    /// <param name="damaged"><see langword="true"/> when the comments part is damaged.</param>
+    /// <summary>Reads the comments of a slide and writes the section. <paramref name="damaged"/> is set when the comments part is damaged.</summary>
     /// <returns><see langword="false"/> when the output limit cut the output.</returns>
     /// <exception cref="PptSightException">A part passes a limit, or the budget is used up.</exception>
     public bool Write(in SlideEntry slide, out bool damaged)

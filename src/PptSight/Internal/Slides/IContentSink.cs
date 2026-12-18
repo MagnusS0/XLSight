@@ -10,22 +10,16 @@ internal interface IContentSink
     /// <summary>Gets a value indicating whether the sink wants no more content, for example because the output limit was reached.</summary>
     public bool Stopped { get; }
 
-    /// <summary>A shape with text starts.</summary>
-    /// <param name="header">The header of the shape.</param>
-    /// <returns><see langword="false"/> when the sink does not want the content of the shape. The renderer skips it.</returns>
+    /// <summary>A shape with text starts. Returns <see langword="false"/> when the sink does not want its content, and the renderer skips it.</summary>
     public bool BeginShape(in ShapeHeader header);
 
-    /// <summary>The shape that <see cref="BeginShape"/> accepted ends.</summary>
     public void EndShape();
 
-    /// <summary>The filter policy dropped a shape.</summary>
     public void Skipped(SkipReason reason, in ShapeHeader header);
 
-    /// <summary>A paragraph starts.</summary>
-    /// <param name="list">The list properties of the paragraph after the cascade, and its number when it has one.</param>
+    /// <summary>A paragraph starts, with its list properties after the cascade and its number when it has one.</summary>
     public void BeginParagraph(in ParagraphList list);
 
-    /// <summary>The paragraph ends.</summary>
     public void EndParagraph();
 
     /// <summary>Text of a run. The text is cleaned UTF-8. One run can arrive in several calls.</summary>
@@ -40,7 +34,6 @@ internal interface IContentSink
     /// <summary>The text that follows is link text, until <see cref="EndLink"/>. A link never nests.</summary>
     public void BeginLink(ReadOnlySpan<byte> destination, LinkKind kind);
 
-    /// <summary>The link text ends.</summary>
     public void EndLink();
 
     /// <summary>The description of a shape that has no picture to show, as a paragraph of plain text. It comes before the content of the shape (PS-EXC-14).</summary>
@@ -56,18 +49,15 @@ internal interface IContentSink
     public void LinkLine(ReadOnlySpan<byte> destination, LinkKind kind);
 
     /// <summary>A statement of PptSight about a shape, as a line of its own, such as the line for the series that a chart table does not show (PS-CHT-01).</summary>
-    /// <param name="line">The whole line, as UTF-8, without a line end.</param>
     public void Statement(ReadOnlySpan<byte> line);
 
     /// <summary>A table starts. Its grid, rows and cells follow, then <see cref="EndTable"/>.</summary>
     public void BeginTable();
 
-    /// <summary>The grid of the table ends.</summary>
-    /// <param name="columns">The number of <c>a:gridCol</c> elements.</param>
+    /// <summary>The grid of the table ends. <paramref name="columns"/> is the number of <c>a:gridCol</c> elements.</summary>
     public void SetGrid(int columns);
 
-    /// <summary>A row of the table starts.</summary>
-    /// <param name="isHeader">The row is the header row that the table flags (<c>firstRow</c>).</param>
+    /// <summary>A row starts. <paramref name="isHeader"/> is true for the header row that the table flags (<c>firstRow</c>).</summary>
     public void BeginRow(bool isHeader);
 
     /// <summary>A cell starts. Its paragraphs follow as <see cref="BeginParagraph"/> events, then <see cref="EndCell"/>.</summary>
@@ -76,12 +66,9 @@ internal interface IContentSink
     /// <returns><see langword="true"/> when the sink wants no content for the cell. The renderer skips it.</returns>
     public bool BeginCell(bool continuesRight, bool continuesDown);
 
-    /// <summary>The cell ends.</summary>
     public void EndCell();
 
-    /// <summary>The row ends.</summary>
     public void EndRow();
 
-    /// <summary>The table ends.</summary>
     public void EndTable();
 }

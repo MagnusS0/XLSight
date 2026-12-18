@@ -23,7 +23,6 @@ internal sealed class HeadingText
         _text = new byte[Math.Min(maxBytes, 256) + Ellipsis.Length];
     }
 
-    /// <summary>Gets a value indicating whether the title has text that a reader sees.</summary>
     public bool HasText => _length > 0;
 
     /// <summary>Gets the text, with the ellipsis when the limit cut it. It stays valid until the next <see cref="Clear"/>.</summary>
@@ -32,7 +31,6 @@ internal sealed class HeadingText
     /// <summary>Gets a value indicating whether the text reached the limit, so that more text cannot change the result.</summary>
     public bool IsFull => _truncated;
 
-    /// <summary>Starts a new title.</summary>
     public void Clear()
     {
         _length = 0;

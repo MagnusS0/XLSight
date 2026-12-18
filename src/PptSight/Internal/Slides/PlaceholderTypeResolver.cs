@@ -5,5 +5,4 @@ namespace PptSight.Internal.Slides;
 /// the filter policy, so a typeless date, slide-number or footer placeholder is dropped like a typed one.
 /// </summary>
 /// <param name="header">The header of the placeholder, with <see cref="ShapeHeader.HasType"/> false.</param>
-/// <returns>The resolved type.</returns>
 internal delegate PlaceholderType PlaceholderTypeResolver(in ShapeHeader header);

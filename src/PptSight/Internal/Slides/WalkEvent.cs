@@ -3,7 +3,6 @@ namespace PptSight.Internal.Slides;
 /// <summary>The kind of event that <see cref="ShapeTreeWalker"/> produced.</summary>
 internal enum WalkEvent : byte
 {
-    /// <summary>The shape tree ended, or the part has none.</summary>
     End,
 
     /// <summary>
@@ -13,7 +12,6 @@ internal enum WalkEvent : byte
     /// </summary>
     ShapeStart,
 
-    /// <summary>The shape that the last <see cref="ShapeStart"/> opened ends.</summary>
     ShapeEnd,
 
     /// <summary>The policy dropped a shape and its children. See <see cref="ShapeTreeWalker.SkipReason"/> and <see cref="ShapeTreeWalker.Header"/>.</summary>

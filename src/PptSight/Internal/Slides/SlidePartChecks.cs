@@ -5,7 +5,6 @@ namespace PptSight.Internal.Slides;
 /// <summary>The checks of a slide part that the heading scan and the render pass share.</summary>
 internal static class SlidePartChecks
 {
-    /// <summary>Tests whether the reader stands on the root element of the given PresentationML name.</summary>
     public static bool IsRoot(OoxmlReader reader, ReadOnlySpan<byte> name) =>
         reader.Kind == OoxmlEventKind.Start && reader.Depth == 0 && reader.Namespace == NsClass.P && reader.LocalName.SequenceEqual(name);
 

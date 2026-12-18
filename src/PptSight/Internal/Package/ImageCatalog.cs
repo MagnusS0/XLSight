@@ -42,9 +42,6 @@ internal sealed class ImageCatalog
     public ReadOnlyCollection<PptxImage> Images { get; }
 
     /// <summary>Reads the image relationships of every slide and notes part.</summary>
-    /// <param name="owner">The token of the presentation that the images belong to.</param>
-    /// <param name="package">The package of <paramref name="owner"/>.</param>
-    /// <returns>The catalog.</returns>
     public static ImageCatalog Build(object owner, PptxPackage package)
     {
         var builder = new Builder(owner, package);

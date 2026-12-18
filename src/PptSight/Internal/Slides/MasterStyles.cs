@@ -26,11 +26,8 @@ internal sealed class MasterStyles
 
     /// <summary>
     /// Resolves the style of a placeholder class over this master: for each level, the first tier that sets the bullet wins. The tiers are the layout
-    /// placeholder, the master placeholder, the style of the class and the presentation default.
+    /// placeholder, the master placeholder, the style of the class and the presentation default. <paramref name="layout"/> is empty for a class that has none.
     /// </summary>
-    /// <param name="layout">The <c>a:lstStyle</c> of the layout placeholder, or an empty span for a class that has none.</param>
-    /// <param name="placeholderClass">The class.</param>
-    /// <param name="defaults">The <c>p:defaultTextStyle</c> of the presentation.</param>
     /// <returns>The nine levels, or an empty array when no tier sets any bullet.</returns>
     public ListLevel[] Resolve(ReadOnlySpan<ListLevel> layout, PlaceholderClass placeholderClass, ReadOnlySpan<ListLevel> defaults)
     {

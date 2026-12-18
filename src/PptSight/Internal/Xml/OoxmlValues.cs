@@ -16,8 +16,6 @@ internal static class OoxmlValues
     /// Tests whether an attribute value of an enumerated type is <paramref name="token"/>. A value with entity or character
     /// references is decoded first, so <c>b&amp;#101;gin</c> is <c>begin</c>.
     /// </summary>
-    /// <param name="rawValue">The raw attribute value.</param>
-    /// <param name="token">The expected value, in ASCII.</param>
     public static bool IsToken(ReadOnlySpan<byte> rawValue, ReadOnlySpan<byte> token)
     {
         if (!Utf8XmlText.NeedsDecoding(rawValue))
@@ -53,7 +51,6 @@ internal static class OoxmlValues
     public static bool TryParseNonNegative(ReadOnlySpan<byte> rawValue, out int value) =>
         int.TryParse(Decoded(rawValue), NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
-    /// <summary>Reads an unsigned decimal 32-bit integer, such as a slide id or a placeholder index.</summary>
     public static bool TryParseUInt32(ReadOnlySpan<byte> rawValue, out uint value) =>
         uint.TryParse(Decoded(rawValue), NumberStyles.None, CultureInfo.InvariantCulture, out value);
 }

@@ -39,13 +39,7 @@ internal sealed class ShapeTreeWalker
     private bool _pending;
     private bool _finished;
 
-    /// <summary>Creates a walker over a reader that has consumed the root element and nothing after it.</summary>
-    /// <param name="reader">The reader, bound to the part, whose current event is the start of the root element.</param>
-    /// <param name="policy">The filter policy.</param>
-    /// <param name="needs">What the consumer needs from shape headers.</param>
-    /// <param name="maxGroupDepth">The deepest nesting of kept groups.</param>
-    /// <param name="resolver">Gives the type of a placeholder without a <c>type</c>, or <see langword="null"/> to leave it <see cref="PlaceholderType.Obj"/>.</param>
-    /// <param name="description">Receives the alt text and the media relationship ids of each header that <paramref name="needs"/> asks for.</param>
+    /// <summary>Creates a walker over a reader that has consumed the root element and nothing after it. <paramref name="resolver"/> gives the type of a placeholder without a <c>type</c>; <see langword="null"/> leaves it <see cref="PlaceholderType.Obj"/>.</summary>
     public ShapeTreeWalker(
         OoxmlReader reader,
         ShapePolicy policy,
@@ -62,20 +56,14 @@ internal sealed class ShapeTreeWalker
         _maxGroupDepth = maxGroupDepth;
     }
 
-    /// <summary>Gets the reader. A consumer reads <see cref="WalkEvent.Content"/> events from it.</summary>
     public OoxmlReader Reader => _reader;
 
-    /// <summary>Gets the header of the shape of the last <see cref="WalkEvent.ShapeStart"/> or <see cref="WalkEvent.Skipped"/> event.</summary>
     public ShapeHeader Header { get; private set; }
 
-    /// <summary>Gets the reason of the last <see cref="WalkEvent.Skipped"/> event.</summary>
     public SkipReason SkipReason { get; private set; }
 
-    /// <summary>Gets the depth of the shape level: the element depth of the children of the open group, or of the tree.</summary>
     private int ShapeLevel => _treeDepth + 1 + _openGroups;
 
-    /// <summary>Advances to the next event.</summary>
-    /// <returns>The kind of the event.</returns>
     /// <exception cref="PptSightException">Groups nest deeper than the limit (<see cref="PptSightErrorKind.LimitExceeded"/>), or the part is damaged.</exception>
     public WalkEvent Read()
     {

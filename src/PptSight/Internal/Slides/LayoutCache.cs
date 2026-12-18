@@ -28,8 +28,6 @@ internal sealed class LayoutCache(PptxPackage package, InflateBudget budget)
     public RelationshipCache Relationships { get; } = new(package, budget);
 
     /// <summary>Gets the table of the layout of a slide. A layout that is missing or damaged gives an empty table.</summary>
-    /// <param name="slidePart">The part name of the slide.</param>
-    /// <returns>The table.</returns>
     /// <exception cref="PptSightException">The relationships, the layout or the master pass a limit.</exception>
     public LayoutPlaceholders Load(string slidePart)
     {
@@ -168,8 +166,6 @@ internal sealed class LayoutCache(PptxPackage package, InflateBudget budget)
     /// Gets the table of the notes master of a notes page. The placeholders of the notes master give the bullets of the notes placeholders, and
     /// <c>p:notesStyle</c> gives the rest. The presentation defaults do not apply (PS-NOT-03). A notes master that is missing or damaged gives an empty table.
     /// </summary>
-    /// <param name="notesPart">The part name of the notes page.</param>
-    /// <returns>The table.</returns>
     /// <exception cref="PptSightException">The relationships or the notes master pass a limit.</exception>
     public LayoutPlaceholders LoadNotes(string notesPart)
     {

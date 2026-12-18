@@ -68,7 +68,6 @@ internal sealed class SlideTextWriter : IDisposable
     /// </summary>
     public void BeginNotes() => _sectionPending = true;
 
-    /// <summary>Ends the notes of a slide.</summary>
     public void EndNotes()
     {
         _sectionPending = false;
@@ -90,7 +89,6 @@ internal sealed class SlideTextWriter : IDisposable
         _sectionIsComments = true;
     }
 
-    /// <summary>Ends the comments of a slide.</summary>
     public void EndComments()
     {
         _sectionPending = false;

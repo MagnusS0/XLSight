@@ -9,7 +9,6 @@ internal sealed class InflateBudget(long bytes)
 {
     private long _remaining = bytes;
 
-    /// <summary>Gets the bytes that parts may still inflate.</summary>
     public long Remaining => _remaining;
 
     /// <summary>Charges bytes that a part inflated.</summary>

@@ -30,7 +30,6 @@ internal sealed partial class SlideRenderer<TSink>
     /// Tests whether a chart or diagram of the slide or notes page that was read last could not be read, and starts the test again. The drawing writes nothing, and the
     /// caller gives the slide the damage notice (PS-CHT-05, PS-SMA-05).
     /// </summary>
-    /// <returns><see langword="true"/> when a chart or diagram part was damaged or the budget of the parts was spent.</returns>
     public bool TakeDrawingPartIncomplete()
     {
         bool incomplete = _partIncomplete;

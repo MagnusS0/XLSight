@@ -39,9 +39,7 @@ internal static class ZipDirectoryGuard
     // The zip64 record and its locator sit between the directory and the end record. Allow for both and for a little slack.
     private const long DirectorySlackBytes = 256;
 
-    /// <summary>Throws when the central directory of the zip archive in <paramref name="stream"/> passes a limit.</summary>
-    /// <param name="stream">A seekable stream. The method restores its position.</param>
-    /// <param name="limits">The limits.</param>
+    /// <summary>Throws when the central directory of the zip archive in <paramref name="stream"/> passes a limit. The stream must be seekable, and the method restores its position.</summary>
     /// <exception cref="PptSightException">The directory has too many entries, or is too large.</exception>
     public static void Check(Stream stream, PptxLimits limits)
     {

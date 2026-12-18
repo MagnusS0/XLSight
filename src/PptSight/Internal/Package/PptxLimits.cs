@@ -4,8 +4,8 @@ using Sight.Common.Xml;
 namespace PptSight.Internal.Package;
 
 /// <summary>
-/// The limits that bound how much PptSight reads from a package. The defaults are the product
-/// limits, sized for decks (see <c>docs/pptsight-converting.md</c>); tests create smaller values to reach a limit without large inputs.
+/// The limits that bound how much PptSight reads from a package. The defaults are the product limits, sized for decks
+/// (see <c>docs/pptsight-converting.md</c>); tests use smaller values to reach a limit without large inputs.
 /// </summary>
 internal sealed record PptxLimits
 {
@@ -18,7 +18,6 @@ internal sealed record PptxLimits
     /// </summary>
     public int MaxPackageEntries { get; init; } = 4096;
 
-    /// <summary>Gets the most bytes that the zip central directory may span.</summary>
     public long MaxCentralDirectoryBytes { get; init; } = 512 * 1024;
 
     /// <summary>
@@ -27,13 +26,11 @@ internal sealed record PptxLimits
     /// </summary>
     public long MaxBufferedInputBytes { get; init; } = 64L * 1024 * 1024;
 
-    /// <summary>Gets the most slides that the slide list of a presentation may hold.</summary>
     public int MaxSlides { get; init; } = 1000;
 
     /// <summary>Gets the most sections that PptSight reads. Slides in later sections have no section.</summary>
     public int MaxSections { get; init; } = 1024;
 
-    /// <summary>Gets the most bytes PptSight reads from a slide, layout or master part.</summary>
     public long MaxSlidePartBytes { get; init; } = 32L * 1024 * 1024;
 
     /// <summary>
@@ -87,19 +84,15 @@ internal sealed record PptxLimits
     /// </summary>
     public long RatioCheckThresholdBytes { get; init; } = 8L * 1024 * 1024;
 
-    /// <summary>Gets the most inflated bytes per compressed byte that a part may have after the threshold.</summary>
     public int MaxInflateRatio { get; init; } = 512;
 
-    /// <summary>Gets the most relationships that a <see cref="RelationshipTable"/> keeps.</summary>
     public int MaxRelationships { get; init; } = 4096;
 
     /// <summary>Gets the most bytes that a <see cref="RelationshipTable"/> uses for relationship ids and targets.</summary>
     public int MaxRelationshipArenaBytes { get; init; } = 256 * 1024;
 
-    /// <summary>Gets the deepest element nesting of a part.</summary>
     public int MaxElementDepth { get; init; } = 256;
 
-    /// <summary>Gets the deepest nesting of group shapes.</summary>
     public int MaxGroupDepth { get; init; } = 32;
 
     /// <summary>Gets the largest start tag, in bytes, whose attributes PptSight reads. The presentation part must not exceed it.</summary>
@@ -111,7 +104,6 @@ internal sealed record PptxLimits
     /// <summary>Gets the most masters whose text styles stay in memory. The output does not depend on it.</summary>
     public int MaxMasterCacheEntries { get; init; } = 128;
 
-    /// <summary>Gets the most placeholders that the table of one layout keeps.</summary>
     public int MaxLayoutPlaceholders { get; init; } = 64;
 
     /// <summary>Gets the bytes of text that the paragraph buffer holds. A longer paragraph is written in pieces, and the output does not depend on the size.</summary>
@@ -144,6 +136,5 @@ internal sealed record PptxLimits
     /// <summary>Gets the number of bytes requested from a part stream per read. Tests lower it to vary where text chunks split.</summary>
     public int LexerReadSize { get; init; } = XmlLexer.DefaultReadSize;
 
-    /// <summary>Gets the number of committed output bytes after which one conversion step returns to its caller.</summary>
     public int OutputFlushBytes { get; init; } = 32 * 1024;
 }

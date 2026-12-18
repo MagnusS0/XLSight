@@ -12,16 +12,12 @@ internal enum NsClass : byte
     /// <summary>A namespace that PptSight does not read.</summary>
     Other,
 
-    /// <summary>PresentationML.</summary>
     P,
 
-    /// <summary>DrawingML main.</summary>
     A,
 
-    /// <summary>Office Open XML relationships.</summary>
     R,
 
-    /// <summary>Markup Compatibility and Extensibility.</summary>
     MC,
 
     /// <summary>PowerPoint 2010 extensions (<c>p14</c>), such as sections.</summary>
@@ -33,10 +29,8 @@ internal enum NsClass : byte
     /// <summary>Office 2019 decorative drawing extension (<c>adec</c>).</summary>
     Adec,
 
-    /// <summary>The reserved <c>xml</c> prefix.</summary>
     Xml,
 
-    /// <summary>DrawingML chart (<c>c:</c>).</summary>
     Chart,
 
     /// <summary>Office extended charts (<c>cx:</c>), such as waterfall and funnel charts.</summary>

@@ -17,8 +17,6 @@ internal sealed class RelationshipCache(PptxPackage package, InflateBudget budge
     private int _next;
 
     /// <summary>Reads the relationships of a part, or gives the table of an earlier read.</summary>
-    /// <param name="ownerPartPath">The part name of the owner of the relationships.</param>
-    /// <returns>The table.</returns>
     /// <exception cref="PptSightException">The part exceeds a limit, or the budget is used up.</exception>
     public RelationshipTable Get(string ownerPartPath)
     {

@@ -22,9 +22,6 @@ internal readonly record struct ShapePolicy(bool DropsFooterPlaceholders, bool D
     public static ShapePolicy KeepAll { get; } = new(DropsFooterPlaceholders: false, DropsHiddenShapes: false);
 
     /// <summary>Decides about a shape.</summary>
-    /// <param name="header">The header of the shape.</param>
-    /// <param name="reason">The reason, when the policy drops the shape.</param>
-    /// <returns><see langword="true"/> when the policy drops the shape.</returns>
     public bool TryDrop(in ShapeHeader header, out SkipReason reason)
     {
         if (DropsHiddenShapes && header.IsHidden)

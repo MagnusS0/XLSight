@@ -39,7 +39,6 @@ namespace PptSight.Internal.Slides;
 /// </para>
 /// <para>The renderer holds one reader and is not thread safe.</para>
 /// </remarks>
-/// <typeparam name="TSink">The sink type.</typeparam>
 internal sealed partial class SlideRenderer<TSink> : IDisposable
     where TSink : struct, IContentSink
 {
@@ -111,10 +110,7 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     private ParagraphList _list;
     private bool _paragraphHasText;
 
-    /// <param name="package">The open package.</param>
-    /// <param name="budget">The inflate budget of the conversion.</param>
-    /// <param name="layouts">The layout cache of the conversion.</param>
-    /// <param name="imageBaseUrl">The text that goes before the part name of a picture or media file, as UTF-8, or <see langword="null"/>.</param>
+    /// <summary>Creates a renderer. <paramref name="imageBaseUrl"/> is the text, as UTF-8, that goes before the part name of a picture or media file.</summary>
     public SlideRenderer(PptxPackage package, InflateBudget budget, LayoutCache layouts, byte[]? imageBaseUrl = null)
     {
         _package = package;
@@ -128,25 +124,19 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         _description = new ShapeDescription(_cleaner, _limits.MaxAltTextBytes);
     }
 
-    /// <summary>Reads a slide and gives its content to the sink.</summary>
-    /// <param name="slide">The slide from the slide list. A slide whose part is missing has no content.</param>
-    /// <param name="number">The deck number of the slide.</param>
-    /// <param name="sink">The sink. The renderer stops early when the sink reports <see cref="IContentSink.Stopped"/>.</param>
-    /// <param name="cancellationToken">A token that cancels the pass before the next shape.</param>
+    /// <summary>
+    /// Reads a slide and gives its content to the sink. A slide whose part is missing has no content. The renderer stops early when the sink
+    /// reports <see cref="IContentSink.Stopped"/>.
+    /// </summary>
     /// <exception cref="PptSightException">The slide part is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>) or passes a limit.</exception>
     public void Render(in SlideEntry slide, int number, ref TSink sink, CancellationToken cancellationToken) =>
         Render(slide, number, ref sink, retained: null, retainedCharge: 0, cancellationToken);
 
-    /// <summary>Reads a slide and gives its content to the sink, from a part that the heading scan kept open.</summary>
-    /// <param name="slide">The slide from the slide list.</param>
-    /// <param name="number">The deck number of the slide.</param>
-    /// <param name="sink">The sink.</param>
-    /// <param name="retained">
-    /// The part that <see cref="HeadingScanner.TakeRetained"/> gave, or <see langword="null"/> to open the part. The renderer rewinds it, reads it and
-    /// disposes it, also when it throws.
-    /// </param>
-    /// <param name="retainedCharge">The charge of one open of the part. The renderer charges it again, as the open that the part replaces would.</param>
-    /// <param name="cancellationToken">A token that cancels the pass before the next shape.</param>
+    /// <summary>
+    /// Reads a slide and gives its content to the sink, from a part that the heading scan kept open (<see cref="HeadingScanner.TakeRetained"/>), or from
+    /// a new open when <paramref name="retained"/> is <see langword="null"/>. The renderer rewinds the part, reads it and disposes it, also when it throws,
+    /// and charges <paramref name="retainedCharge"/> again, as the open that the part replaces would.
+    /// </summary>
     /// <exception cref="PptSightException">The slide part is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>) or passes a limit.</exception>
     public void Render(in SlideEntry slide, int number, ref TSink sink, XmlPart? retained, long retainedCharge, CancellationToken cancellationToken)
     {
@@ -163,10 +153,6 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     /// Reads the notes page of a slide and gives its content to the sink. The slide names the page by a relationship of the type <c>notesSlide</c>. A slide
     /// without one, a relationship that names no part of the package, and a slide whose part is missing have no notes.
     /// </summary>
-    /// <param name="slide">The slide from the slide list.</param>
-    /// <param name="number">The deck number of the slide.</param>
-    /// <param name="sink">The sink.</param>
-    /// <param name="cancellationToken">A token that cancels the pass before the next shape.</param>
     /// <exception cref="PptSightException">The notes part is damaged (<see cref="PptSightErrorKind.InvalidPackage"/>) or passes a limit.</exception>
     public void RenderNotes(in SlideEntry slide, int number, ref TSink sink, CancellationToken cancellationToken)
     {
@@ -243,7 +229,6 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
     /// Closes what the damage of a part left open, so that the writers hold only complete constructs: the paragraph, the table cell, the row, the
     /// table and the shape that the part ended in. The text that was read before the damage stays in the output.
     /// </summary>
-    /// <param name="sink">The sink that received the events.</param>
     public void CloseOpenConstructs(ref TSink sink)
     {
         if (_inParagraph)
@@ -824,7 +809,6 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         }
     }
 
-    // The end of a table element. Returns true when the element was one.
     private bool OnTableEnd(ReadOnlySpan<byte> name, ref TSink sink)
     {
         if (name.SequenceEqual("tc"u8))
@@ -1051,7 +1035,6 @@ internal sealed partial class SlideRenderer<TSink> : IDisposable
         }
     }
 
-    // The relationships of the slide or notes page, read at first use.
     private RelationshipTable Relationships => _relationships ??= _layouts.Relationships.Get(_slidePath);
 
     // The layout is read at the first placeholder without a type.

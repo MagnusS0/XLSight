@@ -38,7 +38,6 @@ internal sealed class ShapeDescription
         _alt = new byte[(2 * maxAltTextBytes) + 1];
     }
 
-    /// <summary>Gets the alt text of the shape. It is empty when the shape has none.</summary>
     public ReadOnlySpan<byte> Alt => _alt.AsSpan(0, _altLength);
 
     /// <summary>Gets the id of the relationship of <c>p14:media</c>, or an empty span.</summary>
@@ -53,7 +52,6 @@ internal sealed class ShapeDescription
     /// <summary>Gets a value indicating whether the click link of the shape jumps to a slide (<c>ppaction://hlinksldjump</c>), not to an address.</summary>
     public bool ClickIsSlideJump { get; private set; }
 
-    /// <summary>Forgets the text of the shape before it.</summary>
     public void Clear()
     {
         _altLength = _embedLength = _linkLength = _clickLength = 0;
@@ -63,8 +61,6 @@ internal sealed class ShapeDescription
     /// <summary>
     /// Sets the click link of the shape. An action other than a slide jump is no link that PptSight writes, and neither is an id that is empty or too long.
     /// </summary>
-    /// <param name="id">The relationship id.</param>
-    /// <param name="action">The <c>action</c> attribute, or an empty span.</param>
     public void SetClick(ReadOnlySpan<byte> id, ReadOnlySpan<byte> action)
     {
         bool jump = action.SequenceEqual("ppaction://hlinksldjump"u8);
@@ -85,7 +81,6 @@ internal sealed class ShapeDescription
     /// Gets whether a cleaned alt text is a non-text payload: it starts with <c>data:</c>, <c>cid:</c>, <c>blob:</c> or <c>mk:@MSITStore:</c>
     /// (any ASCII case), or it is a run of 200 bytes or more that has only base64 characters.
     /// </summary>
-    /// <param name="text">The cleaned and trimmed text, before any cut.</param>
     private static bool IsPayload(ReadOnlySpan<byte> text)
     {
         if (StartsWithScheme(text, "data:"u8) || StartsWithScheme(text, "cid:"u8) || StartsWithScheme(text, "blob:"u8) || StartsWithScheme(text, "mk:@MSITStore:"u8))
@@ -100,8 +95,6 @@ internal sealed class ShapeDescription
         => text.Length >= scheme.Length && Ascii.EqualsIgnoreCase(text[..scheme.Length], scheme);
 
     /// <summary>Sets the alt text from the raw attribute values of <c>cNvPr</c>.</summary>
-    /// <param name="descr">The raw <c>descr</c>, or an empty span.</param>
-    /// <param name="title">The raw <c>title</c>, or an empty span.</param>
     public void SetAlt(ReadOnlySpan<byte> descr, ReadOnlySpan<byte> title)
     {
         int length = CleanInto(descr, 0);
