@@ -111,6 +111,10 @@ BenchmarkDotNet 0.15.8, 3 warmups and 8 iterations: `ConvertToMarkdown` from a `
 
 > **Allocated** is total managed allocation (BenchmarkDotNet), not peak RSS. `ConvertToString` allocates 1% to 22% more.
 
+## Outline
+
+`ReadOutline` takes 35% of the time of `ConvertToString` on the 200 real-world decks and 15% on the 10 large decks (in-process, warm, open included).
+
 ## Contributors: reproduce the measurements
 
 `PPTSIGHT_BENCH_PPTX` adds real decks to `ConvertBenchmarks`. Run it from the project directory.

@@ -45,6 +45,7 @@ public sealed class CorpusPropertyTests
             try
             {
                 DeckProperties.AssertSlicesAreSlicesOfTheFullOutput(bytes);
+                DeckProperties.AssertOutlineMatchesTheHeadings(bytes, full);
                 DeckProperties.AssertReadSizeDoesNotChangeTheOutput(bytes, includeOneByteReads: bytes.Length <= SmallDeckBytes);
                 DeckProperties.AssertLayoutCacheSizeDoesNotChangeTheOutput(bytes);
                 DeckProperties.AssertParallelConversionsAgree(path, parallel: 4);

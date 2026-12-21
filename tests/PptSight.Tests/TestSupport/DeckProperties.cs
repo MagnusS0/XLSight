@@ -32,6 +32,28 @@ internal static partial class DeckProperties
         return slides;
     }
 
+    /// <summary>Asserts that the outline gives every slide of the full output, with the heading unit that the slide starts with.</summary>
+    public static void AssertOutlineMatchesTheHeadings(byte[] deck, string full)
+    {
+        using PptxDocument document = PptxDocument.Open(new MemoryStream(deck));
+        IReadOnlyList<PptxSlideOutline> outline = document.ReadOutline();
+        Dictionary<int, string> slides = SplitIntoSlides(full);
+        Assert.Equal(slides.Count, outline.Count);
+        using var unit = new Sight.Common.Markdown.UnitBuffer();
+        foreach (PptxSlideOutline slide in outline)
+        {
+            PptSight.Internal.Slides.SlideHeadingWriter.Build(
+                unit,
+                separate: false,
+                slide.Number,
+                System.Text.Encoding.UTF8.GetBytes(slide.Title ?? string.Empty),
+                slide.IsHidden,
+                System.Text.Encoding.UTF8.GetBytes(slide.Section ?? string.Empty));
+            string heading = System.Text.Encoding.UTF8.GetString(unit.Written);
+            Assert.StartsWith(heading, slides[slide.Number], StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>Asserts that the range <c>k..k</c> writes exactly the bytes of slide k in the full output, for every slide.</summary>
     public static void AssertSlicesAreSlicesOfTheFullOutput(byte[] deck)
     {

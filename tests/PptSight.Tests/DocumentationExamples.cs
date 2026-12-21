@@ -24,6 +24,12 @@ public sealed class DocumentationExamples
             string rest = deck.ConvertToString(new PptxMarkdownOptions { Slides = SlideRange.From(result.NextSlide) });
         }
 
+        // List the slides without converting them
+        foreach (PptxSlideOutline slide in deck.ReadOutline())
+        {
+            Console.WriteLine($"{slide.Number}: {slide.Title ?? "(no title)"}");
+        }
+
         // Copy an image that the Markdown links to
         if (deck.TryGetImage("ppt/media/image1.png", out PptxImage? image))
         {
@@ -49,6 +55,18 @@ public sealed class DocumentationExamples
         // To an IBufferWriter<byte>
         var writer = new ArrayBufferWriter<byte>();
         deck.ConvertToMarkdown(writer);
+        await Task.CompletedTask;
+    }
+
+    private static async Task ReadTheOutline(string outputFolder, Stream stream, CancellationToken cancellationToken)
+    {
+        using PptxDocument deck = PptxDocument.Open("deck.pptx");
+        foreach (PptxSlideOutline slide in deck.ReadOutline())
+        {
+            string hidden = slide.IsHidden ? " (hidden)" : "";
+            string section = slide.Section is { } name ? $" [{name}]" : "";
+            Console.WriteLine($"{slide.Number}. {slide.Title ?? "(no title)"}{hidden}{section}");
+        }
         await Task.CompletedTask;
     }
 

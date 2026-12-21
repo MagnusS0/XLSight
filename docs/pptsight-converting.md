@@ -67,6 +67,23 @@ string tail = deck.ConvertToString(new PptxMarkdownOptions { Slides = SlideRange
 - Numbers are positions in the slide list, not the numbers PowerPoint shows. A skipped hidden slide keeps its number.
 - An invalid range throws `ArgumentOutOfRangeException`. A range past the last slide gives empty output.
 
+## Read the outline
+
+```csharp
+using PptxDocument deck = PptxDocument.Open("deck.pptx");
+foreach (PptxSlideOutline slide in deck.ReadOutline())
+{
+    string hidden = slide.IsHidden ? " (hidden)" : "";
+    string section = slide.Section is { } name ? $" [{name}]" : "";
+    Console.WriteLine($"{slide.Number}. {slide.Title ?? "(no title)"}{hidden}{section}");
+}
+```
+
+- One entry for each slide, hidden slides included. `Number` is the number that `SlideRange` takes.
+- `Title` is the text of the slide's `# Slide N: Title` heading, as plain text without Markdown escapes. It is `null` for a slide without a title.
+- `Section` is the name as the heading's flags comment shows it, or `null`.
+- The outline reads a slide up to its title. It does not check the rest, so converting a slide can still fail or report damage.
+
 ## Truncate and continue
 
 ```csharp

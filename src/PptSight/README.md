@@ -36,6 +36,12 @@ if (result.IsTruncated)
     string rest = deck.ConvertToString(new PptxMarkdownOptions { Slides = SlideRange.From(result.NextSlide) });
 }
 
+// List the slides without converting them
+foreach (PptxSlideOutline slide in deck.ReadOutline())
+{
+    Console.WriteLine($"{slide.Number}: {slide.Title ?? "(no title)"}");
+}
+
 // Copy an image that the Markdown links to
 if (deck.TryGetImage("ppt/media/image1.png", out PptxImage? image))
 {
