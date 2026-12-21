@@ -82,7 +82,7 @@ foreach (PptxSlideOutline slide in deck.ReadOutline())
 - One entry for each slide, hidden slides included. `Number` is the number that `SlideRange` takes.
 - `Title` is the text of the slide's `# Slide N: Title` heading, as plain text without Markdown escapes. It is `null` for a slide without a title.
 - `Section` is the name as the heading's flags comment shows it, or `null`.
-- The outline reads a slide up to its title. It does not check the rest, so converting a slide can still fail or report damage.
+- The outline stops reading a slide at a title with its own type. A slide without one, or whose title type comes from the layout, is read to its end, and can fail with `LimitExceeded` as a conversion would. The outline does not check the content after the title, so converting a slide can still fail or report damage.
 
 ## Truncate and continue
 
