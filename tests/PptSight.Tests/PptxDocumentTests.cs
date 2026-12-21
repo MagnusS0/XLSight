@@ -126,6 +126,22 @@ public sealed class PptxDocumentTests
     }
 
     [Fact]
+    public async Task StreamBackedDocumentRefusesAnOutlineWhileAConversionRuns()
+    {
+        using PptxDocument document = PptxDocument.Open(Deck().ToStream());
+        using var gate = new ManualResetEventSlim();
+        using var entered = new ManualResetEventSlim();
+        using var blocking = new BlockingStream(entered, gate);
+
+        Task<PptxMarkdownResult> first = Task.Run(() => document.ConvertToMarkdown(blocking), TestContext.Current.CancellationToken);
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        Assert.Throws<InvalidOperationException>(() => document.ReadOutline(TestContext.Current.CancellationToken));
+        gate.Set();
+        await first;
+    }
+
+    [Fact]
     public void Open_NonSeekableStreamNeedsTheAsyncOverload()
     {
         using var stream = new NonSeekableStream(Deck().ToBytes());
